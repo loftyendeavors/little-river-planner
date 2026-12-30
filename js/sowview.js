@@ -699,16 +699,42 @@
   const openIds = t => (t.line.open || []).map(m => m.p.id).join(' ');
   /** An amount left in an open box is not passed over: the tick and Mark all done wait for that job's own answer (#777). */
   function seedWaiting(rows) {
-    const t = ui.adjust && rows.find(x => x.key === ui.adjust.key), inp = t && listHost().querySelector('[data-seed-adjust-input]');
+    const t = ui.adjust && rows.find(x => x.key === ui.adjust.key), inp = t && listHost().querySelector('[data-seed-adjust-input], [data-plants-input]');
     if (!inp) return false;
+    if (!t.sow) {
+      const went = wentRead(t, ui.adjust.value);
+      if (went.same) return false;
+      inp.focus();
+      UI.toast(`${num(went.n)} of ${num(went.of)} plants set and not recorded. Press the green key on that job’s card first.`);
+      return true;
+    }
     const rs = rowStock(t), r = SL.typedAmount(rs, ui.adjust.value);
     if (r.ok && r.value === rs.estimate) return false;
     inp.focus();
     UI.toast(r.ok ? `${seedQtyText(r.value, rs.unit)} typed and not recorded. Press Sown on that job’s card first.` : `${r.why} Then press Sown on that job’s card.`);
     return true;
   }
+  // ── the plants that went in, counted planting by planting where fewer or more were set out than planned ──
+  const countable = t => (t.id === 'plant' && !t.sow && !App.crew ? (t.line.open || []).filter(m => Week.canCount(App.state.engine, m.p)) : []);
+  /** The counts set on a job's card, { planting id: plants }, read: { same, value, n, of, gives }. One left alone is a full stand; `gives` is what they are expected to give, '' where no yield is counted. */
+  function wentRead(t, set) {
+    const eng = App.state.engine, value = {}, list = countable(t), planned = m => Math.round(m.r.plants), sum = f => list.reduce((k, m) => k + f(m), 0);
+    for (const m of list) value[m.p.id] = set?.[m.p.id] ?? planned(m);
+    const n = sum(m => value[m.p.id]), gives = root.LRFCardKit.forecastOf(list.filter(m => !n || value[m.p.id]).map(m => ({ p: Week.withCount(eng, m.p, value[m.p.id]), r: m.r })));
+    return { same: list.every(m => value[m.p.id] === planned(m)), value, n, of: sum(planned), gives: gives && !n ? 'Nothing to pick' : gives };
+  }
+  /** What was counted into a finished job, or into the plantings of one press of it; null where every one is a full stand. */
+  const wentIn = (t, press) => (t.id === 'plant' && !App.crew ? wentOf(t.line.members.filter(m => m.st && m.st.done && (!press || press.items.some(i => i.id === m.p.id)))) : null);
+  function wentOf(done) {
+    const eng = App.state.engine, counts = done.map(m => eng.setOut(eng.planting(m.p.id)));
+    if (counts.every(n => n == null)) return null;
+    const planned = done.map(m => Math.round(m.r.plants));
+    return { n: counts.reduce((k, n, i) => k + (n == null ? planned[i] : n), 0), of: planned.reduce((k, n) => k + n, 0) };
+  }
+  /** A job's plantings with what its card gave for them: the seed used, a number shared over them, or the plants that went in, { id: plants }. */
   function seedItems(t, seedQty) {
     if (seedQty == null) return t.items();
+    if (typeof seedQty === 'object') return t.items().map(i => ({ ...i, plants: seedQty[i.id] }));
     const open = t.line.open || [];
     const shares = SL.shareAmount(seedQty, open.map(m => (m.s ? m.s.estimate : 0)), t.line.stockUnit);
     return open.map((m, i) => ({ id: m.p.id, kind: t.sow ? m.s.kind : t.line.kind, quantity: shares[i] }));
@@ -1281,6 +1307,7 @@
     const beforeEngine = App.state.engine;
     const done = App.recordWork(items, { date, follow: true });
     if (!done) return false;
+    const went = t.id === 'plant' ? wentOf(t.line.members.filter(m => done.done.some(x => x.id === m.p.id))) : null;
     const moved = movedText(before, t.id === 'plant' || t.id === 'direct'), said = closes.after(), sown = said.n;
     if (t.id === 'out') {
       if (!(done.done && done.done.length)) return false;
@@ -1292,6 +1319,7 @@
       return true;
     }
     UI.toast([`${cap(cropWord(t.line.crop.name))} ${PAST[t.id]}${date === now ? (off ? ' today' : '') : ` ${shortDay(date)}`}${off > 0 ? `, ${days(off)} late` : off < 0 ? `, ${days(-off)} early` : ''}`,
+      went ? `${num(went.n)} of ${num(went.of)} plants` : '',
       groundText(was, ids, done.overlaps),
       unit ? seedSummaryText(done.seedSummary, unit) : '',
       said.text, ...moved, off && !moved.length && !sown ? 'nothing else moves' : '',
@@ -1301,13 +1329,21 @@
     return true;
   }
   const backText = done => (done.restored ? ` · ${plural(done.restored, 'planting')} back on the day first planned` : '') + (done.failed.length ? ` · ${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '');
-  /** Untick a done task: its day is cleared, and what it took or pushed goes back. A skipped task comes back onto the list. */
-  function takeBack(t) {
+  const madeItems = t => t.line.members.filter(m => (t.sow ? m.s : m.st).done).map(m => ({ id: m.p.id, kind: t.sow ? m.s.kind : t.line.kind }));
+  /** The presses a finished job was recorded by, the first one first: [{ items, place }]. Null where one press recorded it all. */
+  function pressesOf(t) {
+    if (App.crew || isOpen(t) || t.state === 'skipped') return null;
+    const list = Week.presses(App.state.engine, madeItems(t));
+    return list.length < 2 ? null : list.map(({ items }) => ({ items, place: placesText(t.line.members.filter(m => items.some(i => i.id === m.p.id))) }));
+  }
+  /** Untick a done task: its day is cleared, and what it took or pushed goes back; `items` names some of it. A skipped task comes back onto the list. */
+  function takeBack(t, items) {
     if (App.crew) return root.LRFCrewToday.back(t);
-    const l = t.line, unit = stockUnitOf(t);
+    items = items || madeItems(t);
+    const unit = stockUnitOf(t), some = items.length < madeItems(t).length ? `, ${placesText(t.line.members.filter(m => items.some(i => i.id === m.p.id)))},` : '';
     if (t.state === 'skipped') { if (App.skipWork(membersOf(t).filter(m => Week.skipOf(m.p, m.kind)).map(m => ({ id: m.p.id, kind: m.kind })), null)) UI.toast(`${t.title} is back on the list`, { label: 'Undo', run: App.undo }); return; }
-    const done = t.sow ? App.takeBackSowings(l.members.filter(m => m.s.done).map(m => m.p.id)) : App.takeBackWork(l.members.filter(m => m.st.done).map(m => ({ id: m.p.id, kind: l.kind })));
-    if (done) UI.toast(`${t.title} taken back${done.returned && unit ? ` · ${amountText(done.returned, unit)} returned to stock` : ''}${done.lost && unit ? ` · ${amountText(done.lost, unit)} could not go back: that lot is gone` : ''}${backText(done)}`, { label: 'Undo', run: App.undo });
+    const done = t.sow ? App.takeBackSowings(items.map(i => i.id)) : App.takeBackWork(items);
+    if (done) UI.toast(`${t.title}${some} taken back${done.returned && unit ? ` · ${amountText(done.returned, unit)} returned to stock` : ''}${done.lost && unit ? ` · ${amountText(done.lost, unit)} could not go back: that lot is gone` : ''}${backText(done)}`, { label: 'Undo', run: App.undo });
   }
   /** Put a task off to a day, on purpose, and say what moved with it. */
   function delayTo(t, date, follow = false) {
@@ -1338,8 +1374,8 @@
   const calm = () => !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
   /** A tick: at once when the task is not late, with the row struck through and folded away first; a late task is asked its day. */
   function tick(t, row) {
-    if (!isOpen(t)) { if (completion) render(); takeBack(t); return; }
-    const typed = ui.adjust && ui.adjust.key === t.key ? SL.typedAmount(rowStock(t), ui.adjust.value) : null;
+    if (!isOpen(t)) { if (completion) render(); if (App.crew) takeBack(t); else takeBackLast([t.key]); return; }
+    const typed = !ui.adjust || ui.adjust.key !== t.key ? null : t.sow ? SL.typedAmount(rowStock(t), ui.adjust.value) : { ok: true, value: wentRead(t, ui.adjust.value).value };
     if (typed ? !typed.ok : seedWaiting([t])) return;
     const now = App.today(), used = typed ? typed.value : null;
     if (t.due < now) { openPop('done', t, null, null, used); return; }
@@ -1844,7 +1880,7 @@
     const p = ui.pop, pop = $('tkPop'), now = App.today(), t = p.key ? byKey(p.key) : null;
     if (p.key && (!t || !isOpen(t))) { closePop(); return; }
     const head = (title, small) => [h('span.tk-grab', { 'aria-hidden': 'true' }), h('div.tk-pophead', h('div', h('strong', title), h('small', small)), h('button.tk-x', { type: 'button', 'aria-label': 'Close', dataset: { close: '1' } }, '×'))];
-    const seedNote = t && p.seedQty != null ? ` · ${seedQtyText(p.seedQty, t.line.unit)} used` : '';
+    const seedNote = !t || p.seedQty == null ? '' : typeof p.seedQty === 'object' ? ` · ${plural(Object.values(p.seedQty).reduce((k, n) => k + n, 0), 'plant')}` : ` · ${seedQtyText(p.seedQty, t.line.unit)} used`;
     if (p.mode === 'ahead') {
       clear(pop);
       add(pop, head('Done already?', `${t.title} · ${t.id === 'out' ? outPlace(t.line) : t.line.name}${seedNote}`), h('p.tk-ask', { dataset: { hook: 'tasks-ahead-ask' } }, aheadText(t, now)),
@@ -2139,6 +2175,8 @@
     page: todayPage, on: dayJobs, mode: setMode, members: t => shownMembers(t.line), verb: t => ACT[t.id], past: t => PAST[t.id], short: shortText, waits: t => !!bedText(t), freeOn: bedFreeOn, areas: areaRuns, slot: t => slotText(t.line).replace(/–/g, ' to '),
     place: t => (t.id === 'out' ? outPlace(t.line) : t.id === 'live' ? goesTo(t)[0] : placesText(shownMembers(t.line))), after: t => outNext(t.line), picked: key => ui.mapPick[key],
     typed: key => (ui.adjust && ui.adjust.key === key ? ui.adjust.value : null), type: (key, value) => { ui.adjust = { key, ids: openIds(byKey(key)), value }; },
+    /** The beds a job sets plants out in, for js/bedrow.js. A tower's plants stand all round it, so two rows of them are shown. */
+    beds: t => countable(t).map(m => ({ id: m.p.id, place: memberPlace(m), crop: m.r.c, variety: App.state.engine.variety(m.p.varietyId), planned: Math.round(m.r.plants), rows: m.r.tw ? 2 : Math.max(1, m.r.rows || 1) })), wentRead, wentIn, pressesOf,
     markAll: keys => markAll(keys), showEarlier: () => { ui.shown.earlier = true; render(); },
     offWait, offCheck, offInstead, offSave, review, shutJob: () => { ui.open = null; ui.adjust = null; },
     calendar: id => openPop('go', null, id), show: (dayIso, week) => show(dayIso, week), openStock, amountText, handling: t => (t.sow ? [howText(t.line), howNote(t.line)] : jobHow(t.line)), carried: t => carried(t.line),
@@ -2302,12 +2340,17 @@
       if (act !== 'tick') for (const x of listHost().querySelectorAll('.tk-said, .np-hot[role="status"]')) x.remove();
     }
     if (act === 'tick') { if (t) tick(t, row); }
+    else if (act === 'back') {
+      // read again at the press: the plan may have changed since the line was drawn
+      const ids = new Set(JSON.parse(el.dataset.ids)), items = t ? madeItems(t).filter(i => ids.has(i.id)) : [];
+      if (items.length) takeBack(t, items); else render();
+    }
     else if (act === 'open') {
       if (t && isOpen(t)) { openJob(ui.open === t.key ? null : t.key); }
     }
     else if (act === 'shut') { root.LRFTodayPutOff.drop(); if (App.crew) root.LRFCrewToday.shut(); openJob(null); }
     else if (act === 'done') { if (t && isOpen(t)) tick(t, rowOf(key)); }
-    else if (act === 'card-more') { ui.more = ui.more === key ? null : key; ui.adjust = null; render(); }
+    else if (act === 'card-more') { ui.more = ui.more === key ? null : key; if (t && t.sow) ui.adjust = null; render(); }
     else if (act === 'work') { ui.work = ui.work === el.dataset.work ? null : el.dataset.work; render(); const rows = $('tkRows'); if (rows) rows.scrollTop = 0; }
     else if (act === 'harvest') recordHarvest();
     else if (act === 'step') { if (ui.day) viewDay(plus(ui.day, +el.dataset.by)); else viewWeek(plus(ui.week, 7 * el.dataset.by)); }
@@ -2429,7 +2472,7 @@
       const { note } = e.target.dataset;
       e.preventDefault();
       e.target.blur();
-      const next = carded() ? cardOf() && cardOf().querySelector('[data-seed-adjust-input], [data-act="skip"]') : rowOf(note) && rowOf(note).querySelector('.tk-soft');
+      const next = carded() ? cardOf() && cardOf().querySelector('[data-seed-adjust-input], [data-plants-input], [data-act="skip"]') : rowOf(note) && rowOf(note).querySelector('.tk-soft');
       if (next) next.focus();
       return;
     }

@@ -173,6 +173,7 @@ node $T/pest_record_test.cjs $APP $PLAN | named "pest record"   # #1551: looks, 
 node $T/forecast_log_test.cjs $APP $PLAN | named "forecast log"   # what the Forecast said each week: made once, never changed, shaped, noted, joined from two devices and carried with a whole plan
 node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm walk's readings, the week they feed, the grower's tasks and the run-off check: kept, shaped, noted and joined from two phones
 node $T/walk_jobs_test.cjs $APP $PLAN | named "walk jobs"   # #1174: every walk job is one row in tasks, no second store, kept on Finish and listed on What got done?
+node $T/setout_test.cjs $APP $PLAN $FARM/inventory.json | named "plants that went in"   # #784, #787: a count kept with the planting out, what follows it and what stays; what each press of a job recorded
 node $T/crewtake_test.cjs $APP $PLAN $FARM/inventory.json | named "crew records"   # #482: what a helper recorded, taken into the plan as the owner's own press would have it, once, with who and when; joined from two devices
 node $T/crewcopy_test.cjs $APP $PLAN $FARM/inventory.json | named "crew copy"   # #482: the plan as a helper's phone is sent it: no price, order, customer or note in it, now or later, and the same jobs, days and amounts from it
 node $T/phonejobs_test.cjs $APP | named "phone jobs"   # the page of the next seven days’ jobs for the grower’s own iPhone: only what it names of a job goes on it, cut to what the service takes
