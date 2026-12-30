@@ -34,7 +34,7 @@
     const { plan, engine: eng } = App.state, today = App.today();
     if (!book.inbox || !shown()) return [];
     if (kept && kept.eng === eng && kept.inbox === book.inbox && kept.today === today) return kept.list;
-    const model = modelNow(), list = K.read({ inbox: book.inbox, crops: Links.catalog(plan, eng, model, 'library'), plan, eng, model, today });
+    const model = modelNow(), list = K.read({ inbox: book.inbox, pages: book.pages, crops: Links.catalog(plan, eng, model, 'library'), plan, eng, model, today });
     const part = a => (a.weeks.length ? K.canOf(a).length / a.weeks.length : a.row ? 0 : -1);
     for (const k of list) k.asks.sort((a, b) => part(b) - part(a));
     list.sort((a, b) => !a.asks.length - !b.asks.length);   // those that ask for something, in the plan's own order
@@ -135,7 +135,7 @@
       if (turn !== book.turn) book.tried = 0;
       else if (mark !== signature) Object.assign(book, { inbox, pages, signature: mark });
       Object.assign(book, { at: Date.now(), trouble: '' });
-      if (turn === book.turn) App.keepAsks(() => (book.inbox && shown() ? kitchens() : null), book.at);
+      if (turn === book.turn) App.keepAsks(() => (turn === book.turn && book.inbox && shown() ? kitchens() : null), book.at);
     } catch (err) {
       book.trouble = err?.code === 'setup' ? err.message : 'What kitchens ask for could not be read.';
     }

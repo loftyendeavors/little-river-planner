@@ -33,9 +33,9 @@ FAULTS = [
 ]
 PAGE = [
  ("the week's first change is in the record", A, "    if (engine !== state.engine) plan = withForecasts(plan);", "    //", "the week's first change"),
- ("an Undo of the first water record finds another book", A, "{ ...op, before: both(op.before), after: both(op.after) }", "op", "a water record made first"),
+ ("an Undo of the first water record finds another book", A, "const stands = op => (op.kind === 'own' && op.key === 'waterFeed' ?", "const stands = op => (false ?", "a water record made first"),
  ("the sample's forecast is kept", A, "state.ready && !isSample() && !state.unreadable", "state.ready && !state.unreadable", "the sample has none"),
- ("a second window writes one too", A, "!state.unreadable && !elsewhere() &&", "!state.unreadable &&", "a window that only shows"),
+ ("a second window writes one too", A, "!state.unreadable && !elsewhere() && !root.LRFApp.crew", "!state.unreadable && !root.LRFApp.crew", "a window that only shows"),
  ("a practice copy writes one", A, " && !(root.LRFPutAway && root.LRFPutAway.on);", ";", "a practice copy"),
  ("a plan opened over this one drops the weeks since", V, "if (replacing && !wasUnreadable && (sameFarm(state.plan, core) || sharesPlanting(state.plan, core))) {", "if (false) {", "a backup of June"),
  ("the week is kept from the plan of last week, before the cloud was looked at", V, "      if (c.busy || c.first) return false;\n      return c.status === 'in-step' ?", "      return true;\n      return c.status === 'in-step' ?", "with a cloud, the plan another device"),

@@ -8,27 +8,35 @@ app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
 mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in sys.argv[6:]]
 L, C, M, G, I, A, V, K = "js/asklog.js", "js/forecastlog.js", "js/merge.js", "js/planshape.js", "js/planio.js", "js/app.js", "js/appsave.js", "js/kitchenspage.js"
 FAULTS = [
- ("a week that is over is written again", L, "if (key < week || !isMonday(key)", "if (!isMonday(key)", "on July 20 a new plan"),
- ("the record is not followed once made", L, "if (isObj(was) && JSON.stringify(was.rows) === JSON.stringify(rows) && (key !== week || was.day === day)) continue;", "if (isObj(was)) continue;", "until Sunday night"),
+ ("a week that is over is written again", L, "filter(w => w >= week && isMonday(w))", "filter(isMonday)", "on July 20 a new plan"),
+ ("an order for a week that is over writes it again", L, "if (monday < week || !isMonday(monday)) return;", "if (!isMonday(monday)) return;", "on July 20 a new plan"),
+ ("the record is not followed once made", L, "if (isObj(was) && alike([was.rows, was.unread], [seen.rows, seen.unread]) && (key !== week || was.day === day)) continue;", "if (isObj(was)) continue;", "until Sunday night"),
  ("the week starts on Sunday", L, "E.d2s(F.monday(date))", "E.d2s(F.monday(E.addDays(date, 1)))", "until Sunday night"),
- ("an order is asked for again", L, "Math.max(x.ask, x.order)", "x.ask + x.order", "count once"),
- ("a larger order is lost", L, "Math.max(x.ask, x.order)", "x.ask || x.order", "ordered more than it asked for"),
+ ("an order is asked for again", L, "Math.max(part.ask || 0, part.order || 0)", "(part.ask || 0) + (part.order || 0)", "count once"),
+ ("a larger order is lost", L, "Math.max(part.ask || 0, part.order || 0)", "part.ask || part.order || 0", "ordered more than it asked for"),
  ("an order by name alone is another buyer's", L, "norm(y.name) === norm(x.buyer)", "false", "count once"),
  ("orders by phone are left out", L, "if (!(+x.amount > 0)) continue;", "continue;", "came by phone"),
  ("a wish for more is dropped", L, "if (more) x.more = true;", "", "a wish for more"),
  ("what the plan has is what one day has", L, "F.weekSupply(model, eng, key, monday, { use: 'commercial' })", "F.spanSupply(model, eng, key, E.s2d(monday), E.s2d(monday), { use: 'commercial' })", "a kitchen asks for 6 lb"),
- ("a crop nobody knows had none to sell", L, "!!a.crop || !a.id.startsWith('word/')", "true", "by the name the kitchen wrote"),
+ ("a crop nobody knows had none to sell", L, " || !eng.plan.crops.some(c => of(c.id)))) return undefined;", ")) return undefined;", "by the name the kitchen wrote"),
  ("an ask with no week is in none", L, "if (!dated) put(", "if (false) put(", "by the name the kitchen wrote"),
- ("another unit is held against the crop's own", L, "known = a.row ? !a.apart :", "known = a.row ? true :", "another unit"),
+ ("a crop counted another way has none to sell", L, "(model.rows.some(r => of(r.cropId)) || ", "(", "sold by the bunch"),
+ ("a kitchen's page paused is nothing asked", L, "held === 'all' || ", "", "page is paused still asked"),
+ ("a page turned to Season Planning is nothing asked", L, "(held === 'page' || gone(key, id))", "gone(key, id)", "turned to Season Planning"),
+ ("a list's old line stands beside its new one", L, "(!part.list && (", "((", "turned to Season Planning"),
+ ("a crop that failed takes its asks with it", L, "(held === 'page' || gone(key, id))", "held === 'page'", "the planting fails"),
+ ("an ask taken back stands", L, "mapOf(was.rows)[key].unit) === 0)", "mapOf(was.rows)[key].unit) >= 0)", "takes the ask back"),
+ ("two devices: a kitchen one could not read is dropped", L, "withUnread(a, b) : withUnread(b, a)", "a : b", "the later device read while"),
+ ("a page that is off holds its asks", "js/kitchenasks.js", "!page || entry ? ''", "entry ? '' : !page ? 'all'", "a page turned off"),
  ("another unit is added to the crop's own", L, "a.row ? (a.apart ? `${a.row.cropId}|${unit}` : a.row.key)", "a.row ? a.row.key", "another unit"),
  ("a plan not read is nothing asked", L, "if (kitchens.some(k => k.stale)) return null;", "", "could not be read"),
  ("an empty week has no record", L, "if (key !== week && !was", "if (!was", "nothing was asked for says so"),
  ("an ask withdrawn early reads as a week with nothing asked", L, " && (Object.keys(rec.rows).length > 0 || rec.day >= week)", "", "withdrawn before its week"),
- ("an ask withdrawn stands", L, "...Object.keys(weeks), ...Object.keys(had)]", "...Object.keys(weeks)]", "withdrawn before its week"),
- ("another season's week is emptied", L, " || +key.slice(0, 4) !== year) continue;", ") continue;", "next year’s plan"),
+ ("an ask withdrawn stands", L, "new Map(Object.keys(weeksOf(book)).filter(w => w >= week && isMonday(w)).map(w => [w, new Map()]))", "new Map()", "withdrawn before its week"),
+ ("another season's week is emptied", L, "if (+key.slice(0, 4) !== year) continue;", "", "next year’s plan"),
  ("the same reading is written each time", L, "(key !== week || was.day === day)", "false", "with nothing moved"),
  ("the water records are dropped", L, "? { ...mapOf(book), asks } : book", "? { asks } : book", "holds besides"),
- ("the earlier reading stands", L, "madeAt(a) > madeAt(b) ? a : b", "madeAt(a) < madeAt(b) ? a : b", "two devices wrote one week"),
+ ("the earlier reading stands", L, "madeAt(a) > madeAt(b) ?", "madeAt(a) < madeAt(b) ?", "two devices wrote one week"),
  ("an Undo takes the asks out", C, "add(add(coming, 'forecasts', join), 'asks', Asks.join)", "add(coming, 'forecasts', join)", "a step taken back"),
  ("asks are the grower's change", C, "const { forecasts, asks, ...rest } = book;", "const { forecasts, ...rest } = book;", "left out together"),
  ("a week told by its Tuesday is not noted", G, "getUTCDay() !== 1) note(here, `what was asked", "getUTCDay() === 9) note(here, `what was asked", "a record that does not read"),
@@ -40,6 +48,7 @@ FAULTS = [
 PAGE = [
  ("nothing is kept once the plans are read", K, "if (turn === book.turn) App.keepAsks(", "if (false) App.keepAsks(", "stopped"),
  ("a reading that failed says nothing was asked", K, "      book.trouble = err?.code === 'setup'", "      App.keepAsks(() => [], Date.now());\n      book.trouble = err?.code === 'setup'", "could not be read in"),
+ ("the pages are not looked at", K, "pages: book.pages, crops:", "crops:", "stopped"),
  ("a practice copy writes one", A, " && !(root.LRFPutAway && root.LRFPutAway.on);", ";", "a practice copy"),
  ("the record is a change to send", C, "const { forecasts, asks, ...rest } = book;", "const { forecasts, ...rest } = book;", "nothing to send"),
  ("an Undo is put together from two devices' changes", A, "const stands = op => (op.kind === 'own' && op.key === 'waterFeed' ?", "const stands = op => (false ?", "an Undo of a water step"),
@@ -49,7 +58,7 @@ faults = [f for f in (PAGE if mode == "page" else FAULTS) if not words or any(w 
 copy = scratch / f"mutant-asklog-{mode}"
 if copy.exists(): shutil.rmtree(copy)
 shutil.copytree(app, copy, ignore=shutil.ignore_patterns("dev"))
-originals = {f: (copy / f).read_text(encoding="utf-8") for f in (L, C, M, G, I, A, V, K)}
+originals = {f: (copy / f).read_text(encoding="utf-8") for f in (L, C, M, G, I, A, V, K, "js/kitchenasks.js")}
 def run():
     ask = ["python3", "-I", str(tests / "ask_log_check.py"), str(copy), str(tests.parent)] if mode == "page" else ["node", str(tests / "ask_log_test.cjs"), str(copy), str(plan)]
     out = subprocess.run(ask, capture_output=True, text=True, timeout=240)

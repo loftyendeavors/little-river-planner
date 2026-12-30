@@ -129,7 +129,7 @@ with sync_playwright() as pw:
         read(page, f"log()['{JULY}']?.rows['{key}']")
         have = page.evaluate(SELL, [key, JULY])
         row = page.evaluate(f"([week, key]) => ({LOG})[week]?.rows[key]", [JULY, key])
-        check("on July 5 the kitchen's own link asks for more than there is in the week of July 12: both amounts are kept, and who asked", row and [row["asked"], row["have"], row["who"]] == [wants, have, {"marsh": {"name": "Marsh Table", "asked": wants}}], [row, have])
+        check("on July 5 the kitchen's own link asks for more than there is in the week of July 12: both amounts are kept, and who asked", row and [row["asked"], row["have"], row["who"]] == [wants, have, {"marsh": {"name": "Marsh Table", "ask": wants}}], [row, have])
         check("it is no step of the grower's and nothing to send", page.evaluate("LRFApp.state.undo.length") == 1 and page.evaluate(ETAG) == sent and page.evaluate(IN_STEP))
         change(page, "LRFApp.saveWaterFeed({ ...LRFApp.state.plan.lrfNext.waterFeed, zones: { z1: { id: 'z1' } } }, 'A zone')")
         close(page)
@@ -154,6 +154,14 @@ with sync_playwright() as pw:
         change(page, "(key => LRFApp.commit('Lower a yield', LRFForecast.kept(LRFApp.state.engine, { use: 'commercial' }).rows.find(r => r.key === key).plantings.map(x => LRFApp.state.engine.planting(x.p.id)).filter(p => p).map(before => ({ before, after: { ...before, yield: LRFApp.state.engine.yieldOf(before).per / 2 } }))))(" + json.dumps(key) + ")")
         read(page)
         check("on July 20 its new plan has none of it and the yield is halved: the week of July 12 is as it was, and this week has the new plan's", page.evaluate(f"JSON.stringify(({LOG})['{JULY}'])") == july and page.evaluate(f"Object.keys(({LOG})['2027-07-19'].rows)") == [f"{other['id']}|{other['unit']}"], page.evaluate(LOG))
+
+        # its page turned to Season Planning: the service holds its plan back, and has it still
+        page.evaluate("(async setup => { const link = await LRFChefLinks.manage(LRFApp.state.plan.customers.find(c => c.id === 'marsh')); await link.save({ ...setup, kinds: ['veg', 'micro'], hidden: [] }); })({ mode: 'planned' })")
+        read(page, "log()['2027-07-19'].unread?.marsh === 'page'")
+        held = page.evaluate(f"['2027-07-19', '2027-07-26'].map(week => Object.entries(({LOG})[week].rows).map(([key, r]) => [key, r.asked]))")
+        check("while its page is for Season Planning, what the kitchen asked for stands, this week and the next", held == [[[f"{other['id']}|{other['unit']}", 4]]] * 2, held)
+        page.evaluate("(async () => { const link = await LRFChefLinks.manage(LRFApp.state.plan.customers.find(c => c.id === 'marsh')); await link.save({ mode: 'live', kinds: ['veg', 'micro'], hidden: [] }); })()")
+        read(page, "!log()['2027-07-19'].unread")
 
         # a window that only shows the plan, and a practice copy: handed the kitchens' plans all the same
         before = page.evaluate(f"JSON.stringify({LOG})")

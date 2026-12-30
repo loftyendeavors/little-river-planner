@@ -33,16 +33,16 @@ const sent = (id, items, current = true) => ({ restaurant: { id }, year: 2027, c
 const list = (id, ...lines) => ({ restaurant: { id }, year: 2027, notes: [{ side: 'chef', planning: true, at: '2027-01-02T10:00:00Z', text: ['Season planning · crops', ...lines].join('\n') }] });
 const order = (buyerId, buyer, week, amount, more) => ({ id: buyerId + week, buyerId, buyer, week, product: 'basil|lb', cropId: 'basil', name: 'Basil', unit: 'lb', amount, ...more });
 /** The kitchens' plans read on a day, as the planner reads them. */
-function rows(eng, now, inbox) {
+function rows(eng, now, inbox, book) {
   const model = F.kept(eng, { use: 'commercial' });
-  return Asks.rowsOf(K.read({ inbox, crops: Links.catalog(eng.plan, eng, model, 'library'), plan: eng.plan, eng, model, today: E.d2s(now) }), { plan: eng.plan, eng, model, now });
+  return Asks.rowsOf(K.read({ inbox, pages: inbox.pages, crops: Links.catalog(eng.plan, eng, model, 'library'), plan: eng.plan, eng, model, today: E.d2s(now) }), { plan: eng.plan, eng, model, now, book });
 }
-const follow = (book, eng, now, inbox) => Asks.keep(book, rows(eng, now, inbox), { now, year: F.kept(eng, { use: 'commercial' }).year });
+const follow = (book, eng, now, inbox) => Asks.keep(book, rows(eng, now, inbox, book), { now, year: F.kept(eng, { use: 'commercial' }).year });
 const eng = farm(), basil = (book, week = JULY) => book.asks[week]?.rows['basil|lb'], six = { batches: [sent('marsh', [item(JULY, 6)])] }, nothing = { batches: [] };
 
 // ── the season on the issue ──
 let book = follow(null, eng, on('2027-07-05'), six);
-check('a kitchen asks for 6 lb of basil for the week of July 12 and the plan has 4: both are kept, with who asked', same(basil(book), { name: 'Basil', unit: 'lb', asked: 6, have: 4, who: { marsh: { name: 'Marsh Table', asked: 6 } } }), book);
+check('a kitchen asks for 6 lb of basil for the week of July 12 and the plan has 4: both are kept, with who asked', same(basil(book), { name: 'Basil', unit: 'lb', asked: 6, have: 4, who: { marsh: { name: 'Marsh Table', ask: 6 } } }), book);
 book = follow(book, eng, on('2027-07-14'), six);
 const july = book.asks[JULY];
 const after = [[farm(), nothing], [farm({ yields: 2 }), six], [farm({ plantings: [] }), { batches: [sent('marsh', [item(JULY, 1)])] }], [farm({ orders: [order('guest', 'Guest Kitchen', JULY, 9)] }), six]].map(([e, inbox]) => follow(book, e, on('2027-07-20'), inbox));
@@ -51,25 +51,45 @@ check('until Sunday night it follows the asks and the plan', same([basil(follow(
 
 // ── what counts ──
 const extra = (orders, inbox = six) => basil(follow(null, farm({ orders }), on('2027-07-05'), inbox));
-check('an ask and the order saved from it count once, and one filled in part keeps both amounts', same([extra([order('marsh', 'Marsh Table', JULY, 4)]), extra([order('', 'marsh table', JULY, 6)])].map(r => [r.asked, r.have, Object.keys(r.who)]), [[6, 4, ['marsh']], [6, 4, ['marsh']]]));
+check('an ask and the order saved from it count once, and one filled in part keeps both amounts', same([extra([order('marsh', 'Marsh Table', JULY, 4)]), extra([order('', 'marsh table', JULY, 6)])].map(r => [r.asked, r.have, r.who]), [[6, 4, { marsh: { name: 'Marsh Table', ask: 6, order: 4 } }], [6, 4, { marsh: { name: 'Marsh Table', ask: 6, order: 6 } }]]));
 check('a kitchen that ordered more than it asked for counts by its order', extra([order('marsh', 'Marsh Table', JULY, 8)]).asked === 8);
 const phoned = extra([order('name/corner café', 'Corner Café', JULY, 3), order('guest', 'Guest Kitchen', JULY, 2)]);
-check('an ask that came by phone counts once it is saved under Buyer demand, each buyer by itself', phoned.asked === 11 && same(phoned.who, { guest: { name: 'Guest Kitchen', asked: 2 }, marsh: { name: 'Marsh Table', asked: 6 }, 'name/corner café': { name: 'Corner Café', asked: 3 } }), phoned);
+check('an ask that came by phone counts once it is saved under Buyer demand, each buyer by itself', phoned.asked === 11 && same(phoned.who, { guest: { name: 'Guest Kitchen', order: 2 }, marsh: { name: 'Marsh Table', ask: 6 }, 'name/corner café': { name: 'Corner Café', order: 3 } }), phoned);
 check('one no kitchen asked for on its page is kept too', extra([order('guest', 'Guest Kitchen', JULY, 2)], nothing).asked === 2);
-check('a wish for more with no figure to it is kept beside the amount', same(extra([], { batches: [sent('marsh', [item(JULY, 4), item(JULY, 0, { kind: 'more' })])] }).who, { marsh: { name: 'Marsh Table', asked: 4, more: true } }));
+check('a wish for more with no figure to it is kept beside the amount', same(extra([], { batches: [sent('marsh', [item(JULY, 4), item(JULY, 0, { kind: 'more' })])] }).who, { marsh: { name: 'Marsh Table', ask: 4, more: true } }));
 const wish = follow(null, eng, on('2027-07-14'), { batches: [sent('marsh', [item(JULY, 4), { kind: 'suggest', text: 'Finger limes' }])], conversations: [list('guest', 'Husk cherries · 5 pints a week', 'Shiso · 2 lb a week · Jul', 'Basil · 9 bunches a week · Jul')] }).asks;
-check('a crop the farm doesn’t grow is kept by the name the kitchen wrote, in the week the ask stands', same([wish[JULY].rows['word/husk cherries|pint'], wish[JULY].rows['word/finger limes']], [{ name: 'Husk cherries', unit: 'pint', asked: 5, who: { guest: { name: 'Guest Kitchen', asked: 5 } } }, { name: 'Finger limes', unit: '', asked: 0, who: { marsh: { name: 'Marsh Table', asked: 0 } } }])
+check('a crop the farm doesn’t grow is kept by the name the kitchen wrote, in the week the ask stands', same([wish[JULY].rows['word/husk cherries|pint'], wish[JULY].rows['word/finger limes']], [{ name: 'Husk cherries', unit: 'pint', asked: 5, who: { guest: { name: 'Guest Kitchen', list: true, ask: 5 } } }, { name: 'Finger limes', unit: '', asked: 0, who: { marsh: { name: 'Marsh Table', ask: 0 } } }])
   && !wish['2027-07-19'].rows['word/husk cherries|pint'], wish);
 check('one the planner knows and the plan lacks had none to sell', same(['2027-07-12', '2027-07-19', '2027-07-26'].map(w => wish[w].rows['shiso|lb']?.have), [0, 0, 0]) && !wish['2027-08-02'], wish);
-check('an ask by another unit than the crop is counted in says no amount to sell', same(wish[JULY].rows['basil|bunch'], { name: 'Basil', unit: 'bunch', asked: 9, who: { guest: { name: 'Guest Kitchen', asked: 9 } } }), wish[JULY].rows);
+check('an ask by another unit than the crop is counted in says no amount to sell', same(wish[JULY].rows['basil|bunch'], { name: 'Basil', unit: 'bunch', asked: 9, who: { guest: { name: 'Guest Kitchen', list: true, ask: 9 } } }), wish[JULY].rows);
 check('a kitchen whose plan could not be read leaves every week as it was', rows(eng, on('2027-07-14'), { batches: [...six.batches, sent('guest', [item(JULY, 1)], false)] }) === null);
+
+// ── asked for on the page in a unit the crop is no longer counted in ──
+const bunched = farm({ orders: [order('guest', 'Guest Kitchen', JULY, 2)] });
+bunched.plan.crops[0].baseUnit = 'bunch';
+const other = E.create(bunched.plan, Lib), moved = follow(book, other, on('2027-07-15'), six).asks[JULY].rows;
+check('once basil is sold by the bunch, 6 lb asked for on the page and 2 lb ordered say no amount to sell, and not 0', F.kept(other, { use: 'commercial' }).rows.some(r => r.key === 'basil|bunch') && same(moved['basil|lb'], { name: 'Basil', unit: 'lb', asked: 8, who: { guest: { name: 'Guest Kitchen', order: 2 }, marsh: { name: 'Marsh Table', ask: 6 } } }), moved);
+
+// ── what the service holds back ──
+const page = (account, more) => ({ account, year: '2027', paused: false, setup: { mode: 'live' }, ...more }), PLANNING = page('marsh', { setup: { mode: 'planned' } }), PAUSED = page('marsh', { paused: true }), NEXT = '2027-07-19';
+const both = follow(null, eng, on('2027-07-13'), { batches: [sent('marsh', [item([JULY, NEXT], 6)]), sent('guest', [item(NEXT, 1)])], conversations: [list('marsh', 'Shiso · 2 lb a week · Jul')], pages: [page('marsh')] });
+const asksOf = (b, week = NEXT) => Object.fromEntries(Object.entries(b.asks[week].rows).map(([key, r]) => [key, [r.asked, r.have, Object.fromEntries(Object.entries(r.who).map(([id, x]) => [id, x.ask ?? null]))]]));
+const later = (inbox, e = eng, from = both) => follow(from, e, on('2027-07-14'), { batches: [sent('guest', [item(NEXT, 2)])], ...inbox });
+const whole6 = { 'basil|lb': [8, 4, { guest: 2, marsh: 6 }], 'shiso|lb': [2, 0, { marsh: 2 }] };
+check('a kitchen whose page is paused still asked for what it asked for, this week and the coming ones, and the others are followed', (b => same(asksOf(b), whole6) && same(asksOf(b, JULY), { 'basil|lb': [6, 4, { marsh: 6 }], 'shiso|lb': [2, 0, { marsh: 2 }] }) && same(b.asks[JULY].unread, { marsh: 'all' }))(later({ pages: [PAUSED] })), later({ pages: [PAUSED] }).asks);
+check('with its page turned to Season Planning the plan it sent stands, and its list is read', same(asksOf(later({ pages: [PLANNING], conversations: [list('marsh', 'Shiso · 3 lb a week · Jul')] })), { ...whole6, 'shiso|lb': [3, 0, { marsh: 3 }] }) && same(asksOf(later({ pages: [PLANNING], conversations: [list('marsh', 'Chervil · 1 lb a week')] })), { 'basil|lb': whole6['basil|lb'] }), later({ pages: [PLANNING] }).asks);
+check('what is held back is not doubled by an order, and a new reading takes its place', later({ pages: [PAUSED] }, farm({ orders: [order('marsh', 'Marsh Table', NEXT, 5)] })).asks[NEXT].rows['basil|lb'].asked === 8 && asksOf(later({ batches: [sent('marsh', [item(NEXT, 3)])], pages: [page('marsh')] }, eng, later({ pages: [PAUSED] })))['basil|lb'][0] === 3);
+check('a page turned off takes its asks with it', same(asksOf(later({ pages: [] })), { 'basil|lb': [2, 4, { guest: 2 }] }), later({ pages: [] }).asks);
+const failed2 = farm({ plantings: [] }), chard = sent('marsh', [item(NEXT, 1, { row: 'shiso', name: 'Shiso' })]);
+check('the planting fails, and a plan sent after it can’t name basil any more: the week keeps the ask, with 0 to sell', same(asksOf(later({ batches: [chard], pages: [page('marsh')] }, failed2))['basil|lb'], [6, 0, { marsh: 6 }]), asksOf(later({ batches: [chard], pages: [page('marsh')] }, failed2)));
+check('with basil still to be had, a plan without it takes the ask back', same(asksOf(later({ batches: [chard], pages: [page('marsh')] })), { 'shiso|lb': [1, 0, { marsh: 1 }] }));
 
 // ── the same totals as the Forecast's Asked, on the whole farm ──
 const whole = { ...core, customers: [{ id: 'marsh', name: 'Marsh Table' }, { id: 'guest', name: 'Guest Kitchen' }], lrfNext: { ...(core.lrfNext || {}) } }, big = E.create(whole, Lib), model = F.kept(big, { use: 'commercial' }), season = +core.settings.year;
 const some = model.rows.filter(r => r.group === 'produce').slice(0, 8), dates = [22, 25, 28].map(n => E.d2s(E.addDays(F.monday(new Date(season, 0, 7)), n * 7)));
 const plans = { batches: ['marsh', 'guest'].map((id, k) => ({ ...sent(id, some.map((r, i) => ({ kind: 'amount', row: r.cropId + (r.thing ? '_' + r.thing : ''), variant: '', unit: r.unit, dates, amount: 3 + i + k, name: r.name, variantName: '' }))), year: season })) };
 whole.lrfNext.buyerDemand = some.slice(0, 4).flatMap((r, i) => [['marsh', 'Marsh Table', 20], ['name/else', 'Else', 2]].map(([buyerId, buyer, amount]) => ({ id: buyerId + i, buyerId, buyer, week: dates[i % 3], product: r.key, cropId: r.cropId, name: r.name, unit: r.unit, amount })));
-const kept = rows(big, on(`${season}-02-01`), plans), shown = Asked.read(model, big, { batches: plans.batches, today: `${season}-02-01` });
+const kept = Object.fromEntries(Object.entries(rows(big, on(`${season}-02-01`), plans)).map(([w, r]) => [w, r.rows])), shown = Asked.read(model, big, { batches: plans.batches, today: `${season}-02-01` });
 check('every total is the one Asked shows on the Forecast', shown.rows.size === 8 && [...shown.rows].every(([key, r]) => [...r.weeks].every(([week, w]) => kept[week]?.[key]?.asked === w.asked && kept[week][key].have === F.sendShown(w.have, r.row.unit))), [shown.rows.size, kept[dates[0]]]);
 
 // ── weeks, seasons, withdrawals ──
@@ -94,8 +114,8 @@ delete plan.lrfNext.waterFeed;
 const withBook = b => ({ ...plan, lrfNext: { ...plan.lrfNext, ...(b ? { waterFeed: b } : {}) } }), asFile = b => ({ ...plan, lrfNextKeep: { v: 1, keep: b ? { waterFeed: b } : {} } });
 const full = { asks: { ...wish, ...book.asks } }, notes = b => Shape.notes(withBook(b)).filter(x => x.where.includes('.asks'));
 check('the records fit the plan’s shape, with nothing to note', !notes(full).length && [withBook(full), asFile(full)].every(p => { const said = SH.check(p); return ![...said.unknown, ...said.wrong].some(x => JSON.stringify(x).includes('asks')); }), [notes(full), SH.check(withBook(full)).unknown]);
-const bad = { asks: { '2027-07-13': { at: 'now', rows: { a: { name: 'A', asked: -1, who: {} }, b: { name: 'B', asked: 1 } } }, '2027-07-19': { at: july.at, day: '2027-07-19' } } };
-check('a record that does not read is noted, holds nothing up, and is not read', ['2027-07-13', 'at', 'rows', 'a', 'b'].every(k => notes(bad).some(x => x.where.endsWith(k))) && notes({ asks: [] }).length === 1 && !Shape.check(withBook(bad)).some(x => x.level === 'hold' && x.where.includes('asks')) && !Asks.read(bad).length, notes(bad));
+const bad = { asks: { '2027-07-13': { at: 'now', rows: { a: { name: 'A', asked: -1, who: {} }, b: { name: 'B', asked: 1 } }, unread: { marsh: 1 } }, '2027-07-19': { at: july.at, day: '2027-07-19' } } };
+check('a record that does not read is noted, holds nothing up, and is not read', ['2027-07-13', 'at', 'rows', 'a', 'b', 'unread'].every(k => notes(bad).some(x => x.where.endsWith(k))) && notes({ asks: [] }).length === 1 && !Shape.check(withBook(bad)).some(x => x.level === 'hold' && x.where.includes('asks')) && !Asks.read(bad).length, notes(bad));
 
 // ── two devices ──
 const join = (start, mine, theirs, form) => { const r = M.merge(form(start), form(mine), form(theirs)), p = r.ok ? r.plan : {}; return { ok: r.ok, why: r.why, book: (form === asFile ? p.lrfNextKeep?.keep : p.lrfNext)?.waterFeed || {}, said: (r.report?.items || []).map(x => x.kind) }; };
@@ -105,6 +125,8 @@ for (const [name, start] of [['a farm with no book', null], ['a farm with a book
   const late = phone(start), got = bothWays(start, start === book ? { ...book, asks: { ...book.asks, [JULY]: laptop(null).asks[JULY] } } : laptop(start), late);
   check(`two devices wrote one week, on ${name}: the later reading whole, and nothing asked`, got.every(r => r.ok && same(r.book.asks[JULY], late.asks[JULY]) && !r.said.length), got);
 }
+const blind = Asks.keep(null, rows(eng, on('2027-07-14'), { batches: [sent('guest', [item(JULY, 1)])], pages: [PAUSED] }, null), { now: on('2027-07-14'), year: 2027 }), seen = bothWays(null, laptop(null), blind);
+check('the later device read while a kitchen’s page was paused: that kitchen’s ask comes from the other', blind.asks[JULY].rows['basil|lb'].asked === 1 && seen.every(r => r.ok && same(r.book.asks[JULY].rows['basil|lb'], { name: 'Basil', unit: 'lb', asked: 7, have: 4, who: { guest: { name: 'Guest Kitchen', ask: 1 }, marsh: { name: 'Marsh Table', ask: 6 } } })), seen);
 const apart = bothWays(book, follow(book, eng, on('2027-07-20'), nothing), follow(book, eng, on('2027-07-27'), nothing));
 check('weeks each device had alone are all there after', apart.every(r => r.ok && ['2027-07-05', JULY, '2027-07-19', '2027-07-26'].every(w => r.book.asks[w]) && !r.said.length), apart);
 const emptied = [...bothWays(book, { zones: {} }, follow(book, eng, on('2027-07-20'), nothing)), ...bothWays({ zones: {} }, laptop({ zones: {} }), undefined)];

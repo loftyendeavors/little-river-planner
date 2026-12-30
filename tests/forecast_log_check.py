@@ -204,8 +204,8 @@ with sync_playwright() as pw:
             one.wait_for_function(READY)
             one.evaluate("LRFSync.timing.push = 200")
             one.evaluate("([url, key, name]) => LRFApp.sync().connect(url, key, name)", [CLOUD, KEY, name])
-            one.wait_for_function(f"LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy && Object.keys({LOG}).length === 1")
-            check(f"{name}: in step with the cloud, the week's record is nothing to send", one.evaluate("LRFApp.sync().chefBase() !== null"))
+            calm = one.wait_for_function(f"LRFApp.syncInfo().status === 'in-step' && !LRFApp.syncInfo().busy && Object.keys({LOG}).length === 1 && [LRFApp.sync().chefBase() !== null]")   # read in the same moment: the next look at the cloud may begin right after
+            check(f"{name}: in step with the cloud, the week's record is nothing to send", calm.json_value() == [True])
         pocket.evaluate("LRFApp.kept()")
         pocket.close()
         sent = desk.evaluate("LRFApp.syncInfo().cloud.etag")

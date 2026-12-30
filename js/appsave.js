@@ -1119,9 +1119,9 @@
       const now = new Date(at);
       if (!mayNote() || E.d2s(now) !== E.d2s(new Date())) return;
       if (!idle() || joinBusy || backupBusy || !upToDate()) { asksSoon = root.setTimeout(() => keepAsks(read, at), 2000); return; }
-      const { plan, engine: eng } = state, Log = root.LRFAskLog, model = root.LRFForecast.kept(eng, { use: 'commercial' }), kitchens = read(), weeks = kitchens && Log.rowsOf(kitchens, { plan, eng, model, now });
+      const { plan, engine: eng } = state, was = (plan.lrfNext || {}).waterFeed, Log = root.LRFAskLog, model = root.LRFForecast.kept(eng, { use: 'commercial' }), kitchens = read(), weeks = kitchens && Log.rowsOf(kitchens, { plan, eng, model, now, book: was });
       if (!weeks) return;
-      const was = (plan.lrfNext || {}).waterFeed, book = Log.keep(was, weeks, { now, year: model.year });
+      const book = Log.keep(was, weeks, { now, year: model.year });
       if (book === was) return;
       plan.lrfNext = { ...(plan.lrfNext || {}), waterFeed: book };
       shared.store.save(plan);

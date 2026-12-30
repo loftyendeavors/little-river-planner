@@ -253,9 +253,6 @@
   }
   function commit(label, edits, options = {}) {
     if (!edits.length) return false;
-    // A step on the water and feed book holds the week's record on both its sides: undone, it still finds the book as it left it
-    const book = (withForecasts(state.plan).lrfNext || {}).waterFeed, both = x => root.LRFForecastLog.carry(book, x);
-    edits = edits.map(op => (op.kind === 'own' && op.key === 'waterFeed' ? { ...op, before: both(op.before), after: both(op.after) } : op));
     // options.quiet: a refusal is said by the page that asked, where it was asked (Tasks says a refused delay on its row), not in a message
     const { refused, ops, plan, engine } = judge(edits, options);
     if (refused) return refuse(refused, options.quiet);
