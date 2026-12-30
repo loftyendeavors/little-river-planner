@@ -47,7 +47,7 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | 5 | #801, #928 | Meters on their own scale; one "too wet" line | **merged Dec 27** |
 | 6 | #702 | Every zone's week for one approval, which also keeps the week's move in the season record | **merged Dec 26** |
 | 7 | #856 | Feed: each element's ppm and heading, a new recipe suggested at the fill, House A's worked out from stage, soil test and conditions | **merged Dec 29** |
-| 8 | #1375 | Later vents wait while the days ahead are forecast to reach the house's limit. Small; may go in any gap between two | May 31 |
+| 8 | #1375 | Later vents wait while the days ahead are forecast to reach the house's limit | **merged Dec 30** |
 
 ### Beside it
 
