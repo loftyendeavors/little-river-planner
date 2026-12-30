@@ -365,6 +365,8 @@ def put_right(chrome):
     walk('and with the bed alone', [('thrips', '4', 'door')], 'lush', 'I see thrips in bed 2, south, a few', 'No, bed 3', 'No, bed 4', *new[1:])
     walk('and by its name', [('aphids', '2', 'door')], 'lush', 'I see thrips in bed 2, south, a few', 'No, aphids', *new[1:])
     walk('and stands in two beds where that was said', [('thrips', '2', 'door'), ('thrips', '3', 'door')], 'lush', 'I see thrips in bed 2, south, a few', 'also in bed 3, south', *new[1:])
+    rows = walk('"No, they’re in bed 4" after the problems’ page is no row lowered', [('thrips', '2', 'door')], *new, 'thrips in bed 2, south, a few', 'nothing', 'No, they’re in bed 4')
+    check('and is asked again', rows[-1].startswith('Sorry'), rows[-1])
     walk('A bed that is too dry is not one more place', [('thrips', '2', 'door')], *new, 'thrips in bed 2, south, a few', 'the south end of bed 4 is too dry')
     walk('nor with "actually" before it', [('thrips', '2', 'door')], *new, 'thrips in bed 2, south, a few', 'Actually, the south end of bed 4 is too dry')
     walk('"I also found some in bed 4" adds a place', [('thrips', '2', 'door'), ('thrips', '4', 'door')], *new, 'thrips in bed 2, south, a few', 'Actually, I also found some in bed 4', 'south')

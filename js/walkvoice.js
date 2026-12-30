@@ -407,7 +407,8 @@
       what: () => again(r.say || (at.ctx ? T.tellProblem(kit.findName(at.ctx, r.code), kit.findSay(at.ctx, r.code)) : SAID.unknown)),
       fix: () => {
         if (putRight(r.text, r.sure)) return;
-        const mine = r.mine || T.hear({ ...q, before: false }, r.text);
+        const rest = r.mine ? null : T.hear({ ...q, before: false }, r.text);
+        const mine = r.mine || (rest?.v === 'rows' ? null : rest);   // "no, they’re in bed 4" is no row lowered: its first words tell
         take(mine && { ...mine, fix: true }, text, whole);
       }
     }[r.do];
