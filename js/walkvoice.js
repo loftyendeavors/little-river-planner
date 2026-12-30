@@ -196,7 +196,9 @@
   /** What the grower's words are to another page of this house than the one that is open. */
   const hearAs = (page, text) => T.hear({ ...on.q, ...house(at), page, between: '', before: false }, text);
   const kindIn = text => [hearAs('lkind', text)].find(r => r?.do === 'answer')?.v;
-  const placeIn = (text, page) => [hearAs(page, text)].find(r => r?.do === 'place');
+  const placeIn = (text, page) => [hearAs(page, text)].find(r => r?.do === 'place' && r.only);
+  /** "The leak is a fitting" is said of the one that is down. "A leaking emitter" is another. */
+  const isThatLeak = text => /\b(?:the|that|this) leak(?:['’]?s| is| was| looks)\b/i.test(text);
   /** What was said and waits for its page is not on record yet: put right, it is changed where it waits. on.kept is the one said last on this page. */
   function keptAgain(text, sure) {
     if (!at.ctx || !on.finds.length) return false;
@@ -210,7 +212,7 @@
     } else {
       const place = !r && kept && placeIn(text, kept.code === 'leak' ? 'lwhere' : 'where');
       if (!place) return false;
-      if (place.adds) on.finds.push(it = { ...kept, where: { ...kept.where, spots: undefined }, instead: null });
+      if (place.adds) on.finds.push(it = { ...kept, where: { ...kept.where, spots: undefined, kind: undefined }, instead: null });
       where = place.where;
     }
     Object.assign(it.where, where);
@@ -241,7 +243,7 @@
     const r = T.hear({ ...on.q, ...house(at), page: 'new', before: false }, text);
     if (r?.do !== 'find' || r.adds || r.codes.length > 1) return false;
     const [code] = r.codes, kind = code === 'leak' ? kindIn(text) : undefined, placed = r.where.beds || r.where.spots;
-    if (!placed && !kind) return false;
+    if (!placed && !(kind && isThatLeak(text))) return false;
     const last = lastAsked(), midway = !at.main && (on.find || on.leak);
     if (!at.main && !midway) return false;
     if (midway ? (on.find?.code || 'leak') === code : (last?.find?.code || (last?.leak && 'leak')) === code) return false;   // the one just put down is taken back and given again
@@ -387,7 +389,7 @@
       if ((q.page === 'new' && oneMore(text)) || (on.kept && placeIn(text, 'where')?.adds && keptAgain(text))) return;
       return miss();
     }
-    if (r.do === 'find' && r.codes[0] === 'leak' && !r.fix && !r.adds && !r.where.beds && !r.where.spots && kindIn(text) && putRight(text)) return;   // "the leak is a fitting", of the one that is down
+    if (r.do === 'find' && r.codes[0] === 'leak' && !r.fix && !r.adds && isThatLeak(text) && kindIn(text) && putRight(text)) return;   // "the leak is a fitting", of the one that is down
     const word = {
       stop: () => finish(),
       wait: () => wait(SAID.time),

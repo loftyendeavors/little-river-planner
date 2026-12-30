@@ -401,9 +401,14 @@
     return hits.length === 1 ? hits[0].id : null;
   }
   const findOnly = (t, q, bare, p) => problem(t, q, p);
+  /** Whether a sentence is a place and nothing more: "the south end of bed 4 is too dry" and "the cherries are lush" tell something else. */
+  function onlyPlace(t, q) {
+    const rest = [SPOT_AS, MUCH_AS, CROP_AS].reduce((left, map) => phrases(left, map).rest, bedsIn(t, q.beds || [])?.rest ?? t);
+    return !rest.split(' ').some(w => w && w !== '#' && !FILL.has(w) && !['another', 'plus', 'extra', 'well', 'as'].includes(w));
+  }
   const placeOf = (t, q, bare, p) => {
     const got = denied(p) ? null : place(t, q);
-    return got && (got.beds || got.spots || got.much || got.sample) ? { do: 'place', where: got, adds: adding(ADDS_PLACE, t, q) } : null;
+    return got && (got.beds || got.spots || got.much || got.sample) ? { do: 'place', where: got, adds: adding(ADDS_PLACE, t, q), only: onlyPlace(t, q) } : null;
   };
   const yesNo = bare => (YES.test(bare) || SAVE.test(bare) ? only('yes') : NO.test(bare) ? only('no') : null);
 
