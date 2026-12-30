@@ -1199,7 +1199,7 @@
     const main = h('div.su-main');
     const run = UI_STATE.pick !== 'draft' ? kept.find(r => r.id === UI_STATE.pick) : null;
     add(clear(host),
-      h('header.su-head', h('h2', { dataset: { hook: 'succ-page-title' } }, 'Successions'), helpBtn, root.LRFMapPage && roomOnMap() ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-on-map' }, title: 'The successions in the plan, on their beds and week by week', onclick: () => seeOnMap() }, 'On the Map') : null,
+      h('header.su-head', h('h2', { dataset: { hook: 'succ-page-title' } }, 'Successions'), helpBtn, h('button.btn.small', { type: 'button', dataset: { hook: 'succ-from-crop' }, title: 'The crops with weeks of nothing to pick, and what fills them', onclick: () => App.setView('sowings') }, 'From A Crop'), root.LRFMapPage && roomOnMap() ? h('button.btn.small', { type: 'button', dataset: { hook: 'succ-on-map' }, title: 'The successions in the plan, on their beds and week by week', onclick: () => seeOnMap() }, 'On the Map') : null,
         h('p.frame-figs', { dataset: { hook: 'succ-figs' } }, kept.length
           ? [h('span', h('b', num(kept.length)), kept.length === 1 ? ' succession in the plan' : ' successions in the plan'), h('span', h('b', num(inRuns)), inRuns === 1 ? ' planting in them' : ' plantings in them')]
           : h('span', 'No succession kept yet. Plantings made one at a time are not counted here.'))),

@@ -323,7 +323,7 @@ with sync_playwright() as p:
     check("left out, Orders and Kitchens have no door, and no kitchen waits among the loose ends", had == ["orders", "kitchens"] and doors() == [] and needs > 0 and js("LRFKitchensPage.needsYou().length") == 0, [had, doors(), needs])
     check("the farm's phone number is asked for only while Restaurants is on, and is kept while it is out", asked and not asks_number() and js("LRFApp.state.plan.settings.phone") == "5085550123", asked)
     seen = []
-    for view in ["sow", "harvest", "pick", "timeline", "succession", "assume", "kitchens"]:
+    for view in ["sow", "harvest", "pick", "timeline", "sowings", "succession", "assume", "kitchens"]:
         open_page(view); seen += words(view)
     if not PHONE:
         open_page("harvest")

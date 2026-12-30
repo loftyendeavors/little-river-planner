@@ -33,11 +33,11 @@
   const ALL = 40;      // the plantings of a variety or a crop named: the first 40, and the row that opens the rest
   const RECENT = 5;
   // the words a view is also found by: what a grower calls what is on it
-  const VIEWS = [['map', ['farm']], ['sow', ['week', 'work', 'sowing', 'today']], ['timeline', ['season', 'bars']], ['succession', ['runs', 'series']], ['trays', ['trays', 'benches', 'bench']],
+  const VIEWS = [['map', ['farm']], ['sow', ['week', 'work', 'sowing', 'today']], ['timeline', ['season', 'bars']], ['sowings', ['runs', 'series', 'gaps']], ['trays', ['trays', 'benches', 'bench']],
     ['climate', ['greenhouses', 'houses', 'temperature', 'humidity', 'weather']], ['water', ['irrigation', 'fertility', 'feed']],
     ['equipment', ['clocks', 'tanks', 'dosatrons', 'meters', 'offline']], ['pests', ['pests', 'spray', 'disease', 'thrips', 'sachets', 'release', 'scouting']], ['fields', ['outside', 'zones', 'watering']],
     ['harvest', ['harvest', 'revenue', 'picking']], ['pick', ['harvest', 'pick', 'picking', 'sheet']], ['orders', ['restaurant', 'chef', 'picking', 'packing', 'delivery', 'invoices', 'quickbooks']], ['kitchens', ['restaurant', 'chef', 'asks', 'requests', 'inbox']], ['assume', ['crops', 'days', 'yield', 'price', 'figures']], ['seeds', ['varieties', 'lots', 'order']]];
-  const SIGN = { map: 'map', sow: 'today', timeline: 'season', succession: 'turn', trays: 'tray', climate: 'house', water: 'drop', fields: 'field', equipment: 'clock', pests: 'apart', pick: 'harvest', orders: 'crate', kitchens: 'crate', harvest: 'harvest', assume: 'field', seeds: 'packet' };
+  const SIGN = { map: 'map', sow: 'today', timeline: 'season', sowings: 'turn', trays: 'tray', climate: 'house', water: 'drop', fields: 'field', equipment: 'clock', pests: 'apart', pick: 'harvest', orders: 'crate', kitchens: 'crate', harvest: 'harvest', assume: 'field', seeds: 'packet' };
   // what two pages were called before the bar had six words (#1302): both are still found by that name
   const WAS = { assume: 'Crop data', seeds: 'Seeds' };
   // inside another page's frame some print controls are omitted (js/sowview.js, js/harvestview.js, js/seeds.js)
@@ -73,6 +73,8 @@
       const word = tab.closest('.np-word').querySelector('[data-word-btn]').textContent.trim(), page = tab.textContent.trim(), name = id === 'sow' ? word : page;   // Tasks is Today on every page the grower sees
       out.push(thing('view', 'view:' + id, WAS[id] || name, [name, page, word, ...also], { name, thumb: { sign: SIGN[id] }, go: () => App.setView(id) }));
     }
+    if (viewOpen('sowings')) out.push(thing('view', 'view:succession', 'Other Ways To Plan', ['successions', 'succession', 'back to back', 'days apart', 'runs'], { detail: 'Successions: a number of days apart, back to back, on benches, and those kept in the plan', thumb: { sign: 'turn' },
+      go: () => { if (document.body.classList.contains('phone')) root.LRFSowView.leavePhone(); App.setView('succession'); } }));   // a page of the full planner
     if (root.LRFOpenings) out.push(thing('view', 'view:openings', 'Openings', ['open', 'gaps', 'room'], { detail: 'Every open stretch of bed that can take a crop', thumb: { sign: 'day' },
       go: () => { if (App.state.view !== 'timeline') App.setView('timeline'); root.LRFOpenings.open({ cropId: '' }); } }));
     return out;
@@ -626,7 +628,7 @@
     let groups;
     if (!q.trim()) {
       const picked = lately();
-      groups = [...(picked.length ? [{ kind: 'recent', label: 'Recent', items: picked, more: 0 }] : []), { kind: 'view', label: 'Pages', items: views(), more: 0 }];
+      groups = [...(picked.length ? [{ kind: 'recent', label: 'Recent', items: picked, more: 0 }] : []), { kind: 'view', label: 'Pages', items: views().filter(t => t.id !== 'view:succession'), more: 0 }];   // that one is opened from Successions, and is found by its words
     } else groups = found(q);
     rows = [];
     const parts = [];

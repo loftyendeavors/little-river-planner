@@ -46,6 +46,7 @@
   };
   inside.kitchens = { at: () => root.LRFKitchenPage.id(), go: id => root.LRFKitchensPage.visit(id), shut: () => (root.LRFKitchenPage.popped() ? root.LRFKitchenPage.shut() : root.LRFKitchenPage.close()) };
   inside.towers = { over: () => root.LRFTowersPage.inTower(), shut: () => root.LRFTowersPage.toList() };   // on a phone a tower stands over their list, and the next one takes its place
+  inside.sowings = { over: () => root.LRFSowingsPage.inCrop(), shut: () => root.LRFSowingsPage.toList() };   // on a phone a crop lies over the list
   const Outdoors = root.LRFOutdoors;   // it lies over Today or Harvest, the page it was opened from
   inside.sow = { over: () => Outdoors.on() || (Parts.onPhone() && !!(Sow.where().open || Sow.where().pop)), shut: () => (Outdoors.on() ? Outdoors.close() : escape()) };
   inside.pick = { over: Outdoors.on, shut: Outdoors.close };

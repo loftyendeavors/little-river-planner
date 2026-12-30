@@ -18,7 +18,7 @@ It is built for and used at Little River Farm, a small farm with field beds, tun
 
 - **Map.** The whole farm on one page, garden by garden. Pick a crop, and every bed that can take it says when you would pick. Press one and plant it, carry a crop to another bed, split a bed between crops, and see any day of the season. A crop can't be put on ground that is already taken.
 - **Timeline.** Every planting from nursery to turnover, with the open weeks between them.
-- **Successions.** Repeat plantings of one crop: a set number of days apart, back to back, or worked out from the amount wanted each week.
+- **Successions.** Which crops run out before the season ends, and the fewest sowings that fill those weeks, in beds, towers or crates. Also repeat plantings a set number of days apart, back to back, or to an amount wanted each week.
 - **Crop figures.** The days, spacing, yield and price behind every number, crop by crop. A change says what it does to the plan and to projected revenue, and can be undone.
 
 | Map | Timeline |
