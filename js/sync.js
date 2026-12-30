@@ -154,7 +154,7 @@
       return { supported: env.supported !== undefined ? !!env.supported : supported(), configured: configured(), url: cfg.url || '', label: cfg.label || '', status: st.status, cloud: st.cloud, first: st.first, error: st.error, until: st.until,
         savedAt: cfg.savedAt || null, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
         kept: !!cfg.base && st.kept === cfg.base, keptNote: st.keptNote, holdFirst: !!cfg.holdFirst,
-        join: !!cfg.join, canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, crewNote: st.crewNote || st.crewSendNote || '', crew: (st.crew && st.crew.people) || 0, day: !!st.day, dayNote: st.dayNote || '', cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
+        join: !!cfg.join, canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, crewNote: st.crewNote || st.crewSendNote || '', crew: (st.crew && st.crew.people) || 0, day: st.day ?? null, dayNote: st.dayNote || '', cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
     }
     /** What the browser's database answers, or a refusal if it has not answered in time: some browsers have left a page waiting for good. */
     const answered = promise => { let t; return Promise.race([promise, new Promise((_, reject) => { t = later(() => { st.keptOff = true; reject(new Error('The browser’s database did not answer.')); }, timing.kept); })]).finally(() => cancel(t)); };
@@ -589,18 +589,23 @@
         if (!error || error.kind !== 'changed') noted((error && error.message) || 'The plan could not be sent to the crew’s phones.');
       }
     }
-    /** The page of jobs for the grower's own iPhone, of the very plan the cloud holds. It goes, and is said not to have gone, as the crew's copy does. */
+    let dayWaits = null;   // the timer of a page that waits for a pause
+    /**
+     * The page of jobs for the grower's own iPhone, of the very plan the cloud holds. It goes, and is said not to have gone, as the crew's copy does. One that
+     * finds the page in use goes at the next pause, by a timer of its own: whoever records a job and puts the phone away brings no later look to send it.
+     */
     async function sendDay(now) {
+      cancel(dayWaits);
+      dayWaits = null;
       if (!host.farmday || !st.day) {
         st.dayNote = '';
-        if (cfg.daySent) keep({ daySent: null });
+        if (st.day === false && cfg.daySent) keep({ daySent: null });
         return;
       }
       const may = () => st.day && inStep() && (now || !busy()), as = () => `${cfg.base} ${host.farmday.key()}`;
       let note = st.dayNote || '';
       try {
-        if (!may() || cfg.daySent === as()) return;
-        await host.farmday.ready();
+        if (may() && cfg.daySent !== as()) await host.farmday.ready();
         for (let tries = 0; tries < 2 && may() && cfg.daySent !== as(); tries += 1) {
           const base = cfg.base, sent = as();
           try {
@@ -612,7 +617,8 @@
             if (!there || there.etag !== base) throw error;
           }
         }
-        note = '';
+        if (cfg.daySent === as()) note = '';
+        else if (st.day && inStep() && busy()) dayWaits = later(() => dayOut(false), timing.idle);
       } catch (error) {
         if (!error || error.kind !== 'changed') note = (error && error.message) || 'The jobs could not be sent for your iPhone.';
       }
@@ -620,26 +626,26 @@
       st.dayNote = note;
       emit();
     }
-    /** Beside the looks and sends of the grower's own plan, which never wait for it. One at a time: what changes meanwhile goes after it. */
+    /** Beside the looks and sends of the grower's own plan, which never wait for it. One at a time: what changes meanwhile goes after it. `ended`: when none is on its way. */
     function beside(send) {
-      let sending = false, asked = null;   // asked: a look has ended while a copy was on its way
-      return async now => {
-        if (sending) {
+      let going = null, asked = null;   // asked: a look has ended while a copy was on its way
+      async function all(now) {
+        await send(now);
+        while (asked) {
+          const next = asked;
+          asked = null;
+          await send(next.now);
+        }
+      }
+      const out = now => {
+        if (going) {
           asked = { now: now || !!(asked && asked.now) };
-          return;
+          return Promise.resolve();
         }
-        sending = true;
-        try {
-          await send(now);
-          while (asked) {
-            const next = asked;
-            asked = null;
-            await send(next.now);
-          }
-        } finally {
-          sending = false;
-        }
+        going = all(now).finally(() => { going = null; });
+        return going;
       };
+      return Object.assign(out, { ended: () => going || Promise.resolve() });
     }
     const crewOut = beside(sendCrew), dayOut = beside(sendDay);
     /**
@@ -777,7 +783,7 @@
           else if (act === 'newer') { if (!(await openNewer(reason === 'connect'))) set('newer'); }
           else { st.first = act === 'ask-first'; set('conflict'); }
           await crewIn();
-      }).then(() => crewOut(reason === 'people')).then(() => dayOut(reason === 'people')).then(info);
+      }).then(() => crewOut(reason === 'people')).then(() => { dayOut(reason === 'people'); }).then(info);   // what waits for a look, as Save now does, never waits for the page of jobs
     }
     const what = cloud => { const m = (cloud && cloud.meta) || {}; return `saved ${when(m.savedAt)}${m.label ? ` on ${m.label}` : ''}${Number.isFinite(m.plantings) ? `, ${m.plantings} plantings` : ''}`; };
     const when = iso => { const d = new Date(iso); if (!Number.isFinite(+d)) return 'at an unknown time'; const today = new Date().toDateString() === d.toDateString(); return `${today ? 'today' : d.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${clock(iso)}`; };
@@ -805,7 +811,7 @@
       st.until = null; st.status = 'checking'; st.loads = host.loads();
       return run('connect');
     }
-    function disconnect() { st.chefOrigin = ''; cancel(timer); timer = null; cfg = {}; if (!quiet()) store.set(null); behind = false; noted = false; forget(); Object.assign(st, { status: 'off', cloud: null, files: null, first: false, error: '', snoozed: null, tries: 0, day: false, dayNote: '' }); emit(); }
+    function disconnect() { st.chefOrigin = ''; cancel(timer); timer = null; cfg = {}; if (!quiet()) store.set(null); behind = false; noted = false; forget(); Object.assign(st, { status: 'off', cloud: null, files: null, first: false, error: '', snoozed: null, tries: 0, day: null, dayNote: '' }); emit(); }
     const rename = label => { keep({ label: String(label || '').trim().slice(0, 40) }); emit(); };
     /** The user's answer to "which plan": the cloud's. */
     function openCloud() {
@@ -875,6 +881,7 @@
         const { key } = await call('POST', '/farmday');
         keep({ daySent: null });
         await lookNow();
+        await dayOut.ended();
         return { url: `${cfg.url}/farmday/mcp`, key };
       },
       async turnOff() {

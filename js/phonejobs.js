@@ -2,7 +2,8 @@
 /* "Jobs on your iPhone" on the farm's page: whether the planner sends the page of the next seven days' jobs (js/farmday.js, js/sync.js) for the widget
  * on the grower's own iPhone, and the key with which the grower's own Claude account reads it. Off until it is turned on here.
  *
- *   LRFPhoneJobs.word()   what its line on the farm's page says: { text, bad }, or null where there is no line, since nothing keeps the plan in a cloud
+ *   LRFPhoneJobs.word()   what its line on the farm's page says: { text, bad }, or null where there is no line: nothing keeps the plan in a cloud, or
+ *                         the cloud has not said yet whether it is on (no connection, or a second window, which only shows the plan)
  *   LRFPhoneJobs.open()   its window
  *
  * The key is told once, as it is made, and is kept nowhere here: one that is lost is replaced by a new one, which ends the old.
@@ -17,7 +18,7 @@
 
   function word() {
     const now = App.syncInfo();
-    if (!now.supported || !now.configured || now.status === 'signin') return null;
+    if (!now.supported || !now.configured || now.status === 'signin' || now.day === null) return null;
     return now.day && now.dayNote ? { text: 'Not sent', bad: true } : { text: now.day ? 'On' : 'Off', bad: false };
   }
 

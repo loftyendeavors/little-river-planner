@@ -1377,8 +1377,18 @@ for (const wildcard of [true, false, 'throws']) {
   more.days[0] = { day: more.days[0].day, out: '13:00', jobs: more.days[0].jobs };
   r = await sendDay({ ...more, days: more.days.map(d => ({ ...d, stops: ['Dune House'] })) }, plan);
   check('a job\'s crop, its hour and its roof are kept, and of the deliveries only the hour of the first', r.status === 200 && JSON.stringify((await claude(key, CALL)).result.structuredContent) === JSON.stringify(more) && !/Dune/.test(stored()), r);
-  const some = days => claude(key, { ...CALL, params: { ...CALL.params, arguments: { days } } });
-  check('asked for two days it gives today and tomorrow, and nothing else that is asked for is made out of it', JSON.stringify((await some(2)).result.structuredContent) === JSON.stringify({ ...more, days: more.days.slice(0, 2) }) && (await Promise.all([0, 8, 1.5, '2', null].map(some))).every(x => x.status === 200 && x.result.isError === true));
+  const on = async day => (await claude(key, { ...CALL, params: { ...CALL.params, arguments: { day } } })).result;
+  {
+    const [first, second, third] = more.days.map(d => d.day), job = (name, state, extra = {}) => ({ ...pick, name, state, ...extra }), mixed = { ...more, days: more.days.map((d, i) => ({ day: d.day, jobs: i === 0 ? [job('Sow basil', 'todo'), job('Weed', 'done')] : i === 1 ? [...Array.from({ length: 30 }, (_, n) => job('Hoe ' + n, 'late', { since: n === 29 ? '2027-07-01' : '2027-07-20' })), job('Plant kale', 'todo'), job('Pick beans', 'todo', { by: '13:00' }), job('Mow', 'done')] : i === 2 ? [job('Prune', 'todo'), job('Tie', 'done')] : [] })) };
+    await sendDay(mixed, plan);
+    const [today, next] = (await on(second)).structuredContent.days, names = today.jobs.map(x => x.name);
+    check('asked for a day it gives that day and the next, with what is done counted and not listed', [today, next].map(d => [d.day, d.done, d.late, d.left].join()).join(' ') === `${second},1,31,33 ${third},1,0,1` && !/Weed|Mow|Tie/.test(JSON.stringify([today, next])) && next.jobs[0].name === 'Prune', [today, next]);
+    check('of a long list the jobs with an hour stay, then the longest late, and there is room for the others', names.length === 24 && names[0] === 'Pick beans' && names[1] === 'Hoe 29' && names[9] === 'Plant kale', names);
+    const basil = (await on(second)).structuredContent.days[0], left = (await on(first)).structuredContent.days[0];
+    check('a job of the day before that is not done is late since then', basil.late === 31 && left.late === 0 && left.jobs[0].name === 'Sow basil' && (await on(third)).structuredContent.days[0].left === 34, [basil.late, left]);
+    check('what is not a day is refused', (await Promise.all(['today', '2027-02-30', 2, null].map(on))).every(x => x.isError === true));
+    await sendDay(more, plan);
+  }
   check('a planner that asks how the plan stands hears that it is on', (await boss('state')).farmday === true);
   const bad = [page([{ ...pick, state: 'maybe' }]), page([{ ...pick, by: 'when the chef calls' }]), page([{ ...pick, inside: 'House A' }]), page([{ ...pick, crop: 'x'.repeat(61) }]), { ...page([]), days: page([]).days.map(d => ({ ...d, out: '1 pm' })) }, page([{ ...pick, name: '' }]), page([{ ...pick, n: 18 }]), page([{ ...pick, place: 'x'.repeat(401) }]), page([{ ...pick, name: 'two\nlines' }]), page([{ ...basil, since: undefined }]), page([{ ...basil, since: '2027-07-27' }]), page([], { made: 'today' }), page([], { v: 0 }), page('all'),
     { ...page([]), days: page([]).days.slice(1) }, { ...page([]), days: page([]).days.map(d => ({ ...d, day: '2027-07-27' })) }, { ...page([]), days: page([]).days.map((d, i) => (i ? d : { ...d, day: '2027-02-30' })) }, [], 'no page'];
@@ -1417,7 +1427,7 @@ for (const wildcard of [true, false, 'throws']) {
   const noted = await claude(key, { jsonrpc: '2.0', method: 'notifications/initialized' });
   check('its notice is taken and its ping answered', noted.status === 202 && noted.text === '' && JSON.stringify((await claude(key, old('ping', null, 'p-1'))).result) === '{}');
   const { tools } = (await claude(key, old('tools/list'), { headers: { 'mcp-protocol-version': '2025-06-18' } })).result;
-  check('there is one tool, it takes a number of days and nothing else, and it says that it only reads', tools.length === 1 && tools[0].name === 'farm_day' && tools[0].annotations.readOnlyHint === true && tools[0].annotations.destructiveHint === false && Object.keys(tools[0].inputSchema.properties).join() === 'days' && tools[0].inputSchema.additionalProperties === false, tools);
+  check('there is one tool, it takes a day and nothing else, and it says that it only reads', tools.length === 1 && tools[0].name === 'farm_day' && tools[0].annotations.readOnlyHint === true && tools[0].annotations.destructiveHint === false && Object.keys(tools[0].inputSchema.properties).join() === 'day' && tools[0].inputSchema.additionalProperties === false, tools);
   r = await alone(key, 'server/discover');
   check('a client that says its version each time finds out what is spoken here', r.status === 200 && r.result.supportedVersions[0] === '2026-07-28' && r.result.resultType === 'complete' && r.result.ttlMs > 0 && r.result.cacheScope === 'private', r);
   r = await alone(key, 'tools/call', { name: 'farm_day', arguments: {} });

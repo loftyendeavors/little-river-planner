@@ -116,7 +116,7 @@
   function key() {
     const view = orders() ? orders().lastBook(root.LRFApp) : null;
     if (last.view !== view) {
-      const text = JSON.stringify(view && view.orders.map(o => [o.day, o.state, o.time, o.dispatchedAt, o.lines]));
+      const text = JSON.stringify(view && [view.stock, view.orders.map(o => [o.day, o.state, o.time, o.dispatchedAt, o.lines])]);
       let x = 2166136261;
       for (let i = 0; i < text.length; i += 1) x = Math.imul(x ^ text.charCodeAt(i), 16777619);
       last = { view, said: (x >>> 0).toString(36) };

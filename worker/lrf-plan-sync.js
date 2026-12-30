@@ -2309,11 +2309,22 @@ const FARMDAY_TEXT = { type: 'string' };
 const FARMDAY_TOOL = {
   name: FARMDAY.tool, title: 'The farm’s day',
   description: 'The farm’s jobs for today and the next six days: each job’s name, amount and unit, place, and whether it is to do, late (and since which day) or done; where known, its crop, the hour it has to be ready (`by`), and whether it is under a roof (`inside`). `out` is the hour the first delivery of a day is due. `made` is when the planner wrote them. It changes nothing.',
-  inputSchema: { type: 'object', properties: { days: { type: 'integer', minimum: 1, maximum: FARMDAY.days, description: 'How many days, from the first on. All seven where it is left out.' } }, additionalProperties: false },
-  outputSchema: { type: 'object', required: ['v', 'made', 'days'], properties: { v: { type: 'integer' }, made: FARMDAY_TEXT, days: { type: 'array', items: { type: 'object', required: ['day', 'jobs'], properties: { day: FARMDAY_TEXT, out: FARMDAY_TEXT,
+  inputSchema: { type: 'object', properties: { day: { type: 'string', description: 'A day, as 2027-07-27: only it and the day after it, with no done job and at most 30 of those left. Left out, all seven days.' } }, additionalProperties: false },
+  outputSchema: { type: 'object', required: ['v', 'made', 'days'], properties: { v: { type: 'integer' }, made: FARMDAY_TEXT, days: { type: 'array', items: { type: 'object', required: ['day', 'jobs'], properties: { day: FARMDAY_TEXT, out: FARMDAY_TEXT, done: { type: 'integer' }, late: { type: 'integer' }, left: { type: 'integer' },
     jobs: { type: 'array', items: { type: 'object', required: ['name', 'n', 'unit', 'place', 'state'], properties: { name: FARMDAY_TEXT, n: FARMDAY_TEXT, unit: FARMDAY_TEXT, place: FARMDAY_TEXT, state: { type: 'string', enum: FARMDAY.states }, since: FARMDAY_TEXT, crop: FARMDAY_TEXT, by: FARMDAY_TEXT, inside: { type: 'boolean' } } } } } } } } },
   annotations: { title: 'The farm’s day', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
 };
+/**
+ * The page cut to one day and the one after it, for a reader that pays for each word: what is done is counted and not listed, and of a long list
+ * the jobs with an hour stay, then the longest late, then the others. A job of an earlier day that is not done is late, as Today has it.
+ */
+function farmdayShort(page, day) {
+  const open = of => of.jobs.filter(j => j.state !== 'done'), at = page.days.find(d => d.day === day), next = page.days.find(d => d.day > day);
+  const all = [...page.days.filter(d => d.day < day).flatMap(d => open(d).map(j => ({ ...j, state: 'late', since: j.since || d.day }))), ...(at ? open(at) : [])];
+  const late = all.filter(j => j.state === 'late' && !j.by).sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0)), rest = all.filter(j => j.state !== 'late' && !j.by);
+  const one = (d, jobs, done, most) => ({ day: d.day, ...(d.out ? { out: d.out } : {}), done, late: jobs.filter(j => j.state === 'late').length, left: jobs.length, jobs: jobs.slice(0, most) });
+  return { v: page.v, made: page.made, days: [one(at || { day }, [...all.filter(j => j.by), ...late.slice(0, 8), ...rest, ...late.slice(8)], at ? at.jobs.length - open(at).length : 0, 24), ...(next ? [one(next, open(next), next.jobs.length - open(next).length, 6)] : [])] };
+}
 /** The page of jobs for the grower's own Claude account. Claude's servers ask, not a browser, so most requests name no website and none is told it may read the answer. */
 async function farmdayConnector(request, bucket, origin) {
   const say = (status, value, extra) => new Response(value === null ? null : JSON.stringify(value), { status, headers: { ...(value === null ? {} : { 'content-type': 'application/json; charset=utf-8' }), 'cache-control': 'no-store', ...(extra || {}) } });
@@ -2345,12 +2356,11 @@ async function farmdayConnector(request, bucket, origin) {
   if (method === 'tools/list') return done({ tools: [FARMDAY_TOOL], ...fresh });
   if (method !== 'tools/call') return no(alone ? 404 : 200, -32601, 'That is not something this connector does.');
   if (params.name !== FARMDAY.tool) return no(alone ? 400 : 200, -32602, 'This connector has one tool, ' + FARMDAY.tool + '.');
-  const many = isPlain(params.arguments) ? params.arguments.days : undefined;
-  if (many !== undefined && !(Number.isInteger(many) && many >= 1 && many <= FARMDAY.days)) return done({ content: [{ type: 'text', text: `Ask for 1 to ${FARMDAY.days} days.` }], isError: true });
+  const day = isPlain(params.arguments) ? params.arguments.day : undefined;
+  if (day !== undefined && !isDay(day)) return done({ content: [{ type: 'text', text: 'Give the day as 2027-07-27.' }], isError: true });
   const record = await bucket.get(FARMDAY.record);
   if (!record) return done({ content: [{ type: 'text', text: 'The planner has not sent its jobs yet. It sends them the next time it saves the plan.' }], isError: true });
-  const page = JSON.parse(await record.text());
-  if (many !== undefined) page.days = page.days.slice(0, many);
+  const whole = JSON.parse(await record.text()), page = day ? farmdayShort(whole, day) : whole;
   return done({ content: [{ type: 'text', text: JSON.stringify(page) }], structuredContent: page, isError: false });
 }
 

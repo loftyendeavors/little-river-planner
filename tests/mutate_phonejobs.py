@@ -35,8 +35,11 @@ NODE = [
  ("an older planner writes over a newer one's page", W, "(metaOf(there).v || 0) > page.v", "false"),
  ("a clock that runs ahead makes a page look new", W, "Math.min(Date.parse(raw.made), now * 1000)", "Date.parse(raw.made)"),
  ("a refusal names a sign-in", W, "{ 'www-authenticate': 'Bearer' }", "{ 'www-authenticate': 'Bearer resource_metadata=\"https://s.example/\"' }"),
- ("asked for two days it gives all seven", W, "if (many !== undefined) page.days = page.days.slice(0, many);", ""),
- ("asked for no number of days it makes something up", W, "if (many !== undefined && !(Number.isInteger(many)", "if (false && !(Number.isInteger(many)"),
+ ("asked for one day it gives all seven", W, "page = day ? farmdayShort(whole, day) : whole", "page = whole"),
+ ("asked for what is no day it makes something up", W, "if (day !== undefined && !isDay(day))", "if (false && !isDay(day))"),
+ ("a job of an earlier day is lost when a later one is asked for", W, "flatMap(d => open(d).map(j => ({ ...j, state: 'late', since: j.since || d.day })))", "flatMap(() => [])"),
+ ("of a long list what has an hour is cut off", W, "[...all.filter(j => j.by), ...late.slice(0, 8), ...rest, ...late.slice(8)]", "[...late.slice(0, 8), ...rest, ...late.slice(8), ...all.filter(j => j.by)]"),
+ ("late jobs leave no room for the others", W, "...late.slice(0, 8), ...rest, ...late.slice(8)", "...late, ...rest"),
  ("a planner is not told that it is on", W, "...(day ? { farmday: true } : {}), ", ""),
  ("its tool does not say that it only reads", W, "readOnlyHint: true", "readOnlyHint: false"),
 ]
