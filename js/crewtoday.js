@@ -6,7 +6,7 @@
  *   LRFCrewToday.can(t, now)          may it be recorded: it is due, and its bed is free
  *   LRFCrewToday.where(t)             its crop and its bed
  *   LRFCrewToday.under(t)             the small lines under its name
- *   LRFCrewToday.did(t)               { name, at, own, waits } of a job that is recorded, null where nobody's name is on it
+ *   LRFCrewToday.did(t, press)        { name, at, own, waits } of a job that is recorded, null where nobody's name is on it
  *   LRFCrewToday.addedBy(t)           "added by Maya", '' for one of the grower's own To dos
  *   LRFCrewToday.card(t, m, parts)    a job's card
  *   LRFCrewToday.over(m)              the card that lies over the page: what is in the way of a job, or a job to add
@@ -93,16 +93,16 @@
   }
 
   // ── who and when ──
-  /** The records a job that is done stands on, the last first. */
-  function recordsOf(t) {
+  /** The records a job that is done stands on, the last first; of one press of it (Desk's pressesOf), where that is given. */
+  function recordsOf(t, press) {
     const kindOf = m => (t.sow ? m.s.kind : t.line.kind);
-    return t.line.members.map(m => Week.lastRecord(m.p, kindOf(m))).filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    return t.line.members.filter(m => !press || press.items.some(i => i.id === m.p.id)).map(m => Week.lastRecord(m.p, kindOf(m))).filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)));
   }
   const said = x => (x && x.who ? { name: x.who, at: clock(x.at), own: !!App.crew && App.crew.mine(x.rec), waits: !!App.crew && App.crew.waits(x.rec) } : null);
-  function did(t) {
+  function did(t, press) {
     if (t.tick) return said(t.tick);
     if (!t.line || t.state === 'skipped') return null;
-    const all = recordsOf(t);
+    const all = recordsOf(t, press);
     const last = said(all[0]);
     return last && { ...last, own: all.every(x => App.crew && App.crew.mine(x.rec)) };   // what another person did is theirs, or the grower's, to take back
   }

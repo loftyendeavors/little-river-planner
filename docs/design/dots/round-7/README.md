@@ -1,0 +1,3 @@
+# Harvest: better plants, round 7
+
+Drawn December 29, 2026, twice. The heads in their rows (round 6) were kept with "Good just improve quality of icons". Plants drawn flat, leaf by leaf on a canvas, were sent back the same day: "Good icons need more improvement". So each crop is modeled in 3D and lit by one sun, as the farm walk's plants are (`plants.webp`, thirty of them, large and at the size they have in a bed). **Kept** in the review book, page 258, at 5:00 pm: "Remove some detail if anything". So the plants built have fewer and broader leaves, softer frills and fainter veins than the ones answered; `plants.webp` shows them as built. On the page: #1754. How they are made: `tools/bed-plants/`.

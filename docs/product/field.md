@@ -78,12 +78,22 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **Inventory shows what is picked and still free, the oldest first** (`js/orderstock.js`, #1308): what is getting old, what is free with the kitchens it is promised to, and what is all promised. A picking past its days stays a week, to be written off. A write-off or other use can be undone, from the line that confirms it or on the crop. Pressing a crop opens a text for a kitchen, the last one that bought it first, with its own price, the farm's, or what it last paid. The grower's phone sends it. What is free can go on a kitchen's approved order of that week as a change, which is saved like any other.
 - **Invoices is one register** (`js/orderbills.js`, #1308): what waits for the grower first, then the newest delivery. The open invoice reads as it was packed, beside the email it goes to, and one press sends it. Send in the list opens the invoice and mails nothing. An invoice reads Paid, or what is left of it, only by QuickBooks' own balance.
 - **Without an order there is only the forecast,** shown in gray. It is never recorded as it stands: the grower writes what was weighed or counted. The same holds on a farm without restaurants, which sees no word of kitchens or orders.
+- **Each bed shows which part to cut** (#1754): its plants in their rows, in color from the near end as far as the amount goes, and the share of the bed that is. The planner knows how much is ready and not which plants. The amount is shared over the beds by what each has ready. A crop with one head, root or stem a plant is gone where it is cut; one picked again and again, like tomatoes or kale, is picked over along the whole bed.
+- **A picking can be undone until the next crop is picked,** where it was recorded. After that it is taken back from the crop's own line.
 - **"Only part" opens the bed that ends first.** The amount in the box follows the rows and the feet marked there, and can be typed over.
 - **Record harvest on Today opens the sheet** (Dec 28, 2026), and on a day gone by the window "Record a harvest", because the sheet records only today.
 - **A picking is recorded on the day it is made.** The sheet for a later delivery can be read and printed, and it can be picked for on any day of that week. Another day, or culls, goes through the one window "Record a harvest".
 - **A crop's card has a Record harvest key** (#1213), under the bed's figures, from the first planned picking until the planting's removal is recorded. It opens that window on that planting, for today, with the amount left to write. A crop marked failed has none.
 
 **The gardens are listed in the order the grower walks them,** an order of the farm's own that is set by the grower. A garden it doesn't name comes after it, in the farm's own order. When two devices have changed it, one order stands whole; the two are never mixed.
+
+## The plants that went in
+
+- **The bed is the control** (approved Dec 29, 2026; `docs/design/plants-went-in/round-2/`, #784). A planting-out job on Today shows its plants in their rows. The grower slides to where they end, types the figure, or goes one up or down. A job of several beds has one for each.
+- **A full bed is one press.** A count is kept only where it differs from the plan; none is a count too.
+- **What follows a count is the forecast, and nothing else.** Bed, seed, days and the planned number stay. A crop counted by the foot of bed keeps its forecast unless none went in.
+- **It is put right on the planting's card,** after a miscount or when plugs fill the gaps, and the day it went in stays.
+- **Work recorded at two times is two lines, each with its own Undo** (#787). Work recorded in one press goes back in one press.
 
 ## Outdoors, in bright sun
 

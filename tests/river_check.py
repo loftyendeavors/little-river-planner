@@ -725,12 +725,25 @@ def run(browser, width):
               p1["variety"] in page.locator('[data-hook="scout-subject"]').inner_text(),
               page.locator('[data-hook="scout-subject"]').inner_text())
         if width > 1000:
-            beside = ev("""() => {
-              const s = document.getElementById('pocket').getBoundingClientRect();
-              const c = document.querySelector('.np-drawer')?.getBoundingClientRect();
-              return !!(c && c.width && s.right <= c.left + 1 && s.left >= 0);
-            }""")
-            check("with both open on desktop, Scout stands to the left of the planting card", beside)
+            # measured against where the card comes to rest: while it still slides in from the right it stands clear of anything
+            BESIDE = """sel => {
+              const s = document.getElementById('pocket').getBoundingClientRect(), c = [...document.querySelectorAll(sel)].find(x => x.offsetParent);
+              return !!c && s.left >= 0 && s.right <= c.offsetParent.getBoundingClientRect().left + c.offsetLeft;
+            }"""
+            def beside(card):
+                try:
+                    page.wait_for_function(BESIDE, arg=card, timeout=5000)
+                except Exception:
+                    return False
+                return True
+            check("with both open on desktop, Scout stands to the left of the planting card", beside('.np-drawer'))
+            ev("LRFApp.select(null)")
+            ev("id => LRFApp.select({ type: 'planting', id })", p2["pid"])
+            check("another planting picked while Scout is open: its card isn't covered either", beside('.np-drawer'))
+            ev("id => { LRFApp.setView('timeline'); LRFApp.select({ type: 'planting', id }); }", p1["pid"])
+            check("on the Timeline too, Scout stands to the left of the card", beside('#tlSide'))
+            ev("id => { LRFApp.setView('map'); LRFApp.select({ type: 'planting', id }); }", p1["pid"])
+            check("back on the Map, Scout stands beside the card again", beside('.np-drawer'))
             page.wait_for_timeout(350)
             clear_map = ev("""bid => {
               const s = document.getElementById('pocket').getBoundingClientRect();

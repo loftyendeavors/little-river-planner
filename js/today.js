@@ -275,8 +275,8 @@
       return root.LRFTodayAsked.block(ts, { title: `${Desk().verb(t)} ${root.LRFScoutGuide.about(ts).what}`, n: askedSum(ts).join(' '), where: rest > 1 ? `${names.slice(0, 2).join(', ')} and ${num(rest)} more` : list(names), late });
     }
     const crop = t.id === 'out' || !t.line.variety || t.line.name.toLowerCase().includes(short(t).toLowerCase()) ? '' : short(t), place = askedPlace(t);
-    const cells = t.sow && t.id !== 'direct' ? root.LRFTrayMapView.traysFor([t.key], 0)?.cells : 0;
-    return root.LRFTodayAsked.block(ts, { title: nameOf(t), n: amountOf(t).filter(Boolean).join(' '), of: cells ? `of ${num(cells)} cells` : crop ? `of ${root.LRFScoutGuide.cropOf(t)}` : '', where: cells && crop ? `${crop} for ${place}` : place, late });
+    const cells = t.sow && t.id !== 'direct' ? root.LRFTrayMapView.traysFor([t.key], 0)?.cells : 0, beds = Desk().beds(t);
+    return root.LRFTodayAsked.block(ts, { title: nameOf(t), n: amountOf(t).filter(Boolean).join(' '), of: cells ? `of ${num(cells)} cells` : crop ? `of ${root.LRFScoutGuide.cropOf(t)}` : '', where: cells && crop ? `${crop} for ${place}` : place, late, bed: beds.length === 1 ? beds[0] : null });
   }
   const lineData = t => ({ line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' });
   function rowEl(t, m, next) {
@@ -289,13 +289,16 @@
         small ? (next ? h('span.np-do-how', cap(dayWord(t.due, m.now))) : null) : h('span.np-do-how', next ? cap(dayWord(t.due, m.now)) : [late ? lateTag(late) : null, marks.filter(x => !late || x.look).slice(0, 1).map(x => markEl(late ? { ...x, share: null } : x))]), small ? null : P.icon('more')),
       m.said && m.said.key === t.key ? h('p.np-hot', { role: 'status', dataset: { hook: 'tasks-said' } }, h('b', m.said.word), ` ${m.said.text}`) : null);
   }
-  /** A done job: when, and the way back. */
-  function doneEl(t, m, inDay) {
-    const skipped = t.state === 'skipped', when = t.on === m.now ? 'today' : dayWord(t.on, m.now), by = root.LRFCrewToday.did(t);
+  /** A done job: when, and the way back. `press`: one of the presses that recorded it, where there was more than one (pressesOf). */
+  function doneEl(t, m, inDay, press) {
+    const skipped = t.state === 'skipped', when = t.on === m.now ? 'today' : dayWord(t.on, m.now), by = root.LRFCrewToday.did(t, press), went = skipped ? null : Desk().wentIn(t, press), some = went ? `${num(went.n)} of ${num(went.of)} plants` : '';
+    const says = by ? [press && press.place, some, byWords(by)].filter(Boolean).join(', ') : App.crew ? `${skipped ? 'Skipped, ' : ''}${Crew().where(t)}` : press ? [press.place, some].filter(Boolean).join(', ') : inDay ? `${skipped ? 'Skipped, ' : ''}${some ? `${some}, ` : ''}${underOf(t)}` : `${skipped ? 'Skipped' : cap(Desk().past(t))} ${when}${some ? `, ${some}` : ''}`;
     return h('div.np-do', { dataset: lineData(t) }, h('span.np-did', { 'data-skipped': skipped }, skipped ? null : P.icon('tick')),
-      h('span.np-do-open', P.tile(thumb(t.line)), h('span.np-do-name', h('b', nameOf(t)), h('small', by ? byWords(by) : App.crew ? `${skipped ? 'Skipped, ' : ''}${Crew().where(t)}` : inDay ? `${skipped ? 'Skipped, ' : ''}${underOf(t)}` : `${skipped ? 'Skipped' : cap(Desk().past(t))} ${when}`))),
-      App.crew && !by?.own ? null : act('Undo', { act: 'tick', hook: 'tasks-undo' }, { label: `Undo: ${nameOf(t)}` }));
+      h('span.np-do-open', P.tile(thumb(t.line)), h('span.np-do-name', h('b', nameOf(t)), h('small', says))),
+      App.crew && !by?.own ? null : act('Undo', press ? { act: 'back', ids: JSON.stringify(press.items.map(i => i.id)), hook: 'tasks-undo' } : { act: 'tick', hook: 'tasks-undo' }, { label: `Undo: ${nameOf(t)}${press ? `, ${press.place}` : ''}` }));
   }
+  /** The lines of done jobs: one a job, and one a press where a job was recorded by several, so that each goes back by itself. */
+  const doneEls = (list, m, inDay) => list.flatMap(t => Desk().pressesOf(t)?.map(x => doneEl(t, m, inDay, x)) || [doneEl(t, m, inDay)]);
   const byWords = x => `${x.own ? 'You' : x.name}, ${x.waits ? 'kept on this phone' : x.at}`;
   /** A job of a house or a field: the greenhouse season's, one a farm walk left, a leak to mend. One with `opens` is answered on a page of its own. */
   function houseEl(t) {
@@ -325,7 +328,7 @@
   /** What the list holds: { rows, foot }. */
   function listOf(m, sums, work) {
     const chosen = work && sums.find(x => x.id === work), many = m.late.length > LATE_SHOWN && m.own.length > 0, onTop = many ? [] : m.late, rows = [];
-    if (work === 'done') rows.push(m.done.map(t => doneEl(t, m)));
+    if (work === 'done') rows.push(doneEls(m.done, m));
     else if (chosen) {
       const field = chosen.rows.filter(t => t.half === 'field');
       rows.push(chosen.rows.filter(t => t.half !== 'field').map(t => rowEl(t, m)), field.length ? areasEl(field, m) : null);
@@ -338,13 +341,13 @@
       rows.push(onTop.filter(stands).map(t => rowEl(t, m)), m.own.filter(stands).map(t => rowEl(t, m)), house.map(houseEl));
       if (left.length) rows.push(h('p.np-do-rest', { dataset: { hook: 'tasks-left' } }, 'Left for later'), left.map(t => rowEl(t, m)));
       if (!m.live && !m.later) {
-        rows.push(m.done.map(t => doneEl(t, m)));
+        rows.push(doneEls(m.done, m));
         if (m.unsown) rows.push(h('p.np-do-rest', { dataset: { hook: 'tasks-missed' } }, `${jobs(m.unsown)} of that day ${m.unsown === 1 ? 'was not done, and is' : 'were not done, and are'} on Today.`));
       } else {
         const [far] = large() ? weekOn(m) : [], next = m.next.filter(t => !far || t.due < far.due).slice(0, Math.max(0, FULL_LIST - n));   // next week's jobs have a card of their own under the list there
         if (next.length) rows.push(restLine('Next'), next.map(t => rowEl(t, m, true)));
         if (m.held?.length) rows.push(restLine('On hold'), m.held.map(t => rowEl(t, m)));
-        const did = [...m.done.map(t => doneEl(t, m)), ...m.house.filter(t => t.done).map(houseEl)];
+        const did = [...doneEls(m.done, m), ...m.house.filter(t => t.done).map(houseEl)];
         if (did.length) rows.push(h('button.np-do-fold', { type: 'button', 'aria-expanded': String(!!m.shown.day), dataset: { act: 'fold', half: 'day', hook: 'tasks-done-fold' } }, `${num(did.length)} done${m.live ? ' today' : ''}`, P.icon('down')), m.shown.day ? did : null);
       }
       if (m.earlier.length) rows.push(h('button.np-do-fold', { type: 'button', dataset: { act: 'earlier', hook: 'tasks-earlier' }, title: 'Work of plantings dated before this plan’s year, not recorded here. Open it to record it, skip it or leave it.' },
@@ -412,10 +415,25 @@
     const kept = Desk().picked(t.key);
     return places.some(x => x.id === kept) ? kept : places[0].id;
   };
-  /** Under More: a note, the seed used where it was not the plan's amount, and leaving the job out. */
-  function moreEl(t, m, go) {
+  /** The beds of a planting-out job, each slid along to where its plants end; under them what they are expected to give, and from when. */
+  function bedsEl(t, beds, go) {
+    const typed = { ...(Desk().typed(t.key) || {}) }, first = Desk().members(t).map(x => x.r.first).filter(x => x && !Number.isNaN(+x)).sort((a, b) => a - b)[0], gives = h('b', { role: 'status', dataset: { hook: 'tasks-plants-gives' } }), words = go.querySelector('span') || go;
+    const read = () => {
+      const r = Desk().wentRead(t, typed);
+      gives.textContent = r.gives;
+      words.textContent = r.same ? DONE.plant : r.n ? `${num(r.n)} planted out` : 'None went in';
+    };
+    read();
+    return h('div.np-job-beds', beds.map(x => root.LRFBedRow.control({ ...x, name: beds.length > 1 ? x.place : '', value: typed[x.id], change: n => {
+      typed[x.id] = n;
+      Desk().type(t.key, { ...typed });
+      read();
+    } })), h('p.np-bedrow-say', gives, first ? h('span', `first picked ${day(first)}`) : null));
+  }
+  /** Under More: a note, the seed used where it was not the plan's amount, and leaving the job out; and, where the card shows its bed instead, the season and the way to the Map. */
+  function moreEl(t, m, go, { season, pick } = {}) {
     const amount = t.sow ? Desk().amount(t.key) : null, on = m.more === t.key, isOut = t.id === 'out';
-    const door = h('button.np-more-line', { type: 'button', 'aria-expanded': String(on), dataset: { act: 'card-more', hook: 'tasks-card-more' } }, h('b', 'More'), h('span', isOut ? 'Add a note' : amount && amount.can ? 'Note, seed used, skip it' : 'Note, skip it'), P.icon(on ? 'up' : 'right'));
+    const door = h('button.np-more-line', { type: 'button', 'aria-expanded': String(on), dataset: { act: 'card-more', hook: 'tasks-card-more' } }, h('b', 'More'), h('span', isOut ? 'Add a note' : amount && amount.can ? 'Note, seed used, skip it' : season ? 'Its season, note, skip it' : 'Note, skip it'), P.icon(on ? 'up' : 'right'));
     if (!on) return door;
     const note = h('input.np-input', { type: 'text', maxLength: 400, placeholder: 'Add a note', value: Desk().says(t).note, 'aria-label': `Note for ${nameOf(t)}`, dataset: { note: t.key, hook: 'tasks-note' } });
     let used = null;
@@ -435,7 +453,7 @@
       read();
       used = h('label.np-used', h('b', `Seed used${amount.unit === 'g' ? ', grams' : ''}`), box, words);
     }
-    return [door, note, used, isOut ? null : act('Skip this job', { act: 'skip', hook: 'tasks-skip' })];
+    return [door, season, pick, note, used, isOut ? null : act('Skip this job', { act: 'skip', hook: 'tasks-skip' })];
   }
   const saidHow = t => Desk().handling(t).filter(Boolean).join(', ').replace(/(\d)–(\d)/g, '$1 to $2').replace(/ · /g, ', ');
   const partsOf = t => ({ name: nameOf(t), tile: big => P.tile(thumb(t.line), big) });
@@ -445,20 +463,20 @@
         go: act(t.sow ? 'Sown' : DONE[t.id], { act: 'done', hook: 'tasks-card-done' }, { look: 'go', big: true }), close: act('', { act: 'open', hook: 'tasks-card-close' }, { icon: 'close', label: 'Close' }) });
     }
     const late = lateOf(t, m), says = Desk().says(t), load = !t.sow && Desk().carried(t), seed = Desk().seed(t, m.stock), short = shortOf(t, m), place = placeEl(t), small = phone(), l = t.line;
-    const pics = t.sow && !small ? root.LRFTrayMapView.lineTrays(t.key, { live: true }) : null, isOut = t.id === 'out', next = isOut ? Desk().after(t) : '';
+    const pics = t.sow && !small ? root.LRFTrayMapView.lineTrays(t.key, { live: true }) : null, beds = Desk().beds(t), isOut = t.id === 'out', next = isOut ? Desk().after(t) : '';
     const go = act(t.sow ? 'Sown' : DONE[t.id], { act: 'done', hook: 'tasks-card-done' }, { look: 'go', big: true });
     const marks = [says.full || says.flag, ...says.notes, short ? `${Desk().amountText(short.short, short.unit)} short${short.jobs > 1 ? ` for the day’s ${num(short.jobs)} jobs of it` : ''}: ${Desk().amountText(short.have, short.unit)} on hand${short.ordered > 0 ? `, ${Desk().amountText(short.ordered, short.unit)} on order` : ''}` : seed && !seed.entered ? 'No seed is entered for it' : t.sow ? '' : Desk().short(t, m.stock)].filter(Boolean);
     return h('section.np-card.np-job-card', { role: small ? 'dialog' : null, 'aria-modal': small ? 'true' : null, 'aria-label': nameOf(t), dataset: { ...lineData(t), card: '1', hook: 'tasks-card' } },
       h('header', P.tile(thumb(t.line), true), h('p', h('b', nameOf(t)), h('small', isOut ? null : t.line.variety ? `${T.short(t.line.crop.name)}, ` : 'no variety chosen, ', place.words)), act('', { act: 'open', hook: 'tasks-card-close' }, { icon: 'close', label: 'Close' })),
       late ? h('p.np-hot', h('b', cap(late))) : null,
-      pics ? h('div.np-card-trays', pics, h('p', saidHow(t))) : h('p', [saidHow(t), next].filter(Boolean).join(', ')),
-      PutOff.bed(t), factsOf(t, m),
+      pics ? h('div.np-card-trays', pics, h('p', saidHow(t))) : beds.length ? bedsEl(t, beds, go) : h('p', [saidHow(t), next].filter(Boolean).join(', ')),
+      beds.length ? null : [PutOff.bed(t), factsOf(t, m)],
       marks.map((x, i) => h('p', { 'data-look': i === 0 && says.flag ? (says.full ? 'amb' : 'hot') : /short|no seed/i.test(x) ? 'hot' : null }, cap(x))), load ? load.where.map(x => h('p.np-mut', x)) : null,
       says.note && m.more !== t.key ? h('p', `“${says.note}”`) : null,
       m.said && m.said.key === t.key ? h('p.np-hot', { role: 'status', dataset: { hook: 'tasks-said' } }, h('b', m.said.word), ` ${m.said.text}`) : null,
       short ? h('div.np-two', l.variety && root.LRFSwap.choices(App.state.engine, l.variety.id).length ? act('Could stand in', { act: 'short-swap', variety: l.variety.id, hook: 'tasks-seed-short-swap' }) : null,
         act('Look at the seed', { act: 'short-stock', variety: l.variety ? l.variety.id : '', query: l.name, hook: 'tasks-seed-short-stock' })) : null,
-      root.LRFCrewNews.told(t), go, PutOff.keys(t, m), place.pick, h('div.np-card-more', moreEl(t, m, go)));
+      root.LRFCrewNews.told(t), go, PutOff.keys(t, m, beds.length > 0), beds.length ? null : place.pick, h('div.np-card-more', moreEl(t, m, go, beds.length ? { season: PutOff.bed(t), pick: place.pick } : {})));
   }
 
   // ── beside the work ──
@@ -531,13 +549,13 @@
   const FEW = 2;   // this many jobs of one kind stand each on their own line; more are one line that opens
   /** A day's jobs by the kind of work, in the order the totals have them. A kind with several jobs is one line, with what they add up to. */
   function kindsEl(m, k, rows, did) {
-    const line = t => (did ? doneEl(t, m, did === 'day') : rowEl(t, m));
+    const lines = list => (did ? doneEls(list, m, did === 'day') : list.map(t => rowEl(t, m)));
     return WORK.map(w => [w, rows.filter(t => workOf(t) === w[0])]).filter(x => x[1].length).map(([w, mine]) => {
-      if (mine.length <= FEW) return mine.map(line);
+      if (mine.length <= FEW) return lines(mine);
       const id = `week|${k}|${w[0]}`, on = !!m.shown[id], [n, words] = w[0] === 'sun' ? [mine.length, w[3]] : figureOf(w, mine), field = did ? [] : mine.filter(t => t.half === 'field'), names = cropsOf(mine);
       return h('div.np-wk-kind', { 'data-open': on }, h('button', { type: 'button', 'aria-expanded': String(on), dataset: { act: 'fold', half: id, hook: 'tasks-week-kind' } },
         stack(mine, 2), h('span', h('b', did ? recorded(mine, Desk().past(mine[0]).toLowerCase()) : `${num(n)} ${words}`), h('small', names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${num(names.length - 2)} more` : list(names))), P.icon('down')),
-        on ? h('div', mine.filter(t => !field.includes(t)).map(line), field.length ? areasEl(field, m) : null) : null);
+        on ? h('div', lines(mine.filter(t => !field.includes(t))), field.length ? areasEl(field, m) : null) : null);
     });
   }
   /** One day of the week: its name opens it as a page. */

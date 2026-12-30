@@ -335,6 +335,11 @@
       }
       return null;
     }
+    /** The plants the grower counted as set out, where that isn't what the spacing plans; null for a full stand. The bed, the seed and the days stay the plan's. */
+    function setOut(p) {
+      const n = doneOf(p, 'field') ? (lastWorkRecord(p, 'field') || {}).plants : null;
+      return Number.isInteger(n) && n >= 0 ? n : null;
+    }
     /** Physical tray row position locked when a tray/rockwool sowing was recorded (#678). */
     function recordedTraySlot(p) {
       if (!doneOf(p, 'sow')) return null;
@@ -2908,7 +2913,7 @@
       const saved = variety(p.varietyId), v = saved && saved.cropId === p.cropId ? saved : null, env = liveTray ? '' : envOf(r.b);
       const fromV = !own && v && env ? listedYield('varieties', v.id, env) : null, fromC = !own && fromV == null && env ? listedYield('crops', p.cropId, env) : null, mine = fromV != null ? fromV : fromC;
       const basis = r.rack ? 'tray' : r.ct ? (p.yieldBasis === 'container' ? 'container' : 'plant') : c.yBasis === 'ft' && !r.tw ? 'ft' : 'plant';
-      const count = basis === 'tray' || basis === 'container' || basis === 'ft' ? r.len : r.plants;
+      const went = setOut(p), stood = basis === 'plant' || went === 0 ? went : null, count = stood != null ? stood : basis !== 'plant' ? r.len : r.plants;   // none set out gives nothing, by the foot too
       // A planting's own yield is a total, as it always was, and is worked out as it always was. A figure that follows the list is in
       // the crop's pattern: a total, or what is picked each week (then a longer harvest gives more, and a shorter one less).
       const pattern = liveTray ? 'spread' : rule.pattern || 'spread', weekly = pattern === 'weekly' && !own, nominal = nominalDays(c);
@@ -2922,7 +2927,7 @@
       const cell = fromC != null ? listedCell('crops', p.cropId, env) : null, scale = heldScale(cell, basis, r), soil = !r.tw && !r.ct && !r.rack, rowsFor = basis === 'ft' && cell && soil ? forRows(cell.rows) : null, inRowFor = basis === 'plant' && cell && soil ? forInRow(cell.inRow) : null;
       // a young stand gives its share of the list's yield; a yield of the planting's own is the grower's for that planting, and stands
       const age = own || liveTray ? null : standAge(p, r), young = age ? age.share / 100 : 1;
-      return { basis, count, per: each, mk, part: weekly ? 1 : part, units: count * each * mk * (weekly ? 1 : part) * young * scale, scale, ...(rowsFor ? { rowsFor, rowFeet: r.rows * r.physicalLength, perRowFt: each / rowsFor } : {}), ...(inRowFor ? { inRowFor } : {}), ...(age ? { age } : {}), unit: unitOf(c, v), set, own, price: priceOf(p, c, v),
+      return { basis, count, per: each, mk, part: weekly ? 1 : part, units: count * each * mk * (weekly ? 1 : part) * young * scale, scale, ...(rowsFor ? { rowsFor, rowFeet: r.rows * r.physicalLength, perRowFt: each / rowsFor } : {}), ...(inRowFor ? { inRowFor } : {}), ...(age ? { age } : {}), ...(stood != null ? { stood } : {}), unit: unitOf(c, v), set, own, price: priceOf(p, c, v),
         pattern: own && pattern === 'weekly' ? 'spread' : pattern, perWeek, nominal, by: own ? 'own' : fromV != null ? 'variety' : fromC != null ? 'crop' : 'default', keep: liveTray ? 0 : rule.keep || 0 };
     }
     /**
@@ -3099,7 +3104,7 @@
         const age = y.age ? standAge(p, r, start.getFullYear()) : null, young = age ? age.share / 100 : 1;
         const there = pickedDays(r, t.pattern) + ahead, days = t.days ? Math.min(t.days, there) : there, nominal = t.days || Math.max(1, r.expectedHarvestDays + ahead), weekly = t.pattern === 'weekly';
         const each = weekly ? t.yield * days / 7 : t.yield, cut = weekly ? 1 : clamp(days / Math.max(1, nominal), 0, 1), k = t.counted ? t.weighs : 1;
-        return { thing: t.id, name: t.name, from: t.from, basis: y.basis, count: y.count * part, per: each * k, mk: y.mk, part: cut, units: y.count * part * each * k * y.mk * cut * young, unit: t.unit, set: true, own: false,
+        return { thing: t.id, name: t.name, from: t.from, basis: y.basis, count: y.count * part, ...(y.stood != null ? { stood: y.stood } : {}), per: each * k, mk: y.mk, part: cut, units: y.count * part * each * k * y.mk * cut * young, unit: t.unit, set: true, own: false,
           price: t.price, pattern: t.pattern, perWeek: weekly ? t.yield * k : null, nominal, by: 'thing', keep: y.keep, first: start, last: addDays(start, Math.max(0, Math.min(days, r.harvestDays + ahead) - 1)), slice: part, ...(ahead ? { ahead } : {}), ...(t.before && r.harvestDays > 0 ? { asked: t.before } : {}), ...(age ? { age } : {}) };
       };
       const there = list.find(t => t.from === 'place' && t.place === env);
@@ -3351,7 +3356,7 @@
       varietiesOf: cropId => (S.varieties || []).filter(v => v.cropId === cropId && v.active !== false && !v.deleted).sort((a, b) => String(a.name).localeCompare(String(b.name))),
       bedOf, gardenOf, isTower, isRack, isCt, isSoilBed, isPool, spaceKind, capOf, capUnit, ctOf, ctDims, sites,
       heatedTraySpaces, benchRoom, coolRules, benchList, benchItems, benchDay, traysOn, liveSow, hardenDays: nsHarden, hardenOverride, raisedOutside, cratesOnBenches, carrierSize, potsPerCarrier, propOf, potUpDate, pottedFrom, hardenStart, potUpPlanned, hardenPlanned, outPlanned: plannedOutDate,
-      yieldOf, statedFor, perSaid, unitOf, priceOf, pickedOn, sellRule, sellVRule, harvestFor, thingsOf, soldOf, grownFor, givenOf, WEIGHED, COUNTED, PATTERNS, nominalDays, fieldPlantingWindow, gWindow, fieldSeasonFor, blackoutOverlapDays, isStandingCrop,
+      yieldOf, setOut, statedFor, perSaid, unitOf, priceOf, pickedOn, sellRule, sellVRule, harvestFor, thingsOf, soldOf, grownFor, givenOf, WEIGHED, COUNTED, PATTERNS, nominalDays, fieldPlantingWindow, gWindow, fieldSeasonFor, blackoutOverlapDays, isStandingCrop,
       aheadOf, standAge, standYear, youngFor, pickedFrom, pickingOn, pickWindows,
       sowingBatches, sowingOn, skippedStart, begun, offGround, shareTrays, sowingAsOf, engineForSowingOn, traySlotFor, keepTraySlots, base: baseOf,
       plantingsIn, planting: id => plantingById.get(id),
