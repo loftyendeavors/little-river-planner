@@ -105,7 +105,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1381 | Loose ends, Find, Print and the small windows. All in but Loose ends' other questions answering by themselves (planting in an open bed and the last picking day do: #1676, #1683) | nothing | |
 | #1378 | Which bed: finds in the fields marked on the Map's own beds | what #1551 shows is missing | |
 | #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | figures for about 100 crops | |
-| #1384 | Seed packets by photo | the owner's 20 photos, #1092 | |
+| #1384 | Seed packets by photo: the codes are read; what is printed beside them (batch, germination, year) is left | the owner's 20 photos, #1092 | |
 
 ### Rules for every page
 

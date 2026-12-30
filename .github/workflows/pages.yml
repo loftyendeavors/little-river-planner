@@ -223,7 +223,7 @@ jobs:
       - name: Gather only what the page loads
         if: steps.which.outputs.go == 'true'
         env:
-          SERVE: index.html privacy.html manifest.webmanifest sw.js deployed-commit.txt LICENSE css js fonts icons pictures
+          SERVE: index.html privacy.html manifest.webmanifest sw.js deployed-commit.txt LICENSE css js fonts icons pictures readers
         run: |
           set -eu
           out="$RUNNER_TEMP/site"; rm -rf "$out"; mkdir -p "$out"

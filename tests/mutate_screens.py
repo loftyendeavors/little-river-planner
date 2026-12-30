@@ -11,7 +11,7 @@ from pathlib import Path
 repo, scratch, tests, oldroot = [Path(x).resolve() for x in sys.argv[1:5]]
 backup = sys.argv[5]
 mode = sys.argv[6] if len(sys.argv) > 6 else "page"; words = [w.lower() for w in sys.argv[7:]]
-PAGE = ["index.html", "sw.js", "manifest.webmanifest", "css", "js", "fonts", "icons"]
+PAGE = ["index.html", "sw.js", "manifest.webmanifest", "css", "js", "fonts", "icons", "readers"]
 
 def rule(text):
     def put(site, said):
