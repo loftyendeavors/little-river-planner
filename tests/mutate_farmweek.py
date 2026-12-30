@@ -683,7 +683,7 @@ faults = {
         ("of two squeezes in a day the one the record lists last is read", "farmcore.js", " || (Date.parse(a.at) || 0) - (Date.parse(b.at) || 0);", ";", "a valve run after the walk"),
         ("water lost to a leak is counted after a squeeze", "farmcore.js", "day.runs.filter(r => !lostWater(book, zoneId, r.at, tz))", "day.runs", "leak repair day credits only water"),
         ("#1375 the day the forecast is read on has no high", "farmweek.js", "dayMap.get(d)?.highF ?? Math.max(", "dayMap.get(d)?.highF ?? Math.min(-Infinity, ", "the hourly forecast holds later vents"),
-        ("#1375 the week's own move is not handed on", "farmweek.js", "m.week === kept.week) || null", "false) || null", "a house given its move keeps it"),
+        ("#1375 the week's own move is not handed on", "farmweek.js", "moves.find(m => m.week === kept.week)", "null", "a house given its move keeps it"),
     ],
     # #1011: one steering move a house a week. The joined-up check (one_move_test.cjs) and the engine's own lines.
     "move": [
@@ -760,6 +760,9 @@ faults = {
         ("#1375 a second move comes when the heat has passed", "farmcore.js", "[wanted, standing, ...ways]", "[wanted, ...ways]", "only the heat still ahead"),
         ("#1375 a given move stands though it is ruled out", "farmcore.js", "[wanted, standing, ...ways].find(w => w && !w.ruledOut)", "(standing || [wanted, ...ways].find(w => w && !w.ruledOut))", "only the heat still ahead"),
         ("#1375 a cucumber's warm days ignore the heat ahead", "farmcore.js", "        off: c => settlingReason(c) || hotHouseReason(c) || heatAheadReason(c)\n      }\n    ],\n    /* The plants' own speed.", "        off: c => settlingReason(c) || hotHouseReason(c)\n      }\n    ],\n    /* The plants' own speed.", "heat ahead holds every way"),
+        ("#1375 a yes later in the week sets the move's start back to Monday", "farmcore.js", "given: input.given && input.given.on <= probeDate ? input.given : null,", "", "#1178 rule 5"),
+        ("#1375 a yes makes a bright day before it a skipped one", "farmcore.js", "!(first === standing && given.on <= brightDayObj.date)", "first !== standing", "a second walk in a hot spell"),
+        ("#1375 once the heat has gone the bright day before a yes was skipped", "farmcore.js", "some(w => !w.ruledOut || w.ruledOut === heatAheadReason(ctx))", "some(w => w.ruledOut && w.ruledOut === heatAheadReason(ctx))", "a second walk in a hot spell"),
         ("#1375 a bright day gone by is taken for a skipped one", "farmcore.js", "if (!earlierCovered || unsureBegun)", "if (!earlierCovered)", "a second walk in a hot spell"),
         ("#702 a yes is written earlier than the answer it follows", "advicelog.js", "fate, to: minutes(length), at: stampAfter(last, at) }", "fate, to: minutes(length), at }", "#702 two devices approve"),
     ],

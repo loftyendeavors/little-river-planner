@@ -1879,7 +1879,7 @@ t('later vents wait while the days ahead are forecast to reach the house’s lim
 t('only the heat still ahead of the next Monday walk holds later vents (#1375)', () => {
   assert.deepStrictEqual(laterVents(heatMove({ '2027-07-04': 84, '2027-07-05': 91 })), ['days', ''], 'the next walk judges its own Monday');
   assert.deepStrictEqual(laterVents(heatMove({ '2027-06-29': 91, [JUL01]: 79 }, { asOf: '2027-06-30' })), ['days', ''], 'Tuesday’s heat is over by Wednesday');
-  const given = { id: 'drier', crop: 'tomato', dir: 1 };
+  const given = { id: 'drier', crop: 'tomato', dir: 1, on: JUN28 };
   assert.strictEqual(heatMove({ '2027-06-29': 91, [JUL01]: 79 }, { asOf: '2027-06-30', given }).first.id, 'drier', 'a house given its one move keeps it for the week');
   assert.strictEqual(heatMove({ '2027-06-29': 91, [JUL01]: 79 }, { asOf: '2027-06-30', given, soilFeel: 'dry' }).first.id, 'days', 'and only while that move is open');
 });
@@ -1893,10 +1893,13 @@ t('heat ahead holds every way that warms a house by day, at the limit of its own
 });
 t('a second walk in a hot spell never counts a bright day as skipped when only the newest forecast says the move began before it (#1375)', () => {
   const WED = '2027-06-30', [last, mon, wed] = tomatoWalks(1, [JUN21, JUN28, WED]);
-  const second = (light, more = {}) => F.houseMove({ ...more, engine: eng, gardenId: A, date: WED, asOf: WED, checkin: wed, checkins: [last], sameWeek: [mon], houseAir: { highF: 82 },
-    forecast: { days: [{ date: JUN28, light: 'mixed', highF: 78 }, { date: '2027-06-29', light, highF: 80 }, { date: WED, light: 'mixed', highF: 80 }, { date: JUL01, light: 'bright', highF: 84 }, { date: '2027-07-03', light: 'mixed', highF: 91 }] } }).first;
+  const second = (light, more = {}) => F.houseMove({ engine: eng, gardenId: A, date: WED, asOf: WED, checkin: wed, checkins: [last], sameWeek: [mon], houseAir: { highF: 82 },
+    forecast: { days: [{ date: JUN28, light: 'mixed', highF: 78 }, { date: '2027-06-29', light, highF: 80 }, { date: WED, light: 'mixed', highF: 80 }, { date: JUL01, light: 'bright', highF: 84 }, { date: '2027-07-03', light: 'mixed', highF: 91 }] }, ...more }).first;
   assert.deepStrictEqual([second('bright').id, second('bright').lands.days, second('bright').lands.earlierUnknown], ['drier', [], true]);
-  assert.deepStrictEqual(second('bright', { given: { id: 'drier', crop: 'tomato', dir: 1 } }).lands.days, ['2027-06-29'], 'the week’s record says it began on Monday');
+  assert.deepStrictEqual(second('bright', { given: { id: 'drier', crop: 'tomato', dir: 1, on: JUN28 } }).lands.days, ['2027-06-29'], 'the week’s record says it began on Monday');
+  const late = { id: 'drier', crop: 'tomato', dir: 1, on: WED };
+  assert.deepStrictEqual(second('bright', { given: late }).lands, second('bright').lands, 'approved on Wednesday, Tuesday was not its day');
+  assert.deepStrictEqual([second('bright', { given: late, forecast: { days: [JUN28, '2027-06-29', WED, JUL01].map((date, i) => ({ date, light: i === 1 ? 'bright' : 'mixed', highF: 79 })) }, sameWeek: [], checkin: mon, date: JUN28 }).lands.earlierUnknown], [true], 'nor once the heat has gone');
   assert.deepStrictEqual([second('dull').id, second('dull').lands.days], ['drier', [JUL01]], 'no bright day has gone by, so there is nothing to ask');
 });
 

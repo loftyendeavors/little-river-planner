@@ -1031,7 +1031,8 @@
     const gardenRanges = isRow(opts.tissueRanges) && isRow(opts.tissueRanges[gardenId]) ? opts.tissueRanges[gardenId] : null;
     const tissueRanges = leafInfo.tissues.length ? (gardenRanges || flatRanges || opts.ranges) : undefined;
     const moves = K.movesGiven(book, gardenId, kept.season);
-    const given = moves.find(m => m.week === kept.week) || null;
+    const own = moves.find(m => m.week === kept.week);
+    const given = own ? { ...own, on: farmDay(kept.season.find(rec => rec.week === kept.week).intent.at) } : null;
     const pastMoves = moves.filter(m => m.week < kept.week);   // the whole season's: a move that failed weeks ago is still out
     const lab = W.houseLabSummary(seen, gardenId, eng.plan, { asOf: day });
     const since = labsSince(ctx, gardenId, day);
