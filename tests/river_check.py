@@ -725,11 +725,17 @@ def run(browser, width):
               p1["variety"] in page.locator('[data-hook="scout-subject"]').inner_text(),
               page.locator('[data-hook="scout-subject"]').inner_text())
         if width > 1000:
-            beside = ev("""() => {
+            # Scout moves aside once the card is open, so the place is waited for.
+            BESIDE = """() => {
               const s = document.getElementById('pocket').getBoundingClientRect();
               const c = document.querySelector('.np-drawer')?.getBoundingClientRect();
               return !!(c && c.width && s.right <= c.left + 1 && s.left >= 0);
-            }""")
+            }"""
+            try:
+                page.wait_for_function(BESIDE, timeout=5000)
+            except Exception:
+                pass
+            beside = ev(BESIDE)
             check("with both open on desktop, Scout stands to the left of the planting card", beside)
             page.wait_for_timeout(350)
             clear_map = ev("""bid => {
