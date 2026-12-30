@@ -331,6 +331,50 @@ def nothing_unsaid(chrome):
     phone.page.close()
 
 
+def put_right(chrome):
+    """A problem or a leak that is down already: said again it is moved, said beside another it is added, however it was put down."""
+    def down(phone):
+        row = phone.record()[A]
+        leaks = phone.page.evaluate("day => LRFWalkLog.walks(LRFApp.state.plan.lrfNext.waterFeed, 'g-house-a').filter(w => w.date === day).flatMap(w => Object.values(w.leaks || {}))", phone.day)
+        return sorted([(x['code'], s['bedId'][-1], s['spot']) for x in row.get('problems', []) for s in x['places']]
+                      + [('leak', x['bedId'][-1], x['spot'], x['kind']) for x in leaks if x['result'] == 'found'])
+
+    def walk(label, want, *said, thumb=None, then=(), before=FOUND, day=DAY):
+        phone = Phone(chrome, before=before, day=day)
+        phone.house(A)
+        heard = [phone.start(), *phone.talk(*said)]
+        for sel in thumb or ():
+            phone.press(sel)
+            if sel == NEXT:
+                heard.append(phone.says())
+        heard += phone.talk(*then)
+        got = down(phone)
+        check(label, got == sorted(want), [got, phone.at(), heard[-7:]])
+        phone.page.close()
+        return heard
+
+    spot = lambda bed: f'button[data-bed="house-a-{bed}"][data-spot="door"]'
+    new = ('lush', 'none', 'skip', 'balanced', 'better')
+    walk('"Beds 3 and 4" put right are two beds, and not another problem', [('thrips', '3', 'door'), ('thrips', '4', 'door')], *new, 'thrips in bed 2, south, a few', 'No, the thrips are in beds 3 and 4')
+    walk('"More" adds a place', [('thrips', '2', 'door'), ('thrips', '4', 'door')], *new, 'thrips in bed 2, south, a few', 'Actually, more thrips in bed 4', 'a few', 'south')
+    walk('A place is put right after a crop was looked at again', [('aphids', '4', 'door')], *new, 'aphids in bed 3, south, a few', 'nothing', 'yes', 'cherries lean', 'none', 'No, the aphids are in bed 4')
+    walk('A problem placed by thumb stands beside the next one said', [('aphids', '2', 'door'), ('thrips', '3', 'door')], *new, 'thrips', 'a few', thumb=[spot(3), NEXT], then=['Actually, I see aphids too, in bed 2', 'a few', 'south'])
+    walk('A problem placed by thumb is put right by its name', [('aphids', '4', 'door')], *new, 'aphids', 'a few', thumb=[spot(3), NEXT], then=['nothing', 'No, the aphids are in bed 4'])
+    several = walk('With several places and none of them said, all stand, and she says so', [('aphids', '1', 'door'), ('aphids', '3', 'door'), ('aphids', '4', 'door')], *new, 'aphids', 'a few', thumb=[spot(1), spot(3), NEXT],
+                   then=['nothing', 'No, the aphids are in bed 4', 'a few', 'south'])
+    check('What stands beside a place put right is said', any('stands as well' in x for x in several), several[-3:])
+    walk('A problem saved before is put right while another is being put down, and both are kept', [('aphids', '1', 'door'), ('thrips', '4', 'door')], *new, 'thrips in bed 2, south, a few', 'aphids', 'No, the thrips are in bed 4', 'a few', 'bed 1, south')
+    wet = {'before': LEAKING, 'day': '2027-05-13'}
+    first = ('lush', 'none', 'skip', 'balanced')
+    leak = ('leak', '3', 'door', 'tape')
+    walk('A leak put down with the problems is put right', [leak], *first, 'no leak', 'firm', 'dry', 'there’s a leak in bed 2, south', 'the tape', 'No, bed 3', **wet)
+    walk('and its kind as well', [('leak', '2', 'door', 'fitting')], *first, 'no leak', 'firm', 'dry', 'there’s a leak in bed 2, south', 'the tape', 'No, a fitting', **wet)
+    walk('A leak named again later is moved, and does not stand twice', [leak], *first, 'a leak in bed 2, south, the tape', 'firm', 'No, the leak is in bed 3', **wet)
+    walk('One more leak is another one', [('leak', '2', 'door', 'tape'), leak], *first, 'a leak in bed 2, south, the tape', 'firm', 'Actually, one more leak in bed 3', 'south', 'the tape', **wet)
+    walk('A leak that was moved can be moved again, and taken back whole', [('leak', '2', 'door', 'tape')], *first, 'a leak in bed 2, south, the tape', 'firm', 'No, the leak is in bed 3', 'No, the leak is in the middle', 'scratch that', 'scratch that', **wet)
+    walk('A leak in two beds is asked about', [leak], *first, 'no leak', 'firm', 'dry', 'a leak in beds 2 and 3, south', 'bed 3', 'the tape', **wet)
+
+
 def by_thumb_beside_her(chrome):
     phone = Phone(chrome)
     phone.house(A)
@@ -393,7 +437,7 @@ def the_rest(chrome):
 with sync_playwright() as pw:
     try:
         browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-        for part in (two_houses, every_page, nothing_unsaid, by_thumb_beside_her, small_and_quiet, the_rest):
+        for part in (two_houses, every_page, nothing_unsaid, put_right, by_thumb_beside_her, small_and_quiet, the_rest):
             try:
                 part(browser)
             except Exception as err:      # one part that stops is told by name, and the others still run

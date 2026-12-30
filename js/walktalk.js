@@ -215,7 +215,7 @@
   /** It was there and is dealt with: nothing to put down today. */
   const OVER = / (?:gone|fixed|mended|repaired|patched|replaced|treated|sprayed|cleared|cleaned) /;
   /** A problem beside the one that was named before it, not a better name for it. */
-  const ADDS = / (?:see|seeing|saw|seen|found|got|have|also|too|another|other|and|but|plus|theres|there are) /;
+  const ADDS = /^ and | (?:see|seeing|saw|seen|found|got|have|also|too|as well|another|other|but|plus|extra|additional|one more|some more|theres|there are) | (?:more|second) # /;
   const NAMES = [...Object.values(SIGN_AS), ...Object.values(PROBLEM_AS)].flat();
   /** "No thrips", "no longer limp": what follows a "no" without a pause is denied by it, and is not a word put right. */
   const NO_THING = new RegExp(` no (?:(?:more|new|real|big|signs? of|other) )*(?:longer|better|worse|more|less|good|different|idea|problems?|issues?|signs?|${NAMES.join('|')}) `);
@@ -326,10 +326,10 @@
       else return null;                                // named, and not on this house's list: asked again, never left out
     }
     if (!codes.length && !either.length) return null;
-    const where = place(said.rest, q, t);
+    const where = place(said.rest, q, t), adds = ADDS.test(t) || ADDS.test(said.rest);
     if (!where) return null;
-    if (either.length) return either.length === 1 && !codes.length ? { do: 'which', of: either[0], where, adds: ADDS.test(t) } : null;
-    return { do: 'find', codes: [...new Set(codes)], where, adds: ADDS.test(t) };
+    if (either.length) return either.length === 1 && !codes.length ? { do: 'which', of: either[0], where, adds } : null;
+    return { do: 'find', codes: [...new Set(codes)], where, adds };
   }
 
   // ── one page at a time ──
@@ -722,7 +722,7 @@
     miss: 'Sorry, I didn’t get that.', wait: 'I’ll wait. Press me to talk, or press an answer.', time: 'Take your time. Press me when you’re ready.', deaf: 'I can’t hear you here, so press the answers. I’ll keep asking.', stop: 'We’ll stop there.', saved: 'Saved.',
     back: 'Okay, back one.', skip: 'No stems, then.', scratch: 'I’ve taken that back.', nothing: 'There’s nothing to take back yet.', needs: 'That one needs an answer first.', unsaved: 'That isn’t saved yet. Look at the page.', later: 'Got it. I’ll put that down with the problems.',
     photo: 'I’ll need a photo for that.', unknown: 'I don’t know that one here.', change: 'What should I change? Say a crop and its word, or go back.', twice: 'Two valves water that bed. Press the one that leaks.', far: 'That’s a long way from the last one. Say it once more.', offer: 'Press the rows you did.',
-    noBed: 'That bed isn’t in this house.', dryBed: 'No valve here waters that bed.', noValve: 'I can’t put down a leak here. No valve waters these beds yet.', hands: 'Press what you need.', own: 'Going in needs a press.'
+    noBed: 'That bed isn’t in this house.', dryBed: 'No valve here waters that bed.', noValve: 'I can’t put down a leak here. No valve waters these beds yet.', stands: 'What was down before stands as well.', hands: 'Press what you need.', own: 'Going in needs a press.'
   };
 
   const STEM_SIZES = Array.from({ length: 33 }, (_, i) => 4 + i / 2);

@@ -1,7 +1,8 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The farm walk by voice (#1217): Scout asks what the page on screen asks, and an answer presses that page's own keys. So a walk said and a
  * walk pressed leave one record, saved in one way, and either can go on where the other stopped. What she asks and which words count is in
- * js/walktalk.js; the bar, her voice and the microphone are the day's jobs' own (js/scoutguide.js, host). Nothing here writes to the plan.
+ * js/walktalk.js; the bar, her voice and the microphone are the day's jobs' own (js/scoutguide.js, host). The one thing saved from here
+ * is the taking out of a leak that was put down in the wrong place, for which no page has a key.
  *
  * js/walkview.js tells of every page as it is drawn (page), of a page that changed by itself (moved), of a save that was refused (failed) and
  * of the walk's end (left). A page's step below is
@@ -11,7 +12,7 @@
  */
 (root => {
   'use strict';
-  const Walk = root.LRFWalkView, T = root.LRFWalkTalk, Finds = root.LRFWalkFinds;
+  const Walk = root.LRFWalkView, T = root.LRFWalkTalk, Finds = root.LRFWalkFinds, K = root.LRFWalkLog, App = root.LRFApp;
   const Guide = () => root.LRFScoutGuide, Bar = () => root.LRFRiverBar;
   const { kit } = Walk, { SAID } = T;
   const MISSES = 3, QUIET = 8;       // times she asks again what she didn't get; turns of nothing said, a quarter of a minute each, before she waits
@@ -146,9 +147,9 @@
     if (p.kind !== 'page') return;
     if (p.way < 0 && !on.then) Object.assign(on, { find: null, leak: null });   // the grower went back to look, and is not led forward again
     const mark = p.walk.mark();
-    const here = { id: p.id, name: p.name, house: p.house, mark, q: null, find: null };
+    const here = { id: p.id, name: p.name, house: p.house, mark, q: null, find: null, down: p.ctx ? countDown(p.ctx) : 0 };
     if (on.cur && on.cur.house !== p.house) leftOver();
-    if (on.cur?.house !== p.house) Object.assign(on, { cur: p.main ? here : { ...here, id: '' }, turns: [], prev: null, reviewed: false, summed: false, first: true, looks: {}, signs: {}, skim: new Set(), touched: '' });
+    if (on.cur?.house !== p.house) Object.assign(on, { cur: p.main ? here : { ...here, id: '' }, turns: [], prev: null, reviewed: false, summed: false, first: true, looks: {}, signs: {}, skim: new Set(), touched: '', lastPut: {} });
     else if (!p.main) return;
     else if (mark.made > on.cur.mark.made || (p.way > 0 && p.id !== on.cur.id)) {
       if (on.cur.id) on.turns.push(on.cur);
@@ -193,14 +194,40 @@
   }
   /** "No, lush": the answer before this one, given again, or else the last crop's word. False where the words are none to either. */
   const putRight = (text, sure) => findAgain(text) || lastAgain(text, sure) || cropAgain(text);
-  /** "No, the aphids are in bed 4", of a problem put down a while ago: what was put down since stands, and this one's place is changed on its own page. */
+  /** Where a problem, or a leak, is down today: [{ bedId, spot, much, kind, key, rec }], whether it was said or pressed. */
+  const placesDown = (ctx, code) => (code === 'leak'
+    ? Object.entries(ctx.walk?.leaks || {}).filter(([, row]) => row?.result === 'found').map(([key, row]) => ({ ...row, key }))
+    : Object.values(ctx.walk?.problems || {}).filter(row => row?.code === code).flatMap(row => K.placesOf(row).map(x => ({ ...x, much: row.severity }))));
+  const countDown = ctx => ['leak', ...new Set(Object.values(ctx.walk?.problems || {}).map(row => row?.code).filter(Boolean))].reduce((n, code) => n + placesDown(ctx, code).length, 0);
+  /**
+   * The place a problem that is down gets put right from: the last one said, or the only one there is. With several, and none of them said, nobody
+   * can tell which was meant: then `wrong` is null and they all stand. rest: whether others stand beside it, which the grower is told.
+   */
+  function placeToChange(ctx, code) {
+    const down = placesDown(ctx, code), last = on.lastPut[code];
+    const isAt = where => where.beds && where.spots && where.beds.every(id => where.spots.every(spot => down.some(x => x.bedId === id && x.spot === spot)));
+    if (last && isAt(last)) return { wrong: last, rest: down.length > last.beds.length * last.spots.length };
+    const [only] = down;
+    return down.length === 1 && only.bedId && only.spot ? { wrong: { beds: [only.bedId], spots: [only.spot], much: only.much, kind: only.kind }, rest: false } : { wrong: null, rest: down.length > 0 };
+  }
+  /** "No, the aphids are in bed 4", of a problem that is down: what was put down since stands, and this one's place is changed on its own page. */
   function findAgain(text) {
-    const r = at.main && T.hear({ ...on.q, page: 'new', before: false }, text);
-    if (r?.do !== 'find' || r.adds || r.codes.length > 1 || !Object.keys(r.where).length) return false;
-    const was = on.turns.findLast(x => x.find?.code === r.codes[0]);
-    if (!was || was === lastAsked()) return false;
+    if (!at.ctx) return false;
+    const r = T.hear({ ...on.q, ...house(at), page: 'new', before: false }, text);
+    if (r?.do !== 'find' || r.adds || r.codes.length > 1 || !(r.where.beds || r.where.spots)) return false;
+    const [code] = r.codes, last = lastAsked(), midway = !at.main && (on.find || on.leak);
+    if (!at.main && !midway) return false;
+    if (midway ? (on.find?.code || 'leak') === code : (last?.find?.code || (last?.leak && 'leak')) === code) return false;   // the one just put down is taken back and given again
+    if (code === 'leak' && on.q.page === 'leaks') return false;
+    if (!placesDown(at.ctx, code).length) return false;
+    const { wrong, rest } = placeToChange(at.ctx, code), change = { ...r, where: { ...wrong, ...r.where }, instead: wrong, rest };
+    if (midway) {
+      on.finds.push({ ...waiting(at, code, change.where, homeOf(at)), instead: wrong, rest });
+      again(SAID.later);
+      return true;
+    }
     skimFrom('new');
-    found(at, { ...r, where: { ...was.find.where, ...r.where }, instead: was.find.where });
+    found(at, change);
     return true;
   }
   function cropAgain(text) {
@@ -232,20 +259,25 @@
     // another problem beside the one that is down already is put down after it, and never in its place
     const other = T.hear({ ...q, page: 'new' }, text);
     if (other?.do === 'which' || (other?.do === 'find' && isBeside(other, last, sure))) return false;
-    if (last.find && !fits(r, q.page)) {     // "no, bed 3", of a problem already put down: the rest of it stands
+    if (last.leak && q.page === 'new') {     // a leak put down with the problems
+      const place = T.hear({ ...q, page: 'lwhere' }, text), kind = T.hear({ ...q, page: 'lkind' }, text);
+      const where = r?.do === 'find' ? r.where : place?.do === 'place' ? place.where : {};
+      if (Object.keys(where).length || kind?.do === 'answer') r = { do: 'find', codes: ['leak'], where: { ...last.leak.where, ...where, kind: kind?.v || last.leak.kind } };
+    } else if (last.find && !fits(r, q.page)) {     // "no, bed 3", of a problem already put down: the rest of it stands
       const place = T.hear({ ...q, page: 'where' }, text);
       r = place?.do === 'place' ? { do: 'find', codes: [last.find.code], where: { ...last.find.where, ...place.where } } : null;
-    } else if (last.leak && !fits(r, q.page)) {
+    } else if (last.leak) {
       const place = T.hear({ ...q, page: 'lwhere' }, text), kind = T.hear({ ...q, page: 'lkind' }, text);
-      if (place?.do === 'place' || kind?.do === 'answer') r = { do: 'answer', v: 'found', where: { ...last.leak.where, ...place?.where }, kind: kind?.v || last.leak.kind };
+      if (!fits(r, q.page) && (place?.do === 'place' || kind?.do === 'answer')) r = { do: 'answer', v: 'found', where: { ...last.leak.where, ...place?.where }, kind: kind?.v || last.leak.kind };
+      else if (r?.v === 'found') r = { ...r, where: { ...last.leak.where, ...r.where }, kind: r.kind || last.leak.kind };
     } else if (last.find && r?.do === 'find') r = { ...r, where: { ...last.find.where, ...r.where } };
     if (!fits(r, q.page)) return false;
     rewindTo(last, { id: last.id, q: last.q, r });
     return true;
   }
   /** A problem named after one was put down stands beside it. In its place come the same one with its place put right, a bare name ("no, aphids"), and what the grower "meant". */
-  function isBeside(r, { leak, find: down }, sure) {
-    if (!leak && !down) return false;
+  function isBeside(r, { leak, find: down, down: before }, sure) {
+    if (!leak && !down) return !sure && countDown(at.ctx) > before && (Boolean(r.adds) || Object.keys(r.where).length > 0);   // put down by pressing
     const same = r.codes.every(x => x === (leak ? 'leak' : down.code));
     if (leak && !same) return true;
     return !sure && (Boolean(r.adds) || (!same && Object.keys(r.where).length > 0));
@@ -302,7 +334,7 @@
       stop: () => finish(),
       wait: () => wait(SAID.time),
       unsure: () => wait(SAID.time),
-      repeat: () => ask(q),
+      repeat: () => ask(q.change ? { ...q, change: false } : q),
       back,
       scratch,
       next: () => (q.page === 'review' || !green() || green().disabled || !at.main || !answered(q) ? again(SAID.needs) : go()),
@@ -311,7 +343,11 @@
         return photo ? press(photo) : miss();
       },
       what: () => again(r.say || (at.ctx ? T.tellProblem(kit.findName(at.ctx, r.code), kit.findSay(at.ctx, r.code)) : SAID.unknown)),
-      fix: () => putRight(r.text, r.sure) || take(r.mine || T.hear({ ...q, before: false }, r.text), text, whole)
+      fix: () => {
+        if (putRight(r.text, r.sure)) return;
+        const mine = r.mine || T.hear({ ...q, before: false }, r.text);
+        take(mine && { ...mine, fix: true }, text, whole);
+      }
     }[r.do];
     if (word) return word();
     on.misses = 0;
@@ -389,8 +425,9 @@
   /** A problem was named: it is put down first, and the others said with it after it. */
   function found(p, r) {
     if (r.do === 'which') return ask({ ...on.q, between: r.of, where: r.where, adds: r.adds });
-    const adds = r.adds || (on.q.between && on.q.adds), where = { ...(on.q.between ? on.q.where : {}), ...r.where }, home = homeOf(p), named = r.codes.map(code => ({ ...waiting(p, code, { ...where }, home), instead: r.instead }));
-    if (on.find && adds) {                         // seen beside the one that is being put down: that one first
+    const adds = r.adds || (on.q.between && on.q.adds), where = { ...(on.q.between ? on.q.where : {}), ...r.where }, home = homeOf(p), named = r.codes.map(code => ({ ...waiting(p, code, { ...where }, home), instead: r.instead, rest: r.rest }));
+    const other = !r.fix && Object.keys(r.where).length > 0 && !r.codes.includes(on.find?.code);
+    if (on.find && (adds || other)) {                         // seen beside the one that is being put down: that one first
       on.finds.push(...named);
       on.q = factsOf(p);
       return again(SAID.later);
@@ -415,7 +452,8 @@
       return false;
     }
     if (on.find.code === 'leak' && el.dataset.problem) {
-      on.leak = { where: on.find.where };
+      const { where, instead, rest } = on.find;
+      on.leak = { where, kind: where.kind, instead, rest };
       on.find = null;
     }
     press(el);
@@ -428,6 +466,15 @@
   function markBeds(ids, spots, instead) {
     if (instead) for (const id of instead.beds) for (const spot of instead.spots) if (!ids.includes(id) || !spots.includes(spot)) set(spotKey(id, spot), false);
     for (const id of ids) for (const spot of spots) set(spotKey(id, spot));
+  }
+
+  /** A leak put right: the one in the wrong place goes as the right one is put down. One that a helper may not take out stands, and that is said. */
+  function takeOutLeak(ctx, leak) {
+    if (!leak) return;
+    const { instead, rest } = leak, wrong = instead && placesDown(ctx, 'leak').findLast(x => instead.beds.includes(x.bedId) && instead.spots.includes(x.spot));
+    const free = wrong && (!App.crew || App.crew.mine(wrong.rec));
+    if (free) ctx.save(() => K.remove(ctx.book, ctx.house.id, ctx.day, 'leaks', wrong.key), 'Leak taken out', () => {});
+    if (rest || (wrong && !free)) tell(SAID.stands);
   }
 
   const STEPS = {
@@ -521,6 +568,8 @@
           else press(does('back'));
           return true;
         }
+        if (where.beds?.length > 1) delete where.beds;       // a leak is in one bed: which of them is asked
+        if (where.spots?.length > 1) delete where.spots;
         if (where.beds && !where.beds.some(id => beds.some(b => b.id === id))) {
           delete where.beds;
           tell(SAID.dryBed);
@@ -558,6 +607,8 @@
         press(find(`[data-kind="${r.v}"]`));
         tell(T.word('lkind', r.v));
         Object.assign(on.cur.leak ||= { where: {} }, { kind: r.v });
+        takeOutLeak(p.ctx, on.leak);
+        on.lastPut.leak = { ...on.cur.leak.where, kind: r.v };
         on.leak = null;
         go();
       }
@@ -634,11 +685,13 @@
         ask({ ...factsOf(p) });
       },
       put(p, where) {
-        const { code, instead } = finding(), q = factsOf(p);
+        const { code, instead, rest } = finding(), q = factsOf(p);
         markBeds(where.beds, where.spots, instead);
         if (where.sample) set(does('sample'));
         tellFind(p, T.placeWord(labelsOf(where.beds, q), where.spots));
+        if (rest) tell(SAID.stands);
         on.cur.find = { code, where: { ...where } };
+        on.lastPut[code] = { ...where };
         on.find = null;
         go();
         return true;
@@ -902,7 +955,7 @@
   };
   async function start() {
     root.LRFScoutDay.prepare();
-    const mine = on = { ctl: null, told: [], note: '', turns: [], cur: null, prev: null, then: null, skim: new Set(), finds: [], find: null, leak: null, rows: null, way: null, looks: {}, signs: {}, q: null, misses: 0, quiet: 0, first: true };
+    const mine = on = { ctl: null, told: [], note: '', turns: [], cur: null, prev: null, then: null, skim: new Set(), finds: [], lastPut: {}, find: null, leak: null, rows: null, way: null, looks: {}, signs: {}, q: null, misses: 0, quiet: 0, first: true };
     lit();
     follow(at);
     const ears = await Bar().hearing().catch(() => 'no');
