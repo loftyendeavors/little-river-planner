@@ -122,6 +122,15 @@ test('a started packet is said as one while more is on order', () => {
   const [p] = meet(stock(red({ quantity: 100, lotNumber: '116529' }), red({ status: 'ordered' })), look('5576.50-116529'));
   assert.deepStrictEqual([p.open, p.takes], [true, 1]);
 });
+test('an old packet that is left out holds on to no order and no lot of the new one beside it, whichever is read first', () => {
+  const old = red({ quantity: 100, lotNumber: '116529' }), labels = ['5576.50-116529', '5576.50-120001'];
+  for (const status of ['ordered', 'usable']) for (const texts of [labels, [...labels].reverse()]) {
+    const lib = stock(old, red({ status })), after = P.take(lib, meet(lib, look(...texts)).filter(p => !p.open), ctx());
+    assert.deepStrictEqual(holds(after), [['red', 100, '116529', 'usable'], ['red', 250, '120001', 'usable']], `${status}, ${texts[0]}`);
+  }
+  const lib = stock(red({ status: 'ordered' })), [, two] = meet(lib, look('5576.50-116529', '5576.50-120001'), { flip: new Set(['5576.50|116529']) });
+  assert.deepStrictEqual(two.does, [{ receive: lib.lots[0].id, n: 1 }], 'nor does one the grower left out');
+});
 test('a packet used up, poured away or set aside on the list may still lie in the bin, and is said', () => {
   const gone = stock(red({ quantity: 0, lotNumber: '116529' })), aside = stock(red({ status: 'excluded', lotNumber: '116529' })), pair = stock(red({ lotNumber: '116529', quantity: 60 }), red({ lotNumber: '120001', quantity: 70 }));
   const poured = SL.pourLots(pair, pair.lots.map(l => l.id), 130, ctx());

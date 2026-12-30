@@ -20,6 +20,7 @@ FAULTS = [
  ("another number of seeds in the packet is passed over", "else if (x.packet.size !== p.size) {", "else if (false) {", "one with other seeds to the packet"),
  ("a lot is used up by the first label", "x.free -= n;", "x.free = 0;", "two lot numbers"),
  ("an order that comes with two lot numbers is taken in once", "rest.get(step.receive) ||", "", "two lot numbers"),
+ ("a packet left out holds on to the order", "for (const p of turns) {", "for (const p of all) {", "holds on to no order"),
  ("a used-up packet is not said", "!x.waits && (x.past ||", "!x.past && !x.waits && (", "used up, poured away or set aside"),
  ("an order hides the started packet", "if (p.takes) p.why = '';", "if (p.takes) p.why = '';\n      if (p.does.some(d => d.receive)) p.open = false;", "while more is on order"),
  ("a lot with no number comes before the packet's own", "for (const sure of [true, false])", "for (const sure of [false, true])", "the lot of the very number comes first"),

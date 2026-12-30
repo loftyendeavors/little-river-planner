@@ -259,7 +259,7 @@
     ui.shot = { busy: true, known: ours };
     readFile(file).then(({ canvas, codes, spots }) => {
       if (turn !== asked || !isOpen()) return;
-      const own = !ours && ui.lot === named && codes.length === 1 && lotByCode(codes[0]);   // seed tipped out beside its own packet
+      const own = !ours && !ui.typing && ui.lot === named && codes.length === 1 && lotByCode(codes[0]);   // seed tipped out beside its own packet
       if (own) ui.lot = own.key;
       take(canvas, { known: ours || !!own, spots });
     }, () => {
@@ -323,7 +323,7 @@
   // ── new packets, by their labels ──
   const camera = () => !wide.matches && eyes() === 'phone' && !ui.blind && Shots.canSee();
   /** What the codes seen on the table mean for the stock as it is now. */
-  const packets = () => Packet.match(Packet.gather(ui.sheets.map(s => s.codes)), { rows: list.rows, inventory: App.inventoryNow(), varieties: App.state.plan.varieties.filter(v => v.active !== false), sizes: ui.sizes, more: ui.more });
+  const packets = () => Packet.match(Packet.gather(ui.sheets.map(s => s.codes)), { rows: list.rows, inventory: App.inventoryNow(), varieties: App.state.plan.varieties.filter(v => v.active !== false), sizes: ui.sizes, more: ui.more, flip: ui.flip });
   /** Whether a kind of packet is to be taken in: all of them but one the list has as started, until the grower presses it. */
   const chosen = p => p.takes > 0 && p.open === ui.flip.has(p.id);
   /** A photo with the codes in it that are a packet's. The codes are read from it as it was taken; it is shown and counted smaller. */

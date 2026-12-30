@@ -63,6 +63,7 @@
    * What each kind of packet seen means for the stock.
    * rows: the count's rows (js/seedlib.js, countList); sizes: seeds in one packet, by the label's code, as the grower has said (0: leave it out);
    * more: the ids of those the grower says are more than the ones counted already.
+   * flip: the ids of those the grower has turned the other way: one that may be an old packet is left out until then, any other is taken in.
    * Gives for each { id, code, lot, n, variety, size, ask, does, takes, open, why }.
    *   does: the steps that take it in: { count: lot id } its packets are all there; { receive: lot id, n } it was on order; { add: n } no lot holds them yet.
    *   takes: how many packets that is. ask: nobody has said how many seeds such a packet has, and until then nothing is known of it.
@@ -70,7 +71,7 @@
    *   why, where nothing is taken: 'product' on no variety, or on two; 'grams' the list keeps it by weight; 'counted' already; 'part' the list's lot is not
    *   whole, or more of it is elsewhere, so it is the grower's to judge; 'unlike' the list has another number of seeds in such a packet; 'out' left out.
    */
-  function match(seen, { rows, inventory, varieties, sizes = new Map(), more = new Set() }) {
+  function match(seen, { rows, inventory, varieties, sizes = new Map(), more = new Set(), flip = new Set() }) {
     const lots = inventory.lots.filter(l => l && l.deleted !== true && /^v:/.test(l.key)), byName = new Map(varieties.map(v => [v.id, v]));
     const seeds = lots.filter(l => l.unit === 'seeds'), like = (x, p) => x.key === `v:${p.variety.id}`;
     const shelf = rows.filter(r => r.lot && r.unit === 'seeds' && r.lot.quantity > 0).map(r => ({ lot: r.lot, packet: r.packet, mark: !!r.mark }));
@@ -98,8 +99,10 @@
     });
     const fits = (x, p) => like(x.lot, p) && (x.code === p.code || ((!x.code || x.code === p.base) && x.packet.size === p.size));
     for (const p of all) if (p.size) p.open = [...shelf, ...past].some(x => !x.waits && (x.past || x.whole < x.packs) && fits(x, p) && (!p.lot || !x.number || x.number === p.lot));
-    // a lot of this very number first, for every packet, before one the list has no number for: that one may be another's
-    for (const sure of [true, false]) for (const p of all) {
+    // a lot of this very number first, for every packet, before one the list has no number for: that one may be another's.
+    // And a packet that is taken in before one left out, which would hold on to the lot or the order that has come
+    const turns = [...all].sort((a, b) => (a.open !== flip.has(a.id)) - (b.open !== flip.has(b.id)));
+    for (const sure of [true, false]) for (const p of turns) {
       if (!p.size) continue;
       const mine = x => x.free > 0 && fits(x, p) && (p.lot ? (sure ? x.number === p.lot : !x.number) : sure === (x.code === p.code));
       for (const x of shelf.filter(mine).sort((a, b) => !!b.mark - !!a.mark || !!a.waits - !!b.waits)) {
