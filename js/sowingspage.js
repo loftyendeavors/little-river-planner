@@ -37,13 +37,18 @@
   function read() {
     const eng = App.seenEngine(), today = App.today(), year = App.planYear();
     if (now && now.eng === eng && now.today === today && now.year === year) return now;
+    const filled = now && ui.ask && !ui.ask.way && bare(crop(), ui.ask);
     known = new Map();
     shown = null;
     now = { eng, today, year, of: root.LRFCropSowings.read(eng, { year, today, shows: App.shows(eng) }) };
+    // the plan was changed meanwhile, on the Map or on another device, and has something to pick in those weeks: the crop is looked at anew
+    if (filled && !bare(crop(), ui.ask)) Object.assign(ui, { ask: crop() && gap(crop()) ? fresh(crop(), gap(crop())) : null, row: null, pop: '' });
     return now;
   }
   const crop = () => now.of.crop(ui.id), gap = c => c.gaps[0], main = c => Object.keys(c.kinds).filter(k => WHERE[k]).sort((a, b) => c.kinds[b].length - c.kinds[a].length)[0] || 'bed';
   const fresh = (c, g) => ({ kind: main(c), from: g.from, to: g.to, n: 0, each: 0, want: 0, way: '', off: [], out: [], moved: {} });
+  /** Whether all the weeks asked for are weeks with none. */
+  const bare = (c, { from, to }) => !!c && c.gaps.some(x => x.from <= from && to <= x.to);
   const keyOf = (id, ask) => `${id}|${JSON.stringify(ask)}`;
   /** The answer to what is asked: the one worked out for it, or the last one of this crop until then. late: it is still to come. */
   function answer() {
@@ -106,7 +111,7 @@
       return [left ? `Still nothing to pick ${span(day(left.from), day(left.to))}.` : c.sown === 1 ? `Picked once, ${span(c.first, c.last)}.` : off ? `Picked ${span(c.first, c.last)}, but not ${span(off.from, off.to)}.` : `Picked ${span(c.first, c.last)}, with no break.`,
         (off && off.hot ? `Too hot for it ${span(off.from, off.to)}. ` : '') + sum];
     }
-    const none = `Nothing to pick ${span(day(g.from), day(g.to))}.`;
+    const none = `${bare(c, g) ? 'Nothing' : 'More'} to pick ${span(day(g.from), day(g.to))}.`;
     if (!p) return [g.way ? (g.way === 'earlier' ? `Before ${said(c.first)}` : `After ${said(c.last)}`) : none, 'Looking for open places.'];
     const n = p.sowings.length, one = n === 1, from = n ? said(early(p.sowings, s => s.sow)) : '', hot = c.rests.find(r => r.hot);
     if (g.way) {
@@ -114,7 +119,7 @@
         : [waits ? 'Looking for open places.' : `Nothing more fits ${g.way === 'earlier' ? `before ${said(c.first)}` : `after ${said(c.last)}`}.`, 'No place is open, or the season refuses it.'];
     }
     return [none, !n ? p.error || `No ${WHERE[g.kind][0]} is open for it.`
-      : `${word(n)} ${one ? 'sowing fills' : 'sowings fill'} ${p.open ? 'part of it' : 'it'}, ${one ? 'sown' : 'the first'} on ${from}.${g.want ? ` That is about ${much(p.rate, c)} a week.` : p.open ? ` ${missed(p)}` : hot ? ` Too hot for it ${span(hot.from, hot.to)}.` : ''}`];
+      : `${word(n)} ${one ? 'sowing' : 'sowings'}${bare(c, g) ? ` ${one ? 'fills' : 'fill'} ${p.open ? 'part of it' : 'it'}` : ''}, ${one ? 'sown' : 'the first'} on ${from}.${g.want ? ` That is about ${much(p.rate, c)} a week.` : p.open ? ` ${missed(p)}` : hot ? ` Too hot for it ${span(hot.from, hot.to)}.` : ''}`];
   }
   function missed(p) {
     const list = [...p.missed].sort((a, b) => a - b).slice(0, 3).map(brief);

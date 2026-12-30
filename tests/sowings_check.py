@@ -56,6 +56,13 @@ def run(page):
     check("added: as many plantings as it said, and the weeks it said have some to pick", js("LRFApp.state.plan.plantings.length") == count + p["n"] and not any(before) and after.count(False) == p["open"], [before, after, p])
     hook("cs-undo").click(); back_at(start); ready(); check("undone in one step, with the crop still open", js("LRFSowingsPage.now().crop.id") == crop["id"] and hook("cs-add").count() == 1)
 
+    # the weeks are widened into weeks that have some, and the plan is changed elsewhere while they are asked for
+    head = lambda: page.locator(".np-cs-one h2").inner_text(); none = head(); hook("cs-when").click(); page.get_by_role("button", name="Less: First Week").click(); ready()
+    check("weeks that have some to pick are not called empty", head() != none and "Nothing" in none and "Nothing" not in head(), [none, head()])
+    page.get_by_role("button", name="More: First Week").click(); ready(); hook("cs-when").click(); check("and the weeks with none are again", head() == none, head())
+    js("""() => { const A = LRFApp, { p } = LRFSowingsPage.now(); A.commit('planted elsewhere', p.sowings.flatMap(s => s.list.map(x => ({ before: null, after: { ...x.p, run: undefined } }))), { unchecked: true }); }"""); ready()
+    check("filled from elsewhere, they are not called empty any more", head() != none, head()); js("LRFApp.undo()"); back_at(start); to(crop["id"])
+
     # one more of them, one left out, one put in another garden
     page.get_by_role("button", name="More: Sowings").click(); ready(); more = js("LRFSowingsPage.now().p.n"); check("one more sowing is worked out", more == p["n"] + 1, more)
     hook("cs-row").first.click(); had = hook("cs-row").count(); hook("cs-leave").click(); ready(); check("one left out leaves the others", hook("cs-row").count() == had - 1, had)
