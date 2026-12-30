@@ -17,7 +17,7 @@
   const low = s => s.charAt(0).toLowerCase() + s.slice(1);
   const list = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
   const ended = s => (!s || /[.!?]$/.test(s) ? s : s + '.');
-  const own = text => ({ own: text });
+  const own = text => ({ own: text.replace(/\b1°/g, '1 degree').replace(/°/g, ' degrees').replace(/%/g, ' percent') });
   const flip = map => Object.fromEntries(Object.entries(map).map(([a, b]) => [b, a]));
 
   // ── the words of an answer ──
@@ -39,8 +39,9 @@
     pale2: ['pale new leaves', 'pale leaves', 'light leaves', 'new leaves', 'pale', 'pail']
   };
   const SIGN_WORD = { curl: 'curled tops', pale: 'pale flowers', shoot: 'suckers', small: 'small flowers', pale2: 'pale new leaves' };
+  const TOMATO_AS = ['full size tomatoes', 'full sized tomatoes', 'full size', 'fullsize', 'full sized', 'big tomatoes', 'beefsteaks', 'slicers', 'tomatoes'];
   const CROP_AS = {
-    tomato: ['full size tomatoes', 'full sized tomatoes', 'full size', 'fullsize', 'full sized', 'big tomatoes', 'beefsteaks', 'slicers', 'tomatoes'],
+    tomato: TOMATO_AS,
     cherry: ['cherry tomatoes', 'cherries', 'cherry', 'grape tomatoes', 'grape'],
     cucumber: ['cucumbers', 'cucumber', 'cukes', 'cuke'],
     pepper: ['peppers', 'pepper']
@@ -344,6 +345,7 @@
   };
   /** The rows of plants named: "bed 2 left and bed 3", "row 4", "all but bed 3". q.rows: [{ key, bed, row, of }]. */
   function rowsIn(t, q) {
+    t = t.replace(/ (left|right)(?: rows?| side)? (?:of|in|on) (?:the )?bed (\w+)(?= )/g, ' bed $2 $1').replace(/ (rows? \w+(?: and \w+)?) (?:of|in|on) (?:the )?bed (\w+)(?= )/g, ' bed $2 $1');
     const but = / (?:but|except|besides) /.exec(t);
     if (but) {
       const not = rowsIn(t.slice(but.index + but[0].length - 1), q);
@@ -385,6 +387,7 @@
       return got.length && !NOT.test(t) ? only(got) : null;
     },
     stem(t, q, bare) {
+      if (/ (?:beds?|rows?) /.test(t)) return null;
       if (/^(?:skip|skip it|skip (?:the )?stems?|skip this week|no stems)$/.test(bare)) return only('skip');
       const mm = NOT.test(t) ? null : size(t);
       return mm === null ? null : only(mm);
@@ -533,13 +536,15 @@
     if (NEXT.test(bare)) return { do: 'next' };
     if (beside(t)) return null;
     // a problem seen before its page is reached is kept for it; a crop looked at early the same
-    return ['look', 'signs', 'stem', 'mid', 'open', 'soil', 'lowered', 'done', 'review'].includes(q.page) ? problem(t, q) : null;
+    return ['look', 'signs', 'stem', 'mid', 'open', 'soil', 'lowered', 'done', 'review', 'also'].includes(q.page) ? problem(t, q) : null;
   }
 
   // ── what she says ──
+  /** The same words and stem sizes as the page shows: the figures the planner steers by are in the crop guide. */
+  const TOMATO_TELL = ['Spindly is small, pale leaves, and a stem under 8 millimeters.', 'Lean is flowers up near the tip, and a stem of 8 or 9 millimeters.', 'Balanced is leaves that open by noon, and a stem of 10 to 12 millimeters.',
+    'Lush is when the top’s starting to curl, and the stem’s 13 or 14 millimeters.', 'Bullish is a top curled tight, and a stem of 15 millimeters or more.'];
   const LOOK_TELL = {
-    tomato: ['Spindly is small, pale leaves, and a stem under 8 millimeters.', 'Lean is flowers up near the tip, and a stem of 8 or 9 millimeters.', 'Balanced is leaves that open by noon, and a stem of 10 to 12 millimeters.',
-      'Lush is when the top’s starting to curl, and the stem’s 13 or 14 millimeters.', 'Bullish is a top curled tight, and a stem of 15 millimeters or more.'],
+    tomato: TOMATO_TELL,
     cherry: ['Spindly is a thin stem, and small, pale leaves.', 'Lean is a stem that’s a little thin, with flowers near the tip.', 'Balanced is leaves that open by noon, and a top that isn’t curled.',
       'Lush is a stem getting thicker, and a top starting to curl.', 'Bullish is a thick stem, and a top curled tight.'],
     cucumber: ['Spindly is a thin tip, with long gaps between the leaves.', 'Lean is a tip that’s a little thin, and gaps a little long.', 'Balanced is even gaps, and strong tendrils.',
@@ -642,12 +647,12 @@
     const beds = labels.every(x => /^\d+$/.test(x)) ? `${labels.length > 1 ? 'beds' : 'bed'} ${list(labels)}` : list(labels);
     return [labels.length ? beds : '', spots.length === SPOTS.length ? 'from end to end' : list(SPOTS.filter(s => spots.includes(s)).map(s => SPOT_WORD[s]))].filter(Boolean).join(', ');
   }
-  const foundWord = (name, much, where) => own(`${[cap(name), much && MUCH_WORD[much], where].filter(Boolean).join(', ')}.`);
+  const foundWord = (name, much, where) => own(`${cap([name, much && MUCH_WORD[much], where].filter(Boolean).join(', '))}.`);
 
   const SAID = {
     miss: 'Sorry, I didn’t get that.', wait: 'I’ll wait. Press me to talk, or press an answer.', time: 'Take your time. Press me when you’re ready.', deaf: 'I can’t hear you here, so press the answers. I’ll keep asking.', stop: 'We’ll stop there.', saved: 'Saved.',
-    back: 'Okay, back one.', scratch: 'I’ve taken that back.', nothing: 'There’s nothing to take back yet.', needs: 'That one needs an answer first.', unsaved: 'That isn’t saved yet. Look at the page.', later: 'Got it. I’ll put that down with the problems.',
-    photo: 'I’ll need a photo for that.', unknown: 'I don’t know that one here.', change: 'What should I change?', twice: 'Two valves water that bed. Press the one that leaks.', far: 'That’s a long way from the last one. Say it once more.', offer: 'Press the rows you did.',
+    back: 'Okay, back one.', skip: 'No stems, then.', scratch: 'I’ve taken that back.', nothing: 'There’s nothing to take back yet.', needs: 'That one needs an answer first.', unsaved: 'That isn’t saved yet. Look at the page.', later: 'Got it. I’ll put that down with the problems.',
+    photo: 'I’ll need a photo for that.', unknown: 'I don’t know that one here.', change: 'What should I change? Say a crop and its word, or go back.', twice: 'Two valves water that bed. Press the one that leaks.', far: 'That’s a long way from the last one. Say it once more.', offer: 'Press the rows you did.',
     noBed: 'That bed isn’t in this house.', hands: 'Press what you need.', own: 'Going in needs a press.'
   };
 

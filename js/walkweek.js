@@ -99,7 +99,7 @@
         show();
       }, ticked.has(task.id));
       if (App.crew && task.done && !App.crew.mine(ctx.book.tasks[task.id].tick.rec)) row.disabled = true;   // another's tick is not a helper's to take off
-      Object.assign(row.dataset, { hook: 'walk-done-item', taskId: task.id });
+      Object.assign(row.dataset, { hook: 'walk-done-item', does: 'done-job', taskId: task.id });
       return aim(row, task);
     });
     const page = overRoom(ctx, rows, { ask: ASK.done.ask });
@@ -323,11 +323,11 @@
       plate = h('p.np-walk-tag', { 'data-foot': true }, standing(ctx, lead));
       const other = move.ways.length > 1 ? P.key(ASK.move.other, () => ctx.go('ways'), { look: 'white', big: true }) : null;
       if (other) {
-        other.dataset.hook = 'walk-other-ways';
+        Object.assign(other.dataset, { hook: 'walk-other-ways', does: 'other-ways' });
         other.classList.add('np-walk-wide');
       }
       const not = P.key(ASK.move.not, () => takeWay(ctx, null), { look: 'white', big: true });
-      not.dataset.hook = 'walk-no-move';
+      Object.assign(not.dataset, { hook: 'walk-no-move', does: 'no-move' });
       page = ctx.page({
         see: [roomPicture(), plant, plate],
         // A way chosen before an answer changed can be out by now: said here, so that another move does not take its place unseen.
@@ -444,7 +444,7 @@
   function weekRow(ctx, task) {
     const again = againOf(ctx, task);
     const picture = pictureOf(ctx, task);
-    return aim(h('div.np-walk-line', { dataset: { hook: 'walk-week-item', taskId: task.id, jobKey: task.from?.key || '' } },
+    return aim(h('div.np-walk-line', { dataset: { hook: 'walk-week-item', does: 'week-job', taskId: task.id, jobKey: task.from?.key || '' } },
       h('span.np-walk-thumb', picture ? h('img', { src: picture, alt: '' }) : P.icon('pen')),
       h('p', h('b', task.text), h('small', noteOf(ctx, task, again)))), task);
   }
@@ -468,7 +468,7 @@
     const { jobs, kept, rows } = weekOf(ctx);
     const ask = askAgainOf(ctx);
     const add = P.key('Add one', () => ctx.go('todo'), { look: 'white', big: true });
-    add.dataset.hook = 'walk-add-todo';
+    Object.assign(add.dataset, { hook: 'walk-add-todo', does: 'add-job' });
     overRoom(ctx, [
       ...rows.map(task => weekRow(ctx, task)),
       ask.length ? h('div.np-walk-line.np-walk-again', { dataset: { hook: 'walk-ask-again' } },
@@ -497,7 +497,7 @@
       enterKeyHint: 'done',
       placeholder: ASK.todo.field,
       'aria-label': ASK.todo.field,
-      dataset: { hook: 'walk-todo-input' },
+      dataset: { hook: 'walk-todo-input', does: 'job' },
       oninput: () => show(),
       onfocus: () => hush(),
       onkeydown: e => {

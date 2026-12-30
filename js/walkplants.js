@@ -534,6 +534,7 @@
         typing = false;
         go(mm);
         nextPlant();
+        turned = 0;                                  // a size said is no press made twice
       },
       /** Takes the last size out again, and stands at its plant. */
       back() {

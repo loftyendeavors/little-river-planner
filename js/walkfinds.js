@@ -273,7 +273,7 @@
   /** The white key that leads to the photos: a new one, or first those of today, to change one of them. */
   function photoKey(ctx) {
     const key = P.key(ASK.photos.key, () => (unnamedToday(ctx).length ? ctx.go('unnamed:today') : openShots(ctx)), { look: 'white', big: true });
-    key.dataset.hook = 'walk-shots';
+    Object.assign(key.dataset, { hook: 'walk-shots', does: 'photo' });
     return key;
   }
 
@@ -294,7 +294,7 @@
     const strip = h('div.np-walk-shots');
     const file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
     const enough = P.key(words.enough, () => ctx.go('much'), { look: 'white', big: true });
-    enough.dataset.hook = 'walk-shots-done';
+    Object.assign(enough.dataset, { hook: 'walk-shots-done', does: 'photos-done' });
     const page = ctx.page({ see: [cover, strip, file], left: enough, ask: words.ask });
     file.onchange = async () => {
       const picked = file.files[0];
@@ -632,7 +632,7 @@
       find.sampled = !find.sampled;
       show();
     }, { look: 'white', big: true }) : null;
-    if (sample) sample.dataset.hook = 'walk-sample';
+    if (sample) Object.assign(sample.dataset, { hook: 'walk-sample', does: 'sample' });
     const page = ctx.page({
       fill: true,
       see: [rows.length ? list : h('p.np-walk-note', 'Draw this house’s beds on the Map to say where.'), file],

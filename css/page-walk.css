@@ -86,6 +86,7 @@
 .np-walk-marks i { width: 32px; height: 4px; border-radius: var(--np-corner-round); background: var(--np-edge); }
 .np-walk-marks i[data-on] { background: var(--np-g4); }
 .np-walk-crest { display: none; }
+.walk-voice .np-walk-crest { display: inline-flex; }   /* a phone turned on its side goes on with the walk by voice */
 .np-walk-crest svg { width: 28px; height: 28px; }
 .np-walk-see { position: relative; isolation: isolate; min-width: 0; min-height: 0; overflow: hidden; border-radius: var(--np-corner-18); background: var(--np-sheet); }
 .np-walk-page[data-kind="list"] > .np-walk-see { overflow: auto; background: none; }
@@ -309,6 +310,10 @@
 
 /* on a phone: the picture fills the screen, and the words and keys stand at its foot */
 .phone > .np-walk { inset: 0; }
+/* while Scout walks along the page ends where her bar begins, so none of its keys is under it */
+.phone.walk-voice > .np-walk { bottom: var(--walk-voice, 0px); }
+.phone.walk-voice .np-walk-say, .phone.walk-voice .np-walk-cards { padding-bottom: var(--np-space-12); }
+.phone .np-walk-crest[aria-pressed="true"] { background: var(--np-g1); box-shadow: inset 0 0 0 2px var(--np-g4); }
 .phone .np-walk-page { display: flex; flex-direction: column; gap: 0; padding: calc(var(--np-space-12) + env(safe-area-inset-top, 0px)) 0 0; background: var(--np-sage); }
 .phone .np-walk-page:not([data-gone]) + .np-walk-page { background: none; }
 .phone .np-walk-page[data-kind="picture"], .phone .np-walk-page[data-kind="start"] { justify-content: space-between; }

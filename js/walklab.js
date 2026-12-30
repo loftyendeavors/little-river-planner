@@ -110,7 +110,7 @@
       show();
     } });
     const figures = P.key('Figures', () => ctx.go('labfig:' + key), { look: 'white', big: true });
-    figures.dataset.hook = 'walk-figures';
+    Object.assign(figures.dataset, { hook: 'walk-figures', does: 'figures' });
     const page = ctx.page({ see: picture(ctx, code), bar, left: figures, ask: ASK.lab.ask(low(whereOf(ctx, sample.places))) });
     const others = othersOf(ctx, code);
     function show() {
@@ -215,13 +215,13 @@
       return tile;
     });
     const other = P.key(ASK.lab.named.word, () => ctx.go('labname:' + key), { look: 'white', big: true });
-    other.dataset.hook = 'walk-lab-other';
+    Object.assign(other.dataset, { hook: 'walk-lab-other', does: 'lab-other' });
     // A problem that had no name before the lab gave it one cannot go back to none.
     const clear = sample.answer?.note === 'unknown' ? null : P.key(found.clear, () => {
       draft.found = 'none';
       show();
     }, { look: 'white', big: true });
-    if (clear) clear.dataset.hook = 'walk-lab-clear';
+    if (clear) Object.assign(clear.dataset, { hook: 'walk-lab-clear', does: 'lab-clear' });
     const page = ctx.page({ fill: true, see: photosOf(tiles), left: h('div.np-walk-wide.np-walk-two', rest.length ? other : null, clear), ask: found.ask(low(whereOf(ctx, sample.places))) });
     const was = sample.answer?.note || sample.code;
     const thought = !F.PROBLEMS[was] || was === 'unknown' ? found.unnamed : (isDisease(was) ? found.thought : found.saw)(low(shortOf(ctx, was)));

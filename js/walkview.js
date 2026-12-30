@@ -977,6 +977,7 @@
       host.focus({ preventScroll: true });
     }
 
+    // `does` names a key by what it does, for Scout to press on a walk by voice (js/walkvoice.js); `hook` is for the checks alone
     const tagged = (el, data) => {
       Object.assign(el.dataset, data);
       return el;
@@ -987,7 +988,7 @@
       const scoutMark = document.getElementById('priver');
       let crest = null;
       if (scoutMark && !scoutMark.hidden && root.LRFRiverBar && !App.crew) {
-        const walks = stage != null, on = walks && Voice()?.on();   // on a house's own pages she asks them; on the others she is asked
+        const on = Voice()?.on(), walks = stage != null || on;   // on a house's own pages she asks them; on the others she is asked
         crest = P.key('', () => (walks && Voice()?.press()) || root.LRFRiverBar.open(), { look: 'white', label: !walks ? 'Ask Scout' : on ? 'Stop Scout' : 'Walk with Scout', on: walks ? Boolean(on) : undefined });
         crest.append(document.getElementById('pmark').querySelector('svg').cloneNode(true));
         crest.classList.add('np-walk-crest');
@@ -996,7 +997,7 @@
       const shut = tagged(P.key('', close, { icon: 'close', look: 'white', label: 'Close' }), { hook: 'walk-close' });
       shut.classList.add('np-walk-close');
       return h('header.np-walk-top',
-        back ? tagged(P.key('', back, { icon: 'left', look: 'white', label: 'Back' }), { hook: 'walk-back' }) : null,
+        back ? tagged(P.key('', back, { icon: 'left', look: 'white', label: 'Back' }), { hook: 'walk-back', does: 'back' }) : null,
         h('div.np-walk-plate', h('p', h('b', onPhone() ? root.LRFHouses.short({ name }) : name), part ? h('span', part) : null),
           stage == null ? null : h('div.np-walk-marks', { role: 'img', 'aria-label': `Part ${parts.indexOf(stage) + 1} of ${parts.length}` }, parts.map(i => h('i', { 'data-on': i <= stage })))),
         crest,
@@ -1021,8 +1022,8 @@
       cardsPage({ name: stop.name, part: ASK.out.part, back: leave },
         h('div.np-walk-kept', { dataset: { hook: 'walk-kept' } },
           root.LRFPestsPage.keepOut({ now: Date.now(), today: App.today(), out: held }, { keys: false }),
-          other ? tagged(P.key(UI.own(other.name, 'Walk '), () => goTo(other), { look: 'go', big: true }), { hook: 'walk-other' })
-            : tagged(P.key(ASK.out.back, leave, { look: 'go', big: true }), { hook: 'walk-other' }),
+          other ? tagged(P.key(UI.own(other.name, 'Walk '), () => goTo(other), { look: 'go', big: true }), { hook: 'walk-other', does: 'other-house' })
+            : tagged(P.key(ASK.out.back, leave, { look: 'go', big: true }), { hook: 'walk-other', does: 'other-house' }),
           tagged(P.key(UI.own(stop.name, 'Walk ', ' anyway'), goIn, { look: 'white', big: true }), { hook: 'walk-anyway' })));
       Voice()?.page({ kind: 'out', id: 'out', house: stop.gardenId, el: host.lastElementChild, walk: { press }, words: `${stop.name}: ${low(outWords(held))}`, other: other?.name || '' });
     }
@@ -1245,7 +1246,7 @@
       function page(o) {
         const stage = o.stage ?? registry.get(cur?.name)?.stage ?? STAGE[cur?.name] ?? 0;
         const ask = h('p'), word = h('h1'), line = h('p');
-        nextBtn = tagged(P.key(' ', () => nextHandler && nextHandler(), { look: o.look || 'go', big: true }), { hook: 'walk-next' });
+        nextBtn = tagged(P.key(' ', () => nextHandler && nextHandler(), { look: o.look || 'go', big: true }), { hook: 'walk-next', does: 'next' });
         const see = h('div.np-walk-see', { 'data-fill': !!o.fill }, o.see);
         const words = h('section.np-walk-say', h('div.np-walk-words', { 'aria-live': 'polite' }, ask, word, line), o.bar || null,
           h('footer.np-walk-keys', o.left || null, nextBtn));
@@ -1488,7 +1489,7 @@
         return h('section.np-walk-house', { dataset: { garden: stop.gardenId } },
           h('img', { src: pictureSrc('pictures/walk-house-' + (main.tomato ? 'tomato' : 'cucumber') + '.webp'), alt: '' }),
           h('div', h('h2', { 'data-own': true, 'data-long': stop.name.length > 12 }, stop.name), out, state.lines.map(line => h('p', line)),
-            tagged(P.key(state.done ? 'Change an answer' : state.at ? 'Carry on' : UI.own(stop.name, 'Walk '), () => walkHouse(stop), { look: lead ? 'go' : 'white', big: true }), { hook: 'walk-house' }),
+            tagged(P.key(state.done ? 'Change an answer' : state.at ? 'Carry on' : UI.own(stop.name, 'Walk '), () => walkHouse(stop), { look: lead ? 'go' : 'white', big: true }), { hook: 'walk-house', does: 'walk' }),
             // Not on a house half walked: its own pages ask about the photos still to come.
             names ? tagged(P.key(ASK.names.open, () => openWalk(stop, names, { single: true, onExit: () => housesPage(route(day, gardenId).filter(isHouse), back) }), { look: 'white', big: true }), { hook: 'walk-name' }) : null));
       });

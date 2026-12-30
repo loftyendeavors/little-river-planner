@@ -53,6 +53,8 @@ If the grower says “six good,” the total is 7 lb. Resolve the planting, harv
 
 ## Guided farm walk
 
+*Built in December 2026 (#1217): the rules are in [`docs/product/scout.md`](product/scout.md). What follows is the research it came from.*
+
 Follow the planner’s [walk route and time budget](../js/farmcore.js). Ask one question at a time. In a shared bed, “plant one” may need a variety. Read back “Pewter Pearl, plant one, 11.5 millimeters.” Correcting the head measurement must preserve that plant’s cluster count and the other variety’s reading.
 
 Keep door, middle and back soil checks separate in the [walk log](../js/walklog.js). If the door feels dry, offer a task to check that spot tomorrow. Leave skipped checks open. As leak and wilt checks become available, distinguish a suspected leak from a repair and midday wilt from evening recovery. A walk observation never approves a watering schedule or operates equipment.

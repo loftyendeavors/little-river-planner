@@ -1,0 +1,330 @@
+"""The farm walk by voice (#1217): Houses A and B walked by answering Scout, with a stand-in for her voice and for the microphone,
+and by pressing. Both leave the same record. On the made-up farm, June 28, on a phone."""
+import functools
+import http.server
+import json
+import re
+import sys
+import threading
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+APP, SHOTS = Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else None
+A, B, DAY = 'g-house-a', 'g-house-b', '2027-06-28'
+passed, failed, details, errors = [], [], [], []
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(APP)))
+threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+def check(label, ok, detail=None):
+    (passed if ok else failed).append(label)
+    if not ok:
+        details.append({'check': label, 'saw': detail})
+
+
+# Her voice says nothing and is done when the check says so; what the grower says is handed in. `quiet` is no signal and no speech on the phone.
+STAND_IN = """quiet => {
+  const s = { base: 'https://lrf-plan-sync.example.workers.dev', key: 'k' }, sync = LRFApp.sync();
+  LRFApp.linkService = () => s;
+  LRFApp.sync = () => ({ ...sync, riverEnabled: () => true });
+  LRFRiverWalk.state = async () => 'unavailable';
+  localStorage.setItem('lrf-scout-clips', 'yes');
+  const film = window._film = [], lines = window._lines = [];
+  const says = (s, text, done) => { const one = { text, stopped: false, done }; film.push(one); return () => { one.stopped = true; }; };
+  window.LRFScoutVoice = {
+    wake() {}, warm() {}, canHear: () => !quiet, say: says, record(s, texts) { window._recorded = texts; },
+    sayParts: (s, parts, done) => says(s, parts.map(p => p.text).join(' '), done),
+    hear(s, on) { const line = { on, off: false }; lines.push(line); queueMicrotask(on.began); return Object.assign(() => { if (!line.off) { line.off = true; on.ended(undefined, false); } }, { finish() {} }); }
+  };
+  if (quiet) LRFRiverWalk.canRecord = () => false;
+  LRFClimateView.walkDays = () => null;
+}"""
+FOUND = """() => LRFApp.saveWaterFeed(LRFWalkLog.problem({}, 'g-house-a', '2027-06-21', { id: 'lm-1', code: 'leafMold', places: [{ bedId: 'house-a-3', spot: 'middle' }], severity: 'few', at: '2027-06-21T12:00:00.000Z' }), 'Leaf mold found last Monday')"""
+# A tank that emptied faster than the runs drew, and a bed that stayed wet: a leak to look for, plants to look at at noon, and a meter to test by hand.
+LEAKING = """() => {
+  const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString(), gardenId = 'g-house-a', bedId = 'house-a-3';
+  const east = { id: 'east', name: 'Full size', gardenId, beds: [bedId, 'house-a-2'], rate: 1 }, p = { id: 'p', gardenId, bedId, spot: 'middle', gateway: 'Barn', channel: 'soil_ch1', startAt: at(1, 6) }, reports = {};
+  for (let day = 1; day <= 7; day++) {
+    const id = 'fill' + day;
+    reports[id] = { id, job: id, kind: 'refill', at: at(day, 9), entered: at(day, 9), tankId: 'd', gallons: 20, ratio: 50, remainder: day === 7 ? 18.59 : 19 };
+    if (day < 7) reports['r' + day] = LRFWaterFeed.run(east, { id: 'r' + day, status: 'Completed', at: at(day, 12), entered: at(day, 13), elapsed: 50, planned: 50 });
+  }
+  const read = (id, day, hour, pctUsable) => ({ ...p, id, at: at(day, hour), kind: 'soilmoisture', pctUsable });
+  LRFApp.saveWaterFeed({ zones: { east }, reports, fedBy: { ['garden:' + gardenId]: 'd' }, dosatrons: { d: { id: 'd', name: 'Tank', ratio: 50, tanks: { a: { gallons: 20 } } } }, probePlacements: { p },
+    soil: Object.fromEntries([read('a', 8, 12, 50), read('b', 8, 17, 62), read('wet1', 10, 23, 103), read('wet2', 11, 23, 102), read('wet', 12, 23, 105)].map(x => [x.id, x])) }, 'A fill and the bed meter');
+}"""
+# A walk's record with the time of each answer and each find's own id left out: the two walks are made at different times.
+RECORD = """day => Object.fromEntries(['g-house-a', 'g-house-b'].map(id => {
+  const row = LRFWalkLog.walks(LRFApp.state.plan.lrfNext.waterFeed, id).find(w => w.date === day);
+  const bare = x => Array.isArray(x) ? x.map(bare) : x && typeof x === 'object'
+    ? Object.fromEntries(Object.entries(x).filter(([k]) => !['at', 'id', 'sentAt', 'savedAt'].includes(k)).sort(([a], [b]) => a < b ? -1 : 1).map(([k, v]) => [k === (x[k]?.id || 0) ? 'row' : k, bare(v)])) : x;
+  const out = bare(row || {});
+  out.jobsLeft = LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed).filter(t => t.gardenId === id && !t.done).map(t => t.text).sort();
+  if (!row) return [id, {}];
+  if (row?.problems) out.problems = Object.values(row.problems).map(bare).sort((a, b) => a.code < b.code ? -1 : 1);
+  return [id, out];
+}))"""
+
+# The Monday after a week that was hot: last week's move is to be judged, the flowers are asked about, and a meter is tested by hand.
+ASKED = """() => {
+  const K = LRFWalkLog, F = LRFCore, W = LRFFarmWeek, eng = LRFApp.state.engine;
+  let b = {};
+  for (const o of F.units(eng, 'g-house-a', '2027-06-21').climate.occupants) {
+    const crop = F.moveCropOf(eng, o);
+    if (crop) b = K.plant(b, 'g-house-a', '2027-06-21', { plantingId: o.plantingId, varietyId: o.varietyId, headScale: crop === 'tomato' ? 1 : 0, at: '2027-06-21T12:00:00.000Z' });
+  }
+  b = LRFAdviceLog.intendWeek(b, 'g-house-a', '2027-06-21', { mode: 'lean', at: '2027-06-21T14:00:00.000Z', move: { kind: 'move', first: { id: 'drier', lever: 'water' }, lead: { crop: 'tomato', dir: 1 } } });
+  const { weekOpts, walkAsks } = W;
+  W.weekOpts = (...a) => ({ ...weekOpts(...a), houseAir: { 'g-house-a': { days: Array.from({ length: 7 }, (_, i) => ({ date: '2027-06-' + (22 + i), highF: 92 })) } } });
+  W.walkAsks = (...a) => ({ ...walkAsks(...a), ...(a[1] === 'g-house-a' ? { soil: { bedId: 'house-a-3', spot: 'middle' } } : {}) });
+  LRFApp.saveWaterFeed(b, 'Last Monday');
+}"""
+
+# Two samples are back from the lab: a leaf for its figures, and one for its name.
+SAMPLES = """() => {
+  const K = LRFWalkLog, at = '2027-06-21T12:00:00.000Z', find = (b, id, code, kind) => K.sample(K.problem(b, 'g-house-a', '2027-06-21', { id, code, places: [{ bedId: 'house-a-3', spot: 'middle' }], severity: 'few', at }), 'g-house-a', '2027-06-21', { find: id, kind, at });
+  LRFApp.saveWaterFeed(find(find({}, 'leaf-1', 'kDef', 'tissue'), 'mold-1', 'leafMold', 'disease'), 'Two samples sent');
+}"""
+
+
+class Phone:
+    def __init__(self, browser, day=DAY, before=FOUND, quiet=False, size=(390, 844)):
+        self.day = day
+        self.page = browser.new_page(viewport={'width': size[0], 'height': size[1]}, is_mobile=True, has_touch=True, timezone_id='America/New_York', reduced_motion='reduce')
+        self.page.on('pageerror', lambda e: errors.append(str(e)))
+        self.page.set_default_timeout(5000)
+        self.page.clock.set_fixed_time(day + 'T13:00:00Z')
+        self.page.goto(f'http://127.0.0.1:{server.server_port}/')
+        self.page.wait_for_function('window.LRFApp?.state.ready')
+        self.page.evaluate(STAND_IN, quiet)
+        self.page.evaluate(before)
+        self.page.evaluate('LRFWalkView.open()')
+        self.walk = self.page.locator('[data-hook="walk"]')
+
+    def at(self):
+        page = self.walk.locator('.np-walk-page:not([data-gone])').last
+        return page.get_attribute('data-page') or page.get_attribute('data-kind')
+
+    def press(self, sel):
+        self.page.wait_for_timeout(320)      # a page that has just come takes no press
+        self.walk.locator(f'.np-walk-page:not([data-gone]) :is({sel})' if '>>' not in sel and ':text' not in sel else sel).first.click()
+
+    def house(self, gid):
+        self.press(f'[data-garden="{gid}"] [data-hook="walk-house"]')
+
+    def says(self):
+        """All she says until it is the grower's turn, or until she waits for a press."""
+        self.page.wait_for_function('window._film.length && !window._film.at(-1).heard')
+        return self.page.evaluate("""async () => {
+          const all = [], soon = () => new Promise(r => setTimeout(r, 30));
+          for (await soon(); _film.at(-1) && !_film.at(-1).heard; await soon()) { const one = _film.at(-1); one.heard = true; all.push(one.text); one.done(true); }
+          return all.join(' / ');
+        }""")
+
+    def say(self, text):
+        """The grower answers, once she listens."""
+        self.page.wait_for_function('window._lines.length && !window._lines.at(-1).off')
+        self.page.evaluate("text => { const l = _lines.at(-1); l.off = true; l.on.ended(undefined, true); l.on.heard(text, false); }", text)
+
+    def start(self):
+        self.press('[data-hook="walk-crest"]')
+        return self.says()
+
+    def bar(self):
+        return self.page.locator('#pguide').inner_text()
+
+    def record(self):
+        return self.page.evaluate(RECORD, self.day)
+
+    def ring(self):
+        """A press on her: she stops talking, and listens."""
+        self.page.evaluate("() => { _film.at(-1).heard = true; }")
+        self.page.locator('#pguide .sg-ring').click()
+
+    def fits(self):
+        """Every key of the page and of her bar can be pressed: none under her bar, none off the screen."""
+        return self.walk.evaluate("""d => { const bar = document.getElementById('pguide').getBoundingClientRect(), keys = [...d.querySelectorAll('.np-walk-keys button, .np-walk-top button, .np-scale button')].filter(k => k.offsetWidth);
+          return keys.length > 2 && d.scrollWidth <= d.clientWidth + 1 && Math.abs(bar.bottom - innerHeight) < 1 && keys.every(k => { const r = k.getBoundingClientRect(); return r.top >= 0 && r.bottom <= bar.top + 1 && r.left >= -1 && r.right <= innerWidth + 1; }); }""")
+
+    def talk(self, *lines):
+        """Each thing said, and what she answers."""
+        out = []
+        for line in lines:
+            self.say(line)
+            out.append(self.says())
+        return out
+
+    def shot(self, name):
+        if SHOTS:
+            self.page.wait_for_timeout(300)
+            self.page.screenshot(path=str(SHOTS / f'walkvoice-{name}.png'))
+
+
+# June 28 in House A, said. What is not clear, what is taken back and what is put right leaves no trace in the record.
+SAID_A = ['um the thing with the hose', 'balanced', 'no, lush', 'curled and pale', '12', '15', 'scratch that', '13', '15', 'balanced', 'what’s lush?', 'better',
+          'septoria on bed 2 at the back, patches', 'thrips', 'a few', 'bed 3', 'the door', 'no, bed 4', 'nothing', 'beds one and two', 'yes', 'yes']
+SAID_B = ['yes', 'balanced', 'lean', 'none', 'yes', 'no']
+
+
+def word(v):
+    return f'[data-word="{v}"]'
+
+
+NEXT = '[data-hook="walk-next"]'
+
+
+def spot(bed, part):
+    return f'button[data-bed="{bed}"][data-spot="{part}"]'
+
+
+# The same answers, pressed.
+PRESSED_A = [word(1), NEXT, word('curl'), word('pale'), NEXT, 12, 13, 15, NEXT, word(0), NEXT, word('better'), NEXT,
+             '[data-group="leaves"]', '[data-problem="septoria"]', NEXT, word('patches'), NEXT, spot('house-a-2', 'back'), NEXT,
+             '[data-group="pests"]', '[data-problem="thrips"]', NEXT, word('few'), NEXT, spot('house-a-4', 'door'), NEXT, NEXT,
+             '[data-hook="walk-lower-some"]', *[f'[data-hook="walk-lower-row"] >> nth={n}' for n in range(4)], NEXT, NEXT, NEXT]
+PRESSED_B = [NEXT, word(0), NEXT, word(-1), NEXT, NEXT, NEXT]
+
+
+def by_thumb(phone, steps):
+    for step in steps:
+        if isinstance(step, int):
+            if not phone.walk.locator('.np-walk-field input').is_visible():
+                phone.press('button:text-is("Type it")')
+            phone.walk.locator('.np-walk-field input').fill(str(step))
+            phone.press(NEXT)                # the size typed, and then its plant done
+            step = NEXT
+        if 'data-spot' in step:              # a finger also marks where in that part of the bed it came down; the keyboard, as a word said, marks the part
+            phone.page.wait_for_timeout(320)
+            phone.walk.locator(step).press('Enter')
+        else:
+            phone.press(step)
+    phone.page.wait_for_timeout(100)
+
+
+def two_houses(chrome):
+    said, pressed = Phone(chrome), Phone(chrome)
+    said.house(A)
+    first = said.start()
+    heard = said.talk(*SAID_A, *SAID_B)
+    said.shot('end')
+    pressed.house(A)
+    by_thumb(pressed, PRESSED_A + PRESSED_B)
+    a, b = said.record(), pressed.record()
+    check('Houses A and B walked on June 28 by voice and by thumb leave the same record', a == b and len(a[A]['problems']) == 2 and 'finish' in a[A]['pages'] and 'finish' in a[B]['pages'], {'voice': a, 'thumb': b, 'heard': heard})
+    check('She asks the first question at once, says each answer back in the next breath, and the whole house before it is saved',
+          first.startswith('How do the full-size tomatoes look?') and heard[1].startswith('Balanced. ') and heard[2].startswith('Lush. ') and 'House A. The full-size tomatoes are lush, with curled tops and pale flowers, and the stem is thirteen.' in heard[-8]
+          and 'septoria leaf spot in bed two' in heard[-8] and heard[-8].endswith('Shall I save it?'), heard)
+    check('She stops at a word, and the bar is put away', said.page.locator('#pguide').is_hidden() and not said.page.evaluate("document.body.classList.contains('walk-voice')"))
+    said.page.close()
+    pressed.page.close()
+
+
+def every_page(chrome):
+    phone = Phone(chrome)
+    left = phone.page.evaluate("LRFWalkView.names().filter(n => !LRFWalkTalk.PAGES.includes(n) || !LRFWalkVoice.PAGES.includes(n))")
+    check('Every page of the walk has its spoken question, and takes a spoken answer', left == [], left)
+    # what isn't clear changes nothing: asked again twice, shorter, and then she waits
+    phone.house(A)
+    phone.start()
+    before, heard = phone.record(), phone.talk('the quick brown fox', 'yes and no', 'maybe tomorrow')
+    check('What is not clear is asked again, and after three misses she waits; nothing is kept of it',
+          heard[0].startswith('Sorry') and heard[1].startswith('Sorry') and 'I’ll wait' in heard[2] and phone.page.evaluate('_lines.at(-1).off') and phone.record() == before == {A: {}, B: {}}, heard)
+    # a press at any point, and she goes on from the page it leads to
+    phone.press(word(-2))
+    phone.press(NEXT)
+    mixed = phone.says()
+    phone.ring()
+    mixed += ' / ' + ' / '.join(phone.talk('go back', 'scratch that', 'lush', 'none', 'skip', 'balanced', 'gone', 'nothing'))
+    # she waits when she is told to, whatever is pressed meanwhile, and goes on at the page that is open then
+    phone.page.locator('[data-hook="guide-pause"]').click()
+    films = phone.page.evaluate('_film.length')
+    phone.press('[data-hook="walk-back"]')
+    phone.page.wait_for_timeout(120)
+    quiet = phone.page.evaluate('_film.length') == films
+    phone.page.locator('[data-hook="guide-go"]').click()
+    back = phone.says()
+    check('Told to wait she says nothing, and Go on asks what the page then asks', quiet and back.startswith('Did you see anything new?') and phone.at() == 'new', [quiet, back])
+    phone.talk('nothing')
+    check('Voice and thumb take turns', phone.at() == 'lowered' and 'finish' not in phone.record()[A]['pages'], mixed)
+    # she is stopped in the middle of saying the house back: a yes to what was not heard to its end saves nothing
+    phone.say('yes')
+    phone.page.wait_for_function("_film.at(-1).text.includes('No move')")
+    phone.page.evaluate("_film.at(-1).done(true)")
+    phone.page.wait_for_function("_film.at(-1).text.includes('Shall I save it')")
+    phone.ring()
+    phone.say('yes')
+    early = phone.says()
+    unsaved = 'finish' not in phone.record()[A]['pages']
+    phone.say('yes')
+    phone.says()
+    check('Only a yes to what she has said to its end saves the house', unsaved and 'Shall I save it' in early and 'finish' in phone.record()[A]['pages'], early)
+    phone.page.close()
+
+
+def small_and_quiet(chrome):
+    phone = Phone(chrome, quiet=True, size=(360, 640))
+    phone.house(A)
+    said = [phone.start()]
+    fits = [phone.fits()]
+    for step in (word(1), NEXT, word('curl'), NEXT):
+        phone.press(step)
+        if step == NEXT:
+            said.append(phone.says())
+            fits.append(phone.fits())
+    phone.shot('small')
+    check('With no signal and no speech on the phone she says so once, goes on asking, and the answers are pressed',
+          'press the answers' in said[0] and 'How do the full-size tomatoes look?' in said[0] and all('press the answers' not in x for x in said[1:]) and 'three stems' in said[2]
+          and phone.page.evaluate('_lines.length') == 0 and phone.record()[A]['plants'], said)
+    check('At 360 by 640 no key stands under her bar', all(fits), fits)
+    phone.page.close()
+
+
+def the_rest(chrome):
+    """The pages a plain Monday doesn't have."""
+    phone = Phone(chrome, before=ASKED)
+    phone.house(A)
+    heard = [phone.start(), *phone.talk('lush', 'skip', 'balanced', 'dry', 'nothing', 'yes', 'partly', 'setting', 'other ways', 'fewer leaves', 'add a job', 'fix the door latch', 'yes', 'yes')]
+    kept = phone.record()[A]
+    check('The soil, last week’s move, the flowers, another way and a job of the grower’s own are answered by voice',
+          [r['feel'] for r in kept['soil'].values()] == ['dry'] and kept['picks']['worked']['answer'] == 'partly' and [r['answer'] for r in kept['set'].values()] == ['setting']
+          and 'fewer leaves' in heard[10].lower() and 'Fix the door latch' in kept['jobsLeft'] and 'finish' in kept['pages'], [heard, kept])
+    phone.page.close()
+    phone = Phone(chrome, day='2027-05-13', before=LEAKING)
+    phone.house(A)
+    heard = [phone.start(), *phone.talk('lush', 'none', 'skip', 'balanced', 'a leak in bed 2 by the door, the tape', 'no, bed 3', 'flagged')]
+    kept = phone.record()[A]
+    check('A leak is put down with its bed, its end and its kind, and put right; the plants at noon are answered',
+          [(r['bedId'], r['spot'], r['kind']) for r in kept['leaks'].values() if r['result'] == 'found'] == [('house-a-3', 'door', 'tape')] and [r['answer'] for r in kept['turgor'].values()] == ['flagged'], [heard, kept])
+    phone.page.close()
+    phone = Phone(chrome, day='2027-07-01', before=SAMPLES)
+    phone.press('[data-hook="walk-lab"] >> nth=0')
+    heard = [phone.start(), *phone.talk('low')]
+    phone.press('[data-hook="walk-lab"] >> nth=1')
+    heard += [phone.says(), *phone.talk('septoria')]
+    kept = phone.page.evaluate("LRFWalkLog.walks(LRFApp.state.plan.lrfNext.waterFeed, 'g-house-a').flatMap(w => Object.values(w.samples || {}).map(s => [s.kind, Boolean(s.answer || s.testId)]))")
+    named = phone.page.evaluate("Object.values(LRFWalkLog.walks(LRFApp.state.plan.lrfNext.waterFeed, 'g-house-a')[0].problems).map(p => p.code)")
+    check('The lab’s two answers are said', sorted(kept) == [['disease', True], ['tissue', True]] and 'septoria' in named, [heard, kept, named])
+    phone.page.close()
+
+
+with sync_playwright() as pw:
+    try:
+        browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        for part in (two_houses, every_page, small_and_quiet, the_rest):
+            try:
+                part(browser)
+            except Exception as err:      # one part that stops is told by name, and the others still run
+                check(f'{part.__name__} runs to its end', False, str(err)[:900])
+        check('No errors on the page', not errors, errors)
+    finally:
+        browser.close()
+        server.shutdown()
+print(json.dumps({'passed': len(passed), 'of': len(passed) + len(failed), 'failed': failed, 'details': details}, ensure_ascii=False, indent=None))

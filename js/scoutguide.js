@@ -451,7 +451,10 @@
     if (!run) return;
     if (run.day !== A.today()) return close();
     Bar().close(false);
-    if (run.guest && !run.q) return run.guest.again();
+    if (run.guest && !run.q) {
+      mode('waiting');
+      return run.guest.again();
+    }
     if (run.phone && !onPhone()) S.toPhone();           // a picture led to a page that a phone shows whole
     const view = run.q.look();
     if (view.gone) {

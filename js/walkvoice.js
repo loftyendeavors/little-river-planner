@@ -11,7 +11,7 @@
  */
 (root => {
   'use strict';
-  const App = root.LRFApp, Walk = root.LRFWalkView, T = root.LRFWalkTalk, Finds = root.LRFWalkFinds;
+  const Walk = root.LRFWalkView, T = root.LRFWalkTalk, Finds = root.LRFWalkFinds;
   const Guide = () => root.LRFScoutGuide, Bar = () => root.LRFRiverBar;
   const { kit } = Walk, { SAID } = T;
   const MISSES = 3, QUIET = 8;       // times she asks again what she didn't get; turns of nothing said, a quarter of a minute each, before she waits
@@ -25,9 +25,9 @@
   // ── the page's own keys ──
   const find = (sel, p = at) => p.el.querySelector(sel);
   const all = (sel, p = at) => [...p.el.querySelectorAll(sel)];
-  const hook = (name, p = at) => find(`[data-hook="${name}"]`, p);
+  const does = (name, p = at) => find(`[data-does="${name}"]`, p);
   const wordKey = v => find(`[data-word="${CSS.escape(String(v))}"]`);
-  const green = () => hook('walk-next');
+  const green = () => does('next');
   const textOf = sel => find(sel)?.textContent.trim() || '';
   const said = { ask: () => textOf('.np-walk-words > p:first-child'), word: () => textOf('.np-walk-words h1'), line: () => textOf('.np-walk-words h1 + p') };
   const press = el => el && at.walk.press(el);
@@ -45,6 +45,10 @@
     on.told = [];
     on.ctl.say(whole, on.note, then || (() => (on.deaf ? on.ctl.wait() : on.ctl.listen())));
   }
+  function cantHear() {
+    on.told.push(SAID.deaf);
+    on.note = 'Can’t hear you here';
+  }
   const wait = part => say([part], () => on.ctl.wait());
   const factsOf = p => ({ page: p.kind === 'page' ? p.name : p.kind, before: Boolean(on.turns.length || on.prev), ...house(p), ...(STEPS[p.kind === 'page' ? p.name : p.kind]?.facts?.(p) || {}) });
   function ask(q = factsOf(at)) {
@@ -54,6 +58,7 @@
   }
   const again = (...first) => say([...first, ...T.asksAgain(on.q)]);
   function miss() {
+    on.note = 'Didn’t catch that';
     if (++on.misses < MISSES) return again(SAID.miss);
     on.misses = 0;
     wait(SAID.wait);
@@ -172,14 +177,21 @@
   }
   function back() {
     if (at.hands?.measured()) return scratch();
-    const key = hook('walk-back');
+    const key = does('back');
     if (!key) return again();
     tell(SAID.back);
-    Object.assign(on, { find: null, prev: null, skim: new Set() });
+    Object.assign(on, { find: null, prev: null, skim: new Set(), reviewed: false, summed: false });
     press(key);
   }
-  /** "No, lush": the answer before this one, given again. False where the words are none to it. */
-  function putRight(text) {
+  /** "No, lush": the answer before this one, given again, or else the last crop's word. False where the words are none to either. */
+  const putRight = text => lastAgain(text) || cropAgain(text);
+  function cropAgain(text) {
+    const last = on.turns.findLast(x => x.name === 'look');
+    const r = last?.q && T.hear({ ...last.q, before: false }, text);
+    const looks = Object.entries(r?.v?.looks || {});
+    return looks.length === 1 && lookAgain(...looks[0]);
+  }
+  function lastAgain(text) {
     if (at.hands?.measured()) {
       const r = T.hear({ ...on.q, before: false }, text);
       if (r?.do !== 'answer' || typeof r.v !== 'number') return false;
@@ -192,7 +204,7 @@
       if (!fits(r)) return false;
       on.then = { id: on.prev.id, q: on.prev.q, r };
       if (on.find && r.where) Object.assign(on.find.where, r.where);
-      press(hook('walk-back'));
+      press(does('back'));
       return true;
     }
     const last = at.main ? on.turns.at(-1) : on.cur;
@@ -211,12 +223,16 @@
     return true;
   }
   const fits = r => r && ['answer', 'find', 'place'].includes(r.do);
+  /** Back to one page that was answered: the ones after it keep their answers and are passed over, but not the last, where the house is said back. */
+  function skimBut(asked) {
+    on.skim = new Set(on.turns.map(x => x.id).filter(id => !asked.includes(id) && id !== at.last));
+    on.reviewed = on.summed = false;
+  }
   /** A crop looked at earlier gets another word. Only that page is answered again: the answers since stand, and are passed over. */
   function lookAgain(crop, look) {
     const id = 'look:' + crop;
     if (!at.walk.reached(id)) return false;
-    on.skim = new Set([...on.turns.map(x => x.id), on.cur.id].filter(x => x !== id && x !== 'signs:' + crop && x !== 'stem:' + crop && x !== at.last));
-    on.reviewed = on.summed = false;
+    skimBut([id, 'signs:' + crop, 'stem:' + crop]);
     on.then = { id, q: { ...house(at), page: 'look', crop }, r: { do: 'answer', v: { looks: { [crop]: look }, signs: [] } } };
     at.walk.returnTo(id);
     return true;
@@ -233,7 +249,7 @@
   function take(r, text, whole) {
     const { q } = on;
     if (!r) return miss();
-    const does = {
+    const word = {
       stop: () => finish(),
       wait: () => wait(SAID.time),
       unsure: () => wait(SAID.time),
@@ -242,13 +258,13 @@
       scratch,
       next: () => (q.page === 'review' || !green() || green().disabled || !at.main ? again(SAID.needs) : go()),
       strange: () => {
-        const photo = ['new', 'group', 'more'].includes(at.name) && hook('walk-shots');
+        const photo = ['new', 'group', 'more'].includes(at.name) && does('photo');
         return photo ? press(photo) : miss();
       },
       what: () => again(r.say || (at.ctx ? T.tellProblem(kit.findName(at.ctx, r.code), kit.findSay(at.ctx, r.code)) : SAID.unknown)),
       fix: () => putRight(r.text) || take(r.mine || T.hear({ ...q, before: false }, r.text), text, whole)
     }[r.do];
-    if (does) return does();
+    if (word) return word();
     on.misses = 0;
     if (q.page === 'review' || q.page === 'also') {
       if (r.do === 'answer' && r.v === 'yes') {
@@ -261,9 +277,15 @@
         const [[crop, look]] = Object.entries(r.v.looks);
         return lookAgain(crop, look) || miss();
       }
+      if (r.do === 'find' || r.do === 'which') {
+        if (r.do === 'find') skimBut(['new']);
+        return found(at, r);
+      }
     }
-    if (r.do === 'find' && ['look', 'signs', 'stem', 'mid', 'open', 'soil', 'lowered', 'done'].includes(q.page)) {
-      on.finds.push(...r.codes.map(code => ({ code, where: { ...r.where } })));
+    if (['find', 'which'].includes(r.do) && ['look', 'signs', 'stem', 'mid', 'open', 'soil', 'lowered', 'done'].includes(q.page)) {
+      if (r.do === 'which') return ask({ ...q, between: r.of, where: r.where });
+      on.finds.push(...r.codes.map(code => ({ code, where: { ...(q.between ? q.where : {}), ...r.where } })));
+      on.q = factsOf(at);
       return again(SAID.later);
     }
     const step = STEPS[q.page];
@@ -281,6 +303,13 @@
   const yesGoes = { answer: (p, r) => (r.v === 'yes' ? go() : finish()) };
   /** The problem that is being put down: one that was said, or one begun by pressing. */
   const finding = () => (on.find ||= { code: at.ctx.session.find?.code, where: {} });
+  /** What was found is said back as soon as it is heard, and each part of it once: its name, how much, and where last. */
+  function tellFind(p, place) {
+    const find = finding(), { code, where } = find;
+    const name = find.named ? '' : code === 'unknown' ? 'your photos' : kit.findName(p.ctx, code), much = find.sized === where.much ? '' : where.much;
+    Object.assign(find, { named: true, sized: where.much });
+    if (name || much || place) tell(T.foundWord(name, much, place));
+  }
   const groupOf = (ctx, code) => {
     if (WATER.includes(code)) return 'water';
     const { groups } = Finds.catalogOf(ctx);
@@ -372,7 +401,10 @@
         return true;
       },
       answer(p, r) {
-        if (r.v === 'skip') return p.ctx.advanceFrom(p.id);
+        if (r.v === 'skip') {
+          tell(SAID.skip);
+          return p.ctx.advanceFrom(p.id);
+        }
         const last = p.hands.last();
         if (last && Math.abs(r.v - last) > FAR_MM && on.far !== r.v) {
           on.far = r.v;
@@ -463,7 +495,7 @@
     find: { answer: (p, r) => (r.do === 'answer' ? go() : found(p, r)), ahead: () => Boolean(on.find && (go(), true)) },
     photos: {
       answer() {
-        const done = hook('walk-shots-done');
+        const done = does('photos-done');
         if (done && !done.hidden) return press(done);
         if (!all('[data-taken="false"]').length) return go();
         wait(SAID.photo);
@@ -479,9 +511,12 @@
       }
     },
     much: {
-      ahead() {
+      ahead(p) {
         const { where } = finding();
-        if (!where.much) return false;
+        if (!where.much) {
+          tellFind(p);
+          return false;
+        }
         press(wordKey(where.much));
         go();
         return true;
@@ -496,7 +531,9 @@
       facts: () => ({ bed: Boolean(on.find?.where.beds) }),
       ahead(p) {
         const { where } = finding();
-        return Boolean(where.beds && where.spots) && this.put(p, where);
+        if (where.beds && where.spots) return this.put(p, where);
+        tellFind(p);
+        return false;
       },
       answer(p, r, q) {
         if (r.do !== 'place') return found(p, r);
@@ -508,8 +545,8 @@
       put(p, where) {
         const { code } = finding(), q = factsOf(p);
         markBeds(where.beds, where.spots);
-        if (where.sample) set(hook('walk-sample'));
-        tell(T.foundWord(code === 'unknown' ? 'your photos' : kit.findName(p.ctx, code), where.much, T.placeWord(labelsOf(where.beds, q), where.spots)));
+        if (where.sample) set(does('sample'));
+        tellFind(p, T.placeWord(labelsOf(where.beds, q), where.spots));
         on.cur.find = { code, where: { ...where } };
         on.find = null;
         go();
@@ -518,17 +555,17 @@
     },
     lowered: {
       facts: p => ({ rows: rowsOf(p) }),
-      ahead() {
-        if (hook('walk-lower-not')) return false;
-        go();                                        // every row is done already: there is nothing to ask
+      ahead(p) {
+        if (does('lower-not')) return false;
+        if (!passedBack(p)) go();                    // every row is done already: there is nothing to ask
         return true;
       },
       answer(p, r) {
         if (r.v === 'yes' || r.v === 'no') {
           tell(T.word('lowered', r.v));
-          return r.v === 'yes' ? go() : go(() => hook('walk-lower-not'));
+          return r.v === 'yes' ? go() : go(() => does('lower-not'));
         }
-        const some = hook('walk-lower-some');
+        const some = does('lower-some');
         if (!some) return miss();
         on.rows = r.rows || null;
         press(some);
@@ -548,7 +585,8 @@
         const named = rowsOf(p).filter(row => r.rows.includes(row.key));
         for (const row of named) set(find(`[data-row="${CSS.escape(row.key)}"]`));
         const beds = [...new Set(named.map(row => row.bed))];
-        tell(T.own(T.cap(T.list(beds.map(bed => {
+        const parts = named.some(row => row.of !== named.filter(x => x.bed === row.bed).length);
+        tell(T.own(T.cap(!parts ? T.placeWord(beds) : T.list(beds.map(bed => {
           const here = named.filter(row => row.bed === bed), of = rowsOf(p).filter(row => row.bed === bed).length;
           return T.placeWord([bed]) + (here.length === of ? '' : of === 2 ? (here[0].row === 1 ? ' left' : ' right') : ` row${here.length > 1 ? 's' : ''} ${T.list(here.map(row => String(row.row)))}`);
         }))) + '.'));
@@ -557,13 +595,13 @@
     },
     done: {
       facts() {
-        const jobs = all('[data-hook="walk-done-item"]');
+        const jobs = all('[data-does="done-job"]');
         on.job = on.jobPage === at.el ? on.job : 0;
         on.jobPage = at.el;
         return { n: jobs.length, first: on.job === 0, job: jobs[on.job].querySelector('b').textContent };
       },
       answer(p, r) {
-        const jobs = all('[data-hook="walk-done-item"]');
+        const jobs = all('[data-does="done-job"]');
         tell(T.word('done', r.v));
         if (r.v === 'all' || r.v === 'none') {
           for (const job of jobs) set(job, r.v === 'all');
@@ -577,18 +615,18 @@
     worked: oneWord('worked', () => ({ way: said.ask().replace(/\. Did last.*$/, '') })),
     set: oneWord('set'),
     move: {
-      facts: p => ({ kind: hook('walk-no-move') ? 'move' : 'none', way: said.word(), word: said.word(), how: said.line(), line: said.line(), ways: kit.waysOf(p.ctx) }),
+      facts: p => ({ kind: does('no-move') ? 'move' : 'none', way: said.word(), word: said.word(), how: said.line(), line: said.line(), ways: kit.waysOf(p.ctx) }),
       ahead: p => shows(p),
       answer(p, r, q) {
         const way = r.v?.way;
         if (q.kind === 'none') return go();
         if (way && q.ways.find(w => w.id === way)?.label !== said.word()) {
           on.way = way;
-          return press(hook('walk-other-ways'));
+          return press(does('other-ways'));
         }
-        if (r.v === 'other') return hook('walk-other-ways') ? press(hook('walk-other-ways')) : again(SAID.unknown);
+        if (r.v === 'other') return does('other-ways') ? press(does('other-ways')) : again(SAID.unknown);
         tell(T.word('move', r.v === 'no' ? 'no' : 'yes'));
-        go(r.v === 'no' ? () => hook('walk-no-move') : green);
+        go(r.v === 'no' ? () => does('no-move') : green);
       }
     },
     ways: {
@@ -605,7 +643,7 @@
         if (!all('[data-way]').length) return go();
         if (r.v === 'no') {
           on.then = { id: 'move', q: on.q, r };
-          return press(hook('walk-back'));
+          return press(does('back'));
         }
         press(find(`[data-way="${r.v.way}"]`));
         tell(T.word('move', 'yes'));
@@ -613,18 +651,18 @@
       }
     },
     also: {
-      facts: () => ({ jobs: all('[data-hook="walk-week-item"]').map(el => el.querySelector('b').textContent) }),
+      facts: () => ({ jobs: all('[data-does="week-job"]').map(el => el.querySelector('b').textContent) }),
       ahead(p) {
-        if (p.whole && !on.summed) tell(T.own(sumOf(p.ctx)));
+        if (p.whole && !on.summed) on.told.push(T.own(sumOf(p.ctx)));
         on.summed = true;
         return false;
       },
-      answer: (p, r) => (r.v === 'add' ? press(hook('walk-add-todo')) : miss())
+      answer: (p, r) => (r.v === 'add' ? press(does('add-job')) : miss())
     },
     todo: {
-      facts: () => ({ text: hook('walk-todo-input').value.trim() }),
+      facts: () => ({ text: does('job').value.trim() }),
       answer(p, r, q) {
-        const field = hook('walk-todo-input'), write = text => {
+        const field = does('job'), write = text => {
           field.value = text;
           field.dispatchEvent(new Event('input'));
         };
@@ -647,7 +685,7 @@
     },
     walked: { facts: () => ({ who: said.ask() }), ...yesGoes },
     lab: {
-      facts: p => (hook('walk-figures') ? { kind: 'tissue', what: said.ask().replace(/\. What.*$/, '') } : { kind: 'disease', what: `Now the sample from ${p.ctx.house.name}` }),
+      facts: p => (does('figures') ? { kind: 'tissue', what: said.ask().replace(/\. What.*$/, '') } : { kind: 'disease', what: `Now the sample from ${p.ctx.house.name}` }),
       answer(p, r, q) {
         if (q.kind === 'tissue') {
           press(wordKey(r.v));
@@ -656,16 +694,16 @@
         }
         if (r.do === 'which') return ask({ ...q, between: r.of, where: r.where });
         if (r.v === 'none') {
-          if (!hook('walk-lab-clear')) return miss();
-          press(hook('walk-lab-clear'));
+          if (!does('lab-clear')) return miss();
+          press(does('lab-clear'));
           tell(T.word('lab', 'none'));
           return go();
         }
         const [code] = r.codes, key = problemKey(code);
-        if (!key && !hook('walk-lab-other')) return miss();
+        if (!key && !does('lab-other')) return miss();
         if (!key) {
           on.named = code;
-          return press(hook('walk-lab-other'));
+          return press(does('lab-other'));
         }
         named(p, code, key);
       }
@@ -711,11 +749,11 @@
     },
     houses: {
       facts: () => ({ houses: all('section[data-garden]').map(el => ({ id: el.dataset.garden, name: el.querySelector('h2').textContent })) }),
-      answer: (p, r) => press(find(`section[data-garden="${CSS.escape(r.v)}"] [data-hook="walk-house"]`))
+      answer: (p, r) => press(find(`section[data-garden="${CSS.escape(r.v)}"] [data-does="walk"]`))
     },
     out: {
       facts: p => ({ what: p.words, other: p.other }),
-      answer: (p, r) => (r.v === 'yes' ? press(hook('walk-other')) : wait(SAID.own))
+      answer: (p, r) => (r.v === 'yes' ? press(does('other-house')) : wait(SAID.own))
     }
   };
   function named(p, code, key) {
@@ -723,10 +761,17 @@
     tell(T.own(`${T.cap(kit.findName(p.ctx, code))}.`));
     go();
   }
-  /** A page with nothing to answer: what it shows is said, and the walk goes on. */
+  /** A page with nothing to answer. On the way back it is passed over: going on from it would only lead to where the grower came from. */
+  function passedBack(p) {
+    const key = p.way < 0 && does('back');
+    if (key) press(key);
+    return Boolean(key);
+  }
+  /** What such a page shows is said, and the walk goes on. */
   function shows(p, always) {
     const q = factsOf(p);
     if (!always && q.kind === 'move') return false;
+    if (passedBack(p)) return true;
     on.q = q;
     say(T.tells(q), ok => (ok ? go() : on.ctl.wait()));
     return true;
@@ -740,7 +785,7 @@
     patience: PATIENCE,
     share: () => at?.share || 0,
     ready() {
-      if (on.deaf) tell(SAID.deaf);
+      if (on.deaf) cantHear();
       turn();
       Bar().record(T.stock().map(text => root.LRFScoutDay.formatSpeech(Guide().aloud(text))));
     },
@@ -753,7 +798,8 @@
     deaf() {
       if (on.deaf) return;
       on.deaf = true;
-      say([SAID.deaf]);
+      cantHear();
+      say([]);
     },
     again: () => turn(),
     ended: () => off()
@@ -767,8 +813,13 @@
     if (on !== mine) return;
     on.deaf = ears === 'no';
     on.ctl = Guide().host(guest, ears);
-    if (!on.ctl) return off();
+    if (!on.ctl) {                   // she is going through the day's jobs: her own card says what can be done
+      off();
+      return Bar().open();
+    }
     document.body.classList.add('walk-voice');
+    bar = new ResizeObserver(([x]) => document.body.style.setProperty('--walk-voice', x.target.offsetHeight + 'px'));
+    bar.observe(document.getElementById('pguide'));
     stay();
   }
   /** Her last word, and the bar is put away. A problem said and not reached yet is not lost in silence. */
@@ -784,18 +835,20 @@
     clearTimeout(on.due);
     on = null;
     letGo();
+    bar?.disconnect();
+    bar = null;
     document.body.classList.remove('walk-voice');
     lit();
   }
   /** Her mark on the page is lit while she walks along. */
   function lit() {
-    const crest = at?.el && hook('walk-crest');
+    const crest = at?.el && find('.np-walk-crest');
     if (!crest || !crest.hasAttribute('aria-pressed')) return;
     crest.setAttribute('aria-pressed', String(Boolean(on)));
     crest.setAttribute('aria-label', on ? 'Stop Scout' : 'Walk with Scout');
   }
   // A phone that locks itself can't listen, and the walk is made with nothing pressed for minutes on end.
-  let lock = null;
+  let lock = null, bar = null;
   async function stay() {
     lock = await root.navigator.wakeLock?.request('screen').catch(() => null) || null;
     if (!on) letGo();

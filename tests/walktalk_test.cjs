@@ -46,7 +46,7 @@ const CASES = [
   [down, 'small flowers', '[small]'], [down, 'pale new leaves', '[pale2]'], [up, 'maybe', '-'],
   // the stems
   ...same(stem, ['thirteen', '13', '13 mm', 'about 13 millimeters'], '13'), [stem, 'for teen', '14'], ...same(stem, ['twelve and a half', '12.5', 'twelve point five'], '12.5'), [stem, '11.4', '11.4'], [stem, 'seven', '7'],
-  ...same(stem, ['30', 'thirty', 'thirty two', 'two', 'twelve thirteen', 'about the same', 'not thirteen'], '-'), [stem, 'no, twelve', 'fix twelve'], [stem, 'make that 11', 'fix 11'], [stem, 'skip', 'skip'],
+  ...same(stem, ['30', 'thirty', 'thirty two', 'two', 'twelve thirteen', 'about the same', 'not thirteen', 'bed 12'], '-'), [stem, 'no, twelve', 'fix twelve'], [stem, 'make that 11', 'fix 11'], [stem, 'skip', 'skip'],
   // the whole house said back
   ...same(review, ['save', 'Yes.', 'save it', 'yes, save it'], 'yes'), [review, 'no', 'no'], ...same(review, ['don’t save', 'uh huh'], '-'), [review, 'cherries lean', 'cherry:-1'],
   // words every page knows
@@ -71,7 +71,7 @@ const CASES = [
   [mid, 'flagged, back by evening', 'flagged'], [mid, 'firm all day', 'firm'], [mid, 'still limp', 'limp'], [mid, 'they drooped at noon', 'flagged'], [mid, 'fine', 'firm'], [mid, 'the fan is loud', '-'],
   [open, 'better', 'better'], [open, 'gone', 'gone'], [open, 'worse', 'worse'], [open, 'about the same', 'same'], [open, 'spreading', 'worse'], [open, 'hmm', '-'], [open, 'better or worse', '-'],
   // the rows
-  [rows, 'all of them', 'rows 2.1,2.2,3.1,3.2'], [rows, 'bed 2 left and bed 3', 'rows 2.1,3.1,3.2'], [rows, 'all but bed 3', 'rows 2.1,2.2'], [rows, 'bed 9', '-'], [{ ...rows, page: 'lowered' }, 'only bed 2', 'rows 2.1,2.2'], [{ ...rows, page: 'lowered' }, 'yes', 'yes'], [{ ...rows, page: 'lowered' }, 'only some', 'some'],
+  [rows, 'all of them', 'rows 2.1,2.2,3.1,3.2'], [rows, 'bed 2 left and bed 3', 'rows 2.1,3.1,3.2'], [rows, 'all but bed 3', 'rows 2.1,2.2'], [rows, 'bed 9', '-'], [rows, 'just the left row of bed 2', 'rows 2.1'], [rows, 'row two of bed 3', 'rows 3.2'], [{ ...rows, page: 'lowered' }, 'only bed 2', 'rows 2.1,2.2'], [{ ...rows, page: 'lowered' }, 'yes', 'yes'], [{ ...rows, page: 'lowered' }, 'only some', 'some'],
   // the move
   [move, 'yes', 'yes'], [move, 'not this week', 'no'], [move, 'other ways', 'other'], [move, 'drier beds', 'way:drier'], [move, 'more fruit', 'way:more'], [move, 'beds', '-'],
   [at(A, 'worked'), 'it worked', 'worked'], [at(A, 'worked'), 'only partly', 'partly'], [at(A, 'worked'), 'it didn’t work', 'didnt'], [at(A, 'set'), 'they’re dropping', 'dropping'], [at(A, 'set'), 'no', '-'],
@@ -99,5 +99,6 @@ for (const page of T.PAGES) {
   if (T.asksAgain(q).map(p => p.own || p).join(' ').length > T.asks({ ...q, first: true, inside: true }).map(p => p.own || p).join(' ').length + 24) fail(`the second asking on ${page} is longer than the first`);
 }
 for (const said of stock) if (!/[.?!]$/.test(said) || /\b(?:door|undefined|null|NaN)\b|--|—/.test(said)) fail(`"${said}" is no sentence for the ear`);
-console.log(bad ? `${bad} of ${CASES.length} phrases and sentences are wrong` : `walktalk: ${CASES.length} phrases taken as meant, ${stock.size} sentences recorded beforehand`);
+const of = CASES.length + stock.size;   // the phrases, and the sentences recorded beforehand
+console.log(JSON.stringify({ passed: of - bad, of, failed: bad ? ['said above'] : [] }));
 process.exit(bad ? 1 : 0);

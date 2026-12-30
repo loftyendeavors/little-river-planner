@@ -4335,6 +4335,21 @@ body.phone .mc-close, body.phone .mc-todo-item, body.phone .btn.small.mc-todo-op
   /* the end of the list can be brought above her bar */
   body.guided #swWrap { padding-bottom: 320px; }
 }
+/* lent to a page that has its own keys, as the farm walk does: her mark, whose turn it is, and what she heard, in as little of the screen as they need */
+body.walk-voice > #pguide { top: auto; right: auto; bottom: var(--space-32); left: var(--space-32); width: min(420px, calc(100vw - 528px)); }   /* over the picture, clear of the words and keys beside it */
+body.phone.walk-voice > #pguide { z-index: 95; inset: auto 0 0; width: auto; }   /* the walk covers the bar at the foot */
+body.phone.walk-voice > #pguide > * { border-radius: var(--corner-20) var(--corner-20) 0 0; }
+#pguide[data-guest="on"] .sg-card { gap: 0; padding: var(--space-8) var(--space-12) calc(var(--space-8) + env(safe-area-inset-bottom, 0px)); }
+#pguide[data-guest="on"] :is(.sg-keys, .sg-title small) { display: none; }
+#pguide[data-guest="on"] .sg-head { align-items: center; gap: var(--space-16); }
+#pguide[data-guest="on"] .sg-title { min-height: 20px; }
+#pguide[data-guest="on"] .sg-who { flex: 1; }
+#pguide[data-guest="on"] .sg-pause { margin: -4px -4px -22px 0; }
+#pguide[data-guest="on"] :is(.sg-lead, .sg-ask) { margin: 0 46px 0 0; font-size: var(--type-18); font-weight: 600; line-height: 1.25; letter-spacing: 0; text-wrap: wrap; }
+#pguide[data-guest="on"] .sg-lead { color: var(--ink); }
+#pguide[data-guest="on"] .sg-lead:not(:empty) + .sg-ask { font-size: var(--type-15); font-weight: 400; color: var(--muted); }
+#pguide[data-guest="on"][data-mode="heard"] .sg-ask { font-size: var(--type-18); font-weight: 600; color: #225090; }
+#pguide[data-guest="on"][data-mode="heard"] .sg-lead { display: none; }
 @media (prefers-reduced-motion: reduce) {
   [data-mode="speaking"] .sg-ring::before { animation: none; }
   .sg-ring circle { transition: none; }
