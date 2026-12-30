@@ -115,7 +115,28 @@ window.LRFScoutGrow = (() => {
     if (climate.blockedBy.length) lines.push(['Climate guidance still needs source review.', 'Some of those climate figures haven’t been checked against a source yet.']);
     return lines;
   }
-  function week(eng, g, day, unit, steering) {
+  /** The week's one move and its reasons, from the same record Scout's AI is given (js/houseweek.js, told). */
+  function steer(eng, g, day) {
+    const w = LRFScoutReads.steered(eng, g, day), W = LRFScoutWords, { list } = W, small = s => s.charAt(0).toLowerCase() + s.slice(1), stop = s => (/[.!?]$/.test(s) ? s : s + '.');
+    const missed = w.hoursNotRead ? [['No readings · ' + w.hoursNotRead.join(' · '), `Mind that nothing was read in the house for ${w.hoursNotReadInAll} of the last seven days’ hours.`]] : [];
+    if (w.gap) return [stop(w.gap), ...missed];
+    const lines = [w.walkedOn ? ['Walk · ' + w.walkedOn, ''] : ['No walk this week', w.move || w.decision === 'wait' ? '' : `I have no walk for ${g.name} this week. Walk it and I can tell you.`]];
+    if (w.decision === 'empty house') lines.length = 0;
+    for (const note of w.mind || []) lines.push(stop(note));   // what bears on the move is said before it
+    if (w.plants) lines.push(stop(w.plants));
+    if (w.move) {
+      lines.push([`This week’s move · ${w.move}: ${w.how}`, `The move this week is ${small(w.move)}: ${small(w.how)}`], ['Why · ' + w.why, w.why]);
+      if (w.onDays) lines.push(['On · ' + w.onDays.join(' · '), '']);
+      if (w.alsoReaches) lines.push(`The ${list(w.alsoReaches)} get it too.`);
+    } else lines.push([stop(w.action), /^no walk/.test(w.decision) ? '' : stop(w.action)]);
+    for (const x of w.ruledOut || []) lines.push([`Ruled out · ${x.way}: ${x.reason}`, `${x.way} ${/s$/.test(x.way) ? 'are' : 'is'} out. ${x.reason}`]);
+    if (w.alsoOpen) lines.push(['Also open · ' + w.alsoOpen.join(' · '), '']);
+    if (w.walkedOn && !w.move && w.changesWith) lines.push([`What changes it · ${w.changesWith}`, '']);
+    if (w.restsOn) lines.push(['Rests on · ' + w.restsOn.join(' · '), '']);
+    if (w.missing) lines.push(['Missing · ' + w.missing.join(' · '), '']);
+    return [...lines, ...missed];
+  }
+  function week(eng, g, day, unit) {
     const farm = LRFFarmWeek.farmWeek(eng, day, LRFFarmWeek.weekOpts(eng, day)),
       w = farm.weeks[g.id];
     if (!w) return [['No weekly reading for this crop mix. Check the crop profiles.', 'I don’t have a weekly reading for this mix of crops.']];
@@ -126,19 +147,6 @@ window.LRFScoutGrow = (() => {
       return [['The planting mix changed since the walk. Check the beds again before using that reading.', 'The plantings have changed since the last walk, so look at the beds again before you go by it.']];
     const missing = farm.notKnown[g.id] || [];
     const lines = [];
-    if (steering) {
-      if (unit.occupants.some((o) => !o.crop)) return [['Check the crop without a profile before steering the house.', 'One of the crops has no climate figures yet. Sort that out before you steer the house.']];
-      if (missing.includes('walk') || w.mode === 'guard')
-        return [['No crop balance reading for this week. Check the plants on the walk before steering.', 'I don’t have a reading of the plants for this week. Look them over on the walk before you steer.']];
-      const d = C.digest(w, farm.current[g.id]);
-      lines.push(['Walk · ' + stamp(w.date), 'This is from the walk ' + LRFScoutWords.when(w.date, day) + '.'], d.say.plant);
-      if (d.status === 'cant-tell') lines.push('Check the crop again on the walk.');
-      else {
-        lines.push(w.move.kind === 'move' ? ['This week’s move · ' + d.say.action, 'The move this week: ' + d.say.action] : d.say.action);
-        if (w.flags.some((f) => f.code === 'crops-disagree')) lines.push('The crops need different steering. Check which controls they share.');
-      }
-      return lines;
-    }
     const valves = farm.valves[g.id] || [];
     if (unit.occupants.some((o) => !valves.some((v) => v.beds.includes(o.bedId))) && valves.length)
       lines.push('Some planned beds have no valve assignment. Confirm the links in Water.');
@@ -209,6 +217,8 @@ window.LRFScoutGrow = (() => {
     };
     if (!unit.occupants.length) {
       push(['No planting on the plan for this date.', 'There’s nothing planted there' + (said.length ? ' then.' : ' right now.')]);
+    } else if (i === 2) {
+      push(...steer(app.state.engine || eng, g, day));
     } else if (i === 0) {
       const beds = summary(eng, unit);
       push(...beds.map((b) => ['Bed ' + b.bed + ' · ' + few(b.names, 6), '']));
@@ -232,7 +242,7 @@ window.LRFScoutGrow = (() => {
       const covered = new Set(feeds.flatMap((f) => f.occupants.map((o) => o.bedId)));
       if (unit.occupants.some((o) => !covered.has(o.bedId))) push('Check missing tank links in Water.');
     } else {
-      push(...week(eng, g, day, unit, i === 2));
+      push(...week(eng, g, day, unit));
     }
     if (!current) {
       const next = future(eng, unit, day)[0];
@@ -244,5 +254,7 @@ window.LRFScoutGrow = (() => {
     result.speech = LRFScoutWords.lines(said);
     return result;
   }
-  return { request, read, offered };
+  /** Whether an answer rests on the houses' readings, so they are read before it is given. */
+  const rests = req => !req.rule && req.index === 2;
+  return { request, read, offered, rests };
 })();

@@ -1,5 +1,5 @@
 """What the made-up farm lacks for Scout's look-ups about a house, the weather, picks and water: a stand-in for the greenhouse service
-(/sync/houses/*), a few recorded picks, and two water zones with last week's runs, all for Sunday, June 27, 2027 at noon.
+(/sync/houses/*), a few recorded picks, two water zones with last week's runs, and the walks: House A twice, House B once, the tunnel never, all for Sunday, June 27, 2027 at noon.
 Used by tests/scout_check.py and tests/scout_live.py. FACTS is what a right answer holds, worked out here and not by the planner."""
 import json
 import math
@@ -19,9 +19,12 @@ def hour(house, day, h):
     return {"date": day, "hour": h, "n": 30, "t": round(t, 1), "tmin": round(t - 1 - cold, 1), "tmax": round(t + 1, 1), "rh": 78, "setF": 62, "heatPct": 0, "heat2Pct": 0, "vent": 40, "coolPct": 0, "outF": 66}
 
 
+GONE = {("b", "2027-06-24"): range(18, 24), ("b", "2027-06-25"): range(0, 5)}   # an evening and a night House B was not read
+
+
 def hours(house, day):
     end = STATE["hour"] if day == "2027-06-27" else 24 if "2027-06-01" <= day < "2027-06-27" else 0
-    return [hour(house, day, h) for h in range(end)]
+    return [hour(house, day, h) for h in range(end) if h not in GONE.get((house, day), ())]
 
 
 def night(house, day):
@@ -93,7 +96,12 @@ SET_UP = """async picks => {
   const asOf = E2 => LRFFarmWeek.weekWater(E2, MON, { forecast: { sun: 0.6, days }, clocks: { controllers: [{ name: 'Farm' }] } }).approval;
   const { zones: worked, houses } = asOf(E.create({ ...A.state.plan, lrfNext: { ...A.state.plan.lrfNext, waterFeed: { zones, reports } } }, LRFLibrary));
   const { zm, ...two } = worked;
-  A.saveWaterFeed(LRFAdviceLog.approveWeek({ zones, reports }, MON, { zones: two, days, houses, by: 'Farm', at: MON + 'T10:30:00.000Z' }), 'Water for a check');
+  // full-size tomatoes Lush two weeks running, which makes a move; peppers Lush once, which waits
+  const walked = [['House A', '2027-06-17', 'tomato'], ['House A', '2027-06-25', 'tomato'], ['House B', '2027-06-25', 'pepper']].reduce((book, [name, day, lush]) => {
+    const g = eng.plan.gardens.find(x => x.name === name).id;
+    return LRFCore.units(eng, g, day).climate.occupants.filter(o => LRFCore.moveCropOf(eng, o)).reduce((b, o) => LRFWalkLog.plant(b, g, day, { plantingId: o.plantingId, varietyId: o.varietyId, headScale: LRFCore.moveCropOf(eng, o) === lush ? 1 : 0, at: day + 'T13:00:00.000Z' }), book);
+  }, { zones, reports });
+  A.saveWaterFeed(LRFAdviceLog.approveWeek(walked, MON, { zones: two, days, houses, by: 'Farm', at: MON + 'T10:30:00.000Z' }), 'Water for a check');
   return kept;
 }"""
 FACTS = {

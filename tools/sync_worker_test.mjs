@@ -1832,6 +1832,9 @@ const HOUSE = { kind:'house', asked:'House A', place:'House A', day:'Sunday, Jun
 const WEATHER = { kind:'weather', asked:'', madeAt:'Jun 27, 2027, 11 AM', days:[{ day:'Monday, Jun 28, 2027', highF:81, lowF:61, rainChancePct:70, gustMph:14 }], watch:['Rain likely 1 pm to 6 pm Monday, 70% chance'] };
 const HARVEST = { kind:'harvest', asked:'', of:'everything', day:'Tuesday, Jun 22, 2027', kindsPickedThatDay:1, thatDay:[{ crop:'Tomatoes', amount:18.5, unit:'lb' }], thatDayPounds:18.5 };
 const ZONE = { kind:'zone', asked:'House A', zone:'House A tomatoes', beds:['House A bed 2'], crops:['Tomatoes'], approval:'approved', minutesADay:31, lastWeekMinutesADay:24, days:[{ day:'Monday, Jun 21, 2027', minutes:24, usableWaterPct:67 }] };
+const STEER = { kind:'steering', asked:'House A', place:'House A', day:'Sunday, Jun 27, 2027', decision:'move', walkedOn:'Friday, Jun 25, 2027', plants:'Your full-size tomatoes are putting too much into leaves', move:'Drier beds',
+  how:'Skip water on the next bright day, beds 1 to 3.', why:'Letting the bed run down once, and holding it there, pushes to fruit.', ruledOut:[{ way:'Warmer days', reason:'The house already hits 86°.' }], alsoOpen:['More fruit'],
+  restsOn:['the forecast'], missing:['a soil meter reading'], hoursNotRead:['Thu, Jun 24, 6 PM to Fri, Jun 25, 5 AM'], hoursNotReadInAll:11 };
 {
   const s = make(), token = (await login(s)).token, calls = [];
   let response = SAYS('Which seedlings?', 'nursery');
@@ -1860,6 +1863,7 @@ const ZONE = { kind:'zone', asked:'House A', zone:'House A tomatoes', beds:['Hou
     'a price on a pick': [{ ...HARVEST, thatDay:[{ ...HARVEST.thatDay[0], price:4 }] }], 'what a week of picks was worth': [{ ...HARVEST, weekDollars:74 }],
     'whom a pick is for': [{ ...HARVEST, thatDay:[{ ...HARVEST.thatDay[0], buyer:'Wicked Oyster' }] }], 'a note on a house': [{ ...HOUSE, note:'door left open' }],
     'a setting inside a house\'s reading': [{ ...HOUSE, now:{ ...HOUSE.now, serial:'HG-1' } }], 'where the farm is': [{ ...WEATHER, lat:41.9 }], 'a clock\'s own number': [{ ...ZONE, relay:1201 }],
+    'a set point beside a house\'s move': [{ ...STEER, setTo:62 }], 'a move of a page\'s own': [{ ...STEER, ruledOut:[{ ...STEER.ruledOut[0], instead:'More water' }] }], 'a passage as the reason': [{ ...STEER, why:'x'.repeat(241) }],
     'a kind that is a property of every object': [{ kind:'constructor' }],
     'a long passage in a permitted field': [{ ...BED, place:'x'.repeat(81) }],
     'a fourth record': [BED, BED, BED, BED], 'the plan itself': [{ kind:'bed', asked:'all', plantings:Array(11).fill(BED.plantings[0]) }], 'something that is not a list': { 0:BED }
@@ -1922,6 +1926,18 @@ const ZONE = { kind:'zone', asked:'House A', zone:'House A tomatoes', beds:['Hou
   check('a temperature the house never had is not passed on', !/48/.test(got.answer), got);
   response = LOOKS('house', 'House A', '2027-06-23');
   check('the AI may ask for a house on a day', (await (await with_([])).json()).look?.kind === 'house');
+  // the service is live before the page that can look a house's week up, so only a page that says so is offered it
+  response = LOOKS('steering', 'House A');
+  const old = await with_([]), offered = calls.at(-1), fresh = await with_([], { steering:true }), told = calls.at(-1);
+  check('a house\'s week is offered only to a page that can look it up', old.status === 502 && !/steering/.test(offered.system + JSON.stringify(offered.output_config)) &&
+    (await fresh.json()).look?.kind === 'steering' && told.output_config.format.schema.properties.look.enum.includes('steering') && /steering: name is one greenhouse/.test(told.system), [old.status]);
+  check('and nothing but a yes says so', (await with_([], { steering:'House A' })).status === 400);
+  response = SAYS('The house already hits 86 degrees, so warmer days are out. The move is drier beds.');
+  got = await (await with_([STEER], { steering:true })).json();
+  check('an answer from a house\'s week is passed on', got.answer === response.answer, got);
+  response = SAYS('Go to 72 degrees instead.');
+  got = await (await with_([STEER], { steering:true })).json();
+  check('and a figure the farm model did not give is not', !/72/.test(got.answer), got);
   response = LOOKS('orders', 'this week');
   check('a look-up that is not on the list is refused', (await with_([])).status === 502);
   response = LOOKS('bed', 'House A bed 3');

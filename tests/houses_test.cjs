@@ -235,4 +235,15 @@ t('the last day: its average, and how many of its hours were damp', () => {
 t('seven days are asked for, today last, over a change of the clocks', () => {
   assert.deepEqual(H.dates(new Date(2027, 2, 16, 0, 30).getTime()), ['2027-03-10', '2027-03-11', '2027-03-12', '2027-03-13', '2027-03-14', '2027-03-15', '2027-03-16']);
 });
+t('#1016 the hours nothing was read in are given as stretches, across midnight and the clocks changing, without the hour still under way', () => {
+  const now = new Date('2027-03-16T10:10:00').getTime(), gone = h => new Date(h).getTime();
+  const days = Object.fromEntries(H.dates(now).map(date => [date, { points: Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`)
+    .filter(h => !(date === '2027-03-14' && h === '02:00') && new Date(`${date}T${h}`).getTime() < now - 3600000).map(h => ({ t: h })) }]));
+  assert.deepStrictEqual(H.unread(days, now), [], 'a whole week has no gap');
+  const out = (date, from, to) => { days[date].points = days[date].points.filter(p => !(p.t >= from && p.t < to)); };
+  out('2027-03-12', '18:00', '24:00'); out('2027-03-13', '00:00', '05:00');
+  assert.deepStrictEqual(H.unread(days, now), [{ from: gone('2027-03-12T18:00'), to: gone('2027-03-13T05:00') }]);
+  delete days['2027-03-15'];
+  assert.strictEqual(H.unread(days, now).length, 2, 'a day that was not read at all is a gap');
+});
 finished = true;

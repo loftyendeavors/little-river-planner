@@ -223,5 +223,20 @@
     const other = !h.backupCounted && isObj(n.otherHeat) && fin(n.otherHeat.estBurnerHours) && n.otherHeat.estBurnerHours > 0 ? ` Other heat ran about ${hoursWord(n.otherHeat.estBurnerHours)}, estimated.` : '';
     return `${low} ${heat}${other}`;
   }
-  root.LRFHouses = { OFFLINE, OLD, SILENT, UNDER, dateKey, dates, vpd, dewPoint, day, programme, shape, age, isOffline, isOld, isSilent, state, needs, nightWords, hoursWord, short };
+  /**
+   * The hours of those days no reading came in for, one stretch after another: [{ from, to }] in ms, to being the hour the readings go on. days: a
+   * house's from shape(). held(date): was that day asked for and answered? One that was not says nothing of its hours. An hour counts only once it has been over for half an hour, since the last one may still be on its way.
+   */
+  function unread(days, now, held = () => true) {
+    const seen = new Set(Object.entries(days || {}).flatMap(([date, d]) => d.points.map(p => date + p.t))), out = [];
+    const known = new Set(dates(now).filter(held));
+    for (let ms = new Date(dates(now)[0] + 'T00:00:00').getTime(); ms + 1.5 * HOUR <= now; ms += HOUR) {   // hour by hour in real time, so the clocks changing makes no gap
+      if (!known.has(dateKey(ms)) || seen.has(`${dateKey(ms)}${pad(new Date(ms).getHours())}:00`)) continue;
+      const last = out.at(-1);
+      if (last && last.to === ms) last.to = ms + HOUR;
+      else out.push({ from: ms, to: ms + HOUR });
+    }
+    return out;
+  }
+  root.LRFHouses = { OFFLINE, OLD, SILENT, UNDER, unread, dateKey, dates, vpd, dewPoint, day, programme, shape, age, isOffline, isOld, isSilent, state, needs, nightWords, hoursWord, short };
 })(typeof window !== 'undefined' ? window : globalThis);

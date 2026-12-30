@@ -1,4 +1,4 @@
-"""Deliberate faults for Scout's look-ups about a house, the weather, harvests and a zone's week, and for what goes with a follow-up: each is put into a copy of the app
+"""Deliberate faults for Scout's look-ups about a house and its week, the weather, harvests and a zone's week, and for what goes with a follow-up: each is put into a copy of the app
 folder, and scoutreads_check.py must fail.
 usage: python3 -I mutate_scoutreads.py <app> <scratch> <tests-dir> [page | list] [words…]     about 10 seconds each"""
 import json, os, shutil, subprocess, sys
@@ -8,7 +8,7 @@ from pathlib import Path
 app, scratch, tests = [Path(x).resolve() for x in sys.argv[1:4]]
 mode = sys.argv[4] if len(sys.argv) > 4 else "page"
 words = [w.lower() for w in sys.argv[5:]]
-SR, CV, RB = "js/scoutreads.js", "js/climateview.js", "js/riverbar.js"
+SR, CV, RB, HW = "js/scoutreads.js", "js/climateview.js", "js/riverbar.js", "js/houseweek.js"
 PAGE = [
     ("an old reading passes for a new one", SR, "needsALook: state.level === 'ok' ? '' : state.word", "needsALook: ''"),
     ("last night is called by one day", SR, "from: named(E.addDays(day, -1))", "from: named(day)"),
@@ -50,6 +50,17 @@ PAGE = [
     ("a service from before it leaves a follow-up without an answer", RB, "res.status === 400 && Object.keys(about).length", "false"),
     ("a bed named after an answer from the AI is answered from the plan", RB, "const goesOn = q => turns", "const goesOn = q => false && turns"),
     ("a bed named after an answer from the plan goes to the AI", RB, "turns.at(-1)?.kind === 'ai' && ", ""),
+    ("a look nobody saw is called a walk", HW, "walkedOn: read && !asked ?", "walkedOn: read ?"),
+    ("one sign is given as a move", HW, "first = move.kind === 'move' ? move.first : null, from", "first = move.first || move.ways.find(w => !w.ruledOut), from"),
+    ("a way ruled out is left without its reason", HW, "reason: w.ruledOut }))", "reason: '' }))"),
+    ("the hours with no reading are left out", SR, "gaps = x ? H.unread(read.days[x.id], now, held) : []", "gaps = []"),
+    ("a day that was not fetched is given as one with no readings", SR, "H.unread(read.days[x.id], now, held)", "H.unread(read.days[x.id], now)"),
+    ("a what-if passes for the week", SR, "whatIf: ask ? 'If the '", "whatIf: ask && false ? 'If the '"),
+    ("a what-if answers for the walk", HW, "headScale: look, at:", "headScale: 0, at:"),
+    ("another week is answered with this one", SR, "if (LRFAdviceLog.weekOf(E.d2s(day)) !== LRFAdviceLog.weekOf(today)) return", "if (false) return"),
+    ("an old house passes for a read one", SR, "!x || !H.isOld(x, now) ? '' :", "true ? '' :"),
+    ("a house's week is given with Water off", SR, "if (!page('water') || !A.feature('climate')) return", "if (false) return"),
+    ("the bar answers before the houses are read", RB, "      await root.LRFClimateReads.readNow().catch(() => null);", "      "),
 ]
 faults = [f for f in PAGE if not words or any(w in f[0].lower() for w in words)]
 if mode == "list":

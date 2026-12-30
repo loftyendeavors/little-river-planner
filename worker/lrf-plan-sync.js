@@ -1732,14 +1732,14 @@ async function orderBridge(request, env, bucket, origin, token) {
 
 // ── Scout's questions ──
 // Owner token and planner origin are checked before entry. Nothing here reads or writes the plan, keeps a question, or runs
-// anything. The AI may ask the planner for one of ten records at a time; the planner looks it up on the device and sends it.
+// anything. The AI may ask the planner for one of eleven records at a time; the planner looks it up on the device and sends it.
 // A record may hold only the fields listed here, so a price, a customer, an order, an invoice or a note is refused even if a
 // page sent one. The answer may not hold a figure that is in neither the grower's questions nor those records.
 // before and open say what a follow-up ("why?", "and bed 5?") is about: the grower's last two questions and the name of the bed or
 // planting that is open. The AI's own earlier answers are not among them.
 const SCOUT = (() => {
   const words = most => v => typeof v === 'string' && v.length <= most && !/[$€£@]|https?:/i.test(v);
-  const text = words(80);
+  const text = words(80), line = words(240);   // a line is a sentence of the farm model's, only in a house's week
   const num = v => Number.isFinite(v) && Math.abs(v) < 1e7;
   const list = (check, most) => v => Array.isArray(v) && v.length <= most && v.every(check);
   const shape = fields => v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([k, x]) => Object.hasOwn(fields, k) && fields[k](x));
@@ -1747,6 +1747,7 @@ const SCOUT = (() => {
   const planting = shape({ crop: text, variety: text, place: text, plants: num, plantOut: text, firstPick: text, lastPick: text });
   const job = shape({ day: text, job: text, variety: text, where: text, plantings: num, plants: num, seeds: num, places: names });
   const pick = shape({ crop: text, variety: text, amount: num, unit: text });
+  const lines = list(line, 12);
   const either = { kind: text, asked: text, gap: text, near: names };
   const records = {
     bed: shape({ ...either, place: text, day: text, plantings: list(planting, 10) }),
@@ -1762,13 +1763,16 @@ const SCOUT = (() => {
       days: list(shape({ day: text, highF: num, lowF: num, rainChancePct: num, rainInches: num, gustMph: num }), 8) }),
     harvest: shape({ ...either, of: text, day: text, kindsPickedThatDay: num, thatDay: list(pick, 16), thatDayPounds: num, weekFrom: text, weekTo: text, kindsPickedInWeek: num, week: list(pick, 16), weekPounds: num, lastPicked: text }),
     zone: shape({ ...either, zone: text, beds: names, crops: names, weekFrom: text, weekTo: text, approval: text, clock: text, minutesADay: num, runsADay: num, minutesARun: num, lastWeekMinutesADay: num,
-      soilNow: text, usableWaterNowPct: num, tooDryUnderPct: num, why: text, days: list(shape({ day: text, minutes: num, rainInches: num, usableWaterPct: num }), 7) })
+      soilNow: text, usableWaterNowPct: num, tooDryUnderPct: num, why: text, days: list(shape({ day: text, minutes: num, rainInches: num, usableWaterPct: num }), 7) }),
+    steering: shape({ ...either, place: text, day: text, whatIf: line, decision: text, walkedOn: text, plants: line, move: text, how: line, why: line, onDays: list(text, 7), alsoReaches: names, action: line, changesWith: text,
+      ruledOut: list(shape({ way: text, reason: line }), 8), alsoOpen: names, restsOn: names, missing: names, mind: lines, hoursNotRead: list(text, 5), hoursNotReadInAll: num })
   };
   const ASKED = 480;             // characters in one question, the length of the box it is typed in
   const LOOKS = 3, CALLS = 60;   // look-ups for one question, and calls to the AI for one day across every device, spoken clips included
   const WAIT = 20000;            // milliseconds Claude Sonnet is given before the older AI is asked instead
   const CLIP = 1024 * 1024;      // the largest spoken clip: 20 seconds is well under half of it, whatever a phone records
   const topics = ['recordHarvest','countSeeds','tasks','harvest','stock','forecast','orders','map','nursery','crops','water','climate','other'];
+  const looks = steering => Object.keys(records).filter(k => k !== 'steering' || steering);
   const RULES = [
     'You are Scout, the assistant inside a farm planner, talking with the grower who runs the farm. Your answer is read out loud, so write it to be heard: the way one grower talks to another across the bench, in whole sentences with everyday words and contractions. Give the answer first, then only what the grower needs next. Join a list with "and", stop after about four, and say there are more. Say a date as a month and a day, a bed as "bed 2 in House A", and units as words. No headings, labels, lists, markdown, brackets or dashes, and do not repeat the question. Under 380 characters.',
     'Each turn, choose one action. "look" asks the planner for one record and leaves answer empty. "answer" replies and leaves look as none, name and day empty.',
@@ -1784,8 +1788,14 @@ const SCOUT = (() => {
     'For a sick or odd-looking plant never say what disease or cause it is. Say what to check and compare, and that a lab or extension office can name it. General growing advice is welcome without figures.',
     'topic is the planner page that helps most: climate for a house or the weather, harvest for what was picked, water for a zone. Use recordHarvest only when the grower says a finished pick with its amount, and countSeeds only for a seed count they made.'
   ].join('\n');
-  const schema = last => ({ type: 'object', additionalProperties: false, required: ['action','look','name','day','topic','answer'], properties: {
-    action: { type: 'string', enum: last ? ['answer'] : ['look','answer'] }, look: { type: 'string', enum: last ? ['none'] : ['none', ...Object.keys(records)] },
+  // The service goes live before the page does, so a house's week is offered only to a page that says it can look one up.
+  const STEERING = [
+    'One more look-up. steering: name is one greenhouse, such as House A; it gives that house\'s week: how the plants looked on the walk, the one steering move, why, which ways were ruled out, what would change it and what is missing. Look there for what to do with a house or its crop this week, why, why not something else, or why nothing is moved. For "what if the tomatoes were lush" write the name as House A if tomatoes lush: one crop, and lean, balanced or lush. Nothing else can be tried. If the grower names no house and before and open name none, ask which house.',
+    'The farm model decides the move and you only explain it. Never offer, prefer or invent another move, and never say one is better. When asked why not something, give the reason beside that way in ruledOut; if it is in alsoOpen say it was open and the model put the move first; if it is in neither, say the record does not say. If decision is wait, say to wait and what changesWith says would change it. If there was no walk, say so and ask for one before anything else. If mind is there and bears on the move, such as a house that can\'t be read, say it before the move. If whatIf is there, say it is only a what-if and that nothing was changed.',
+    'If hoursNotRead or missing is there and the question is why, how sure, or what is missing, say so in the answer: name the hours with no readings, never fill them in, and never call the days whole. Put a long reason in your own short words, with its figures as they stand.'
+  ].join('\n');
+  const schema = (last, steering) => ({ type: 'object', additionalProperties: false, required: ['action','look','name','day','topic','answer'], properties: {
+    action: { type: 'string', enum: last ? ['answer'] : ['look','answer'] }, look: { type: 'string', enum: last ? ['none'] : ['none', ...looks(steering)] },
     name: { type: 'string' }, day: { type: 'string' }, topic: { type: 'string', enum: topics }, answer: { type: 'string' } } });
   // Figures as digits and as number words, read whole ("twenty-five", "two hundred", "a thousand"). "One" or "two" alone is left out:
   // "one thing to check". A date is matched as a date (month and day), so its day or year does not pass as any other figure.
@@ -1831,7 +1841,7 @@ const SCOUT = (() => {
   const reads = v => Array.isArray(v) && v.length <= LOOKS && v.every(r => Object.hasOwn(records, r?.kind) && records[r.kind](r));
   const some = most => v => words(most)(v) && !!v.trim();
   const goesOn = { before: list(some(ASKED), 2), open: some(80) };
-  return { records, ASKED, LOOKS, CALLS, WAIT, CLIP, topics, RULES, schema, made, reads, goesOn };
+  return { records, ASKED, LOOKS, CALLS, WAIT, CLIP, topics, RULES, STEERING, looks, schema, made, reads, goesOn };
 })();
 
 // Takes one of the day's calls before the AI is asked, even if the AI then fails: 0 when it is taken, or the status to answer with.
@@ -2048,12 +2058,12 @@ async function riverHear(request, env, bucket, scope, now) {
 }
 
 // Whichever AI answered, its words are read the same way: { reply }, or { why } it cannot be used.
-function scoutReply(said, last) {
+function scoutReply(said, last, steering) {
   let reply = said;
   if (typeof reply === 'string') { try { reply = JSON.parse(reply); } catch { return { why:'unread' }; } }
   if (!SCOUT.topics.includes(reply?.topic) || ['action','look','name','day','answer'].some(k => typeof reply[k] !== 'string') || Object.keys(reply).length !== 6) return { why:'shape' };
   if (reply.action === 'look' && !last)
-    return Object.hasOwn(SCOUT.records, reply.look) && reply.name.length <= 80 && /^(?:\d{4}-\d\d-\d\d)?$/.test(reply.day) ? { reply } : { why:'look' };
+    return SCOUT.looks(steering).includes(reply.look) && reply.name.length <= 80 && /^(?:\d{4}-\d\d-\d\d)?$/.test(reply.day) ? { reply } : { why:'look' };
   if (reply.action !== 'answer' || !reply.answer.trim()) return { why:'empty' };
   return reply.answer.length > 480 ? { why:'long' } : { reply };
 }
@@ -2061,14 +2071,14 @@ function scoutReply(said, last) {
 // Claude Sonnet 5.6, through the owner's own Cloudflare gateway and paid from its credits. Thinking cannot be turned off and counts in
 // max_tokens; temperature is refused. The shape is asked for in words too, as Cloudflare's page does not promise that it passes the schema on.
 const GATE = { gateway:{ id:'scout', collectLog:false, skipCache:true } };   // signed in, nothing logged, and the owner's $25 for 30 days
-async function askSonnet(ai, rules, asked, last) {
+async function askSonnet(ai, rules, asked, last, steering) {
   let timer;
   try {
     const result = await Promise.race([
       ai.run('anthropic/claude-sonnet-5.6', {
         system:rules + '\nReply with one JSON object and nothing else, holding exactly action, look, name, day, topic and answer, each a string.',
         messages:[{ role:'user', content:asked }], max_tokens:2000,
-        output_config:{ effort:'low', format:{ type:'json_schema', schema:SCOUT.schema(last) } }
+        output_config:{ effort:'low', format:{ type:'json_schema', schema:SCOUT.schema(last, steering) } }
       }, GATE),
       new Promise(done => { timer = setTimeout(() => done(null), SCOUT.WAIT); })
     ]);
@@ -2077,7 +2087,7 @@ async function askSonnet(ai, rules, asked, last) {
     if (result.stop_reason === 'refusal') return { refused:true };
     if (result.stop_reason !== 'end_turn') return { why:result.stop_reason === 'max_tokens' ? 'cut' : 'stopped' };
     const said = String(result.content.filter(x => x?.type === 'text').at(-1)?.text);
-    return scoutReply(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1), last);
+    return scoutReply(said.slice(said.indexOf('{'), said.lastIndexOf('}') + 1), last, steering);
   } catch (error) {
     // only a number from the error is passed on, never its words. With no credits, or the gateway's budget spent (2045), Cloudflare stops the
     // question itself and Anthropic never gets it.
@@ -2089,15 +2099,15 @@ async function askSonnet(ai, rules, asked, last) {
 }
 
 // OpenAI's open model, run by Cloudflare itself: Scout's AI until Dec 2026, and what answers when Sonnet does not.
-async function askOlder(ai, rules, asked, last) {
+async function askOlder(ai, rules, asked, last, steering) {
   let result;
   try {
     result = await ai.run('@cf/openai/gpt-oss-120b', {
       messages:[{ role:'system', content:rules }, { role:'user', content:asked }], temperature:0.2, reasoning_effort:'low', max_tokens:1400,
-      response_format:{ type:'json_schema', json_schema:SCOUT.schema(last) }
+      response_format:{ type:'json_schema', json_schema:SCOUT.schema(last, steering) }
     });
   } catch { return { why:'down' }; }
-  return scoutReply(result?.response ?? result?.choices?.[0]?.message?.content, last);
+  return scoutReply(result?.response ?? result?.choices?.[0]?.message?.content, last, steering);
 }
 
 async function riverQuestion(request, env, bucket, origin, now) {
@@ -2108,25 +2118,25 @@ async function riverQuestion(request, env, bucket, origin, now) {
     const bytes = await body(request, 17000);   // three records, and three questions in full
     const input = bytes && JSON.parse(new TextDecoder('utf-8', { fatal:true }).decode(bytes));
     if (typeof input?.text !== 'string' || !input.text.trim() || input.text.length > SCOUT.ASKED ||
-        Object.keys(input).some(k => !['text','today','reads','last','older','before','open'].includes(k)) ||
+        Object.keys(input).some(k => !['text','today','reads','last','older','before','open','steering'].includes(k)) ||
         Object.entries(SCOUT.goesOn).some(([k, fits]) => Object.hasOwn(input, k) && !fits(input[k]))) return fail(400);
     // A page from before the look-ups sends the words alone, and gets an answer straight away.
     const plain = !Object.hasOwn(input, 'reads'), given = plain ? [] : input.reads;
     if (!SCOUT.reads(given) || (!plain && !/^\d{4}-\d\d-\d\d$/.test(input.today)) || (plain && Object.keys(input).length !== 1) ||
-        ['last','older'].some(k => Object.hasOwn(input, k) && input[k] !== true)) return fail(400);
+        ['last','older','steering'].some(k => Object.hasOwn(input, k) && input[k] !== true)) return fail(400);
     const last = plain || input.last === true || given.length >= SCOUT.LOOKS;
 
     const taken = await scoutCall(bucket, now);
     if (taken) return fail(taken);
     const asked = plain ? input.text : JSON.stringify({ ...(input.before?.length ? { before:input.before } : {}), ...(input.open ? { open:input.open } : {}), question:input.text, today:input.today, records:given, ...(last ? { finalTurn:true } : {}) });
-    const rules = SCOUT.RULES + (last ? '\nThis is the final turn: answer now from what you have.' : '');
+    const steering = input.steering === true, rules = SCOUT.RULES + (steering ? '\n' + SCOUT.STEERING : '') + (last ? '\nThis is the final turn: answer now from what you have.' : '');
     // Claude Sonnet first. Anything but a readable reply and Scout's older AI answers instead, in the same call of the day, so no credits,
     // no gateway or a slow day never leaves Scout dead. A refusal stands: it is not taken to the other AI. older: Sonnet was slow earlier in
     // this same question, and waiting for it again would outlast the page.
-    let got = input.older ? { why:'slow' } : await askSonnet(env.RIVER_AI, rules, asked, last), first;
+    let got = input.older ? { why:'slow' } : await askSonnet(env.RIVER_AI, rules, asked, last, steering), first;
     if (got.why) {
       first = got.why;
-      got = await askOlder(env.RIVER_AI, rules, asked, last);
+      got = await askOlder(env.RIVER_AI, rules, asked, last, steering);
     }
     if (got.why) return fail(502, got.why);
     // which AI answered, and why Sonnet did not, for the line under the answer and for whoever scores Scout

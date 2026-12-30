@@ -84,7 +84,8 @@ with sync_playwright() as pw:
         print(json.dumps({"passed": passed, "of": passed + len(failed), "failed": failed}, ensure_ascii=False))
         sys.exit()
     if os.environ.get("ALL"):
-        for ask, got in [("How cold did House A get last night?", house), ("Is it going to rain tomorrow?", weather), ("What did I pick last Tuesday?", tuesday), ("How much water does House A get this week?", zone)]:
+        for ask, got in [("How cold did House A get last night?", house), ("Is it going to rain tomorrow?", weather), ("What did I pick last Tuesday?", tuesday), ("How much water does House A get this week?", zone),
+                         ("Why not just warm House A up?", read("steering", "House A")), ("What if the peppers in House B were lean?", read("steering", "House B if peppers lean"))]:
             print(ask + "\n" + json.dumps(got, ensure_ascii=False) + "\n")
 
     # ── each figure is the one on its page ──
@@ -127,6 +128,21 @@ with sync_playwright() as pw:
     check("a crop's week is Today's Picking card's, Monday to Sunday", picked.get("amount") == service.FACTS["week"]["tomato"] and f"Tomatoes {round(picked['amount'])} of" in card and week["weekFrom"] == "Monday, Jun 21, 2027", [week, card])
     check("only the day asked is under that day", week["kindsPickedThatDay"] == 0 and "thatDay" not in week and week["lastPicked"] == "Thursday, Jun 24, 2027", week)
 
+    # ── a house's week, as the farm model has it ──
+    a, b, tunnel = read("steering", "House A"), read("steering", "production house b"), read("steering", "Caterpillar Tunnel")
+    page.evaluate("() => { LRFApp.setView('climate'); LRFClimateView.openAt('a'); }")
+    page.wait_for_function("/Low last night/.test(document.querySelector('#climateView').innerText)")
+    air = text("#climateView")
+    check("the week's move is the one the house's own page gives, with its reason", a.get("decision") == "move" and all(a[k] in air for k in ("move", "how", "plants")) and a.get("why"), [a, air[:900]])
+    engine = page.evaluate("() => LRFFarmWeek.farmWeek(LRFApp.state.engine, '2027-06-27', LRFFarmWeek.weekOpts(LRFApp.state.engine, '2027-06-27')).weeks['g-house-a'].move.ways.filter(w => w.ruledOut).map(w => ({ way: w.label, reason: w.ruledOut }))")
+    check("what was ruled out is the model's, warmer days in a hot house among them", a["ruledOut"] == engine and any(w["way"] == "Warmer days" and re.search(r"\d+°", w["reason"]) for w in engine), [a["ruledOut"], engine])
+    check("one sign is a wait, with what would change it, and holds no move", b.get("decision") == "wait" and b.get("changesWith") and "move" not in b, b)
+    check("a house nobody walked asks for a walk", tunnel.get("decision", "").startswith("no walk") and "a walk this week" in tunnel["missing"] and not {"move", "walkedOn", "plants"} & set(tunnel), tunnel)
+    check("the hours with no reading are named, and a house read whole has none", b.get("hoursNotRead") == ["Thu, Jun 24, 6 PM to Fri, Jun 25, 5 AM"] and b["hoursNotReadInAll"] == 11 and "hoursNotRead" not in a, [a, b])
+    lean, none, hot = read("steering", "House B if peppers lean"), read("steering", "Caterpillar Tunnel if cucumbers lush"), read("steering", "House A if it was hotter")
+    check("a what-if says it is one, and a look nobody saw is not called a walk", "Lean" in lean["whatIf"] and "Lean" in lean["plants"] and lean["walkedOn"] and "no walk" in none["whatIf"] and "walkedOn" not in none, [lean, none])
+    check("nothing but a crop's look can be tried, on a crop that is there, this week", all("gap" in x and "move" not in x for x in (hot, read("steering", "House A if peppers lush"), read("steering", "House A", "2027-07-20"))), reads[-3:])
+
     # ── what is not known says so ──
     past = read("house", "greenhouse b", "2027-06-05")
     check("a day before the seven held is asked for, by another name for the house", past.get("place") == "House B" and past.get("lowF") and "now" not in past, past)
@@ -150,6 +166,8 @@ with sync_playwright() as pw:
     got = read("house", "House A", on=old)
     check("an old reading says so, and from when", got["now"].get("needsALook") == "No signal" and got["now"]["readAt"] == "Jun 27, 2027, 8:40 AM" and got["night"]["lowF"] == night["lowF"], got)
     old.evaluate("() => { LRFFarmWeek.weekOpts = () => ({ forecast: null, clocks: { controllers: [{ name: 'Farm' }] } }); LRFApp.saveWaterFeed({ ...LRFApp.state.plan.lrfNext.waterFeed }, ''); }")
+    late = read("steering", "House A", on=old)
+    check("a house's week says its readings are old", "has not been read since" in " ".join(late.get("mind", [])), late)
     blind = read("zone", "House A", on=old)
     check("with no forecast an approved zone has its minutes, and its soil can't be told", blind.get("approval") == "approved" and blind["minutesADay"] == service.FACTS["minutesA"] and "Can’t tell" in blind.get("soilNow", "") and "usableWaterNowPct" not in blind and not any("usableWaterPct" in d or "rainInches" in d for d in blind["days"]), blind)
     old.evaluate("""() => { const A = LRFApp, days = Array.from({ length: 7 }, (_, i) => ({ date: '2027-06-' + (21 + i), et0In: 0.2, rainIn: 0, light: 'mixed' }));
@@ -163,7 +181,7 @@ with sync_playwright() as pw:
     old.evaluate("LRFApp.linkService = () => ({ base: location.origin + '/sync', key: 'a third', v: 1 })")
     check("a farm with no greenhouse service has a gap", "not joined" in read("house", "House A", on=old).get("gap", ""), reads[-1])
     old.evaluate("['climate', 'water'].forEach(f => LRFApp.setFeature(f, false))")
-    check("a page that is off is a gap", all("is off" in read(kind, "House A", on=old).get("gap", "") for kind in ("house", "weather", "zone")), reads[-3:])
+    check("a page that is off is a gap", all("is off" in read(kind, "House A", on=old).get("gap", "") for kind in ("house", "weather", "zone", "steering")), reads[-4:])
 
     # ── with Climate open, and hours later ──
     service.STATE.update(age=5, weather=True, configured=True, changes=True, hour=8)
@@ -204,6 +222,8 @@ with sync_playwright() as pw:
     later.evaluate("() => { const own = window.fetch; window.fetch = (...ask) => (/hours.*2027-06-27/.test(String(ask[0]?.url || ask[0])) ? Promise.reject(new TypeError('no answer')) : own(...ask)); }")
     half = read("house", "House A", "2027-06-27", on=later)
     check("a day last read at its noon is not given as the whole day's", "gap" in half and "highF" not in half, half)
+    part = read("steering", "House A", on=later)
+    check("a day that could not be fetched is said to be, and not called a day with no readings", "Sunday, Jun 27, 2027 could not be fetched" in " ".join(part.get("mind", [])) and not any("Jun 27" in x for x in part.get("hoursNotRead", [])), part)
     now = read("house", "House A", on=later)
     later.clock.set_fixed_time(datetime.datetime(2027, 6, 28, 14, tzinfo=datetime.timezone.utc))
     later.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); }")
@@ -218,10 +238,10 @@ with sync_playwright() as pw:
       LRFApp.linkService = () => ({ base: 'https://lrf-plan-sync.test-account.workers.dev', key: 'made-up' });
       const own = window.fetch;
       window.fetch = (url, opts) => {
-        if (!String(url).endsWith('/river')) return own(url, opts);
+        if (!String(url).endsWith('/river')) return own(String(url).replace('https://lrf-plan-sync.test-account.workers.dev', location.origin + '/sync'), opts);
         const body = JSON.parse(opts.body);
         sent.push(body);
-        if (refuse && (body.before || body.open)) return Promise.resolve(Response.json({ error: 'no' }, { status: 400 }));
+        if (refuse && (body.before || body.open || body.steering)) return Promise.resolve(Response.json({ error: 'no' }, { status: 400 }));
         return Promise.resolve(Response.json({ topic: window.answerAs || 'map', answer: 'Answer ' + sent.length + '.', model: 'claude-sonnet-5.6' }));
       };
       LRFApp.setView('map');
@@ -237,8 +257,8 @@ with sync_playwright() as pw:
         n = talk.evaluate("sent.length")
         talk.fill("#pinput", q)
         talk.press("#pinput", "Enter")
-        talk.wait_for_function("!/is looking|Checking/.test(document.querySelector('#pbody').textContent)")
-        return [{k: v for k, v in b.items() if k not in ("today", "reads")} for b in talk.evaluate("n => sent.slice(n)", n)]
+        talk.wait_for_function("!/is looking|Checking|Reading the houses/.test(document.querySelector('#pbody').textContent)")
+        return [{k: v for k, v in b.items() if k not in ("today", "reads", "steering")} for b in talk.evaluate("n => sent.slice(n)", n)]
 
     first, why = "When can I plant tomatoes in House A?", "Why not earlier?"
     got = [ask(first, fresh=True), ask(why), ask("And bed 5?"), ask("What about tomorrow?")]
@@ -316,6 +336,13 @@ with sync_playwright() as pw:
     ask("When is it ready?")
     got = ask("And bed 1?")
     check("after an answer from the plan, another bed is still answered from the plan", got == [], got)
+    talk.evaluate("LRFApp.setView('map')")
+    got, said = ask("Crop steering House A", fresh=True), " ".join(talk.locator("#pbody").inner_text().split())
+    check("the bar gives the same week with no AI: the move, why, and what was ruled out", got == [] and all(x in said for x in (a["move"], a["why"], a["ruledOut"][0]["reason"])), [got, said])
+    ask("Crop steering House B", fresh=True)
+    said = " ".join(talk.locator("#pbody").inner_text().split())
+    check("and the hours with no reading", b["hoursNotRead"][0] in said, said)
+    check("each question says the page can look up a house's week", talk.evaluate("sent.filter(b => !b.steering).length") == 1, talk.evaluate("sent.filter(b => !b.steering)"))
     check("the service takes what goes with every question", not (bad := talk.evaluate("sent.filter(b => ['before', 'open'].some(k => k in b && !scoutList.goesOn[k](b[k])))")), bad)
 
     # ── what may leave the planner ──
