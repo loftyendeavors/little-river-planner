@@ -146,6 +146,7 @@
       // stopped part-way in its trays: the seed that is in, and the rows it fills. In the trays it is a sowing of the day it was begun on.
       line.part = round6(open.reduce((n, m) => n + (m.s.part || 0), 0));
       line.begun = line.part > 0;
+      line.partDay = open.flatMap(m => eng.partsSown(m.p).map(x => x.date)).sort().pop() || null;   // the last day some of it went in
       line.trayDay = [...done, ...open].map(m => eng.trayDay(m.p) || m.s.done).filter(Boolean).sort().pop() || null;
       line.openAmount = round6(Math.max(0, open.reduce((n, m) => n + (m.s.amount || 0), 0) - line.part));
       line.doneAmount = round6(closed.reduce((n, m) => n + (m.s.amount || 0), 0) + line.part);
@@ -1164,13 +1165,13 @@
   /**
    * The plantings whose sowing these jobs close without recording it. A planting potted up, hardened off or planted out was
    * sown, so its sowing, never recorded, leaves the list (js/seedlib.js SOWN_KINDS) and no seed comes off stock for it. Nothing
-   * about that changes here: it is said, before and after, wherever the jobs are. Its own sowing in the same step is recorded.
+   * about that changes here: it is said, before and after, wherever the jobs are. One sown to a row and then potted up has its record: what went in. Its own sowing in the same step is recorded.
    */
   function sownWith(items) {
     const eng = App.state.engine, year = App.planYear(), asked = new Set(items.map(i => i.id + '|' + i.kind)), out = new Set();
     for (const i of items) {
       const p = eng.planting(i.id), s = p && SL.onTasks(eng, p, year) ? SL.sowing(eng, p) : null;
-      if (!s || !(s.unit === 'seeds' || s.unit === 'g') || s.done || s.sown || (s.failed && !s.done) || i.kind === s.kind || asked.has(p.id + '|' + s.kind) || Week.skipOf(p, s.kind)) continue;
+      if (!s || !(s.unit === 'seeds' || s.unit === 'g') || s.done || s.sown || s.begun || (s.failed && !s.done) || i.kind === s.kind || asked.has(p.id + '|' + s.kind) || Week.skipOf(p, s.kind)) continue;
       out.add(p.id);
     }
     return [...out];

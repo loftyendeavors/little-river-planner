@@ -324,6 +324,8 @@
     const gardens = [...new Set(list.map(b => (eng.gardenOf(b) || {}).name || 'Garden'))];
     return gardens.length === 1 ? `${gardens[0]}, ${list.length} places` : `${list.length} places in ${gardens.length} gardens`;
   }
+  /** Is seed in for a planting, all of it or the first rows? */
+  const seedIn = s => !!s && (s.sown || !!s.begun);
   /**
    * Seed or plugs for the plantings given (every planting of a day, or one planting), in one step with one Undo: each written as a
    * planting's own word was always written. A planting with work recorded is left as it is. `when` names them in the answer.
@@ -333,7 +335,7 @@
     let plants = 0;
     for (const it of items) {
       const cur = eng.planting(it.p.id), c = cur && eng.calc(cur), s = cur && App.sowingOf(cur);
-      if (!c || !kit.canChoose(cur, c) || (s && s.sown) || kit.fromOf(cur) === to) continue;   // work recorded on it: left as it is
+      if (!c || !kit.canChoose(cur, c) || seedIn(s) || kit.fromOf(cur) === to) continue;   // work recorded on it: left as it is
       // the crop's own word (as the planting holds its crop) needs nothing written; anything else is the planting's
       const plain = { ...cur }; delete plain.startedFrom;
       ops.push({ before: cur, after: kit.fromOf(plain) === to ? plain : { ...plain, startedFrom: to } });
@@ -355,7 +357,7 @@
   }
   /** The day's switch: every planting of the day at once. Pressed only when its plantings agree; a line says when they do not. */
   function daySwitch(d) {
-    const items = d.items.filter(it => App.shows().planting(it.p)), choose = items.filter(it => kit.canChoose(it.p, it.r) && !(App.sowingOf(it.p) || {}).sown);
+    const items = d.items.filter(it => App.shows().planting(it.p)), choose = items.filter(it => kit.canChoose(it.p, it.r) && !seedIn(App.sowingOf(it.p)));
     if (!choose.length) return null;
     const froms = choose.map(it => kit.fromOf(it.p)), now = froms.every(x => x === froms[0]) ? froms[0] : 'mixed', word = plugWord(kit.crop);
     const when = n => (!d.date ? 'no date yet' : n === 1 ? day(d.date) : `${n} plantings of ${day(d.date)}`);
@@ -371,7 +373,7 @@
     const p = App.state.engine.planting(it.p.id) || it.p, c = it.r;
     if (!kit.canChoose(p, c)) return { el: null, note: '' };
     const s = App.sowingOf(p), now = kit.fromOf(p);
-    return { el: fromSwitch(`${kit.name}, ${day(c.field)}: started from`, now, id => setFrom([it], id, () => day(c.field)), { hook: 'planting-from', from: now, planting: p.id }, s && s.sown),
+    return { el: fromSwitch(`${kit.name}, ${day(c.field)}: started from`, now, id => setFrom([it], id, () => day(c.field)), { hook: 'planting-from', from: now, planting: p.id }, seedIn(s)),
       note: now === 'kept' ? `Kept as planned: sown here${c.plannedSow ? ` ${day(c.plannedSow)}` : ''}, with ${num(Math.ceil(c.plants))} plants counted on Seed. Seed counts its seed instead, and ${plugWord(kit.crop)} buys its plants.` : '' };
   }
   /** A planting: where it stands, its own switch, its sowing recorded or taken back, and the way to it on the map. alone: the only one of its day, whose switch is the day's. */

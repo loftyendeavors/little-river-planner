@@ -43,7 +43,7 @@
   /** Where the service's list is read from: after two devices are joined (js/merge.js, joinCrew), from where the one behind had come to. */
   const since = plan => (Number.isInteger(crewOf(plan).undoFrom) ? Math.min(crewOf(plan).undoFrom, upTo(plan)) : upTo(plan));
   const own = (plan, key, value) => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), [key]: value } });
-  const recorded = plan => plan.plantings.some(p => isObj(p.done) && Object.keys(p.done).length);
+  const recorded = plan => plan.plantings.some(p => (isObj(p.done) && Object.keys(p.done).length) || E.partsSown(p).length);
 
   const itemsOf = data => listOf(data.items).filter(i => isObj(i) && typeof i.id === 'string' && Week.ORDER.includes(i.kind)).map(i => ({ id: i.id, kind: i.kind }));
   const taskOf = data => (typeof data.task === 'string' ? data.task : null);

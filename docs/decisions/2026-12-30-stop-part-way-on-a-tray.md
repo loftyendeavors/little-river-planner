@@ -11,6 +11,7 @@
 - The planting's dates follow the day the last of it went in. Until then, no date moves.
 - Undo takes back the last part first, then the one before.
 - What is begun can't be skipped. It can be finished, put off, or taken back.
+- It keeps its variety: a swap leaves it as it is, as one sown whole, and so does the switch between seed and plugs.
 - A planting marked failed part-way keeps the seed that went in and asks for no more.
 - Where two devices each recorded a part before either had saved, the one already in the cloud stands and the grower is told, as for any job recorded twice.
 - A helper's phone sees how much is in and records the rest, but doesn't stop part-way itself.

@@ -1321,8 +1321,8 @@
       const pYear = r.field && E.validDate(r.field) ? r.field.getFullYear() : null;
       const sYear = r.first && E.validDate(r.first) ? r.first.getFullYear() : pYear;
       if (pYear !== year && sYear !== year) continue;
-      const amt = stockUnit === 'seeds' ? (r.seeds || 0) : (r.plants || 0);
-      total += amt;
+      const part = E.partsSown(p).reduce((n, x) => n + (+x.sown || 0), 0);   // of one sown to a row, the rest: what went in is off the stock
+      total += stockUnit === 'seeds' ? Math.max(0, (r.seeds || 0) - part) : r.plants || 0;
     }
     return Math.ceil(total - 1e-9);
   }

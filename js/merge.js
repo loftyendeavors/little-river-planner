@@ -384,9 +384,9 @@
       if (mineSame || (sameJob(jm, jt) && same(km, kt))) who = 't';
       else if (theirsSame || (carriesOn(ks, kt) && begins(kt, km))) who = 'm';
       else {
-        // a sowing stopped part-way here, which the cloud's side has not seen, is work that goes too
-        const part = stoppedOf(km, kt);
-        if (!(carriesOn(ks, km) && begins(km, kt)) && (part || !sameJob(jm, js))) said(ctx, { kind: 'recorded-twice', path, id, job: kind, mine: jm ? jm.date : part ? part.date : null, theirs: jt ? jt.date : (stoppedOf(kt, []) || {}).date || null });
+        // a sowing stopped part-way here, which the cloud's side has not seen, is work that goes too, and so is taking back a part that stands there
+        const part = stoppedOf(km, kt), back = km.some(x => isObj(x) && x.action === 'clear-work' && x.part && !kt.some(y => isObj(y) && y.action === 'clear-work' && y.part === x.part) && kt.some(y => isObj(y) && y.action === 'part' && y.part === x.part));
+        if (!(carriesOn(ks, km) && begins(km, kt)) && (part || back || !sameJob(jm, js))) said(ctx, { kind: 'recorded-twice', path, id, job: kind, mine: jm ? jm.date : part ? part.date : null, theirs: jt ? jt.date : (stoppedOf(kt, []) || {}).date || null });
       }
       // The same story on both sides (a recording sent, its answer lost, the page then carried on) is one that both have seen.
       // For the planting's place and day the stories are read without a packet put right: two that differ in that alone are the same.

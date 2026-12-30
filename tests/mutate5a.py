@@ -60,7 +60,7 @@ NODE = [
  ("potting up put off moves the planting", "js/week.js", "    if (!MOVES.includes(kind)) {\n      const own = d2s(st.own);", "    if (false) {\n      const own = d2s(st.own);"),
  ("hardening off put off moves nothing", "js/week.js", "const MOVES = ['sow', 'harden', 'field'];", "const MOVES = ['sow', 'field'];"),
  ("a day chosen for potting up stands though the plan moved under it", "js/week.js", "else if (put && !MOVES.includes(st.kind) && (put.own === own ||", "else if (put && !MOVES.includes(st.kind) && (true ||"),
- ("a skipped job that is recorded still says skipped", "js/week.js", "st.skipped = !st.done && !st.passed ? skipOf(p, st.kind) : null;", "st.skipped = skipOf(p, st.kind);"),
+ ("a skipped job that is recorded still says skipped", "js/week.js", "st.skipped = !st.done && !st.passed && !(st.kind === 'sow' && E.partsSown(p).length) ? skipOf(p, st.kind) : null;", "st.skipped = skipOf(p, st.kind);"),
  ("recorded work can be put off", "js/week.js", "    if (st.done) throw new Error(`This ${SL.DONE_WORD[kind] || 'work'} is already recorded, on ${st.done}.`);\n    if (!isDay(date)) throw new Error('Choose a real calendar date.');\n    const was", "    if (!isDay(date)) throw new Error('Choose a real calendar date.');\n    const was"),
  ("a job can be put off out of the plan's year", "js/week.js", "if (!SL.staysIn(engine, p, to)) {", "if (false) {"),
  # #782: potting up is not put off past hardening or planting out, and they are not brought forward past it

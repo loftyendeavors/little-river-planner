@@ -143,6 +143,16 @@ for (const potup of [false, true]) for (const lateBy of [0, 1]) tryCase(`${potup
   return [was[3] && got.every(x => same(x, was)), [was, got]];
 });
 
+// ── what else asks whether seed is in ──
+tryCase('a variety sown to a row is not swapped for another, even when ticked', () => {
+  const Swap = req('swap.js'), v = enough.p.varietyId, to = Swap.choices(e0, v)[0], a = Swap.preview(e0, v, to.id, { ticked: [ID] }), b = Swap.preview(eng(begun, NEXT), v, to.id, { ticked: [ID] }), row = x => x.rows.find(r => r.id === ID);
+  return [a.ops.some(o => o.before.id === ID) && row(b).state === 'sown' && row(b).done === DAY && !b.ops.some(o => o.before.id === ID), [row(a), row(b)]];
+});
+tryCase('Successions counts only the rest of it as seed still to come off the shelf', () => {
+  const owed = plan => { const e = eng(plan, DAY); return req('succession.js').seedStockFor(e, enough.p, enough.s.r, { [enough.s.key + '|seeds']: { lots: 1, onHand: 1e6, onOrder: 0 } }, +DAY.slice(0, 4)).committed; };
+  return [owed(FARM) - owed(begun) === PART, [owed(FARM), owed(begun)]];
+});
+
 // ── a helper's phone ──
 tryCase('a helper’s phone, which is sent no stock, has the rest to sow and the rows as the grower’s own', () => {
   const copy = req('crewcopy.js').make(begun, 'jobs').plan, s = SL.sowing(eng(copy, NEXT), planting(copy, ID)), slot = q => spot(q, ID, NEXT);
@@ -170,5 +180,14 @@ tryCase('the rest sown on a device that had the part: the longer record stands a
 tryCase('a part sent, its answer lost, then taken back here: it stays taken back, with its seed on the lot', () => {
   const got = join(back(begun, DAY, [ID], 'mine'), begun);
   return [ok(got) && got.every(r => of(r.plan).part === 0 && held(r.plan) === held(FARM) && !r.report.items.length), got.map(r => r.why || r.report.items)];
+});
+tryCase('taken back here while the other device sowed the rest, or more of it: the cloud’s stands, and it is said', () => {
+  const mine = back(begun, NEXT, [ID], 'mine'), rest = sow(begun, NEXT, [{ id: ID }], 'theirs'), more = sow(begun, NEXT, [{ id: ID, part: true, quantity: 2 }], 'theirs');
+  const got = [rest, more].map(t => M.merge(begun, mine, t));
+  return [ok(got) && same(mineOf(got[0].plan), mineOf(rest)) && of(got[1].plan).part === PART + 2 && held(got[0].plan) === held(rest) && got.every(r => r.report.items.some(x => x.kind === 'recorded-twice' && x.id === ID)), got.map(r => r.why || r.report.items)];
+});
+tryCase('begun on one device and skipped on the other: it is still a job, with the rest to sow', () => {
+  const skipped = { ...FARM, plantings: FARM.plantings.map(p => (p.id === ID ? W.skip(p, 'sow', DAY) : p)) }, got = join(begun, skipped);
+  return [ok(got) && got.every(r => { const st = W.step(eng(r.plan), mineOf(r.plan), 'sow'); return st && !st.skipped && of(r.plan).estimate === REST; }), got.map(r => r.why || r.report.items)];
 });
 finished = true;

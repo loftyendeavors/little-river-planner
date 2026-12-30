@@ -38,7 +38,7 @@ NODE = [
   # a recording is one unit
   ('one sowing ticked on both: this device\'s seed stays on the planting', "...um.filter(u => whose(u) === 'm'),", "...um.filter(u => !free(u) && !ut.some(x => same(x, u))),", 'one sowing ticked on both devices draws seed once'),
   ('this device\'s lines of a job are added after the cloud\'s whoever\'s story stands', "if (!loose(x) && side.get(kindOf(x)) === 'm' && take(mineHas, x)) history.push(x);", "if (!loose(x) && !ht.some(y => same(y, x))) history.push(x);", 'recorded and taken back here, recorded there'),
-  ('one sowing ticked on both: this device\'s stands over the cloud\'s', "(part || !sameJob(jm, js))) said(", "(part || !sameJob(jm, js))) who = 'm';\n        else if (false) said(", 'one sowing ticked on both devices draws seed once'),
+  ('one sowing ticked on both: this device\'s stands over the cloud\'s', "(part || back || !sameJob(jm, js))) said(", "(part || back || !sameJob(jm, js))) who = 'm';\n        else if (false) said(", 'one sowing ticked on both devices draws seed once'),
   ('a sowing recorded on both is not reported', "if (!(carriesOn(ks, km) && begins(km, kt)) && (part ||", "if (false && (part ||", 'one sowing ticked on both devices draws seed once'),
   ('a sowing the cloud holds from this device, taken back here: the cloud\'s copy stands', "else if (theirsSame || (carriesOn(ks, kt) && begins(kt, km))) who = 'm';", "else if (theirsSame) who = 'm';", 'a send whose answer was lost, and that sowing then taken back here'),
   ('two jobs in an order the planner refuses both stand', "      if (day(first) == null || day(second) == null || day(first) <= day(second)) continue;\n", "      if (day(first) !== undefined) continue;\n", 'in an order the planner refuses'),

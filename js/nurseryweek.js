@@ -324,7 +324,7 @@
   /** Sown, today or on its day, or put off: what late work is answered with. */
   function lateKeys(g, big) {
     const keys = g.open.map(t => t.key), id = keyId('put', keys[0]), done = g.open[0].sow ? 'Sown' : 'Done', go = g.go;
-    const since = g.open.some(t => begun(t) && t.line.trayDay > g.day);   // the rest can't have been sown before the part that was
+    const since = g.open.some(t => begun(t) && t.line.partDay > g.day);   // the rest can't have been sown before the part that was
     return [P.key(`${done} today`, e => sow(e, keys, { date: App.today() }), { look: go ? 'go' : 'pale', big }),
       since ? null : P.key(`${done} ${onDue(g.day)}`, e => sow(e, keys, { date: g.day }), { big }), at(P.key('Put it off', quietly(() => Desk().putOff(keys, id)), { big }), id)];
   }
@@ -550,7 +550,7 @@
         amount && amount.can ? P.key('Seed used', () => { typed = told ? null : { key: t.key, value: String(amount.planned) }; focusOn = told ? null : 'nuUsed'; render(); }, { ...k, on: !!told }) : null,
         begun(t) ? andUndo([t.key], phone) : P.key('Skip it', quietly(() => { open = null; Desk().skip(t.key); render(); }), k),   // what is part sown is not skipped: its sown part is taken back first
         seed && (!seed.entered || seed.have < seed.need) ? P.key('Count seed', () => countSeed(t), k) : null,
-        seed && seed.have < seed.need && t.line.variety && root.LRFSwap.choices(App.state.engine, t.line.variety.id).length ? P.key('Could stand in', () => root.LRFSwap.open(t.line.variety.id, render), k) : null,
+        seed && seed.have < seed.need && !begun(t) && t.line.variety && root.LRFSwap.choices(App.state.engine, t.line.variety.id).length ? P.key('Could stand in', () => root.LRFSwap.open(t.line.variety.id, render), k) : null,
         back ? P.key('The whole tray', back, k) : null),
       over ? null : note, phone || !places.length ? null : h('div.np-to-map', places.length > 1 ? place : null, P.key('Show on the Map', () => Desk().toMap(t.key, places.length > 1 ? place.value : places[0].id), { look: 'quiet' }))]];
   }

@@ -945,7 +945,7 @@
     // really done. A recorded day is a fact: it is never refused. A transplant sown or hardened off late goes out as many
     // days later, in the same step, unless `follow` is false; early work moves nothing after it.
     const Week = root.LRFWeek;
-    const nothingRecorded = () => !state.plan.plantings.some(p => p.done && typeof p.done === 'object' && Object.keys(p.done).length);
+    const nothingRecorded = () => !state.plan.plantings.some(p => (p.done && typeof p.done === 'object' && Object.keys(p.done).length) || E.partsSown(p).length);
     /** The plan as it stood before the first work of its year was recorded, kept by name so plan and season can be compared later. */
     function keepPlanOfRecord(plan) {
       const year = +(plan.settings && plan.settings.year) || planYear();
@@ -1151,8 +1151,8 @@
       if (!r || p.established === true) return null;
       // to today, or to the last day it held its ground where that came first: a failure after its bed was free frees nothing
       // from the day it was started, and never before the last work recorded on it: a recorded day is a fact, and it failed after it
-      const days = Object.keys(p.done && typeof p.done === 'object' ? p.done : {}).map(k => SL.doneDate(p, k)).filter(Boolean).sort();
-      const recorded = [SL.doneDate(p, 'sow'), SL.doneDate(p, 'field')].filter(Boolean).sort()[0] || null, planned = E.d2s(r.start), first = recorded && recorded < planned ? recorded : planned;
+      const parts = E.partsSown(p).map(x => x.date), days = Object.keys(p.done && typeof p.done === 'object' ? p.done : {}).map(k => SL.doneDate(p, k)).concat(parts).filter(Boolean).sort();
+      const recorded = [...parts, SL.doneDate(p, 'sow'), SL.doneDate(p, 'field')].filter(Boolean).sort()[0] || null, planned = E.d2s(r.start), first = recorded && recorded < planned ? recorded : planned;
       const lo = days.length && days[days.length - 1] > first ? days[days.length - 1] : first;
       const held = state.engine.occupancyThrough(p, r), today = todayText(), hi = held !== Infinity && E.d2s(held) < today ? E.d2s(held) : today;
       // a pick is a fact too (#768): it failed that day or later, even where the forecast had freed its bed

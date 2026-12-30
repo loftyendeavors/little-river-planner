@@ -276,7 +276,7 @@
       if (put && own === put.to) st.delayedFrom = put.from;
       // a late hardening moves potting up's own day too where the sowing was never recorded: what was put off stays put off (#782)
       else if (put && !MOVES.includes(st.kind) && (put.own === own || (st.kind === 'potup' && !done(p, 'sow') && put.own === d2s(addDays(st.planned, -pushShift(stack, 'harden')))))) { st.planned = s2d(put.to); st.delayedFrom = put.from; }
-      st.skipped = !st.done && !st.passed ? skipOf(p, st.kind) : null;
+      st.skipped = !st.done && !st.passed && !(st.kind === 'sow' && E.partsSown(p).length) ? skipOf(p, st.kind) : null;   // begun on one device and skipped on another: it is begun
       if (st.kind === 'out') st.skipped = null;
       st.pushed = st.done ? pushed(p, st.kind) : null;
       const kept = st.done && (st.kind !== 'sow' || r.rack) ? plannedWhenDone(engine, p, st.kind) : null;

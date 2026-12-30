@@ -33,7 +33,7 @@ NODE = [
  ("the day in the bed moves the wrong way", SW, "date: E.d2s(E.addDays(E.s2d(p.date), E.dayDiff(was, now)))", "date: E.d2s(E.addDays(E.s2d(p.date), E.dayDiff(now, was)))"),
  ("plantings with days of their own are ticked by default", SW, "(ask ? ask.has(x.p.id) : x.state === 'swap')", "(ask ? ask.has(x.p.id) : true)"),
  ("an unticked planting is swapped all the same", SW, "(ask ? ask.has(x.p.id) : x.state === 'swap')", "x.state === 'swap'"),
- ("an already sown planting is swapped", SW, "    if (s && s.sown) return 'sown';\n", ""),
+ ("an already sown planting is swapped", SW, "    if (s && (s.sown || s.begun)) return 'sown';   // sown to a row is seed in as well\n", ""),
  ("the season's worth after is the worth before", SW, "out.worth = [worthOf(eng), picked.length ? worthOf(after) : worthOf(eng)];", "out.worth = [worthOf(eng), worthOf(eng)];"),
  ("the new variety's seed is counted on the plan before the step", SW, "now = need(after, to)", "now = need(eng, to)"),
  ("an overlap there before is named as new", SW, "        if (!o.p || before.has(o.p.id)) continue;", "        if (!o.p) continue;"),
@@ -47,8 +47,8 @@ NODE = [
  ("a transplant whose new variety has no nursery weeks is left out", SW, "dayOf(was) === dayOf(now) || p.sowOn || p.liveTray) continue;", "dayOf(was) === dayOf(now) || !r.sow || p.sowOn || p.liveTray) continue;"),
  ("a harvest whose end alone moves is not counted", SW, "return { moves: start.length + endOnly.length,", "return { moves: start.length,"),
  ("a harvest whose end alone moves is not said", SW, "    if (endOnly.length) parts.push(", "    if (false) parts.push("),
- ("work that puts no seed in stops a swap", SW, "    if (s && s.sown) return 'sown';\n", "    if ((s && s.sown) || Object.keys(p.done || {}).length) return 'sown';\n"),
- ("a sown planting is said to be sown on the day of other work", SW, "const days = IN_KINDS.map(k => SL.doneDate(p, k)).filter(Boolean).sort();", "const days = ['amend', ...IN_KINDS].map(k => SL.doneDate(p, k)).filter(Boolean).sort().reverse();"),
+ ("work that puts no seed in stops a swap", SW, "    if (s && (s.sown || s.begun)) return 'sown';   // sown to a row is seed in as well\n", "    if ((s && s.sown) || Object.keys(p.done || {}).length) return 'sown';\n"),
+ ("a sown planting is said to be sown on the day of other work", SW, "const days = [...IN_KINDS.map(k => SL.doneDate(p, k)), ...E.partsSown(p).map(x => x.date)].filter(Boolean).sort();", "const days = ['amend', ...IN_KINDS].map(k => SL.doneDate(p, k)).filter(Boolean).sort().reverse();"),
 ]
 PAGE = [
  ("the way in is not there", SD, "swapCan: !!W && !!v && n > 0 && W.choices(eng, v.id).length > 0,", "swapCan: false,"),

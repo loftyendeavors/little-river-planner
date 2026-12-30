@@ -17,7 +17,7 @@
   const keyOf = x => `${x.cropId}|${x.varietyId || ''}`;
   const sum = (list, of) => list.reduce((n, x) => n + of(x), 0);
   const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  const begun = p => !!p.done && Object.keys(p.done).length > 0;
+  const begun = p => (!!p.done && Object.keys(p.done).length > 0) || E.partsSown(p).length > 0;
   const portsOf = eng => b => Math.floor(eng.capOf(b));
 
   /** Every tower of the farm in the order they are walked: garden after garden, each by its number. */
@@ -178,7 +178,7 @@
       let lot = on.lots.find(l => l.key === key && l.field === field);
       if (!lot) on.lots.push(lot = { key, field, cropId: p.cropId, varietyId: p.varietyId || '', rows: 0, ids: [], sown: false });
       lot.ids.push(p.id);
-      if (p.done && p.done.sow) lot.sown = true;
+      if ((p.done && p.done.sow) || E.partsSown(p).length) lot.sown = true;
       const batch = plan.batch || plan, id = plan.batchId || p.id;
       if (!seen.has(id)) {
         seen.add(id);

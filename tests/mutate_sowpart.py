@@ -28,7 +28,11 @@ NODE = [
  ("a begun sowing can be skipped", W, "if (day != null && kind === 'sow' && E.partsSown(p).length) throw", "if (false) throw"),
  ("a part is recorded as the whole sowing", W, "if (input && input.part && kind === 'sow') return", "if (false) return"),
  ("Undo finds nothing to take back", W, "if (!was && kind === 'sow' && E.partsSown(p).length) return", "if (false) return"),
- ("a part dropped by the join is not said", M, "(part || !sameJob(jm, js))) said(", "!sameJob(jm, js)) said("),
+ ("a part dropped by the join is not said", M, "(part || back || !sameJob(jm, js))) said(", "(back || !sameJob(jm, js))) said("),
+ ("a part taken back that the other device went on from is dropped without a word", M, "(part || back || ", "(part || "),
+ ("a variety sown to a row can be swapped for another", "js/swap.js", "(s.sown || s.begun)", "s.sown"),
+ ("Successions counts seed that is in the tray as still to come off the shelf", "js/succession.js", "Math.max(0, (r.seeds || 0) - part)", "(r.seeds || 0)"),
+ ("begun on one device and skipped on the other, it is not a job", W, " && !(st.kind === 'sow' && E.partsSown(p).length)", ""),
  ("a helper's phone is not told how much is in", C, "previousActual rec sown who", "previousActual rec who"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE)})); sys.exit(0)
