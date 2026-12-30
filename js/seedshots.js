@@ -89,9 +89,9 @@
     };
   }
   /** A copy of a photo with the codes on its labels painted over in the color round them: the small squares of a code look like seed. */
-  function bare(canvas, codes) {
+  function bare(canvas, spots) {
     const copy = drawn(canvas, canvas.width, canvas.height, Infinity), pen = copy.getContext('2d');
-    for (const { at } of codes) {
+    for (const at of spots) {
       const mid = [0, 1].map(i => at.reduce((sum, q) => sum + q[i], 0) / at.length), ring = k => at.map(q => [0, 1].map(i => Math.round((mid[i] + (q[i] - mid[i]) * k) * (i ? copy.height : copy.width))));
       const round = ring(1.24).filter(([x, y]) => x >= 0 && y >= 0 && x < copy.width && y < copy.height).map(([x, y]) => pen.getImageData(x, y, 1, 1).data);
       const middle = i => round.map(c => c[i]).sort((a, b) => a - b)[Math.floor(round.length / 2)];
@@ -103,9 +103,9 @@
     }
     return copy;
   }
-  /** What is in a photo: js/seedeye.js's answer, its marks as shares of the photo's width and height. codes: the labels' codes in it, which are no seed. */
-  async function count(photo, codes = []) {
-    const canvas = codes.length ? bare(photo, codes) : photo, image = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), { width, height } = image;
+  /** What is in a photo: js/seedeye.js's answer, its marks as shares of the photo's width and height. spots: the corners of the codes in it, which are no seed. */
+  async function count(photo, spots = []) {
+    const canvas = spots.length ? bare(photo, spots) : photo, image = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), { width, height } = image;
     let found = null;
     try {
       if (!worker) hire();

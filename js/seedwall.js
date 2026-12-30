@@ -255,13 +255,13 @@
     });
   }
   function fromQueue() {
-    const file = ui.queue.shift(), turn = asked, ours = ui.own.has(file);
+    const file = ui.queue.shift(), turn = asked, ours = ui.own.has(file), named = ui.lot;
     ui.shot = { busy: true, known: ours };
-    readFile(file).then(({ canvas, codes }) => {
+    readFile(file).then(({ canvas, codes, spots }) => {
       if (turn !== asked || !isOpen()) return;
-      const own = !ours && codes.length === 1 && lotByCode(codes[0]);   // seed tipped out beside its own packet
+      const own = !ours && ui.lot === named && codes.length === 1 && lotByCode(codes[0]);   // seed tipped out beside its own packet
       if (own) ui.lot = own.key;
-      take(canvas, { known: ours || !!own, codes });
+      take(canvas, { known: ours || !!own, spots });
     }, () => {
       if (turn !== asked || !isOpen()) return;
       ui.shot = null;
@@ -269,12 +269,12 @@
       landed();
     });
   }
-  /** Count what is in a photo. live: a look through the camera, which is no answer when it shows no seed: she goes on looking. known: which lot the photo is of is settled. codes: those in the photo, where it was read for them. */
-  async function take(canvas, { live, known, codes } = {}) {
+  /** Count what is in a photo. live: a look through the camera, which is no answer when it shows no seed: she goes on looking. known: which lot the photo is of is settled. spots: where codes stand in the photo, where it was read for them. */
+  async function take(canvas, { live, known, spots } = {}) {
     const turn = ++asked;
     ui.shot = { canvas, url: '', width: canvas.width, height: canvas.height, marks: [], busy: true, live, known };
-    if (!live) draw();
-    const found = await Shots.count(canvas, codes || await Packet.codes(canvas) || []);
+    if (!live) landed();
+    const found = await Shots.count(canvas, spots || (await Packet.codes(canvas) || { spots: [] }).spots);
     if (turn !== asked || !isOpen()) return;
     if (live && found.why) {
       ui.shot = { why: found.why, live };
@@ -328,9 +328,9 @@
   const chosen = p => p.takes > 0 && p.open === ui.flip.has(p.id);
   /** A photo with the codes in it that are a packet's. The codes are read from it as it was taken; it is shown and counted smaller. */
   async function readFile(file) {
-    if (!Packet.can()) return { canvas: await Shots.fromFile(file), codes: [] };
-    const all = await Shots.fromFile(file, CODES), codes = await Packet.codes(all) || [];
-    return { canvas: Shots.less(all), codes };
+    if (!Packet.can()) return { canvas: await Shots.fromFile(file), codes: [], spots: [] };
+    const all = await Shots.fromFile(file, CODES), seen = await Packet.codes(all) || { codes: [], spots: [] };
+    return { canvas: Shots.less(all), ...seen };
   }
   function lotByCode({ text }) {
     const p = Packet.read(text), fits = code => !code || code === p.code || code === p.base;   // one lot is sold in packets of several sizes, and another size is another packet
@@ -342,10 +342,10 @@
    * lot, with seed gone from it. The seed counter alone can't tell, since it takes a packet's print for seed; any other photo with a label is
    * shown as a new packet, and the grower says whether it is one.
    */
-  async function ofOldLot({ canvas, codes }) {
+  async function ofOldLot({ canvas, codes, spots }) {
     const own = codes.length === 1 && lotByCode(codes[0]);
     if (!own || !(own.lot.quantity < full(own))) return false;
-    const { count, why } = await Shots.count(canvas, codes);
+    const { count, why } = await Shots.count(canvas, spots);
     return count > 0 && count <= full(own) && why !== 'mixed';
   }
   /** A bin begins with its new packets: the camera looks for labels, or the first photos of the pile are of them. */
@@ -376,13 +376,15 @@
   }
   const pictured = () => ui.sheets.filter(s => s.canvas);
   const see = sheet => {
-    if (sheet.live) for (const old of ui.sheets) old.canvas = null;   // the camera's last look is the one shown; what the ones before it read still counts
+    // of the camera's looks, one that shows nothing the next doesn't is not kept to be looked through; what it read still counts
+    const now = new Map(Packet.gather([sheet.codes]).map(p => [p.id, p.n]));
+    if (sheet.live) for (const old of ui.sheets) if (Packet.gather([old.codes]).every(p => p.n <= (now.get(p.id) || 0))) old.canvas = null;
     ui.sheets.push(sheet);
     ui.sheet = pictured().length - 1;
   };
   /** The camera's still picture. A phone held closer to one end of the table and then the other sees them all. */
   async function lookLabels(canvas) {
-    const turn = ++asked, codes = await Packet.codes(canvas) || [];
+    const turn = ++asked, { codes } = await Packet.codes(canvas) || { codes: [] };
     if (turn !== asked || !isOpen() || ui.page !== 'new') return;
     if (codes.length) see({ canvas, codes, live: true });
     ui.shot = codes.length ? null : { why: ui.shot && ui.shot.live ? 'labels' : '', live: true };   // the first look is often at an empty table
@@ -490,6 +492,8 @@
     input.click();
   }
   const addPhotos = () => askPhotos(files => {
+    asked++;   // an older pile still being read is let go
+    ui.sheets = [];
     ui.queue = files;
     ui.pick = true;
     ui.page = 'wall';

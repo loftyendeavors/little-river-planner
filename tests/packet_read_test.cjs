@@ -110,6 +110,24 @@ test('a lot kept in grams, one with other seeds to the packet, and an order whos
   assert.deepStrictEqual(why(red({ packSize: '' }), '5576.50-116529', size('5576.50', 100)), ['unlike', []]);
   assert.deepStrictEqual(why(red({ packSize: 100, packs: 2, quantity: 180, status: 'ordered' }), '5576.50-116529'), ['part', []]);
 });
+test('one lot whose packets carry two lot numbers: on hand it is the grower’s, counted it stays counted, on order all of it comes', () => {
+  const two = red({ quantity: 500, packs: 2 }), both = look('5576.50-116529', '5576.50-120001'), lib = stock(two);
+  assert.deepStrictEqual(meet(lib, both).map(p => [p.does, p.takes, p.why]), [[[], 0, 'part'], [[], 0, 'part']]);
+  const counted = SL.countLot(lib, lib.lots[0].id, { quantity: 500 }, ctx());
+  assert.deepStrictEqual(meet(counted, both).map(p => [p.does, p.why]), [[[], 'counted'], [[], 'counted']]);
+  const came = stock({ ...two, status: 'ordered' }), after = P.take(came, meet(came, both), ctx());
+  assert.deepStrictEqual(holds(after).sort(), [['red', 250, '116529', 'usable'], ['red', 250, '120001', 'usable']]);
+});
+test('a started packet is said as one while more is on order', () => {
+  const [p] = meet(stock(red({ quantity: 100, lotNumber: '116529' }), red({ status: 'ordered' })), look('5576.50-116529'));
+  assert.deepStrictEqual([p.open, p.takes], [true, 1]);
+});
+test('a packet used up, poured away or set aside on the list may still lie in the bin, and is said', () => {
+  const gone = stock(red({ quantity: 0, lotNumber: '116529' })), aside = stock(red({ status: 'excluded', lotNumber: '116529' })), pair = stock(red({ lotNumber: '116529', quantity: 60 }), red({ lotNumber: '120001', quantity: 70 }));
+  const poured = SL.pourLots(pair, pair.lots.map(l => l.id), 130, ctx());
+  assert.deepStrictEqual([gone, aside, poured].map(lib => meet(lib, look('5576.50-116529'))[0].open), [true, true, true]);
+  assert.strictEqual(meet(gone, look('5576.50-120001'))[0].open, false, 'another lot number is another packet');
+});
 test('two devices that took in the same packets have them once when joined', () => {
   const start = { gardens: [], beds: [], plantings: [], crops: [], varieties, seedInventory: stock(red()) }, on = () => ({ ...start, seedInventory: P.take(start.seedInventory, meet(start.seedInventory, look('5576.50-116529', '7282-C', '7282-C'), size('7282-C', 100)), ctx()) });
   const { ok, plan, why } = M.merge(start, on(), on());
