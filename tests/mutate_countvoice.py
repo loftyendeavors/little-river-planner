@@ -58,6 +58,7 @@ PAGE = [
  ("the unopened packets are forgotten where the open one is asked again", "the_packet_meant", VOICE, "['full', 'year', 'noYear', 'size'].filter", "['year', 'noYear', 'size'].filter"),
  ("a press on another packet drops what was said of this one", "the_packet_meant", VOICE, "if (keys.includes(on.q?.row?.key)) Object.assign(", "if (keys.length) Object.assign("),
  ("a packet said again whole is refused where its year is asked", "the_packet_meant", VOICE, "(page === 'year' ? !says(h) : ", "(page === 'year' || "),
+ ("a yes takes back what was pressed since", "the_packet_meant", VOICE, "    if (!on.last || App.state.undo.at(-1) !== on.last.step) {", "    if (false) {"),
  ("a no after what's short is said of the last packet", "the_packet_meant", VOICE, "  function notNow() {\n    on.fresh = false; ", "  function notNow() {\n"),
  ("Undo takes back what was changed elsewhere", "put_right", PAGE_JS, "if (step !== top() || !App.undo({ forStep: step, quiet: true })) return 'later';", "if (!App.undo({ quiet: true })) return 'later';"),
  ("she goes on asking the packet that was pressed", "by_thumb", VOICE, "    const { keys } = changed(() => {});\n", "    const keys = [];\n"),

@@ -109,6 +109,8 @@ const CASES = [
   ['the other supplier’s packet is another packet', at('year', 'start'), `
     Mellow Star from Johnny’s, 25 = starj #25
     Mellow Star from Territorial, 25 = start 2025`],
+  ['a crop is another packet as well', at('year', 'pink'), `
+    cucumber, 25 = two #25`],
   ['a bare number is the packet where its size was asked', at('size', 'new'), `
     a thousand = of 1000
     2025 = of 2025

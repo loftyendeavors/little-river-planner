@@ -369,16 +369,15 @@
       if (hit && (!best || hit.score > best.hit.score + 1e-9 || (hit.score > best.hit.score - 1e-9 && to - from > best.long))) best = { hit, rest, long: to - from };
     }
     if (bare && !(best && (best.hit.score >= 0.999 || (best.hit.sure && (bare.crop || bare.supplier))))) {   // no word is left for a name
-      const s = tidy(bare, q);
+      const kin = bare.supplier || bare.crop ? narrowed(q.page === 'which' ? q.of : q.rows, bare) : null, s = tidy(bare, q, Boolean(kin && q.row && !kin.some(r => r.key === q.row.key)));
       if (!s) return null;
       const by = q.page === 'which' && { size: s.number ?? s.size, year: s.year }[q.by], one = by ? q.of.filter(r => (q.by === 'size' ? r.packet.size : r.year) === by) : [];
       if (one.length === 1) {
         for (const k of q.by === 'size' ? ['number', 'size', 'seeds'] : ['year']) delete s[k];
         return { do: 'count', rows: one, sure: true, named: true, ...s };
       }
-      if (!s.supplier && !s.crop) return isSaying(s) ? { do: 'count', rows: [], sure: true, named: false, ...s } : null;
-      const rows = narrowed(q.page === 'which' ? q.of : q.rows, s);
-      return rows.length && (q.page === 'which' || s.crop) ? { do: 'count', rows, sure: true, named: true, ...s } : null;
+      if (!kin) return isSaying(s) ? { do: 'count', rows: [], sure: true, named: false, ...s } : null;
+      return kin.length && (q.page === 'which' || s.crop) ? { do: 'count', rows: kin, sure: true, named: true, ...s } : null;
     }
     if (best) {
       const all = q.rows.filter(r => best.hit.of.some(x => x.name === r.name && x.crop === r.crop)), rows = narrowed(all, best.rest), s = tidy(best.rest, q, !q.row || !rows.some(r => r.key === q.row.key));
