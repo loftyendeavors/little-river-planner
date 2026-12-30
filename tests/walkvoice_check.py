@@ -88,6 +88,12 @@ ASKED = """() => {
   LRFApp.saveWaterFeed(b, 'Last Monday');
 }"""
 
+# Three problems of last Monday, one of them photographed and left without a name.
+THREE = """() => {
+  const add = (b, id, code, bedId, more) => LRFWalkLog.problem(b, 'g-house-a', '2027-06-21', { id, code, places: [{ bedId, spot: 'middle' }], severity: 'few', at: '2027-06-21T12:00:00.000Z', ...more });
+  LRFApp.saveWaterFeed(add(add(add({}, 'mold', 'leafMold', 'house-a-3'), 'spots', 'septoria', 'house-a-4'), 'what', 'unknown', 'house-a-1', { photos: ['walk-1111'] }), 'Three finds last Monday');
+}"""
+
 # Two samples are back from the lab: a leaf for its figures, and one for its name.
 SAMPLES = """() => {
   const K = LRFWalkLog, at = '2027-06-21T12:00:00.000Z', find = (b, id, code, kind) => K.sample(K.problem(b, 'g-house-a', '2027-06-21', { id, code, places: [{ bedId: 'house-a-3', spot: 'middle' }], severity: 'few', at }), 'g-house-a', '2027-06-21', { find: id, kind, at });
@@ -269,6 +275,34 @@ def every_page(chrome):
     phone.page.close()
 
 
+def nothing_unsaid(chrome):
+    """What was not said is not kept, and what was kept is not changed by words that mean something else."""
+    phone = Phone(chrome, before=THREE)
+    phone.house(A)
+    phone.start()
+    record = lambda: phone.record()[A]
+    skipped = phone.talk('next')[0]
+    check('"Next" does not keep the answer a page is drawn with', phone.at() == 'look:tomato' and 'needs an answer' in skipped and not record(), skipped)
+    phone.talk('thrips in bed 2', 'lush', 'none', 'skip', 'balanced')
+    heard = phone.talk('almost gone', 'gone', 'No, it’s worse')
+    check('A problem that is almost gone is asked again, and "No, it’s worse" is said of the one that is asked about', 'Sorry' in heard[0] and heard[2].startswith('Worse. You had something unnamed'), heard)
+    phone.press('button:text-is("Name it")')
+    named = phone.says()
+    check('A problem said earlier is not given to last week’s photos as their name', named.startswith('What is it?') and phone.at().startswith('names:'), named)
+    heard = phone.talk('leave it unknown', 'better', 'a few', 'south', 'Actually, I see aphids too, in bed 3', 'a few', 'south', 'nothing')
+    finds = lambda: sorted((x['code'], [(s['bedId'], s['spot']) for s in x['places']]) for x in record()['problems'])
+    two = [('aphids', [('house-a-3', 'door')]), ('thrips', [('house-a-2', 'door')])]
+    check('A second problem is put down beside the first', finds() == two, [heard, record()])
+    row = phone.talk('next')[0]
+    check('"Next" does not lower the rows', 'needs an answer' in row and phone.at() == 'lowered', row)
+    phone.talk('yes')
+    heard = phone.talk('cherries lean', 'none')
+    check('A crop changed at the end brings the week’s move up again', 'No move' in heard[1] and heard[1].endswith('Shall I save it?'), heard)
+    heard = phone.talk('yes', 'scratch that')
+    check('A save that was taken back is said again, and waits for its own yes', heard[0].startswith('House A is done') and 'The cherries are lean' in heard[1] and heard[1].endswith('Shall I save it?') and 'finish' not in record()['pages'], heard)
+    phone.page.close()
+
+
 def small_and_quiet(chrome):
     phone = Phone(chrome, quiet=True, size=(360, 640))
     phone.house(A)
@@ -299,7 +333,7 @@ def the_rest(chrome):
     phone.page.close()
     phone = Phone(chrome, day='2027-05-13', before=LEAKING)
     phone.house(A)
-    heard = [phone.start(), *phone.talk('lush', 'none', 'Actually, I see aphids', 'skip', 'balanced', 'No, aphids here', 'a leak in bed 2 by the door, the tape', 'no, bed 3', 'flagged')]
+    heard = [phone.start(), *phone.talk('lush', 'none', 'Actually, I see aphids', 'skip', 'balanced', 'No, aphids here', 'a leak in bed 2 by the door, the tape', 'no, bed 3', 'Actually, I see mites in bed 2', 'flagged')]
     kept = phone.record()[A]
     check('A problem said after "actually" or "no" leaves the answer before it as it was, and comes up where problems are put down',
           {r['headScale'] for r in kept['plants'].values()} == {0, 1} and 'aphids' in heard[-1].lower() and not any('undefined' in x for x in heard), [heard, kept])
@@ -320,7 +354,7 @@ def the_rest(chrome):
 with sync_playwright() as pw:
     try:
         browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-        for part in (two_houses, every_page, small_and_quiet, the_rest):
+        for part in (two_houses, every_page, nothing_unsaid, small_and_quiet, the_rest):
             try:
                 part(browser)
             except Exception as err:      # one part that stops is told by name, and the others still run

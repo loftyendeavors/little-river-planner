@@ -142,6 +142,7 @@
     if (p.way < 0 && !on.then) Object.assign(on, { find: null, leak: null });   // the grower went back to look, and is not led forward again
     const mark = p.walk.mark();
     const here = { id: p.id, name: p.name, house: p.house, mark, q: null, find: null };
+    if (on.cur && on.cur.house !== p.house) leftOver();
     if (on.cur?.house !== p.house) Object.assign(on, { cur: p.main ? here : { ...here, id: '' }, turns: [], prev: null, reviewed: false, summed: false, first: true, looks: {}, signs: {} });
     else if (!p.main) return;
     else if (mark.made > on.cur.mark.made || (p.way > 0 && p.id !== on.cur.id)) {
@@ -150,7 +151,7 @@
     } else if (p.id !== on.cur.id) {  // Back
       while (on.turns.length && on.turns.pop().id !== p.id);
       on.cur = here;
-      on.prev = null;
+      Object.assign(on, { prev: null, reviewed: false, summed: false });
     }
   }
 
@@ -158,7 +159,7 @@
   function rewindTo(turn, then) {
     on.turns.length = Math.max(0, on.turns.indexOf(turn));
     on.cur = turn;
-    Object.assign(on, { find: null, leak: null, prev: null, skim: new Set(), then });
+    Object.assign(on, { find: null, leak: null, prev: null, skim: new Set(), reviewed: false, summed: false, then });
     if (at.walk.rewind(turn.mark)) return true;
     on.then = null;
     say([SAID.unsaved]);
@@ -184,14 +185,14 @@
     press(key);
   }
   /** "No, lush": the answer before this one, given again, or else the last crop's word. False where the words are none to either. */
-  const putRight = text => lastAgain(text) || cropAgain(text);
+  const putRight = (text, sure) => lastAgain(text, sure) || cropAgain(text);
   function cropAgain(text) {
     const last = on.turns.findLast(x => x.name === 'look');
     const r = last?.q && T.hear({ ...last.q, before: false }, text);
     const looks = Object.entries(r?.v?.looks || {});
     return looks.length === 1 && lookAgain(...looks[0]);
   }
-  function lastAgain(text) {
+  function lastAgain(text, sure) {
     if (at.hands?.measured()) {
       const r = T.hear({ ...on.q, before: false }, text);
       if (r?.do !== 'answer' || typeof r.v !== 'number') return false;
@@ -201,7 +202,7 @@
     }
     if (on.prev && !on.prev.main && !at.main) {
       const r = T.hear({ ...on.prev.q, before: false }, text);
-      if (!fits(r, on.prev.q?.page)) return false;
+      if (!fits(r, on.prev.q?.page) || (r.adds && !sure)) return false;
       on.then = { id: on.prev.id, q: on.prev.q, r };
       if (on.find && r.where) Object.assign(on.find.where, r.where);
       press(does('back'));
@@ -211,6 +212,9 @@
     if (!last?.q) return false;
     const q = { ...last.q, before: false };
     let r = T.hear(q, text);
+    // another problem beside the one that is down already is put down after it, and never in its place
+    const other = T.hear({ ...q, page: 'new' }, text);
+    if (other?.do === 'which' || (other?.do === 'find' && (last.leak ? other.codes.some(code => code !== 'leak') : last.find && !sure && (other.adds || Object.keys(other.where).length)))) return false;
     if (last.find && !fits(r, q.page)) {     // "no, bed 3", of a problem already put down: the rest of it stands
       const place = T.hear({ ...q, page: 'where' }, text);
       r = place?.do === 'place' ? { do: 'find', codes: [last.find.code], where: { ...last.find.where, ...place.where } } : null;
@@ -224,9 +228,10 @@
   }
   /** Only what that page itself takes: a problem said there is kept for later, and is no answer to put in place of the one it had. */
   const fits = (r, page) => r && ['answer', 'find', 'place'].includes(r.do) && !(r.do === 'find' && T.EARLY.includes(page));
-  /** Back to one page that was answered: the ones after it keep their answers and are passed over, but not the last, where the house is said back. */
+  /** Back to one page that was answered: the ones after it keep their answers and are passed over. Not the last, where the house is said back,
+   *  and not the week's move: it follows from the answers, and can be another one now. */
   function skimBut(asked) {
-    on.skim = new Set(on.turns.map(x => x.id).filter(id => !asked.includes(id) && id !== at.last));
+    on.skim = new Set(on.turns.filter(x => !['move', 'ways'].includes(x.name)).map(x => x.id).filter(id => !asked.includes(id) && id !== at.last));
     on.reviewed = on.summed = false;
   }
   /** A crop looked at earlier gets another word. Only that page is answered again: the answers since stand, and are passed over. */
@@ -238,6 +243,15 @@
     at.walk.returnTo(id);
     return true;
   }
+
+  /**
+   * "Next" keeps what the grower pressed, and never the answer a page is drawn with: that was seen by nobody who is only listening. The pages
+   * that ask for nothing are left by it.
+   */
+  const answered = q => on.touched === at.id || ['also', 'photos'].includes(q.page) || (['move', 'ways'].includes(q.page) && !does('no-move') && !find('[data-way]'));
+  document.addEventListener('click', e => {
+    if (on && e.isTrusted && at?.el?.contains(e.target)) on.touched = at.id;
+  }, true);
 
   // ── what was said ──
   function heard(text, whole) {
@@ -257,13 +271,13 @@
       repeat: () => ask(q),
       back,
       scratch,
-      next: () => (q.page === 'review' || !green() || green().disabled || !at.main ? again(SAID.needs) : go()),
+      next: () => (q.page === 'review' || !green() || green().disabled || !at.main || !answered(q) ? again(SAID.needs) : go()),
       strange: () => {
         const photo = ['new', 'group', 'more'].includes(at.name) && does('photo');
         return photo ? press(photo) : miss();
       },
       what: () => again(r.say || (at.ctx ? T.tellProblem(kit.findName(at.ctx, r.code), kit.findSay(at.ctx, r.code)) : SAID.unknown)),
-      fix: () => putRight(r.text) || take(r.mine || T.hear({ ...q, before: false }, r.text), text, whole)
+      fix: () => putRight(r.text, r.sure) || take(r.mine || T.hear({ ...q, before: false }, r.text), text, whole)
     }[r.do];
     if (word) return word();
     on.misses = 0;
@@ -271,7 +285,9 @@
       if (r.do === 'answer' && r.v === 'yes') {
         if (!whole) return again();                  // a yes from before she was through is to nothing the grower has heard
         on.reviewed = true;
-        return go(q.page === 'review' ? on.finish : green);
+        go(q.page === 'review' ? on.finish : green);
+        on.reviewed = on.summed = false;             // one yes is for one house as it was said back: changed after, it is said again
+        return;
       }
       if (r.do === 'answer' && r.v === 'no') return say([SAID.change]);
       if (r.v?.looks) {
@@ -284,8 +300,12 @@
       }
     }
     if (['find', 'which'].includes(r.do) && T.EARLY.includes(q.page)) {
+      if (on.turns.some(x => x.name === 'new')) {     // the problems' page is behind: it is put down now, and the walk comes back here
+        if (r.do === 'find') skimBut(['new']);
+        return found(at, r);
+      }
       if (r.do === 'which') return ask({ ...q, between: r.of, where: r.where });
-      on.finds.push(...r.codes.map(code => ({ code, where: { ...(q.between ? q.where : {}), ...r.where } })));
+      on.finds.push(...r.codes.map(code => waiting(at, code, { ...(q.between ? q.where : {}), ...r.where }, 'new')));
       on.q = factsOf(at);
       return again(SAID.later);
     }
@@ -317,20 +337,35 @@
     return Object.keys(groups).find(id => [...groups[id].pics, ...groups[id].more].some(x => x.code === code));
   };
   const problemKey = code => find(`[data-problem="${code}"]`);
+  /** Where a problem named on this page is put down: among this walk's, or as the name of one that was photographed without one. */
+  function homeOf(p) {
+    const { item } = p.ctx.session.naming || {};
+    return item ? `names:${item.walk}|${item.find}` : 'new';
+  }
+  const waiting = (p, code, where, home) => ({ code, where, home, name: T.low(kit.findName(p.ctx, code)) });
+  /** The problems that were said and are not put down are named once, and let go: they belong to the house that is left. */
+  function leftOver() {
+    if (on.finds.length) tell(T.own(`I haven’t put down the ${T.list(on.finds.map(x => x.name))} yet.`));
+    on.finds = [];
+  }
   /** A problem was named: it is put down first, and the others said with it after it. */
   function found(p, r) {
     if (r.do === 'which') return ask({ ...on.q, between: r.of, where: r.where });
-    const where = { ...(on.q.between ? on.q.where : {}), ...r.where };
-    on.finds.unshift(...r.codes.map(code => ({ code, where: { ...where } })));
+    const where = { ...(on.q.between ? on.q.where : {}), ...r.where }, home = homeOf(p), named = r.codes.map(code => waiting(p, code, { ...where }, home));
+    if (on.find && r.adds) {                         // seen beside the one that is being put down: that one first
+      on.finds.push(...named);
+      return again(SAID.later);
+    }
+    on.finds.unshift(...named);
     on.find = null;
-    const { item } = p.ctx.session.naming || {}, home = item ? `names:${item.walk}|${item.find}` : 'new';
     if (p.id === home || !p.walk.reached(home)) return turn();
     on.prev = null;
     p.ctx.returnTo(home);
   }
   /** On the way to the page of a problem that was said: the next key to press, or nothing to press here. */
   function toFind(p, key) {
-    if (!on.find && on.finds.length) on.find = on.finds.shift();
+    const next = on.find ? -1 : on.finds.findIndex(x => x.home === homeOf(p));
+    if (next >= 0) [on.find] = on.finds.splice(next, 1);
     if (!on.find) return false;
     const el = key(on.find.code);
     if (!el) {
@@ -825,8 +860,7 @@
   }
   /** Her last word, and the bar is put away. A problem said and not reached yet is not lost in silence. */
   function finish(last = SAID.stop) {
-    const names = at?.ctx ? on.finds.map(x => T.low(kit.findName(at.ctx, x.code))) : [];
-    if (names.length) tell(T.own(`I haven’t put down the ${T.list(names)} yet.`));
+    leftOver();
     const { ctl } = on;
     say([last], () => ctl.close());
   }

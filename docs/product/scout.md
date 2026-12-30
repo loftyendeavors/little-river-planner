@@ -28,6 +28,7 @@
   - A press on her mark at the top of a walk's page starts her there, and a press stops her. On those pages the mark no longer opens her card. It is on phones only, as the mark is.
   - She says each answer back at the start of her next question. What isn't clear changes nothing: it is asked again, shorter, and after three misses she waits.
   - "Go back", "scratch that", "no, lush", "what's lush?" and "stop" work on every page, and any answer can be pressed instead.
+  - "Next" keeps what was pressed on the page, and never an answer nobody gave. A second problem is put down beside the first, and takes its place only at "I meant …" or the bare name ("no, aphids").
   - At the end she says the house back and asks whether to save it. Only a yes to what she has said to its end saves it. The week is still approved by a press.
   - Her fixed sentences are recorded once on each phone, the first time she walks along with signal, and made again after a month. Only a sentence with something of the grower's in it is made on the spot.
   - With no signal and no speech on the phone she says so once, goes on asking, and the answers are pressed.
