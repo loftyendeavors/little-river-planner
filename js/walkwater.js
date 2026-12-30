@@ -228,13 +228,14 @@
       const garden = ctx.book.zones?.[zoneId]?.gardenId || ctx.house.id;
       const photoId = draft.uri ? 'walk-' + id : '';
       const controls = [...ctx.dialog.querySelectorAll('button:enabled')];
-      const found = () => K.leak(ctx.book, garden, ctx.day, {
+      const moved = draft.instead && ctx.walk?.leaks?.[draft.instead];   // put down in the wrong place before: one save takes it out and puts this one in
+      const found = () => K.leak(moved ? K.remove(ctx.book, ctx.house.id, ctx.day, 'leaks', draft.instead) : ctx.book, garden, ctx.day, {
         id,
         zoneId,
         bedId,
         spot,
         kind,
-        photo: photoId,
+        photo: photoId || moved?.photo || '',
         result: 'found',
         at: stamp()
       });

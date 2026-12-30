@@ -450,12 +450,14 @@
       const open = [1, 2].map(d => (plant + d) % 3).find(j => !sizes[j]);
       if (open != null) {
         plant = open;
-        return show();
+        show();
+        return ctx.moved();
       }
       all = true;
       side();
       show();
       go(middleOf(sizes), 0.6);
+      ctx.moved();
     }
 
     let held = null;
@@ -519,6 +521,33 @@
     };
     ctx.onCleanup(() => {
       run++;
+    });
+
+    // Stems said out loud: one size at a time, and a size put right that was said before.
+    ctx.hands({
+      measured: () => (all ? sizes.length : sizes.filter(Boolean).length),
+      last: () => (all ? sizes.at(-1) : sizes.findLast(Boolean) || 0),
+      middle: () => middleOf(sizes),
+      /** The size of the plant the page is at; the page goes on to the next, and after the third to the middle one. */
+      give(mm) {
+        if (all) return;
+        typing = false;
+        go(mm);
+        nextPlant();
+        turned = 0;                                  // a size said is no press made twice
+      },
+      /** Scout goes on herself after the third plant, so the key pressed for it a moment ago holds nothing up. */
+      settled: () => { turned = 0; },
+      /** Takes the last size out again, and stands at its plant. */
+      back() {
+        const j = all ? plant : sizes.findLastIndex(Boolean);
+        all = false;
+        side();
+        plant = j;
+        sizes[j] = 0;
+        show();
+        glide(goal);
+      }
     });
 
     if (keptMm != null) name(keptMm);

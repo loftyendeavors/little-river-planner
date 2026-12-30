@@ -154,10 +154,26 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as d:
     check("the voice is not asked to warm up just after she has spoken", len(asked) == said, asked)
     got = page.evaluate("s => new Promise(done => LRFScoutVoice.say({ base: s, key: 'k', voice: 'sulafat' }, 'Hello.', done))", SERVICE)
     check("a sample is asked for in its own voice", got is True and json.loads(asked[-1]) == {"text": "Hello.", "voice": "sulafat"}, asked[-1])
+    # several sentences as one reply (#1217): her own are made once and kept on the phone, the grower's are made each time
+    PARTS = "s => new Promise(done => LRFScoutVoice.sayParts({ base: s, key: 'k' }, [{ text: 'Balanced.', own: false }, { text: 'Bed three, middle.', own: true }, { text: 'Anything else?', own: false }], (how, rest) => done([how, rest])))"
+    texts = lambda since: sorted(json.loads(x)["text"] for x in asked[since:])
+    said = len(asked)
+    first, once = page.evaluate(PARTS, SERVICE), texts(said)
+    said = len(asked)
+    second, twice = page.evaluate(PARTS, SERVICE), texts(said)
+    check("a reply in parts is said to its end, and the second time only the grower's own part is made", first == second == [True, []] and once == ["Anything else?", "Balanced.", "Bed three, middle."] and twice == ["Bed three, middle."], [first, once, second, twice])
+    said = len(asked)
+    page.evaluate("s => LRFScoutVoice.record({ base: s, key: 'k' }, ['Balanced.', 'Lush.'])", SERVICE)
+    check("recording beforehand makes only what isn't kept yet", texts(said) == ["Lush."], texts(said))
+    reply["status"] = 429
+    got = page.evaluate(PARTS, SERVICE)
+    check("a part that can't be made leaves it and what follows for the device's voice", got == [False, ["Bed three, middle.", "Anything else?"]], got)
+    reply["status"] = 200
     kept = []
     page.route(SERVICE + "/voice", lambda route: (kept.append(route.request.post_data), route.fulfill(status=503 if len(kept) > 1 else 200, headers={"access-control-allow-origin": "*"}, body="{}")))
     got = page.evaluate("async s => [await LRFScoutVoice.keep({ base: s, key: 'k' }, 'aoede'), await LRFScoutVoice.keep({ base: s, key: 'k' }, 'aoede')]", SERVICE)
     check("a voice is kept only when the service says so", got == [True, False] and kept[0] == '{"voice":"aoede"}', [got, kept])
+    check("another voice drops what was recorded in the one before", not page.evaluate("caches.has('scout-said')"))
     reply["status"] = 429
     got = page.evaluate(SAY, 0)
     check("no voice from the service: the page is told at once, to use the device's own", got[0] is False and got[1] < 1000, got)

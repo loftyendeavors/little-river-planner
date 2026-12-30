@@ -45,9 +45,9 @@
     const { rows, waiting } = lowering(ctx);
     if (!rows.length) return ctx.next();
     const left = waiting.length, some = P.key(left ? WORDS.some : WORDS.change, () => ctx.go('lowrows'), { big: true });
-    some.dataset.hook = 'walk-lower-some';
+    Object.assign(some.dataset, { hook: 'walk-lower-some', does: 'lower-some' });
     const not = P.key(WORDS.not, () => leave(ctx, {}), { big: true });
-    not.dataset.hook = 'walk-lower-not';
+    Object.assign(not.dataset, { hook: 'walk-lower-not', does: 'lower-not' });
     const cherry = rows.every(row => row.cherry);
     ctx.page({
       fill: true,

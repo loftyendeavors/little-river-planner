@@ -654,7 +654,8 @@
   // Her own voice is made by the farm's service. A customer or a price never goes there: the device's voice says those.
   function aloud(text, opts) {
     const s = A.state.plan ? voice() : null;
-    root.LRFScoutDay.speak(text, { ...opts, service: s && !keptHere(text) ? s : null });
+    const whole = Array.isArray(text) ? text.map(p => p.own ?? p).join(' ') : text;
+    root.LRFScoutDay.speak(text, { ...opts, service: s && !keptHere(whole) ? s : null });
   }
 
   function speakTurn(t, opts = {}) {
@@ -2295,7 +2296,7 @@
       root.LRFRiverWalk.install(Speech());   // a minute or so: the grower presses until then
       return 'no';
     }
-    return !canSend() ? 'no' : hasAgreed() ? 'ready' : 'ask';
+    return !canSend() || root.navigator.onLine === false ? 'no' : hasAgreed() ? 'ready' : 'ask';
   }
 
   /**
@@ -2303,9 +2304,9 @@
    *   words(text)   what was said, whole
    *   nothing()     nothing was said, or half a sentence
    *   off(reason)   nothing can be heard: no microphone, no signal, or the day's limit
-   * `soon(text)` is what has been said so far, and `began()` that the microphone is on.
+   * `soon(text)` is what has been said so far, and `began()` that the microphone is on. `patience`: milliseconds to wait for the first word.
    */
-  function ear({ began, soon, words, nothing, off }) {
+  function ear({ began, soon, words, nothing, off, patience = 6000 }) {
     const ctl = new AbortController();
     let over = false;
     let live = null;
@@ -2353,7 +2354,7 @@
       if (!canSend() || !hasAgreed()) return fail('');
       if (root.LRFScoutVoice.canHear()) {
         live = root.LRFScoutVoice.hear(voice(), {
-          patience: 6000,
+          patience,
           began: isOn,
           words: text => over || soon(text),
           ended: (reason, more) => {
@@ -2734,7 +2735,12 @@
       suggest();
     },
     hearing, agree, ear,
+    /** One reply, or its sentences: [text or { own: text }]. */
     say: (text, onDone) => aloud(text, { quiet: true, onDone }),
+    /** Whether she can be heard here at all: in her own voice, or in one of this device's. */
+    speaks: () => !!voice() || !!root.speechSynthesis?.getVoices().length,
+    /** Sentences of hers that are the same every time, made now and kept on this device. */
+    record: texts => voice() && root.LRFScoutVoice.record?.(voice(), texts),
     warm: () => voice() && root.LRFScoutVoice.warm(voice()),
   };
 })(window);

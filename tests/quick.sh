@@ -194,6 +194,7 @@ node $T/tape_test.cjs $APP $PLAN | named "drip tape and lines"   # H0: tape, reg
 node $T/start_plan_test.cjs $APP | named "start a plan"   # a plan started from nothing: the field dates worked from the two frosts, and the empty plan itself
 node $T/first_planting_test.cjs $APP $PLAN $OLD | named "first planting"   # L1 (#367): first sensible date on early drops and deduplicated date warnings; nothing moves on the existing plan
 node $T/scoutwords_test.cjs $APP | named "scout words"   # what Scout says out loud: whole sentences, short enough for her voice, every figure as given
+node $T/walktalk_test.cjs $APP | named "the walk by voice"   # #1217: what an answer on each page of the farm walk is taken for, what is asked again, and that each of her fixed sentences is recorded beforehand
 node $T/scoutmove_test.cjs $APP $PLAN | named "scout moves"   # #1159: a planting moved in words: what the words settle, the days shown are the days the plan then holds, what stays put
 node $T/scoutamend_test.cjs $APP $PLAN | named "scout corrects"   # #770: a harvest put right in words: which one is meant, a word that is never skipped, the one amount that changes
 node $T/scoutneeds_test.cjs $APP $PLAN $OLD | named "scout needs, backup"   # #1158: Scout what-needs-me order, engine warning day fields, varietyId seed stock, ring rule, zero movement

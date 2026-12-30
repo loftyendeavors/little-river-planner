@@ -18,7 +18,8 @@
  *           { changed }                not what was asked about any more
  *           { stop }                   saving itself failed
  *   later() the questions that a "not now" leaves out with this one
- * The day's jobs are the first list. The walk (#1217) and the seed count (#1262) can bring their own.
+ * The day's jobs are the first list. A page that keeps its own questions, as the farm walk does (js/walkvoice.js), is a guest: host() lends it this bar,
+ * her voice and the microphone, and what is asked and what is saved stays with that page.
  */
 (root => {
   'use strict';
@@ -171,8 +172,19 @@
     el.no.hidden = words || !el.no.textContent;
     el.yes.hidden = words;
     el.pause.hidden = name === 'ended';
+    if (run.guest && !run.q) el.ask.textContent = words ? el.heard.textContent : name === 'waiting' ? (run.deaf ? 'Press your answer' : 'Press me to talk') : 'Say it, or press it';
   }
   function progress() {
+    if (run.guest) {
+      const share = 100 * run.guest.share();
+      el.done.style.strokeDasharray = `${share} 100`;
+      el.done.style.strokeDashoffset = '0';
+      el.done.style.opacity = share ? '1' : '0';
+      el.later.style.opacity = '0';
+      el.count.textContent = el.name.textContent = '';
+      el.talk.title = 'Answer out loud';
+      return;
+    }
     const all = counted().length, done = tally('done'), later = tally('later'), at = Math.min(all, done + later + 1);
     const share = n => (all ? (100 * n) / all : 0);
     const arc = (c, from, long) => {
@@ -244,38 +256,43 @@
       listen();
     });
   }
+  /** What was heard, once it has stood long enough to be read. */
+  const take = text => (run.guest ? run.guest.heard(text, run.asked) : answer(read(text)));
   function listen() {
     if (run.deaf || document.hidden) return mode('waiting');
     const turn = run.turn, mine = fn => (...args) => (run && run.turn === turn ? fn(...args) : undefined);
     mode('listening');
     run.ear = Bar().ear({
+      ...(run.guest ? { patience: run.guest.patience } : {}),
       began: () => {},
       soon: mine(text => {
         if (!text) return;
-        mode('heard');
         el.heard.textContent = text;
+        mode('heard');
       }),
       words: mine(text => {
         run.ear = null;
-        mode('heard');
         el.heard.textContent = text;
-        run.timer = setTimeout(mine(() => answer(read(text))), calm() ? 300 : 700);   // long enough to read what she heard
+        mode('heard');
+        run.timer = setTimeout(mine(() => take(text)), calm() ? 300 : 700);   // long enough to read what she heard
       }),
       nothing: mine(() => {
         run.ear = null;
-        miss();
+        if (run.guest) run.guest.silent();
+        else miss();
       }),
       off: mine(reason => {
         run.ear = null;
         run.deaf = true;
         mode('waiting');
         if (reason) el.lead.textContent = 'No microphone';
+        run.guest?.deaf();
       })
     });
   }
   /** The press on her: she stops, and listens. With her question still being said, a yes to it does not count yet. */
   function talk() {
-    if (!run || run.q.mute || run.over) return;
+    if (!run || run.q?.mute || run.over) return;
     if (run.mode === 'listening') return;
     const heardAll = run.mode === 'waiting';           // said, or it has stood on the screen with nobody speaking
     hush();
@@ -434,6 +451,10 @@
     if (!run) return;
     if (run.day !== A.today()) return close();
     Bar().close(false);
+    if (run.guest && !run.q) {
+      mode('waiting');
+      return run.guest.again();
+    }
     if (run.phone && !onPhone()) S.toPhone();           // a picture led to a page that a phone shows whole
     const view = run.q.look();
     if (view.gone) {
@@ -443,6 +464,11 @@
     open(run.q, view, 'Welcome back.');
   }
   function finish(said, stopped, note) {
+    if (run.guest) {                                   // the one question of this run's own is answered: the rest are the guest's
+      run.q = null;
+      el.box.dataset.guest = 'on';
+      return run.guest.ready();
+    }
     const done = jobsIn(having('done')), later = jobsIn(having('later')), open = jobsIn(counted()) - done - later;
     if (stopped && !said && !run.past.length) return close();
     run.over = true;
@@ -469,6 +495,7 @@
     run = null;
     el.box.hidden = true;
     document.body.classList.remove('guided');
+    delete el.box.dataset.guest;
     was.ended({ done, later, left });
   }
   /** The work the grower left for later in this run, by its item keys. */
@@ -486,14 +513,63 @@
     run = { list, first, point, ended, marks: new Map(), past: [], place: '', turn: 0, day: A.today(), year: A.planYear(), phone: onPhone() };
     result = null;
     el.box.hidden = false;
+    el.box.setAttribute('aria-label', 'Scout goes through your jobs');
     document.body.classList.add('guided');
     Bar().warm();
     next('');
     el.card.focus({ preventScroll: true });
   }
 
+  /**
+   * Lends the bar, her voice and the microphone to a page that keeps its own questions, or null while a run is on. The guest hears
+   *   ready()                she can begin: the grower has said whether to answer out loud
+   *   heard(text, whole)     an answer, `whole` where the question had been said to its end
+   *   silent(), deaf()       nothing was said; nothing can be heard here any more
+   *   again()                the grower pressed Go on
+   *   ended()                the bar is put away
+   * with label, share() (0 to 1 of the way done) and patience (milliseconds to wait for a first word). say(parts, note, then) says its sentences, note the word or
+   * two of them the bar shows, and then runs then(ok), or listens.
+   */
+  function host(guest, ears) {
+    if (run) return null;
+    run = { guest, list: ears === 'ask' ? [consent()] : [], first: '', point: () => {}, ended: () => guest.ended(), marks: new Map(), past: [], place: '', turn: 0, day: A.today(), year: A.planYear(), phone: onPhone(), deaf: ears === 'no' };
+    result = null;
+    el.box.hidden = false;
+    el.box.setAttribute('aria-label', guest.label);
+    el.box.dataset.guest = 'ask';
+    Bar().warm();
+    const mine = run, on = fn => (...args) => (run === mine ? fn(...args) : undefined);
+    const lent = {
+      say: on((parts, note = '', then = listen) => {
+        el.lead.textContent = note;
+        progress();
+        hush();
+        const turn = run.turn;
+        run.asked = false;
+        mode('speaking');
+        Bar().say(parts.map(p => (p.own ? { own: aloud(p.own) } : aloud(p))), ok => {
+          if (run !== mine || run.turn !== turn) return;
+          run.asked = !!ok;
+          then(!!ok);
+        });
+      }),
+      listen: on(listen),
+      wait: on(() => {
+        hush();
+        run.asked = true;
+        mode('waiting');
+      }),
+      hears: on(can => {
+        run.deaf = !can;
+      }),
+      paused: () => run === mine && run.mode === 'paused',
+      close: on(close)
+    };
+    queueMicrotask(on(() => next('')));                // the guest has its bar in hand before it is told to begin
+    return lent;
+  }
   function planChanged() {
-    if (!run || run.busy || run.over) return;
+    if (!run || run.busy || run.over || run.guest) return;
     if (!A.state.ready || A.state.unreadable || A.planYear() !== run.year) return close();
     if (run.mode === 'paused') return;
     const last = run.past.at(-1);
@@ -723,6 +799,18 @@
   }
   const canRecord = () => A.state.ready && !A.state.unreadable && !A.isSample() && !A.windowState();
   const jobsWord = n => `${n} job${n === 1 ? '' : 's'}`;
+  /** Asked once, before anything is heard on a device that can't write speech down by itself. */
+  const consent = () => ({
+    counts: false, mute: true, later: () => {
+      run.deaf = true;
+      return [];
+    },
+    look: () => ({ ask: '', title: 'Answer out loud?', yes: 'Use the microphone', no: 'No', sig: '' }), note: 'What you say goes to your farm’s own cloud to be written down. It isn’t kept.',
+    save: () => {
+      Bar().agree();
+      return { said: '' };
+    }
+  });
   let starting = false;
   async function startDay() {
     if (run || starting) return;
@@ -734,19 +822,7 @@
     starting = false;
     const { list, jobs, late, questions } = day();
     if (run || !list.length) return S.render();
-    if (ears === 'ask') {
-      list.unshift({
-        counts: false, mute: true, later: () => {
-          run.deaf = true;
-          return [];
-        },
-        look: () => ({ ask: '', title: 'Answer out loud?', yes: 'Use the microphone', no: 'No', sig: '' }), note: 'What you say goes to your farm’s own cloud to be written down. It isn’t kept.',
-        save: () => {
-          Bar().agree();
-          return { said: '' };
-        }
-      });
-    }
+    if (ears === 'ask') list.unshift(consent());
     const say = n => (n > 12 ? String(n) : inWords(n)), lead = `${cap(say(jobs))} job${jobs === 1 ? '' : 's'}${late === jobs ? `, ${late === 1 ? 'and it’s' : 'all'} late` : late ? ` today, and ${say(late)} of them ${late === 1 ? 'is' : 'are'} late` : ' today'}.`;
     start(list, {
       first: questions < jobs ? `${lead} I’ll ask in ${questions} question${questions === 1 ? '' : 's'}.` : lead,
@@ -806,9 +882,9 @@
   function init() {
     build();
     A.on('plan', planChanged);
-    A.on('view', () => run && !run.busy && A.state.view !== 'sow' && pause());
+    A.on('view', () => run && !run.guest && !run.busy && A.state.view !== 'sow' && pause());
     document.addEventListener('visibilitychange', () => document.hidden && pause());
     document.addEventListener('keydown', e => e.key === 'Escape' && !document.querySelector('dialog[open]') && pause());
   }
-  root.LRFScoutGuide = { init, start, cropOf, pause: () => pause(), line, phoneKey, markKey, day, read, aloud, about, warned, answerOf, leftForLater, heardCount };
+  root.LRFScoutGuide = { init, start, host, cropOf, pause: () => pause(), line, phoneKey, markKey, day, read, aloud, about, warned, answerOf, leftForLater, heardCount };
 })(window);

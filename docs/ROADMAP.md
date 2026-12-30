@@ -64,7 +64,6 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |
 | Scout | **#1016** | Scout explains the house's week | T3 | nothing | Feb 26 |
 | Scout | #1160 | Follow-ups are in. **Left:** the 31 test questions, 8 of them follow-ups, scored on the live service signed in as the owner | T3 | the owner's sign-in | none set |
-| Walk | #1217 | The houses walked by voice: Scout asks, the grower answers, and she says back what she wrote | T3 | a free building place | May |
 | Scout | #1161, #1162, #1163 | A new grower sets up a farm with Scout, then on a phone. Behind the farm's own work: no tester before #343 says yes | T3, T3, T2 | one another | none set |
 
 **March 8 to 12, a dress rehearsal:** the whole loop on the made-up farm and on the owner's phone in House A, before planting.
@@ -83,7 +82,7 @@ The plants settle for a week and most moves need two walks, so the first real mo
 
 ### If time runs short
 
-- **Cut in this order:** the walk by voice (#1217), #1017, the Season and coming week screens. If #695 slips, the owner types the approved minutes into Hydrawise by hand.
+- **Cut in this order:** #1017, the Season and coming week screens. If #695 slips, the owner types the approved minutes into Hydrawise by hand.
 - **Never cut:** #1011, #1012, #1013, #801, #702. All but the trial in House A (#1013) are in.
 
 Dates are the latest each piece can land and still be ready for House A, not forecasts.
@@ -92,7 +91,7 @@ Dates are the latest each piece can land and still be ready for House A, not for
 
 Every kept page has one issue a builder can work from. The drawings are on the branch `design/all-together`; the issue says which picture counts. Who builds: `AGENTS.md` §4. Label: `redesign`.
 
-**In,** each kept page with its issue: the shared parts (#1302, #1393), the Map on a computer and a phone (#1389 to #1392), its garden settings, a new grower's Map and making a garden (#1413 to #1415), vents that move together and What comes on when (#1372, #1373), Nursery with its sheets (#1301, #1310), Forecast (#1281), the farm's own yields at the season's end (#1605), every house, the fields and equipment (#1306), Watering clocks (#1377), Feed and tanks (#1380), Orders, Inventory, Invoices and Kitchens (#1308), Delivery days (#1318), the chef's phone (#1386, on its own branch), Today (#1299, #1304, #1715), the Harvest sheet (#1379), Outdoors for bright sun (#1759), Timeline (#1303; its season strip as a ruler is off until asked for), Crops (#1282), Seed (#1300), Pests, step 1 (#1551, #1729), leaving a part of the farm out (#1382), Water and Health on the Map (#1723), the Map through the year (#1750), Scout's tour (#1296) and A Season with Scout (#1770).
+**In,** each kept page with its issue: the shared parts (#1302, #1393), the Map on a computer and a phone (#1389 to #1392), its garden settings, a new grower's Map and making a garden (#1413 to #1415), vents that move together and What comes on when (#1372, #1373), Nursery with its sheets (#1301, #1310), Forecast (#1281), the farm's own yields at the season's end (#1605), every house, the fields and equipment (#1306), Watering clocks (#1377), Feed and tanks (#1380), Orders, Inventory, Invoices and Kitchens (#1308), Delivery days (#1318), the chef's phone (#1386, on its own branch), Today (#1299, #1304, #1715), the Harvest sheet (#1379), Outdoors for bright sun (#1759), Timeline (#1303; its season strip as a ruler is off until asked for), Crops (#1282), Seed (#1300), Pests, step 1 (#1551, #1729), leaving a part of the farm out (#1382), Water and Health on the Map (#1723), the Map through the year (#1750), Scout's tour (#1296), A Season with Scout (#1770) and the farm walk by voice (#1217).
 
 **Being built, or next.** Several are built at once where they share no files. The files that open, join and save the plan (`js/app.js`, `js/appsave.js`, `js/merge.js`, `js/planshape.js`, `js/sync.js`) take one pull request at a time: #1298's steps now.
 

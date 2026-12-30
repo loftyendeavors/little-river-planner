@@ -112,7 +112,9 @@ window.LRFScoutDay = (() => {
     stop();
     const isEl = controlOrOpts && typeof controlOrOpts === 'object' && 'textContent' in controlOrOpts && !('control' in controlOrOpts);
     const opts = isEl ? { control: controlOrOpts } : controlOrOpts || {};
-    const spoken = opts.raw ? String(text ?? '').trim() : formatSpeech(text);
+    // several sentences as one reply: { own } is one with something of the grower's in it, and the others are kept once they were made
+    const parts = Array.isArray(text) ? text.map(p => ({ text: formatSpeech(p.own ?? p), own: p.own != null })).filter(p => p.text) : null;
+    let spoken = parts ? parts.map(p => p.text).join(' ') : opts.raw ? String(text ?? '').trim() : formatSpeech(text);
     const quiet = !!opts.quiet;
     const token = opts.token || null;
     const synth = window.speechSynthesis;
@@ -223,9 +225,11 @@ window.LRFScoutDay = (() => {
       halt = cancel;
       if (!opts.service) return local();
       if (activeControl) activeControl.textContent = 'Stop';
-      hush = window.LRFScoutVoice.say(opts.service, spoken, how => {
+      const { say, sayParts } = window.LRFScoutVoice;
+      hush = (parts ? sayParts : say)(opts.service, parts || spoken, (how, rest) => {
         hush = null;
         if (settled) return;
+        if (parts && rest?.length) spoken = rest.join(' ');
         if (how) done(true);
         else if (opts.onMiss) {
           done(false);
