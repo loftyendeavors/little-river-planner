@@ -41,6 +41,16 @@
   - With no signal and no speech on the phone she says so once, goes on asking, and the answers are pressed.
   - A place said aloud is a third of a bed. A finger can mark a shorter stretch.
   - A new page of the walk needs its spoken question: `tests/walkvoice_check.py` fails without one.
+- **Seed is counted by voice too** (asked Dec 23, 2026, 3:30 pm: "it should be able to be done vocally through scout"; its drawing kept that evening; #1262). On Count seed on a phone, a press on her key starts her. **How it behaves** (`js/countvoice.js`, and what she hears and says in `js/counttalk.js`):
+  - The packet, how much is left and its year are said in one go or one at a time, in any order: "Pink Button, a quarter, 2025". She outlines the packet, saves it, and says it back with whether it is enough. With no name, what is said is for the packet she asked about.
+  - Saying it back is the save, with no yes: "no, half", "undo" or the Undo key puts it right. That holds for the packet just said back; once she has asked again, "sorry, half" answers what she asked. A "no, none" that could be either packet's is asked again. A packet said and a packet pressed leave the same record, one Undo step each.
+  - A sentence counts only when every word of it is understood. What isn't clear changes nothing and is asked again, and after three misses she waits. "Almost empty" and ounces are not turned into a figure.
+  - A name is matched by how it sounds, only against the packets on the count. A likely one is asked about ("Did you say …?"), two packets of one variety are asked between by what tells them apart, and a name that is on no row is left to the thumb after the second time.
+  - More than the packet came with is asked before it is saved. "One", "two" or "three" by itself is asked again: "three" is soon the half of "three quarters".
+  - A year still missing of an older packet is asked with that packet's name.
+  - Any packet can be pressed while she listens, and she goes on from there. Over the number pad and Find she is quiet.
+  - She never orders. At the end she says what is short, and her green key opens the order sheet.
+  - It is not on a helper's phone, nor on a computer, where the count is typed.
 - **The House A watcher** (`lrf-scout-house-a`) keeps its five-minute checks. Its twice-daily AI question was stopped on Dec 21 at his word, and its findings get no screen: all four so far look like the backup heater cycling or damp air in a cold house. Its equipment checks move into the engine.
 - **She takes him through the day's jobs, kept as drawn** (Dec 23, 2026, 3:29 pm: "yes", asked whether to keep the second drawing and build it in two steps). `docs/design/library/scout-guide-2/`.
   - **She offers once a day in writing,** one line on the day's page with Start, and says nothing until he presses it.

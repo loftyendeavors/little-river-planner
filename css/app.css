@@ -4350,6 +4350,18 @@ body.phone.walk-voice > #pguide > * { border-radius: var(--corner-20) var(--corn
 #pguide[data-guest="on"] .sg-lead:not(:empty) + .sg-ask { font-size: var(--type-15); font-weight: 400; color: var(--muted); }
 #pguide[data-guest="on"][data-mode="heard"] .sg-ask { font-size: var(--type-18); font-weight: 600; color: #225090; }
 #pguide[data-guest="on"][data-mode="heard"] .sg-lead { display: none; }
+/* lent to a page whose own keys are far from the thumb, as the seed count does: one large question beside her, and its two keys */
+body.count-voice.count-voice > #pguide { z-index: 95; top: auto; inset-inline: 0; bottom: calc(var(--space-8) + env(safe-area-inset-bottom, 0px)); width: auto; max-width: 560px; margin: 0 auto; padding: 0 var(--space-8); }
+@media (max-height: 480px) and (min-width: 560px) { body.count-voice.count-voice > #pguide { inset-inline: 50% 0; } }   /* a phone on its side: beside the list, that would have no height left above her */
+body.count-voice > #pguide > * { border-radius: var(--corner-20); }
+body.count-held > #pguide { visibility: hidden; }   /* the number pad and Find have the screen to themselves */
+#pguide[data-guest="asks"] .sg-head { align-items: center; gap: var(--space-12); min-height: 72px; }
+#pguide[data-guest="asks"] .sg-say { position: relative; padding-right: 46px; }
+#pguide[data-guest="asks"] .sg-title { min-height: 0; }
+#pguide[data-guest="asks"] .sg-title small, #pguide[data-guest="asks"]:not([data-mode="listening"], [data-mode="heard"]) .sg-who { display: none; }
+#pguide[data-guest="asks"] .sg-pause { position: absolute; top: 50%; right: 0; margin: -23px -8px 0 0; }
+#pguide[data-guest="asks"] .sg-lead { margin: 0; }
+#pguide[data-guest="asks"] .sg-key.primary { flex: 1.25; }
 @media (prefers-reduced-motion: reduce) {
   [data-mode="speaking"] .sg-ring::before { animation: none; }
   .sg-ring circle { transition: none; }

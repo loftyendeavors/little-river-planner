@@ -172,7 +172,7 @@
     el.no.hidden = words || !el.no.textContent;
     el.yes.hidden = words;
     el.pause.hidden = name === 'ended';
-    if (run.guest && !run.q) el.ask.textContent = words ? el.heard.textContent : name === 'waiting' ? (run.deaf ? 'Press your answer' : 'Press me to talk') : 'Say it, or press it';
+    if (run.guest && !run.q && !run.card) el.ask.textContent = words ? el.heard.textContent : name === 'waiting' ? (run.deaf ? 'Press your answer' : 'Press me to talk') : 'Say it, or press it';
   }
   function progress() {
     if (run.guest) {
@@ -229,7 +229,10 @@
     if (now.facts) el.art.replaceChildren(root.LRFScoutPics.facts(now.facts));
     el.art.hidden = !now.facts;
     progress();
-    // a second tap, or a key held down, answers nothing: the next question stands where the last one was
+    unready();
+  }
+  /** A second tap, or a key held down, answers nothing: the next question stands where the last one was. */
+  function unready() {
     run.fresh = true;
     el.box.dataset.ready = 'no';
     clearTimeout(run.opening);
@@ -241,7 +244,7 @@
   }
   // Enter held down presses a key again and again, long after the 600 ms
   const held = e => e.repeat && e.preventDefault();
-  const key = (e, a) => run && !run.fresh && !(e.detail > 1) && answer(a, true);
+  const key = (e, a) => run && !run.fresh && !(e.detail > 1) && (run.card ? run.guest.key(a.no ? 'no' : 'yes') : answer(a, true));
   /** Ask the question that is up. `lead` is what she says before it, `note` the word or two of it that the screen needs. */
   function put(lead, note) {
     const { view, sure, q } = run, now = sure || view;
@@ -527,8 +530,10 @@
    *   silent(), deaf()       nothing was said; nothing can be heard here any more
    *   again()                the grower pressed Go on
    *   ended()                the bar is put away
+   *   key(which)             'no' or 'yes', of the two keys it put on her card
    * with label, share() (0 to 1 of the way done) and patience (milliseconds to wait for a first word). say(parts, note, then) says its sentences, note the word or
-   * two of them the bar shows, and then runs then(ok), or listens.
+   * two of them the bar shows, and then runs then(ok), or listens. card({ title, no, yes }) puts its question on her card, large, with two keys, for a page whose own keys
+   * are far from the thumb; without one the bar is a single line, and the page's keys answer.
    */
   function host(guest, ears) {
     if (run) return null;
@@ -552,6 +557,14 @@
           run.asked = !!ok;
           then(!!ok);
         });
+      }),
+      card: on(face => {
+        run.card = face;
+        el.box.dataset.guest = 'asks';
+        el.ask.textContent = face.title;
+        el.no.textContent = face.no;
+        el.yes.textContent = face.yes;
+        unready();
       }),
       listen: on(listen),
       wait: on(() => {
