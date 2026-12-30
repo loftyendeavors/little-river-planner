@@ -281,7 +281,7 @@
     });
     // a number without "and" is a bed only after "beds": "bed 3, one or two plants" is one bed, and how many plants
     const isCount = `(?! (?:(?:or|to) (?:${plain}) )?(?:plants?|leaf|leaves|percent|rows?|of|spots?|patch|patches|fruits?|days?|weeks?|more|(?:in|on|at) (?:the )?beds?) )`;
-    const bare = `(?: (?:${plain})(?! or )${isCount})`, more = `(?: (?:bed (?:${plain})|(?:and|or) (?:beds? )?${word})${isCount.replace('patch|patches|', '')})`;
+    const bare = `(?: (?:${plain})(?! or )${isCount})`, more = `(?: (?:bed (?:${plain})|(?:and|or) (?:beds? )?(?!one (?:by|at|near|in|on|down|up) )${word})${isCount.replace('patch|patches|', '')})`;
     rest = rest.replace(new RegExp(` (?:beds (?:${word})${bare}*|bed (?:${word})(?:${bare}+(?= and (?:${plain}) ))?)${more}*(?= )`, 'g'), all => {
       if (/ or /.test(all)) wrong = true;            // "bed 2 or 3": the grower is not sure
       for (const w of all.split(' ')) if (w && numberOf(w) !== null) add(numberOf(w));
@@ -323,7 +323,7 @@
       beds: (of.ids.length ? of.ids : beds.map(b => b.id)).filter(id => !but?.ids.includes(id)),
       spots: (of.spots.length ? of.spots : SPOTS).filter(s => !but?.spots.includes(s)),
       much: much.length === 1 ? much[0] : 'widespread',
-      isHere: !by.ids.length && !before.ids.length && !but && !/ (?:house|greenhouse|beds?) /.test(t)
+      isHere: !by.ids.length && !before.ids.length && !but?.ids.length && !/ (?:house|greenhouse|beds?) /.test(t)
     };
   }
   const EVERY_BED = / (?:every|each|all|all of|all four) (?:(?:of )?(?:the|my|our) )?(?:single )?beds? /;
@@ -344,7 +344,7 @@
     }
     const named = bedsIn(t, beds);
     if (!named) return null;
-    const all = widely(whole, beds);
+    const all = widely(q.bed ? whole.replace(/ (?:the|this|that) bed (?!#|\d)/, ' ') : whole, beds);
     if (all) {
       const { isHere, ...where } = all;
       if (!where.beds.length || !where.spots.length) return null;
@@ -355,9 +355,10 @@
     const placed = bedsIn(t.replace(/ #(?= )/g, ''), beds), crops = phrases(placed.rest, CROP_AS), marks = crops.out.length > 1 ? crops.rest : placed.rest;
     if (LEFT_OUT.test(phrases(crops.rest, SPOT_AS).rest)) return null;
     if (!marks.split('#').slice(1, -1).every(part => joined(part))) return null;     // "bed 2 south and bed 3 north" too: an end for each bed
-    if (named.ids.length > 1) {
-      const about = [PROBLEM_AS, KIND_AS, CROP_AS, SPOT_AS, MUCH_AS].reduce((left, as) => phrases(left, as).rest, placed.rest.replace(ENDS, ' '));
-      if (!joined(about, BESIDE) || / @ .*# .*@ /.test(phrases(placed.rest.replace(/#/g, '%'), SPOT_AS).rest.replace(/#/g, '@').replace(/%/g, '#'))) return null;
+    if (named.ids.length > 1 || crops.out.length > 1) {
+      const about = [PROBLEM_AS, KIND_AS, CROP_AS, SPOT_AS, MUCH_AS].reduce((left, as) => phrases(left, as).rest, crops.rest.replace(ENDS, ' '));
+      if (/ (?:okay|ok) (?:in|on|at|for) /.test(t) || / # .*(?:actually|sorry|meant?) /.test(crops.rest)) return null;   // "bed 2, bed 3 I mean": the second in place of the first
+      if (!joined(about, BESIDE) || / @ .*# .*@ /.test(phrases(crops.rest.replace(/#/g, '%'), SPOT_AS).rest.replace(/#/g, '@').replace(/%/g, '#'))) return null;
     }
     let { ids, rest } = named;
     // a crop names the bed it stands in. Where it stands in several, or in none of the beds named, she asks which bed
@@ -685,6 +686,7 @@
     if (BACK.test(bare)) return { do: 'back' };
     if (SCRATCH.test(bare)) return { do: 'scratch' };
     if (q.between) {
+      q = { ...q, bed: q.bed || Boolean(q.where?.beds) };
       const { out, rest } = phrases(t, BETWEEN[q.between].as);
       return out.length === 1 && !denied(p) ? { do: 'find', codes: out, where: place(rest, q, t) || {} } : problem(t, q, p);
     }
