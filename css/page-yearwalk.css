@@ -1,0 +1,83 @@
+/* ── A Season with Scout (js/yearwalk.js, #1770): the whole window is the painting; at its foot the hill of the year's harvest, which is also the way to any day ── */
+.np-yearwalk { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; overflow: hidden; background: #10263b; color: #f6f1e2; }
+.np-yearwalk[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.np-yearwalk::backdrop { background: #10263b; }
+.np-yearwalk-road { position: relative; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.np-yearwalk-road::-webkit-scrollbar { display: none; }
+.np-yearwalk-stage { position: sticky; top: 0; overflow: hidden; }
+.np-yearwalk-stage > :is(canvas, .np-yearwalk-flat) { display: block; width: 100%; height: 100%; }
+.np-yearwalk-stage > canvas { opacity: 0; transition: opacity var(--speed-move) var(--ease); }
+.np-yearwalk[data-painted] .np-yearwalk-stage > canvas { opacity: 1; }
+.np-yearwalk-stage > [hidden] { display: none; }
+.np-yearwalk-flat { position: relative; }
+.np-yearwalk-flat > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 72%; }
+.np-yearwalk-flat > img + img { inset: auto auto 8% 24%; width: auto; height: 52%; }
+
+/* one line at a time, over the sky */
+.np-yearwalk-says { position: absolute; inset: 0; pointer-events: none; }
+.np-yearwalk-say { position: absolute; top: calc(var(--np-space-32) + env(safe-area-inset-top)); left: calc(var(--np-space-32) + env(safe-area-inset-left)); max-width: calc(100% - 128px); margin: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; opacity: 0; transform: translateY(var(--np-space-8)); transition: opacity var(--speed-move) var(--ease), transform var(--speed-move) var(--ease); }
+.np-yearwalk-say[data-on] { opacity: 1; transform: none; pointer-events: auto; }
+.np-yearwalk-say > :is(h2, b) { display: block; max-width: 15em; margin: 0; font: 600 var(--np-type-64)/64px var(--np-face); letter-spacing: -0.035em; text-wrap: balance; }
+.np-yearwalk-say > small { display: block; margin: 0 0 var(--np-space-8); font: 600 var(--np-type-20)/24px var(--np-face); }
+.np-yearwalk-say > h2 + small { margin: var(--np-space-16) 0 0; }
+.np-yearwalk-say > span { display: inline-flex; align-items: center; gap: var(--np-space-4); min-height: var(--np-key); font: 600 var(--np-type-16)/20px var(--np-face); }
+@media (hover: hover) { .np-yearwalk-say:hover > span { text-decoration: underline; text-underline-offset: var(--np-space-4); } }
+.np-yearwalk :focus-visible { outline-color: #f6f1e2; }
+.np-yearwalk-week :focus-visible { outline-color: var(--np-g4); }
+.np-yearwalk > .np-yearwalk-road:focus-visible { outline: none; }
+.np-yearwalk-shut { position: absolute; top: calc(var(--np-space-16) + env(safe-area-inset-top)); right: calc(var(--np-space-16) + env(safe-area-inset-right)); }
+
+/* the foot: a key that walks by itself, and the year */
+.np-yearwalk-foot { display: flex; align-items: center; gap: var(--np-space-24); padding: var(--np-space-12) calc(var(--np-space-32) + env(safe-area-inset-right)) calc(var(--np-space-12) + env(safe-area-inset-bottom)) calc(var(--np-space-32) + env(safe-area-inset-left)); }
+.np-yearwalk-bar { position: relative; flex: 1; min-width: 0; height: 112px; cursor: pointer; touch-action: none; user-select: none; }
+.np-yearwalk-bar > svg { position: absolute; inset: var(--np-space-24) 0 20px; width: 100%; height: 68px; overflow: visible; }
+.np-yearwalk-ahead { fill: #2b4a5f; }
+.np-yearwalk-line { fill: none; stroke: #fcfdfa; stroke-opacity: 0.4; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.np-yearwalk-months > span { position: absolute; bottom: 0; font: 400 var(--np-type-13)/16px var(--np-face); color: #c4d3df; }
+.np-yearwalk-hand { position: absolute; top: 0; bottom: 20px; width: 0; border-left: 2px solid #f6f1e2; }
+.np-yearwalk-hand > b { position: absolute; top: 0; left: 0; padding: 0 var(--np-space-8); border-radius: var(--np-corner-8); transform: translateX(-50%); background: #f6f1e2; color: var(--np-ink); font: 600 var(--np-type-13)/20px var(--np-face); white-space: nowrap; }
+.np-yearwalk-today { position: absolute; top: var(--np-space-24); bottom: 20px; border-left: 2px dashed var(--np-amb); }
+.np-yearwalk-today[hidden] { display: none; }
+
+/* the week beside the picture; on a phone over its lower half */
+.np-yearwalk-week { position: absolute; top: calc(var(--np-space-16) + env(safe-area-inset-top)); right: calc(var(--np-space-16) + env(safe-area-inset-right)); max-height: calc(100% - 112px - var(--np-space-24) - 2 * var(--np-space-16) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); width: 384px; box-sizing: border-box; padding: var(--np-space-24); overflow: hidden auto; overscroll-behavior: contain; border-radius: var(--np-corner-18); background: var(--np-sheet); color: var(--np-ink); visibility: hidden; transform: translateX(calc(100% + var(--np-space-32))); transition: transform var(--speed-move) var(--ease), visibility var(--speed-move) var(--ease); }
+.np-yearwalk[data-week] .np-yearwalk-week { visibility: visible; transform: none; }
+.np-yearwalk[data-week] .np-yearwalk-shut { display: none; }
+.np-yearwalk-week > header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--np-space-16); }
+.np-yearwalk-week :is(h2, h3, p) { margin: 0; text-wrap: pretty; }
+.np-yearwalk-week h2 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-yearwalk-week header p { margin-top: var(--np-space-4); font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-yearwalk-week h3 { margin-top: var(--np-space-24); font: 600 var(--np-type-15)/20px var(--np-face); }
+.np-yearwalk-worth { font: 600 var(--np-type-48)/52px var(--np-face); letter-spacing: -0.035em; }
+.np-yearwalk-week ul { margin: var(--np-space-8) 0 0; padding: 0; list-style: none; }
+.np-yearwalk-week li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; column-gap: var(--np-space-12); align-items: center; min-height: 48px; padding: var(--np-space-4) 0; }
+.np-yearwalk-week li > b { font: 600 var(--np-type-15)/20px var(--np-face); }
+.np-yearwalk-week li > .np-tile { grid-row: span 2; }
+.np-yearwalk-week li > span:not(.np-tile) { grid-area: 2 / 2; font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
+.np-yearwalk-week li > small { grid-area: 1 / 3 / span 2; font: 600 var(--np-type-15)/20px var(--np-face); }
+.np-yearwalk-week .np-yearwalk-work li { grid-template-columns: minmax(0, 1fr) auto; min-height: 0; padding: var(--np-space-8) 0; }
+.np-yearwalk-week .np-yearwalk-work li > span { grid-area: 2 / 1; }
+.np-yearwalk-week > footer { display: flex; flex-wrap: wrap; gap: var(--np-space-8); margin-top: var(--np-space-24); }
+
+@media (max-width: 700px) {
+  .np-yearwalk-say { top: calc(var(--np-space-24) + env(safe-area-inset-top)); left: var(--np-space-16); max-width: calc(100% - 96px); }
+  .np-yearwalk-say > :is(h2, b) { font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.03em; }
+  .np-yearwalk-say > small { margin-bottom: var(--np-space-4); font: 600 var(--np-type-16)/20px var(--np-face); }
+  .np-yearwalk-foot { gap: var(--np-space-16); padding-inline: var(--np-space-16); }
+  .np-yearwalk-bar { height: 88px; }
+  .np-yearwalk-bar > svg { height: 44px; }
+  .np-yearwalk-months > span:nth-child(even) { display: none; }
+  .np-yearwalk-week { top: auto; right: 0; bottom: 0; left: 0; width: auto; max-height: 62%; padding: var(--np-space-16) var(--np-space-16) calc(var(--np-space-16) + env(safe-area-inset-bottom)); border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; transform: translateY(100%); }
+}
+@media (prefers-reduced-motion: reduce) { .np-yearwalk-say, .np-yearwalk-week, .np-yearwalk-stage > canvas { transition: none; } }
+
+/* its door on the farm's page: the picture itself, whole on a laptop, and on a phone Scout before the sun */
+.np-yearwalk-door { position: relative; display: flex; align-items: flex-end; box-sizing: border-box; width: 100%; aspect-ratio: 1920 / 438; padding: var(--np-space-16) var(--np-space-24); overflow: hidden; border: 0; border-radius: var(--np-corner-18); background: #14251f; color: #f6f1e2; text-align: left; }
+.np-yearwalk-door > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 44% 50%; }
+.np-yearwalk-door::before { content: ''; position: absolute; z-index: 1; inset: 0; background: linear-gradient(to top, #0c1a15d9, #0c1a1500 72%); }
+.np-yearwalk-door > span { position: relative; z-index: 1; }
+.np-yearwalk-door b { display: block; font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.03em; }
+.np-yearwalk-door small { display: block; margin-top: var(--np-space-4); font: 400 var(--np-type-15)/20px var(--np-face); }
+body:not(.phone) .np-yearwalk-door { grid-area: 5 / 1 / auto / -1; }
+body:not(.phone) .np-farm-page[data-goes] > .np-yearwalk-door { display: none; }
+.phone .np-yearwalk-door { height: 216px; margin-top: var(--np-space-12); padding: var(--np-space-16); aspect-ratio: auto; }

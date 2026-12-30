@@ -292,6 +292,7 @@
   // measure when header content changes (a count shown, a status said), coalesced to one reflow per frame
   new MutationObserver(refit).observe(document.querySelector('header.np-bar'), { subtree: true, childList: true, characterData: true, attributeFilter: ['hidden', 'data-open', 'data-pending', 'data-state'] });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeader);
+  root.LRFYearWalk.init();
   root.LRFFarmPage.init();
   root.LRFPhoneBar.init();
   root.LRFBack.init();

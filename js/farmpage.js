@@ -169,6 +169,9 @@
   }
 
   // ── the page ──
+  /** The year as a walk (js/yearwalk.js), its door the picture itself. The picture is asked for only once this page is on screen. */
+  const walk = { note: h('small') };
+  walk.el = h('button.np-yearwalk-door', { type: 'button', dataset: { hook: 'year-open' }, onclick: () => root.LRFYearWalk.open() }, h('img', { src: root.LRFYearPaint.file('door'), alt: '', loading: 'lazy' }), h('span', h('b', 'A Season with Scout'), walk.note));
   /** One card: its name over one gray line, and its rows. */
   const card = (head, note, body, hook) => h('section.np-card.np-farm-card', { dataset: { hook } }, h('header', h('h2', head), note), body);
   let name = null;
@@ -192,7 +195,7 @@
       practice: door('Practice day', 'day', () => root.LRFPutAway.open({ day: root.LRFPutAway.practiceDay() }), 'practiceBtn', { hook: 'practice-open' }),
       july: door('Practice week', 'day', () => root.LRFPutAway.open({ day: 'july' }), 'julyBtn', { hook: 'july-open' }),
     };
-    $('farmView').append(h('header.np-top', Parts.key('', () => root.LRFPhoneBar.open(), { icon: 'left', look: 'white', label: 'Back' }), name, Does.keys, root.LRFScoutGuide.markKey()), Does.el, Does.under,
+    $('farmView').append(h('header.np-top', Parts.key('', () => root.LRFPhoneBar.open(), { icon: 'left', look: 'white', label: 'Back' }), name, Does.keys, root.LRFScoutGuide.markKey()), Does.el, Does.under, walk.el,
       card('Your farm', frostFree, h('div', farmRows()), 'farm-dates'), root.LRFCrewFarm.el,
       card('Your plan', h('div.np-farm-said', { id: 'saveSaid', dataset: { hook: 'save-said' } }), h('div', Object.values(doors).map(d => d.el), h('div.np-farm-keys', root.LRFInvite.keys())), 'farm-plan'));
     $('saveSaid').addEventListener('click', e => {
@@ -205,6 +208,7 @@
     if (!isOpen() || !App.state.ready) return;
     name.textContent = $('dataBtn').querySelector('.np-farm-name').textContent;
     drawFarm();
+    walk.note.textContent = root.LRFYearWalk.words();
     Does.draw();
     drawPlan();
     root.LRFCrewFarm.draw();
