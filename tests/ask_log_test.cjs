@@ -1,0 +1,116 @@
+'use strict';
+// What kitchens asked for, kept a week at a time (js/asklog.js): each kitchen's amount beside what the plan had to sell, followed until the week is
+// over and never changed after, held to the plan's shape (plan_shape.cjs) and its notes (js/planshape.js), joined from two devices (js/merge.js)
+// and carried with a whole plan. In figures a grower can work by hand: two beds of 10 ft of basil at 0.6 lb a foot, all sold, picked for three
+// weeks from July 12, 2027: 12 lb, 4 a week.
+// usage: node ask_log_test.cjs <app-dir> <plan.json (backup or shipped)>
+process.env.TZ = 'America/New_York';
+const fs = require('node:fs'), path = require('node:path'), { isDeepStrictEqual: same } = require('node:util');
+const [appDir, planFile] = process.argv.slice(2), at = n => require(path.join(path.resolve(appDir), 'js', n));
+global.window = global;
+global.addEventListener = () => {};
+const E = at('engine.js'), Lib = at('library.js'), IO = at('planio.js'), F = at('forecast.js'), Log = at('forecastlog.js'), Asks = at('asklog.js'), Asked = at('asked.js'), K = at('kitchenasks.js'), Links = at('cheflinks.js'), M = at('merge.js'), Shape = at('planshape.js');
+const SH = require('./plan_shape.cjs');
+const failed = [];
+let of = 0, finished = false;
+const check = (name, ok, detail) => {
+  of++;
+  if (!ok) failed.push(name);
+  console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : ' ' + JSON.stringify(detail === undefined ? null : detail).slice(0, 900)));
+};
+process.on('exit', () => console.log(JSON.stringify({ passed: of - failed.length, of, finished, failed })));
+const raw = JSON.parse(fs.readFileSync(planFile, 'utf8')), core = raw.format ? IO.unpack(raw) : IO.split(raw).core;
+const soil = core.beds.find(b => E.create(JSON.parse(JSON.stringify(core)), Lib).isSoilBed(b));
+const CROP = { name: 'Basil', family: 'Other', method: 'DS', baseUnit: 'lb', price: 5, dtm: 55, hw: 21, mk: 1, yBasis: 'ft', yield: 1, inRow: 6, rowSp: 12, seedsFt: 2, gh: 0, tray: 72, spc: 1, n: 1, p: 1, k: 1, seed1000: 1, harvestMode: 'window', fieldSeason: 'warm', frostTender: false };
+const planted = [1, 2].map(n => ({ id: 'a' + n, bedId: 'b' + n, cropId: 'basil', date: '2027-05-18' }));
+const farm = ({ yields = 0.6, plantings = planted, orders = [], year = 2027 } = {}) => E.create({ ...core, settings: { ...core.settings, year, turnover: 7, frostLast: '05-03', frostFirst: '11-01' },
+  gardens: [{ id: 'g', name: 'Front Field', type: 'field', active: true, order: 0, dtmFactor: 1, frost: true }], beds: [1, 2].map(n => ({ ...soil, id: 'b' + n, gardenId: 'g', bed: String(n), l: 10, active: true })), plantings,
+  crops: [{ ...CROP, id: 'basil' }, { ...CROP, id: 'shiso', name: 'Shiso' }], varieties: [], customers: [{ id: 'marsh', name: 'Marsh Table' }, { id: 'guest', name: 'Guest Kitchen' }], lrfNext: { buyerDemand: orders },
+  assumptions: { v: 1, crops: { basil: { field: { yield: yields } } } } }, Lib);
+const JULY = '2027-07-12', on = (day, time = '08:00') => new Date(`${day}T${time}:00`);
+const item = (weeks, amount, more = {}) => ({ kind: 'amount', row: 'basil', variant: '', unit: 'lb', dates: [].concat(weeks), amount, name: 'Basil', variantName: '', ...more });
+const sent = (id, items, current = true) => ({ restaurant: { id }, year: 2027, current, batch: { id: 'b-' + id, at: '2027-06-01T10:00:00Z', items } });
+const list = (id, ...lines) => ({ restaurant: { id }, year: 2027, notes: [{ side: 'chef', planning: true, at: '2027-01-02T10:00:00Z', text: ['Season planning · crops', ...lines].join('\n') }] });
+const order = (buyerId, buyer, week, amount, more) => ({ id: buyerId + week, buyerId, buyer, week, product: 'basil|lb', cropId: 'basil', name: 'Basil', unit: 'lb', amount, ...more });
+/** The kitchens' plans read on a day, as the planner reads them. */
+function rows(eng, now, inbox) {
+  const model = F.kept(eng, { use: 'commercial' });
+  return Asks.rowsOf(K.read({ inbox, crops: Links.catalog(eng.plan, eng, model, 'library'), plan: eng.plan, eng, model, today: E.d2s(now) }), { plan: eng.plan, eng, model, now });
+}
+const follow = (book, eng, now, inbox) => Asks.keep(book, rows(eng, now, inbox), { now, year: F.kept(eng, { use: 'commercial' }).year });
+const eng = farm(), basil = (book, week = JULY) => book.asks[week]?.rows['basil|lb'], six = { batches: [sent('marsh', [item(JULY, 6)])] }, nothing = { batches: [] };
+
+// ── the season on the issue ──
+let book = follow(null, eng, on('2027-07-05'), six);
+check('a kitchen asks for 6 lb of basil for the week of July 12 and the plan has 4: both are kept, with who asked', same(basil(book), { name: 'Basil', unit: 'lb', asked: 6, have: 4, who: { marsh: { name: 'Marsh Table', asked: 6 } } }), book);
+book = follow(book, eng, on('2027-07-14'), six);
+const july = book.asks[JULY];
+const after = [[farm(), nothing], [farm({ yields: 2 }), six], [farm({ plantings: [] }), { batches: [sent('marsh', [item(JULY, 1)])] }], [farm({ orders: [order('guest', 'Guest Kitchen', JULY, 9)] }), six]].map(([e, inbox]) => follow(book, e, on('2027-07-20'), inbox));
+check('on July 20 a new plan has no basil in it: July 12 still says 6 and 4, whatever the kitchen, the yield or an order says by then', after.every(b => b.asks[JULY] === july), after.map(b => b.asks[JULY]));
+check('until Sunday night it follows the asks and the plan', same([basil(follow(book, farm({ yields: 0.3 }), on('2027-07-18', '23:59'), { batches: [sent('marsh', [item(JULY, 5)])] }))].map(r => [r.asked, r.have]), [[5, 2]]));
+
+// ── what counts ──
+const extra = (orders, inbox = six) => basil(follow(null, farm({ orders }), on('2027-07-05'), inbox));
+check('an ask and the order saved from it count once, and one filled in part keeps both amounts', same([extra([order('marsh', 'Marsh Table', JULY, 4)]), extra([order('', 'marsh table', JULY, 6)])].map(r => [r.asked, r.have, Object.keys(r.who)]), [[6, 4, ['marsh']], [6, 4, ['marsh']]]));
+check('a kitchen that ordered more than it asked for counts by its order', extra([order('marsh', 'Marsh Table', JULY, 8)]).asked === 8);
+const phoned = extra([order('name/corner café', 'Corner Café', JULY, 3), order('guest', 'Guest Kitchen', JULY, 2)]);
+check('an ask that came by phone counts once it is saved under Buyer demand, each buyer by itself', phoned.asked === 11 && same(phoned.who, { guest: { name: 'Guest Kitchen', asked: 2 }, marsh: { name: 'Marsh Table', asked: 6 }, 'name/corner café': { name: 'Corner Café', asked: 3 } }), phoned);
+check('one no kitchen asked for on its page is kept too', extra([order('guest', 'Guest Kitchen', JULY, 2)], nothing).asked === 2);
+check('a wish for more with no figure to it is kept beside the amount', same(extra([], { batches: [sent('marsh', [item(JULY, 4), item(JULY, 0, { kind: 'more' })])] }).who, { marsh: { name: 'Marsh Table', asked: 4, more: true } }));
+const wish = follow(null, eng, on('2027-07-14'), { batches: [sent('marsh', [item(JULY, 4), { kind: 'suggest', text: 'Finger limes' }])], conversations: [list('guest', 'Husk cherries · 5 pints a week', 'Shiso · 2 lb a week · Jul', 'Basil · 9 bunches a week · Jul')] }).asks;
+check('a crop the farm doesn’t grow is kept by the name the kitchen wrote, in the week the ask stands', same([wish[JULY].rows['word/husk cherries|pint'], wish[JULY].rows['word/finger limes']], [{ name: 'Husk cherries', unit: 'pint', asked: 5, who: { guest: { name: 'Guest Kitchen', asked: 5 } } }, { name: 'Finger limes', unit: '', asked: 0, who: { marsh: { name: 'Marsh Table', asked: 0 } } }])
+  && !wish['2027-07-19'].rows['word/husk cherries|pint'], wish);
+check('one the planner knows and the plan lacks had none to sell', same(['2027-07-12', '2027-07-19', '2027-07-26'].map(w => wish[w].rows['shiso|lb']?.have), [0, 0, 0]) && !wish['2027-08-02'], wish);
+check('an ask by another unit than the crop is counted in says no amount to sell', same(wish[JULY].rows['basil|bunch'], { name: 'Basil', unit: 'bunch', asked: 9, who: { guest: { name: 'Guest Kitchen', asked: 9 } } }), wish[JULY].rows);
+check('a kitchen whose plan could not be read leaves every week as it was', rows(eng, on('2027-07-14'), { batches: [...six.batches, sent('guest', [item(JULY, 1)], false)] }) === null);
+
+// ── the same totals as the Forecast's Asked, on the whole farm ──
+const whole = { ...core, customers: [{ id: 'marsh', name: 'Marsh Table' }, { id: 'guest', name: 'Guest Kitchen' }], lrfNext: { ...(core.lrfNext || {}) } }, big = E.create(whole, Lib), model = F.kept(big, { use: 'commercial' }), season = +core.settings.year;
+const some = model.rows.filter(r => r.group === 'produce').slice(0, 8), dates = [22, 25, 28].map(n => E.d2s(E.addDays(F.monday(new Date(season, 0, 7)), n * 7)));
+const plans = { batches: ['marsh', 'guest'].map((id, k) => ({ ...sent(id, some.map((r, i) => ({ kind: 'amount', row: r.cropId + (r.thing ? '_' + r.thing : ''), variant: '', unit: r.unit, dates, amount: 3 + i + k, name: r.name, variantName: '' }))), year: season })) };
+whole.lrfNext.buyerDemand = some.slice(0, 4).flatMap((r, i) => [['marsh', 'Marsh Table', 20], ['name/else', 'Else', 2]].map(([buyerId, buyer, amount]) => ({ id: buyerId + i, buyerId, buyer, week: dates[i % 3], product: r.key, cropId: r.cropId, name: r.name, unit: r.unit, amount })));
+const kept = rows(big, on(`${season}-02-01`), plans), shown = Asked.read(model, big, { batches: plans.batches, today: `${season}-02-01` });
+check('every total is the one Asked shows on the Forecast', shown.rows.size === 8 && [...shown.rows].every(([key, r]) => [...r.weeks].every(([week, w]) => kept[week]?.[key]?.asked === w.asked && kept[week][key].have === F.sendShown(w.have, r.row.unit))), [shown.rows.size, kept[dates[0]]]);
+
+// ── weeks, seasons, withdrawals ──
+check('a week nothing was asked for says so once it has come, and a coming one is left out', (b => !!b && same(Object.keys(b.asks), [JULY]) && same(b.asks[JULY].rows, {}) && Asks.read(b).length === 1)(follow(null, eng, on(JULY), nothing)));
+const early = follow(null, eng, on('2027-06-14'), six), gone = follow(early, eng, on('2027-06-21'), nothing);
+check('an ask withdrawn before its week came is no record of that week', Asks.read(early).some(r => r.week === JULY) && !Asks.read(gone).some(r => r.week === JULY) && same(Asks.read(gone).map(r => r.week), ['2027-06-14', '2027-06-21']), gone);
+check('read once on July 5 and not opened again, the week of July 12 has what was asked by then', Asks.read(follow(null, eng, on('2027-07-05'), six)).some(r => r.week === JULY && r.day === '2027-07-05'));
+const again = on('2027-07-14', '17:00');
+check('read again the same day with nothing moved, the book is the very same; the next day it says how long it was followed', follow(book, eng, again, six) === book && follow(book, eng, on('2027-07-15'), six).asks[JULY].day === '2027-07-15');
+check('turned to next year’s plan, this year’s weeks are left as they are', follow(book, farm({ year: 2028 }), on('2027-07-15'), nothing).asks[JULY] === july);
+check('what the book holds besides stays', same(follow({ zones: { z: { id: 'z' } } }, eng, on(JULY), six).zones, { z: { id: 'z' } }));
+
+// ── with a whole plan, a step, an Undo ──
+const older = { zones: { z: { id: 'z' } }, asks: { [JULY]: early.asks[JULY] } };
+check('an earlier version opened again, or a step taken back, keeps the weeks here, and of a week in both the later record', same(Log.carry(book, older), { zones: older.zones, asks: book.asks }) && same(Log.carry(book, null), { asks: book.asks }) && Log.carry(older, book) === book, Log.carry(book, older));
+check('both records of the planner’s own are carried and left out together', (both => same(Log.carry(both, { zones: {} }), { zones: {}, forecasts: both.forecasts, asks: both.asks }) && Log.without(both) === null && same(Log.without({ ...both, zones: {} }), { zones: {} }))(Log.keep(book, eng, on(JULY))));
+check('asks alone are no water and feed records', !IO.hasWaterFeed(book));
+
+// ── in the plan ──
+const plan = { ...core, lrfNext: { ...(core.lrfNext || {}) } };
+delete plan.lrfNext.waterFeed;
+const withBook = b => ({ ...plan, lrfNext: { ...plan.lrfNext, ...(b ? { waterFeed: b } : {}) } }), asFile = b => ({ ...plan, lrfNextKeep: { v: 1, keep: b ? { waterFeed: b } : {} } });
+const full = { asks: { ...wish, ...book.asks } }, notes = b => Shape.notes(withBook(b)).filter(x => x.where.includes('.asks'));
+check('the records fit the plan’s shape, with nothing to note', !notes(full).length && [withBook(full), asFile(full)].every(p => { const said = SH.check(p); return ![...said.unknown, ...said.wrong].some(x => JSON.stringify(x).includes('asks')); }), [notes(full), SH.check(withBook(full)).unknown]);
+const bad = { asks: { '2027-07-13': { at: 'now', rows: { a: { name: 'A', asked: -1, who: {} }, b: { name: 'B', asked: 1 } } }, '2027-07-19': { at: july.at, day: '2027-07-19' } } };
+check('a record that does not read is noted, holds nothing up, and is not read', ['2027-07-13', 'at', 'rows', 'a', 'b'].every(k => notes(bad).some(x => x.where.endsWith(k))) && notes({ asks: [] }).length === 1 && !Shape.check(withBook(bad)).some(x => x.level === 'hold' && x.where.includes('asks')) && !Asks.read(bad).length, notes(bad));
+
+// ── two devices ──
+const join = (start, mine, theirs, form) => { const r = M.merge(form(start), form(mine), form(theirs)), p = r.ok ? r.plan : {}; return { ok: r.ok, why: r.why, book: (form === asFile ? p.lrfNextKeep?.keep : p.lrfNext)?.waterFeed || {}, said: (r.report?.items || []).map(x => x.kind) }; };
+const bothWays = (start, one, two) => [withBook, asFile].flatMap(form => [join(start, one, two, form), join(start, two, one, form)]);
+const laptop = start => follow(start, eng, on('2027-07-13'), six), phone = start => follow(start, farm({ yields: 0.3 }), on('2027-07-14'), { batches: [sent('guest', [item(JULY, 7)])] });
+for (const [name, start] of [['a farm with no book', null], ['a farm with a book', { zones: {} }], ['a season under way', book]]) {
+  const late = phone(start), got = bothWays(start, start === book ? { ...book, asks: { ...book.asks, [JULY]: laptop(null).asks[JULY] } } : laptop(start), late);
+  check(`two devices wrote one week, on ${name}: the later reading whole, and nothing asked`, got.every(r => r.ok && same(r.book.asks[JULY], late.asks[JULY]) && !r.said.length), got);
+}
+const apart = bothWays(book, follow(book, eng, on('2027-07-20'), nothing), follow(book, eng, on('2027-07-27'), nothing));
+check('weeks each device had alone are all there after', apart.every(r => r.ok && ['2027-07-05', JULY, '2027-07-19', '2027-07-26'].every(w => r.book.asks[w]) && !r.said.length), apart);
+const emptied = [...bothWays(book, { zones: {} }, follow(book, eng, on('2027-07-20'), nothing)), ...bothWays({ zones: {} }, laptop({ zones: {} }), undefined)];
+check('a device that lost its book does not take the records out of the other', emptied.every(r => r.ok && !!r.book.asks?.[JULY]), emptied);
+const text = b => JSON.stringify(asFile(b)), told = M.joinTexts(text(book), text(book), text(follow(book, eng, on('2027-07-20'), nothing)));
+check('a record alone taken in is not told as a change to water and feed', told.ok && same(told.taken.lists, ['own.notes']), told.taken || told.why);
+const cloud = { ...asFile(book), name: 'changed on the other device' }, held = M.joinTexts(text(book), text(follow(book, eng, on('2027-07-20'), nothing)), JSON.stringify(cloud));
+check('a plan joined with one that lacks only a record has nothing to send back, and holds the record', held.ok && held.same && !!JSON.parse(held.text).lrfNextKeep.keep.waterFeed.asks['2027-07-19'], [held.why, held.same]);
+finished = true;

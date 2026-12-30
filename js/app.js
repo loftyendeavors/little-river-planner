@@ -41,7 +41,7 @@
   const OWN_KEYS = ['crates', 'trayStart', 'trays', 'groups', 'facts', 'waiting', 'supplies', 'runs', 'buyerDemand', 'harvestEntries', 'sales', 'saleItems', 'waterFeed', 'houses', 'gapsHidden', 'crew', 'kitchenAnswers'];
   /**
    * A fingerprint of what the plan says: the same for the same plan, whenever and wherever it was opened. The app's own
-   * bookkeeping (when the plan was loaded, from which file) is left out, and so is what it noted of each week's forecast: such a note is no
+   * bookkeeping (when the plan was loaded, from which file) is left out, and so is what it noted of each week's forecast and asks: such a note is no
    * change to send or to ask about, and goes along with the next one that is. Sync and snapshots tell "changed" from "the same" by it.
    * `weeks`: with those notes, as a page from before they were left out counts them.
    */
@@ -165,14 +165,16 @@
     }
     return Object.assign(next, lists);
   }
+  /** Whether the planner may write a record of its own into the plan open here: not in a window that only shows the plan, or in the sample, a practice copy or a helper's copy. */
+  const mayNote = () => state.ready && !isSample() && !state.unreadable && !elsewhere() && !root.LRFApp.crew && !(root.LRFPutAway && root.LRFPutAway.on);
   /**
    * The plan with what the Forecast said each week (js/forecastlog.js): this week's record, made from the plan open here where the week has none
-   * yet, and every earlier one, so that no step and no Undo takes a record out. The very same plan where there is nothing to add.
-   * None is made in a window that only shows the plan, or from the sample, a practice copy or a helper's copy.
+   * yet, and every earlier one, so that no step and no Undo takes a record out; and with what kitchens asked for each week (js/asklog.js), as it
+   * is kept here. The very same plan where there is nothing to add.
    */
   function withForecasts(plan) {
     const Log = root.LRFForecastLog, bookOf = p => (p.lrfNext || {}).waterFeed;
-    if (!state.ready || isSample() || state.unreadable || elsewhere() || root.LRFApp.crew || (root.LRFPutAway && root.LRFPutAway.on)) return plan;
+    if (!mayNote()) return plan;
     let here = bookOf(state.plan);
     try { here = Log.keep(here, state.engine, new Date()); } catch (_) { /* a forecast that cannot be worked out never stops a change: the week has no record */ }
     const was = bookOf(plan), book = Log.carry(here, was);
@@ -295,7 +297,9 @@
     const now = op => (op.kind === 'own' ? (plan.lrfNext || {})[op.key] : whole[op.kind] ? plan[whole[op.kind]] : (plan[listOf(op)] || []).find(x => x.id === (op.after || op.before).id));
     const alike = (a, b) => (M ? M.same(a == null ? null : a, b == null ? null : b) : JSON.stringify(a == null ? null : a) === JSON.stringify(b == null ? null : b));
     const left = op => (op.kind === 'map' ? op.after || {} : op.after);
-    if (step.ops.every(op => alike(now(op), left(op)))) return { ops: step.ops, kept: 0 };
+    // The planner's own records in the water and feed book move on by themselves, and no Undo takes them out (withForecasts): they are not another device's change
+    const stands = op => (op.kind === 'own' && op.key === 'waterFeed' ? alike(root.LRFForecastLog.without(now(op)), root.LRFForecastLog.without(left(op))) : alike(now(op), left(op)));
+    if (step.ops.every(stands)) return { ops: step.ops, kept: 0 };
     if (!M || !M.joinOne) return null;
     const worked = p => JSON.stringify([(p && p.done) || null, (p && p.workflow) || null]);
     const ops = [], made = [];
@@ -303,7 +307,7 @@
     for (const op of step.ops) {
       const is = now(op);
       if (!op.kind && op.before == null && is && is.liveTray && step.ops.some(o => o.kind === 'trays')) { made.push([op, is]); continue; }   // a batch of a demand plan the step changed: below
-      if (alike(is, left(op))) { ops.push(op); continue; }
+      if (stands(op)) { ops.push(op); continue; }
       if (op.kind === 'inventory' || (!op.kind && worked(op.before) !== worked(op.after))) return null;
       if (is == null || op.before == null || op.after == null) { kept++; continue; }   // made or taken out by the step, and changed or gone since: it stays as it is now
       const place = op.kind === 'own' ? 'lrfNext.' + op.key : whole[op.kind] || listOf(op) + '[]', joined = M.joinOne(place, op.after, op.before, is);
@@ -641,6 +645,7 @@
     cropLabel,
     adopt,
     withForecasts,
+    mayNote,
     commit,
     refuse,
     emptyExtras: work.emptyExtras,
@@ -905,7 +910,7 @@
     gardenPreview: assumeMod.gardenPreview, setGarden: assumeMod.setGarden, yieldOps: assumeMod.yieldOps, engineAfter: ops => E.create(withOps(state.plan, ops, 'do'), Lib),
     saveTrays: work.saveTrays, removeTrays: work.removeTrays, trayRecords: work.trayRecords, useBundled, keepMine, exportBackup: save.exportBackup, importBackup: save.importBackup, retrySave: save.retrySave,
     saveNow: save.saveNow, chooseFolder: save.chooseFolder, reconnectFolder: save.reconnectFolder, openFolderPlan: save.openFolderPlan, openMyFolder: save.openMyFolder, downloadStored: save.downloadStored, useShown: save.useShown, overwriteFolder: save.overwriteFolder, leaveFolder: save.leaveFolder, folder: save.folderInfo, saveToFolder: save.saveToFolder, isSample, setOwn: work.setOwn, saveWaterFeed: work.saveWaterFeed, setGardenFloor: assumeMod.setGardenFloor, editNursery: work.editNursery, setSupply: work.setSupply, setLiveSow: work.setLiveSow, traysToMonday: () => work.applyTrayStart(),
-    snapshot: save.snapshot, snapshots: save.snapshots, restoreSnapshot: save.restoreSnapshot, deleteSnapshot: save.deleteSnapshot, downloadSnapshot: save.downloadSnapshot, contentKey, joined: () => state.joined || null, useMine: save.useMine, doneJoined: () => { state.joined = null; emit('joined'); }, windowState: () => (shared.store ? shared.store.readOnly : ''), kept: () => (shared.store && shared.store.backend !== 'memory' ? shared.store.saveNow(state.plan).then(() => true, () => false) : Promise.resolve(false)), useThisWindow, sync: save.sync, syncInfo: save.syncInfo, linkService: save.linkService, snapshotsKept: save.snapsKept,
+    snapshot: save.snapshot, snapshots: save.snapshots, restoreSnapshot: save.restoreSnapshot, deleteSnapshot: save.deleteSnapshot, downloadSnapshot: save.downloadSnapshot, contentKey, joined: () => state.joined || null, useMine: save.useMine, doneJoined: () => { state.joined = null; emit('joined'); }, windowState: () => (shared.store ? shared.store.readOnly : ''), kept: () => (shared.store && shared.store.backend !== 'memory' ? shared.store.saveNow(state.plan).then(() => true, () => false) : Promise.resolve(false)), useThisWindow, keepAsks: save.keepAsks, sync: save.sync, syncInfo: save.syncInfo, linkService: save.linkService, snapshotsKept: save.snapsKept,
     photoCredits: work.photoCredits
   };
 })(window);

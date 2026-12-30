@@ -70,6 +70,13 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **It stays as it was written.** No change to the plan, Undo or later planner touches it. Of two devices that both wrote a week the earlier record stands, whole. An earlier version or a backup opened over the plan of the same farm keeps the weeks said since.
 - **It is no change of the grower's:** no step to undo. It is not sent to the cloud or written to the plan folder by itself, where another device would ask which plan to keep: it goes there with the next change. The sample, a practice copy, a helper's phone and a window that only shows the plan write none.
 
+**What kitchens asked for is kept each week** (#1761, `js/asklog.js`), beside what the plan had to sell, so that a season's end can tell what ran out, when and by how much. No page shows it yet: the first is "How many beds of each crop next year", below.
+
+- **When.** Each time the planner has read the kitchens' plans, which it does by itself while it is open and in step with the cloud. This week is written, and every coming week something is asked for in. It follows the asks until Sunday night and is never changed after, by a kitchen's next plan, an answer, a yield or an order.
+- **What.** For each crop and unit, the amount asked for, each kitchen's own part of it, and what the week's commercial forecast had to sell before anything was promised. An ask and the order saved from it under Buyer demand count once, by the larger. A crop the farm doesn't grow is kept by the name the kitchen wrote.
+- **A week whose asks could not be read has no record,** which is not the same as a week in which nothing was asked for. A farm without kitchens' pages has none.
+- **It is no change of the grower's,** as with the forecast above: no step to undo, and it goes to the cloud with the next change. Of two devices that both wrote a week the later reading stands, whole.
+
 **How many beds of each crop next year** is settled on one page after the season (approved December 29, 2026, not built: #1762). It starts from what was picked, what sold and what kitchens asked for.
 
 - **It asks about two kinds of crop only:** those with more grown than sold, and those kitchens wanted more of. The rest are one line.

@@ -11,12 +11,15 @@
  *     rows."<crop|unit|product>"   the key of a row of the commercial forecast: { "0": 12.5, "4": 25.2 }, what there is to pick in that week (0)
  *                          and in each of the seven after it. A week with nothing is left out, and so is a row with nothing in all eight
  * A record with no rows is one of a farm with nothing to pick, which is not the same as no record.
+ *
+ * The book holds another record the planner makes by itself, what kitchens asked for (js/asklog.js). `carry` and `without` are for both.
  */
 (function (root) {
   'use strict';
   const node = typeof module === 'object' && module.exports;
   const E = node ? require('./engine.js') : root.LRFEngine;
   const F = node ? require('./forecast.js') : root.LRFForecast;
+  const Asks = node ? require('./asklog.js') : root.LRFAskLog;
   const WEEKS = 8;
 
   const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -70,13 +73,16 @@
    * of weeks that have been, whatever is opened or taken back. The very same book where it holds them all.
    */
   function carry(here, coming) {
-    const has = weeksOf(coming), forecasts = join(weeksOf(here), has);
-    return !forecasts || Object.keys(forecasts).every(week => forecasts[week] === has[week]) ? coming : { ...mapOf(coming), forecasts };
+    const add = (book, part, both) => {
+      const was = mapOf(mapOf(book)[part]), out = both(mapOf(mapOf(here)[part]), was);
+      return !out || Object.keys(out).every(week => out[week] === was[week]) ? book : { ...mapOf(book), [part]: out };
+    };
+    return add(add(coming, 'forecasts', join), 'asks', Asks.join);
   }
   /** A book without its records, or null where it held nothing else. */
   function without(book) {
-    if (!isObj(book) || !('forecasts' in book)) return book;
-    const { forecasts, ...rest } = book;
+    if (!isObj(book) || !('forecasts' in book || 'asks' in book)) return book;
+    const { forecasts, asks, ...rest } = book;
     return Object.keys(rest).length ? rest : null;
   }
 

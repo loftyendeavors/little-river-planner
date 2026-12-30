@@ -28,6 +28,7 @@
       cropLabel,
       adopt,
       withForecasts,
+      mayNote,
       commit,
       refuse,
       emptyExtras,
@@ -681,7 +682,7 @@
           const readable = !!attic;
           const planKey = contentKey(plan);
           const key = readable ? planKey : 'partial:' + planKey;
-          const weeks = root.LRFForecastLog.read((plan.lrfNext || {}).waterFeed).length;   // the key leaves out what was forecast each week: a plan with more of it is not the same one kept
+          const weeks = [root.LRFForecastLog, root.LRFAskLog].reduce((n, log) => n + log.read((plan.lrfNext || {}).waterFeed).length, 0);   // the key leaves out what was forecast and asked for each week: a plan with more of it is not the same one kept
           let superseded = [];
           let supersedeYear = null;
           if (options.skipSame || options.daily || options.why) {
@@ -991,7 +992,7 @@
       if (t.removed) parts.push(`${n(t.removed, 'planting', 'plantings')} taken out`);
       if (t.changed) parts.push(`${n(t.changed, 'planting', 'plantings')} changed`);
       const worked = Object.keys(t.recorded || {}).length || Object.keys(t.takenBack || {}).length;
-      const other = [...new Set((t.lists || []).filter(k => k !== 'own.forecasts' && !(['seedInventory', 'own.crew'].includes(k) && worked)).map(k => WORDS[k] || (k.startsWith('own.') ? 'the planner’s notes' : 'other records')))];
+      const other = [...new Set((t.lists || []).filter(k => k !== 'own.notes' && !(['seedInventory', 'own.crew'].includes(k) && worked)).map(k => WORDS[k] || (k.startsWith('own.') ? 'the planner’s notes' : 'other records')))];
       if (other.length) parts.push(`changes to ${other.join(', ')}`);
       return parts.join(', ');
     }
@@ -1106,6 +1107,24 @@
         state.plan.lrfNext = plan.lrfNext;   // in the very plan that is open: a box or a draft opened on it is still of this plan, and what is typed there is taken
         shared.store.save(state.plan);
       }, 2000);
+    }
+    let asksSoon = 0;
+    /**
+     * What kitchens ask for, kept week by week (js/asklog.js), once their plans have been read. It is saved as the forecast is, above: in the open
+     * plan, no step to undo, and sent with the next change. read() gives the kitchens as js/kitchenasks.js reads them, or null; `at` is when their
+     * plans were read. A reading that finds no quiet moment before its day is over is left to the next.
+     */
+    function keepAsks(read, at) {
+      root.clearTimeout(asksSoon);
+      const now = new Date(at);
+      if (!mayNote() || E.d2s(now) !== E.d2s(new Date())) return;
+      if (!idle() || joinBusy || backupBusy || !upToDate()) { asksSoon = root.setTimeout(() => keepAsks(read, at), 2000); return; }
+      const { plan, engine: eng } = state, Log = root.LRFAskLog, model = root.LRFForecast.kept(eng, { use: 'commercial' }), kitchens = read(), weeks = kitchens && Log.rowsOf(kitchens, { plan, eng, model, now });
+      if (!weeks) return;
+      const was = (plan.lrfNext || {}).waterFeed, book = Log.keep(was, weeks, { now, year: model.year });
+      if (book === was) return;
+      plan.lrfNext = { ...(plan.lrfNext || {}), waterFeed: book };
+      shared.store.save(plan);
     }
     on('plan', keepForecast);
     on('sync', keepForecast);
@@ -1293,6 +1312,7 @@
       useShown,
       overwriteFolder,
       leaveFolder,
+      keepAsks,
       snapshot,
       willKeepRecord,
       startOfDay,

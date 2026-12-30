@@ -59,6 +59,7 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Water | #984 | After a drip repair, whether the soil meter keeps the usual response it learned before the break. A question to settle first; nothing to build yet | T3 | the owner's choice | none set |
 | Water | #1688 | The service that keeps the soil meters' and canopy sensors' readings is put up. It is written and tested (#1189) | T3 | the owner's keys, typed into Cloudflare | Mar 1 |
 | Forecast | #1701 | What the Forecast says is kept once a week, so the farm can see how good it was. **Done** December 29. **Left:** the page that shows it, drawn first | T3 | a season's weeks | none set |
+| Forecast | #1761 | What kitchens asked for is kept each week beside what there was to sell. **Done** December 30. **Left:** the page that reads it, #1762 | T3 | a season's weeks | none set |
 | Climate | the controls test | Every vent, fan and heater, in all three houses. **Done Dec 22** (House A and the Glass GH tried with the owner there; House B wired like House A, on the owner's word). Not to be asked again | done | done | done |
 | Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |
 | Scout | **#1016** | Scout explains the house's week | T3 | nothing | Feb 26 |
@@ -93,16 +94,15 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 
 **In,** each kept page with its issue: the shared parts (#1302, #1393), the Map on a computer and a phone (#1389 to #1392), its garden settings, a new grower's Map and making a garden (#1413 to #1415), vents that move together and What comes on when (#1372, #1373), Nursery with its sheets (#1301, #1310), Forecast (#1281), the farm's own yields at the season's end (#1605), every house, the fields and equipment (#1306), Watering clocks (#1377), Feed and tanks (#1380), Orders, Inventory, Invoices and Kitchens (#1308), Delivery days (#1318), the chef's phone (#1386, on its own branch), Today (#1299, #1304, #1715), the Harvest sheet (#1379), Timeline (#1303; its season strip as a ruler is off until asked for), Crops (#1282), Seed (#1300), Pests, step 1 (#1551, #1729), leaving a part of the farm out (#1382), Water and Health on the Map (#1723), the Map through the year (#1750), Scout's tour (#1296) and A Season with Scout (#1770).
 
-**Being built, or next.** Several are built at once where they share no files. The files that open, join and save the plan (`js/app.js`, `js/appsave.js`, `js/merge.js`, `js/planshape.js`, `js/sync.js`) take one pull request at a time: #1745, #770, then #1761.
+**Being built, or next.** Several are built at once where they share no files. The files that open, join and save the plan (`js/app.js`, `js/appsave.js`, `js/merge.js`, `js/planshape.js`, `js/sync.js`) take one pull request at a time: #1745, then #1298.
 
 | Issue | What | Waits on | Needed by |
 |---|---|---|---|
 | #770 | A harvest put right in place, on a phone too. Its drawing is approved; being built | nothing | the first pickings |
 | #1720 | A house near freezing reaches a locked phone. The service is in (#1733). **Left:** the greenhouse service's own emergencies, once its readings are back, then the phone's side | the houses online | the first cold night with a crop in |
 | #1745 | The next job on the grower's iPhone: the switch and the widget. The record it reads is in (#1744), and its drawings are kept | nothing | none set |
-| #1761 | What kitchens asked for, kept week by week beside what there was to sell. No screen. A week that isn't kept can't be worked out later | #1745, #770 | the first field pickings |
 | #1759 | Outdoors: one job at a time on the phone, for bright sun and wet or gloved hands. Its drawing is kept (Dec 29, `docs/design/bright-sun/round-3/`) | #770 | the first pickings |
-| #1298 | Saving itself, settings, sign-in, no signal. Steps 1 to 4 have no new screen | #1745, #770, #1761 | The owner's plan changes over last |
+| #1298 | Saving itself, settings, sign-in, no signal. Steps 1 to 4 have no new screen | #1745, #770 | The owner's plan changes over last |
 | #1305 | Successions. The Map plans an open bed week by week, with the harvest as hills (#1740). **Left:** the older page still plans from a crop and holds towers and crates | a drawing | none set |
 | #1322 | Towers and crates. Their figures, their pages and the Map's pictures are in (#1557, #1583, #1621, #1652). **Left:** checked against the issue's own list, then closed | nothing | |
 | #1376 | Autopilot, every ask on one page | sending: #695 | |

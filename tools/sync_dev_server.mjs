@@ -34,7 +34,10 @@ http.createServer(async (req, res) => {
   }
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(name, value);
-  const request = new Request(`http://127.0.0.1:${port}${req.url}`, { method: req.method, headers, body: ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? undefined : bodyBytes });
+  // What a chef's page sends comes to the service from the chef Worker, by a name no browser can reach: /__chef/chef/s/<link>/batches stands in for it.
+  const fromChef = process.env.LRF_SYNC_DEV === '1' && req.url.startsWith('/__chef/');
+  if (fromChef) headers.delete('origin');
+  const request = new Request(fromChef ? `http://sync${req.url.slice('/__chef'.length)}` : `http://127.0.0.1:${port}${req.url}`, { method: req.method, headers, body: ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? undefined : bodyBytes });
   const response = await worker.fetch(request, env);
   res.writeHead(response.status, Object.fromEntries(response.headers));
   res.end(Buffer.from(await response.arrayBuffer()));

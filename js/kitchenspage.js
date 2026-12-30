@@ -135,6 +135,7 @@
       if (turn !== book.turn) book.tried = 0;
       else if (mark !== signature) Object.assign(book, { inbox, pages, signature: mark });
       Object.assign(book, { at: Date.now(), trouble: '' });
+      if (turn === book.turn) App.keepAsks(() => (book.inbox && shown() ? kitchens() : null), book.at);
     } catch (err) {
       book.trouble = err?.code === 'setup' ? err.message : 'What kitchens ask for could not be read.';
     }

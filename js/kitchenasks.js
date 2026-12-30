@@ -131,7 +131,8 @@
    *
    * Gives every kitchen as { id, name, note, stale, asks }, `stale` where its plan is of an older page and is not read. An ask:
    * { key, name, crop, row, unit, group, amount, varies, weeks, words, sign, answer, was }. `weeks`: [{ key, asked, have, short }];
-   * `asked` 0 is any amount. `answer` is the one that stands; `was`, one given before the kitchen changed its ask.
+   * `asked` 0 is any amount. `each`: what a list asks for a week, whichever weeks there is some.
+   * `answer` is the one that stands; `was`, one given before the kitchen changed its ask.
    * `more`: they want more than they gave a figure for. `apart`: the farm counts the crop another way (bunches for pounds), so its amounts can't be held against the ask.
    */
   function read({ inbox, crops, plan, eng, model, today }) {
@@ -146,7 +147,7 @@
       const listed = list ? fromList(list, rows, crops).filter(a => !a.crop || !sent.some(b => b.crop === a.crop)) : [];
       const asks = [...sent, ...listed].map(a => {
         const key = [year, buyer.id, a.id].join('/'), sign = signOf(a), had = Object.hasOwn(saved, key) ? saved[key] : null;
-        return { ...a, key, sign, kitchen: buyer.id, group: a.row ? a.row.group : '', apart: !!(a.row && a.unit && !counts(a.row, a.unit)),
+        return { ...a, key, sign, each: a.amount || 0, kitchen: buyer.id, group: a.row ? a.row.group : '', apart: !!(a.row && a.unit && !counts(a.row, a.unit)),
           answer: had && had.asked === sign ? had : null, was: had && had.asked !== sign ? had : null };
       });
       return { id: buyer.id, name: buyer.name, note: wordsOf(notes, list), stale: !!(entry && !entry.current), read: entry ? entry.current : !!list, asks };
