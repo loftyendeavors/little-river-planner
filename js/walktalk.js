@@ -293,9 +293,12 @@
       got.sample = true;
       t = t.replace(LAB, ' ');
     }
-    if (/ (?:everywhere|all over|the whole house) /.test(t)) return { ...got, beds: beds.map(b => b.id), spots: [...SPOTS], much: 'widespread' };
     const named = bedsIn(t, beds);
     if (!named) return null;
+    if (/ (?:everywhere|all over|the whole house) /.test(t)) {      // of the bed or the crop that is named with it, or of the house
+      const on = phrases(whole, CROP_AS).out, mine = named.ids.length ? named.ids : beds.filter(b => b.crops?.some(crop => on.includes(crop))).map(b => b.id);
+      return { ...got, beds: mine.length && !/ whole house /.test(t) ? mine : beds.map(b => b.id), spots: [...SPOTS], much: 'widespread' };
+    }
     let { ids, rest } = named;
     if (!ids.length) {
       for (const crop of phrases(whole, CROP_AS).out) {
@@ -373,6 +376,13 @@
     return out.length === 1 && !NEG.test(rest) ? only(out[0]) : null;
   };
   /** The rows of plants named: "bed 2 left and bed 3", "row 4", "all but bed 3". q.rows: [{ key, bed, row, of }]. */
+  const DID = / (?:did|done|do|finished|lean|leaned|lower|lowered|lowering|clipped) /, ROW_FILL = new Set('some only just not but except besides both every everything finished lean leaned leaning lower lowered lowering clipped'.split(' '));
+  /** Whether a sentence tells of rows and nothing more. "Bed 4 looks dry" is no row lowered, nor is "it was bed 4", of a problem put down before. */
+  function onlyRows(t, q) {
+    const rest = phrases(bedsIn(t, q.rows.map(r => ({ id: r.bed, label: r.bed })))?.rest ?? t, CROP_AS).rest;
+    return !rest.split(' ').some(w => w && w !== '#' && !(w in NUMBER) && !/^\d+$/.test(w) && !FILL.has(w) && !ROW_FILL.has(w))
+      && (q.page === 'lowrows' || DID.test(t) || !(/ (?:it|its|they|theyre|them|that|was|were|has|have|see|need) /.test(t) || adding(ADDS_PLACE, t, q)));
+  }
   function rowsIn(t, q) {
     t = t.replace(/ (left|right)(?: rows?| side)? (?:of|in|on) (?:the )?bed (\w+)(?= )/g, ' bed $2 $1').replace(/ (rows? \w+(?: and \w+)?) (?:of|in|on) (?:the )?bed (\w+)(?= )/g, ' bed $2 $1');
     const but = / (?:but|except|besides) /.exec(t);
@@ -401,10 +411,11 @@
     return hits.length === 1 ? hits[0].id : null;
   }
   const findOnly = (t, q, bare, p) => problem(t, q, p);
+  const PLACE_FILL = new Set('another plus extra well as found seen thats sorry actually mean meant ends end along whole'.split(' '));
   /** Whether a sentence is a place and nothing more: "the south end of bed 4 is too dry" and "the cherries are lush" tell something else. */
   function onlyPlace(t, q) {
     const rest = [SPOT_AS, MUCH_AS, CROP_AS].reduce((left, map) => phrases(left, map).rest, bedsIn(t, q.beds || [])?.rest ?? t);
-    return !rest.split(' ').some(w => w && w !== '#' && !FILL.has(w) && !['another', 'plus', 'extra', 'well', 'as'].includes(w));
+    return !rest.split(' ').some(w => w && w !== '#' && !FILL.has(w) && !PLACE_FILL.has(w));
   }
   const placeOf = (t, q, bare, p) => {
     const got = denied(p) ? null : place(t, q);
@@ -479,7 +490,7 @@
     lowered(t, q, bare) {
       if (phrases(t, PROBLEM_AS).out.length) return null;   // "whitefly in bed 1" names a bed, and no rows that were lowered
       if (/^(?:only some|some|some of them|some rows|just some|part|partly|only some rows|not all|not all of them)$/.test(bare)) return only('some');
-      const but = / (?:but|except) /.test(t), rows = / beds? | rows? | left | right /.test(t) || but ? rowsIn(t, q) : null;
+      const but = / (?:but|except) /.test(t), rows = / beds? | rows? | left | right /.test(t) || but ? onlyRows(t, q) && rowsIn(t, q) : null;
       if (rows) return NOT.test(t) ? null : { do: 'answer', v: 'rows', rows };
       if (/^(?:(?:yes )?(?:all|both|all of them|both of them|every row|all the rows|both rows|all done|done))$/.test(bare)) return only('yes');
       return yesNo(bare);
@@ -487,7 +498,7 @@
     lowrows(t, q, bare) {
       if (phrases(t, PROBLEM_AS).out.length) return null;
       if (/^(?:none|no|nothing)$/.test(bare)) return only('none');
-      const rows = NOT.test(t) ? null : rowsIn(t, q);
+      const rows = NOT.test(t) || !onlyRows(t, q) ? null : rowsIn(t, q);
       return rows ? { do: 'answer', v: 'rows', rows } : null;
     },
     done(t, q, bare) {
@@ -596,7 +607,9 @@
       return out.length === 1 && !denied(p) ? { do: 'find', codes: out, where: place(rest, q, t) || {} } : problem(t, q, p);
     }
     if (ASKS.test(bare) && !STRANGE.test(bare)) return tell(t, q);
-    const mine = beside(t) ? null : READ[q.page]?.(t, q, bare, p) || null;
+    // "the tape looks good" is said of the watering, and is no word for the plants, the soil or a problem
+    const aside = beside(t) || (['open', 'mid', 'soil'].includes(q.page) && phrases(t, KIND_AS).out.length > 0);
+    const mine = aside ? null : READ[q.page]?.(t, q, bare, p) || null;
     const fix = q.before && FIX.exec(bare), after = fix ? bare.slice(fix[0].length) : '';
     // "No, it's worse" is a sentence of its own, and answers a question that gave the words; "no, worse" puts right the one before
     if (after && ['open', 'mid', 'soil'].includes(q.page) && /^(?:no|nope) (?:its?|theyre|they|theyve|still|the|those|that|thats)\b/.test(bare)) {
