@@ -236,7 +236,7 @@
   /** How many it takes, as the engine has it. What the face of the card already says is not said again. */
   function raised(x) {
     const r = x.r, s = r.sowing, group = s && (s.batch || s).trayGroup, off = { off: true };
-    const plants = (x.sow || r.c.method === 'TP' || r.bulbs) && /plant/.test(goes(x)) ? null : K.cell('Plants', num(r.plants), off);
+    const plants = (x.sow || r.c.method === 'TP' || r.bulbs) && /plant/.test(goes(x)) ? null : K.cell('Plants', K.plantsSaid(x.p, r), off);
     if (x.sow && s && !s.error) {
       const what = s.medium === 'pots' ? 'Pots' : s.medium === 'rockwool' ? 'Sheets' : 'Plug trays';
       return [K.cell(what, num(s.medium === 'pots' ? r.cells : Math.max(0.1, r.trays), 1), { ...off, title: group ? 'Its share: the trays are shared with other sowings of the same day' : '' }),
@@ -277,19 +277,20 @@
   }
   /** The work steps and the sowing with the seed it used, the seed standing on its own step. */
   function stepsPart(x) {
-    const body = C.H.workBody(x.p, x.r).filter(Boolean), steps = body.find(n => n.matches('.schedule')), seed = body.find(n => n.matches('.card-sow'));
+    const body = C.H.workBody(x.p, x.r).filter(Boolean), steps = body.find(n => n.matches('.schedule')), seed = body.find(n => n.matches('.card-sow:not(.card-count)')), count = body.find(n => n.matches('.card-count'));
     const at = job => steps && steps.querySelector(`[data-job="${job}"]`), home = at('sow') || at('field'), up = at('potup');
     if (seed && home) home.append(seed);
+    if (count) at('field').append(count);
     if (up) up.querySelector('span').firstChild.after(`, ${num(x.r.c.potSize || 4.5, 2)} in`);
-    return body.filter(n => n !== seed || !home);
+    return body.filter(n => n !== count && (n !== seed || !home));
   }
   /** Its plants, and what goes in to make them: cells, seed, or the seed pieces, cloves and bulbs. */
   function quantities(x) {
     const r = x.r, e = K.eng(), from = r.bulbs ? e.startedFrom(x.p, r.c) : null;
     const made = r.cells ? [r.sowing && r.sowing.medium === 'pots' ? 'Pots to sow' : 'Cells to sow', r.cells]
       : r.seeds ? ['Seeds', r.seeds] : r.bulbs ? [from === 'piece' ? 'Seed pieces' : from === 'clove' ? 'Cloves' : 'Bulbs', r.bulbs] : null;
-    const figs = [['Plants', r.plants], made].filter(Boolean);
-    return h('p.card-figs', { dataset: { hook: 'card-quantities' } }, figs.map(([k, v]) => h('span', `${k} `, h('b', num(v)))));
+    const figs = [['Plants', K.plantsSaid(x.p, r)], made && [made[0], num(made[1])]].filter(Boolean);
+    return h('p.card-figs', { dataset: { hook: 'card-quantities' } }, figs.map(([k, v]) => h('span', `${k} `, h('b', v))));
   }
   function jobs(x, more = []) {
     if (C.open !== 'work') return null;

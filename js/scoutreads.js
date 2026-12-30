@@ -49,6 +49,7 @@ window.LRFScoutReads = (() => {
       variety: eng.variety(r.planting.varietyId)?.name,
       place: label(eng, eng.bedOf(r.planting.bedId)),
       plants: r.plants || null,
+      plantsThatWentIn: eng.setOut(r.planting),
       plantOut: nice(r.field),
       firstPick: nice(r.first),
       lastPick: nice(r.last),

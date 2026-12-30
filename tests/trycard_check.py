@@ -882,6 +882,9 @@ def run(pw):
         sb["back"] = js("return all();") == before
     check("“Take it back” on a recorded sowing in the card's Work gives the planting and the seed what the panel's own gives them, with Undo on the card",
           bool(sb) and sb["got"] == sb["want"] and sb["undo"] and not sb["toast"] and sb["back"], sb)
+    def after_failure():
+        """What goes in the bed now is asked next, and has a check of its own."""
+        if page.locator("[data-hook='fail-page']").count(): page.keyboard.press("Escape"); wait(400)
     fail = js("""for (const p of S.plan.plantings) { const r = eng.calc(p); if (!r || eng.isPool(r.b) || !eng.isSoilBed(r.b) || p.failed) continue; const g = A.failedRange(p); if (g && g.lo < g.hi) return { id: p.id, lo: g.lo, hi: g.hi }; } return null;""")
     fr = None
     if fail:
@@ -906,6 +909,7 @@ def run(pw):
         dayb = page.locator(f"[data-hook='card-cal-day'][data-day='{fail['hi']}']")
         says = ""
         if dayb.count(): dayb.first.hover(); wait(200); says = js("const s = hook('card-fail-says'); return s ? s.textContent : '';"); dayb.first.click(); wait(500)
+        after_failure()
         got = js(f"const p = eng.planting('{fail['id']}'); return {{ on: p.failed && p.failed.on, line: drawn(hook('card-failed')) ? hook('card-failed').textContent : '', back: drawn(hook('card-failed-back')), undo: drawn(hook('card-undo')), toast: $('toast').classList.contains('show') }};")
         press(page, "[data-hook='card-failed-back']", 500)
         off = js(f"const p = eng.planting('{fail['id']}'); return !p.failed;")
@@ -928,6 +932,7 @@ def run(pw):
         js(f"A.setView('timeline'); A.select({{ type: 'planting', id: '{fail['id']}' }}); LRFTimelineCard.more(); return null;"); wait(400)
         press(page, "[data-hook='card-more']", 300); press(page, "[data-hook='card-menu-item'][data-act='fail']", 500)
         press(page, f"[data-hook='card-cal-day'][data-day='{fail['hi']}']", 600)
+        after_failure()
         bed_of = js(f"return eng.planting('{fail['id']}').bedId;")
         js(f"A.select({{ type: 'bed', id: '{bed_of}' }}); return null;"); wait(500)
         o = js(f"const o = LRFSuccession.openings(eng, {{ bedId: '{bed_of}', empty: true }}).find(o => E.d2s(o.from) === '{fail['hi']}'); return o ? o.id : null;")
@@ -939,6 +944,7 @@ def run(pw):
         js(f"A.select({{ type: 'planting', id: '{fail['id']}' }}); LRFTimelineCard.more(); return null;"); wait(400)
         press(page, "[data-hook='card-more']", 300); press(page, "[data-hook='card-menu-item'][data-act='fail']", 500)
         press(page, f"[data-hook='card-cal-day'][data-day='{fail['hi']}']", 600)
+        after_failure()
         press(page, "[data-hook='card-failed-back']", 500)
         off_same = js("return all();") == before
         js("A.undo(); A.undo(); return null;"); wait(400)

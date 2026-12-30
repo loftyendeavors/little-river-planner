@@ -320,6 +320,8 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **Climate's headline stands over the day** while it is an alert: one line under the days on the pale slate of late work, its sentence, what follows from it, "Open Climate" in white and a quiet "Not today". No solid key, so Scout's Start keeps the one there is.
 - **A row ends on one line:** the ring, the crop, the job and its place, how much, then what the grower has to know before starting (seed short, days late, sheet and rows).
 - **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
+- **A planting's bed is a control** (`js/bedrow.js`, `.np-bedrow`) on a planting-out job and on the planting's card: its plants in their rows (`js/bedplants.js`), a white grip where they end, bare ground after it. The figure over it can be typed; minus and plus come once it was touched. Under it stands one line, what the plants should give and from when. Where a number is given another way, as to Scout, the same bed is shown with no grip.
+- **A job done in several presses** is a line for each, with its place and its own Undo.
 - **Coming up** says under a week's jobs how many of its sowings have no seed, in small orange red words.
 - **Sowings over two weeks late stand on one line under the days** (`.np-missed`): how many, since when, up to five of their crops, "Drop or Move". It opens a window of rows; the answer to a press there, with its Undo, stands at the window's own foot.
 - **A short day goes on** to the next jobs, which have no ring because they are not due. More than four late jobs stand behind their total while the day has work of its own.

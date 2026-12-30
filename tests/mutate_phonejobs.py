@@ -49,6 +49,7 @@ NODE = [
 ]
 PAGE = [
  ("a live tray says which kitchen it is for", F, "t.id === 'live' ? 'Live trays' : ", ""),
+ ("a kitchen to be told of a failed crop is named", F, ".filter(t => !t.tells)", ""),
  ("how a clock is to be set goes", F, "|| (t.from && !WORK.test(t.from.key))", ""),
  ("a job somebody typed loses its words", F, "t.kind === 'season' || (t.from", "true || (t.from"),
  ("a job somebody typed goes with its note", F, "name: called(t), place", "name: called(t) + (t.note || ''), place"),

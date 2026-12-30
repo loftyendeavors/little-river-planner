@@ -1387,6 +1387,13 @@
     'plantings[].failed': 'object whole recording',
     'plantings[].failed.at': 'text',
     'plantings[].failed.on': 'text',
+    // the kitchens that were counting on it, `told` on those told already, and the words to them (js/tellkitchens.js)
+    'plantings[].failed.tell': 'list',
+    'plantings[].failed.tell[]': 'object',
+    'plantings[].failed.tell[].id': 'text',
+    'plantings[].failed.tell[].name': 'text',
+    'plantings[].failed.tell[].told': 'text',
+    'plantings[].failed.words': 'text',
     'plantings[].ft': 'number place',
     'plantings[].gives': 'text',
     'plantings[].growingDefaults': 'object whole recording',
@@ -1472,7 +1479,7 @@
     'plantings[].workflow.history[]': 'object',
     'plantings[].workflow.history[].action': 'text',
     'plantings[].workflow.history[].at': 'text',
-    'plantings[].workflow.history[].corrected': 'bool',   // the two lines of a sowing whose packet was put right: they stand for the one before. A line is kept as it is.
+    'plantings[].workflow.history[].corrected': 'bool',   // the two lines of a sowing whose packet was put right, or of a planting out whose plants were counted again: they stand for the one before. A line is kept as it is.
     'plantings[].workflow.history[].date': 'text',
     'plantings[].workflow.history[].follow': 'object',
     'plantings[].workflow.history[].follow.days': 'number',
@@ -1482,6 +1489,7 @@
     'plantings[].workflow.history[].kind': 'text',
     'plantings[].workflow.history[].note': 'text',
     'plantings[].workflow.history[].planned': 'text',
+    'plantings[].workflow.history[].plants': 'number',   // #784: on a planting out, the plants that went in where that isn't what the spacing plans; 0 is none, absent a full stand
     'plantings[].workflow.history[].previousActual': 'null|text',
     'plantings[].workflow.history[].who': 'text',      // #482: who of the crew recorded it, and the record it came by; none on the owner's own
     'plantings[].workflow.history[].rec': 'text',

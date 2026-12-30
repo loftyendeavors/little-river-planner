@@ -87,6 +87,14 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 **The gardens are listed in the order the grower walks them,** an order of the farm's own that is set by the grower. A garden it doesn't name comes after it, in the farm's own order. When two devices have changed it, one order stands whole; the two are never mixed.
 
+## The plants that went in
+
+- **The bed is the control** (approved Dec 29, 2026; `docs/design/plants-went-in/round-2/`, #784). A planting-out job on Today shows its plants in their rows. The grower slides to where they end, types the figure, or goes one up or down. A job of several beds has one for each.
+- **A full bed is one press.** A count is kept only where it differs from the plan; none is a count too.
+- **What follows a count is the forecast, and nothing else.** Bed, seed, days and the planned number stay. A crop counted by the foot of bed keeps its forecast unless none went in.
+- **It is put right on the planting's card,** after a miscount or when plugs fill the gaps, and the day it went in stays.
+- **Work recorded at two times is two lines, each with its own Undo** (#787). Work recorded in one press goes back in one press.
+
 ## Outdoors, in bright sun
 
 Kept as drawn December 29, 2026 (`docs/design/bright-sun/round-3/`); not built yet (#1759).
@@ -100,9 +108,12 @@ Kept as drawn December 29, 2026 (`docs/design/bright-sun/round-3/`); not built y
 
 ## When a planting fails
 
-Kept as drawn December 29, 2026 (`docs/design/rescue-plan/round-2/`). What can still finish is worked out (`js/bedchoices.js`); the page and the save are not built yet (#1721).
+Kept as drawn December 29, 2026 (`docs/design/rescue-plan/round-2/`). What can still finish is worked out in `js/bedchoices.js`, who to tell in `js/tellkitchens.js`; the page is `js/failpage.js` (#1721).
 
 - **Two questions, one at a time:** what goes in the bed, then who needs to know. Then what was done, with one Undo for all of it.
 - **Every choice can still finish** in that bed when it is sown on the day of the failure or later. The same crop comes first, then the others by first pick, never by money. Leaving the bed open is always a choice.
 - **Left out of the choices:** a crop with nothing to pick before the frost, one the bed's next planting comes too soon for, one out of season, and one that would be picked only in its own summer gap. A crop with fewer days to pick than usual stays, with the smaller amount.
-- **The planner writes to a kitchen and the grower sends.** A kitchen that is skipped becomes a job for today.
+- **The planner writes to a kitchen and the grower sends.** On a phone Text opens its messages with the words in place, and the grower picks who they go to; on a computer the words are copied. A kitchen that is skipped becomes a job for today.
+- **A kitchen was counting on it** when it has a saved order, or was sent a yes, for a week in which the failure leaves less than was promised. With none, only the bed is asked about. One no longer sold to is never told. The words say every stretch with none of the crop, and where there is only less.
+- **The failure is saved when its day is chosen.** Leaving halfway keeps it and nothing else. Seed that is short is said beside a choice and never bars it.
+- **Fields only.** A planting in a greenhouse or a tunnel, or one that has only some of its bed's rows, is marked failed and nothing more is asked.

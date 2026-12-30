@@ -130,7 +130,7 @@
   }
   function plantingCard({ p, r }) {
     const eng = App.state.engine, w = K.worth(p, r), picked = r.harvestDays > 0, sown = r.sow && r.sow < r.field, direct = !sown && r.seeds > 0, where = root.LRFTimeline.aloneNow() && eng.isSoilBed(r.b) ? `bed ${r.b.bed}` : App.bedLabel(r.b);
-    const plants = r.plants ? plural(Math.round(r.plants), eng.isTower(r.b) ? 'site' : 'plant') : '';
+    const went = eng.setOut(p), plants = went != null ? `${K.plantsSaid(p, r)} plants` : r.plants ? plural(Math.round(r.plants), eng.isTower(r.b) ? 'site' : 'plant') : '';
     const rows = [sown ? ['Sow', day(r.sow), vessel(r)] : null, [direct ? 'Sow' : 'In the bed', day(r.field), plants], w ? ['Yield', w.amount, w.money] : null].filter(Boolean);
     const { fill, spread } = betterFor(p, r), x = weeksOf(p, r, fill && fill.gap), warns = eng.dateWarnings(p, r), other = mark(P.key('Other day', () => root.LRFCard.openCalendar(p, other)), { hook: 'tl-card-day' });
     return [head(P.tile({ varietyId: p.varietyId, cropId: p.cropId, color: eng.cropColor(r.c), label: r.c.vname || r.c.name }, true), r.c.vname || listName(r.c), `${r.c.vname ? listName(r.c) + ', ' : ''}${where}`),

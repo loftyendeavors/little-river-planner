@@ -65,6 +65,8 @@ node $T/bedyear_test.cjs $APP $PLAN | named "bed year, backup"   # #1388: what s
 node $T/bedyear_test.cjs $APP $SHIP | named "bed year, compact"
 node $T/bedchoices_test.cjs $APP $PLAN | named "after a failure, backup"   # #1721: what can still go in a bed after its planting failed: the first day it can, its picking, what is left out
 node $T/bedchoices_test.cjs $APP $SHIP | named "after a failure, compact"
+node $T/tellkitchens_test.cjs $APP $PLAN | named "who to tell, backup"   # #1721: which kitchens were counting on a planting that failed, the words to them, and who is still to be told
+node $T/tellkitchens_test.cjs $APP $SHIP | named "who to tell, compact"
 node $T/mapplace_test.cjs $APP $PLAN | named "gardens on the Map, backup"   # #1387: where a garden nobody has placed stands, what is saved wins, nothing saved moves, one answer for one farm
 node $T/mapplace_test.cjs $APP $SHIP | named "gardens on the Map, compact"
 node $T/mapfold_test.cjs $APP $PLAN | named "a big field and a new farm on the Map"   # #1414: how many rows, every bed in its place, gardens close together, their beds one share longer, all of it kept as seen once a garden is moved
@@ -173,6 +175,7 @@ node $T/pest_record_test.cjs $APP $PLAN | named "pest record"   # #1551: looks, 
 node $T/forecast_log_test.cjs $APP $PLAN | named "forecast log"   # what the Forecast said each week: made once, never changed, shaped, noted, joined from two devices and carried with a whole plan
 node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm walk's readings, the week they feed, the grower's tasks and the run-off check: kept, shaped, noted and joined from two phones
 node $T/walk_jobs_test.cjs $APP $PLAN | named "walk jobs"   # #1174: every walk job is one row in tasks, no second store, kept on Finish and listed on What got done?
+node $T/setout_test.cjs $APP $PLAN $FARM/inventory.json | named "plants that went in"   # #784, #787: a count kept with the planting out, what follows it and what stays; what each press of a job recorded
 node $T/crewtake_test.cjs $APP $PLAN $FARM/inventory.json | named "crew records"   # #482: what a helper recorded, taken into the plan as the owner's own press would have it, once, with who and when; joined from two devices
 node $T/crewcopy_test.cjs $APP $PLAN $FARM/inventory.json | named "crew copy"   # #482: the plan as a helper's phone is sent it: no price, order, customer or note in it, now or later, and the same jobs, days and amounts from it
 node $T/phonejobs_test.cjs $APP | named "phone jobs"   # the page of the next seven days’ jobs for the grower’s own iPhone: only what it names of a job goes on it, cut to what the service takes

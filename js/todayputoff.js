@@ -66,14 +66,15 @@
     const first = f.own.filter(x => x.first.now && x.first.now !== x.first.was).map(x => x.first.now).sort()[0];
     return [first ? `ready ${day(d(first))}` : 'nothing else moves', 'go'];
   }
-  /** The three keys under a job: the day after, the Monday after that, and any day. */
-  function keysEl(t, m) {
+  /** The three keys under a job: the day after, the Monday after that, and any day. waits: how long the job can still wait is said here, where its card has no row of figures. */
+  function keysEl(t, m, waits) {
+    const fact = waits ? waitFact(t, m.now) : null, says = !fact ? null : h('span', { 'data-look': fact.look }, fact.look === 'go' ? `${fact.name} ${fact.value}` : 'Can’t wait any longer');
     const keys = [t.key], from = t.due > m.now ? t.due : m.now, next = plus(from, 1), wait = Desk().offWait(keys), last = wait && plus(t.due, wait.days);
     const one = date => {
       const f = Desk().offCheck(keys, date), [words, look] = gives(f), name = cap(toDay(date, m.now));
       return h('button.np-off-key', { type: 'button', 'data-shut': !f.ok, onclick: () => press(keys, date), dataset: { hook: 'put-off-day', day: date } }, h('b', name), name === day(d(date)) ? null : h('span', dated(date)), h('small', { 'data-look': look }, words));
     };
-    return h('div.np-off', h('p.np-mut', t.id === 'out' ? 'Keep picking to' : 'Put off to'), h('div.np-off-keys', one(next), one(plus(T.monday(next), 7)),
+    return h('div.np-off', h('p.np-mut', t.id === 'out' ? 'Keep picking to' : 'Put off to', says), h('div.np-off-keys', one(next), one(plus(T.monday(next), 7)),
       h('button.np-off-key', { type: 'button', onclick: () => set({ keys, mode: 'days', week: T.monday(from) }), dataset: { hook: 'put-off-pick' } }, h('b', 'Pick a day'), wait && last > m.now && wait.stop.kind !== 'order' ? h('span', `to ${day(d(last))}`) : null)),
       noEl(keys));
   }

@@ -56,6 +56,7 @@ tasks2
 field-jobs
 delay-fit
 put-off
+setout
 tick
 today
 yearedge
@@ -126,6 +127,7 @@ first-planting
 removal
 bedyear
 bedchoices
+tellkitchens
 gardenset
 gardenmaker
 gap
@@ -191,6 +193,7 @@ script() {
     tasks2) SCRIPT=$T/mutate_tasks2.py; ARGS="$APP $F $T $PLAN" ;;
     field-jobs) SCRIPT=$T/mutate_field_jobs.py; ARGS="$APP $F $T" ;;   # #758: field work by area (page)
     put-off) SCRIPT=$T/mutate_put_off.py; ARGS="$APP $F $T $PLAN" ;;   # #1304: how long a job can wait, and the crops that move for it (node)
+    setout) SCRIPT=$T/mutate_setout.py; ARGS="$APP $F $T $PLAN" ;;   # #784, #787: the plants that went in, and which recording goes back (node | page)
     delay-fit) SCRIPT=$T/mutate_delay_fit.py; ARGS="$APP $F $T" ;;   # #759: a delay's days asked of the save (page)
     tick) SCRIPT=$T/mutate_tick.py; ARGS="$APP $F $T" ;;
     today) SCRIPT=$T/mutate_today.py; ARGS="$APP $F $T" ;;   # Tasks with Today first
@@ -252,6 +255,7 @@ script() {
     first-planting) SCRIPT=$T/mutate_first_planting.py; ARGS="$APP $F $T $PLAN" ;;
     bedyear) SCRIPT=$T/mutate_bedyear.py; ARGS="$APP $F $T $PLAN" ;;   # #1388: what stands in a bed, what follows, whether its ground is open (node)
     bedchoices) SCRIPT=$T/mutate_bedchoices.py; ARGS="$APP $F $T $PLAN" ;;   # #1721: what can still go in a bed after its planting failed (node)
+    tellkitchens) SCRIPT=$T/mutate_tellkitchens.py; ARGS="$APP $F $T $PLAN" ;;   # #1721: which kitchens are told that a planting failed, and in what words (node)
     gardenset) SCRIPT=$T/mutate_gardenset.py; ARGS="$APP $F $T $PLAN" ;;   # #1415: a garden's settings: what is written and what a change moves (node), what waits and what is saved on its card (page)
     gardenmaker) SCRIPT=$T/mutate_gardenmaker.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # #1413: making a garden and changing one: words, figures, the draft and its one step (node), what waits, asks and is saved (page)
     gap) SCRIPT=$T/mutate_gap.py; ARGS="$APP $F $T $PLAN" ;;   # #1374: what fills the weeks a crop has none (node)

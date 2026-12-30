@@ -1068,6 +1068,14 @@
     }
     /** Take recorded jobs back, as one step: items [{ id, kind }]. */
     const takeBackWork = items => sowingSteps(n => `${n} task${n === 1 ? '' : 's'} taken back`, items || [], (p, item, inventory, ctx) => Week.takeBack(state.engine, inventory, p, item.kind, ctx));
+    /** Put right how many plants went in. One undoable step; null where nothing changed. */
+    function recountPlants(id, plants) {
+      const p = state.engine.planting(id), ctx = { now: new Date().toISOString(), today: todayText() };
+      let made;
+      try { made = Week.recount(state.engine, p, plants, ctx); } catch (error) { toast(error.message); return null; }
+      if (made.was === made.now) return null;
+      return commit(`${cropLabel(p)}: plants set out counted again`, [{ before: p, after: made.planting }], { unchecked: true }) ? made : null;
+    }
     /** The step a delay of jobs to a day would be: items [{ id, kind }]. { ops, moved, failed, why } with no ops where nothing would move. */
     function delayStep(items, date) {
       const ops = [], moved = [], failed = [];
@@ -1415,6 +1423,34 @@
       return commit(`${cropLabel(p)}: marked failed ${day(E.s2d(date))}`, [{ before: p, after: failedTo(p, date) }], { unchecked: true }) ? shown : null;
     }
 
+    /**
+     * What came of a planting marked failed: `plant`, the crop that goes in its bed, and the kitchens to tell, `who`, each with the day it
+     * was told or without one, and the `words` to them. Where marking it was the step before, both become one step, so one Undo takes back
+     * the failure with all that came of it. True where the plan holds it, also when there was nothing to add.
+     */
+    function finishFailed(id, { plant = null, who = [], words = '' } = {}) {
+      const p = state.engine.planting(id), Tell = root.LRFTellKitchens;
+      if (!p || !p.failed) { toast('That planting is no longer marked failed.'); return false; }
+      const kept = Tell.keep(p, who, words), ops = [...(kept === p ? [] : [{ before: p, after: kept }]), ...(plant ? [{ before: null, after: plant }] : [])];
+      if (!ops.length) return true;
+      const marked = state.undo[state.undo.length - 1], own = !!marked && marked.ops.some(op => !op.kind && op.before && op.after && op.after.id === id && !op.before.failed && op.after.failed);
+      if (!commit(`${cropLabel(p)}: marked failed${plant ? `, ${cropLabel(plant)} next` : ''}`, ops)) return false;
+      if (own) joinSteps(marked, state.undo[state.undo.length - 1]);
+      return true;
+    }
+    /** Two steps, one right after the other, as the later one: a record both touched goes from how the first found it to how the second left it. */
+    function joinSteps(first, then) {
+      const of = op => (op.kind ? `${op.kind}/${op.key || (op.after || op.before).id || ''}` : `/${(op.after || op.before).id}`), ops = new Map(first.ops.map(op => [of(op), op]));
+      for (const op of then.ops) ops.set(of(op), ops.has(of(op)) ? { ...op, before: ops.get(of(op)).before } : op);
+      then.ops = [...ops.values()];
+      state.undo.splice(state.undo.indexOf(first), 1);
+    }
+    /** A kitchen told that a planting failed, on a day, in these words, or with no day not told after all. */
+    function toldKitchen(id, kitchen, date, words) {
+      const p = state.engine.planting(id), after = p && root.LRFTellKitchens.tick(p, kitchen, date, words), who = p && root.LRFTellKitchens.waiting({ plantings: [p] }).find(k => k.id === kitchen);
+      return !!who && after !== p && commit(`${who.name} ${date ? 'told' : 'not told'}: ${cropLabel(p)} failed`, [{ before: p, after }], { unchecked: true });
+    }
+
     // ── everything recorded in the season, taken back at once (Tasks, "⋯") ──
     const UNDO_ORDER = ['out', 'move', 'field', 'harden', 'potup', 'sow'];
     /** A sowing, as the sheet counts it: seed put in a tray or in the ground. Bulbs, canes and plants put in are counted with the other tasks. */
@@ -1692,6 +1728,7 @@
       recordWork,
       previewWork,
       takeBackWork,
+      recountPlants,
       delayCheck,
       delayWork,
       skipWork,
@@ -1700,6 +1737,8 @@
       previewFailed,
       failedBuyerRisks,
       markFailed,
+      finishFailed,
+      toldKitchen,
       seasonRecords,
       takeBackSeason,
       planSowings,

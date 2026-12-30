@@ -1218,7 +1218,7 @@ for (const joins of [false, true]) {
   const idle = ja.host.idle; let askings = 0; const reads = ja.reads;
   ja.book = 'Bed 5'; plus(ja, 'as-the-pause-begins'); was = puts(); await ja.sync.run('change'); await ja.sync.farmday.ended(); askings = 0;
   const calm = puts() - was;
-  ja.book = 'Bed 6'; plus(ja, 'and-again'); ja.timers = []; await ja.sync.push?.(); ja.host.idle = () => (askings += 1) > 1; await go(ja, 'change'); ja.host.idle = idle;
+  ja.book = 'Bed 6'; plus(ja, 'and-again'); ja.timers = []; ja.host.idle = () => (askings += 1) > 1; await go(ja, 'change'); ja.host.idle = idle;
   while (await pause());
   check('a page whose pause begins as it is looked at goes once, with the orders read for it', calm === 1 && puts() === was + 2 && ja.reads === reads + 2 && (await first()).place === 'Bed 6' && (await first()).name === 'and-again', [calm, puts() - was, ja.reads - reads, await first()]);
   was = puts();

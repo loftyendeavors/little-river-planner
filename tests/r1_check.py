@@ -73,6 +73,7 @@ with sync_playwright() as pw:
           bar["order"] == [["Map", "map"], ["Today", "sow"], ["Plan", "timeline", "succession"], ["Nursery", "trays"], ["Houses", "climate", "water", "equipment", "pests"], ["Field", "fields"], ["Harvest", "harvest", "pick", "orders", "kitchens"], ["Crops", "assume", "seeds"]], bar)
     check("each page says in a tooltip what it is for", bar["titles"], bar)
     wait(400)
+    page.wait_for_function("LRFApp.isSample() || (!LRFForecastLog.owed((LRFApp.state.plan.lrfNext || {}).waterFeed, new Date()) && !LRFApp.pending())")   # the week's forecast is saved by itself once the page is quiet, and a save writes the note anew
     crowd = js("const s = $('saveState'), was = [s.textContent, s.dataset.state]; s.textContent = 'Browser full · not saved · click to retry'; s.dataset.state = 'error'; return was;"); wait(300)
     full = bar_now(page); js("const s = $('saveState'); [s.textContent, s.dataset.state] = %s; return 0;" % json.dumps(crowd)); wait(200)
     check("the bar fits on one line with Loose ends counted and the longest save note: nothing clipped, nothing off the side", full["whole"] and bool(full["said"]) and full["high"] <= 60 and bar_now(page)["whole"], full)
