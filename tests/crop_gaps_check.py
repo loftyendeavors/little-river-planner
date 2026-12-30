@@ -187,6 +187,19 @@ def doubted(c, on):
         check('the figure typed again as it stands is the grower’s word, and is not asked about again', field not in c.js(kept) and c.js(DATES) == dates and not c.there('cd-save'), c.js(kept))
         c.back()
 
+        # ── Scout's figure taken, and the plan's own typed back over it before Save ──
+        c.js("() => LRFApp.commit('days', LRFGaps.leaveOps(LRFApp.state.plan, { crop: 'gap-odd', field: 'days', have: 60 }).filter(Boolean), { unchecked: true })")
+        c.settle()
+        c.hook('cd-odd-use')
+        page.fill(box, str(doubts[1][1]))
+        page.keyboard.press('Tab')
+        c.settle()
+        waited = c.there('cd-save')
+        if waited:
+            save_crops(page)
+        check('the plan’s own figure typed back over Scout’s before Save is the grower’s word too, and is not asked about again', waited and field not in c.js(kept) and c.js(DATES) == dates, [waited, c.js(kept)])
+        c.back()
+
         # ── a zero too many, answered before it is saved ──
         wide = '#cdSheet [data-key="sheet|gap-odd|inRow"]'
         page.fill(wide, '960')
@@ -279,6 +292,16 @@ def laptop(c):
     c.settle()
     save_crops(page)
     check('emptied by hand, the field stays empty and is offered nothing', c.js(FIGURES, 'gap-one')[2] is None and c.js(OFFERED) == ['nursery', 'season'], [c.js(FIGURES, 'gap-one'), c.js(OFFERED)])
+    c.back()
+
+    c.take('drip')
+    page.fill(drip, '')
+    page.keyboard.press('Enter')
+    c.settle()
+    waited = c.there('cd-save')
+    if waited:
+        save_crops(page)
+    check('Scout’s figure taken and emptied before Save is refused, not offered again', waited and c.js(FIGURES, 'gap-one')[2] is None and c.js(OFFERED) == ['nursery', 'season'], [waited, c.js(OFFERED)])
     c.back()
 
     # ── refused on two crops: stop that kind, and turn it on again ──
