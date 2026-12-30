@@ -252,13 +252,14 @@ test('a figure left as it is, or typed as the very one a new crop starts with, i
 
 test('Scout’s figure taken is written with its source, and no longer asked about', () => {
   const eng = farm([fresh('x', 'Moonfruit (Tiny)'), crop('a', 'Moonfruit (Round)', { inRow: 16, rowSp: 20, dtm: 75 })], [], [['p', 'x']]);
-  for (const [field, key, value] of [['days', 'dtm', 75], ['inRow', 'inRow', 16], ['rowSp', 'rowSp', 20]]) {
+  for (const [field, key, value] of [['inRow', 'inRow', 16], ['rowSp', 'rowSp', 20]]) {
     const yes = after(eng, G.keepOps(eng, askedOf(eng, 'x', field), '2026-12-30'));
     assert.equal(D.ownRec(yes.plan, 'x')[key], value);
     assert.equal(askedOf(yes, 'x', field), null);
     assert.equal(G.taken(yes, yes.crop('x'), field)?.short, 'as on Moonfruit (Round)');
-    if (field === 'days') assert.equal(G.moves(eng, yes).first, 15);
   }
+  const o = askedOf(eng, 'x', 'days'), there = G.withDays(eng, o);
+  assert.deepEqual([there.timingFor('x', null, o.env).bed, askedOf(there, 'x', 'days'), G.moves(eng, there).first], [75, null, 15], 'the days are typed for their place');
 });
 
 test('left on one device and taken on the other: the figure in the plan keeps its source', () => {

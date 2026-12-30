@@ -251,6 +251,36 @@ def doubted(c, on):
           A.commit('a second place', [{ kind: 'planting', before: null, after: { ...p, id: 'gap-second', bedId: b.id } }], { unchecked: true }); }""", [other])
         twice('60 days typed for a second place while Scout’s wait are the grower’s word there', 'days', grown, days, lambda: (types(f'strip|gap-odd|{other}|growing', 60), types(grown, days - 15)), second, alike=False)
 
+        # ── Scout's own figure typed back over the grower's ──
+        twice('Scout’s days typed back over the grower’s own are the ones saved', 'days', grown, days, lambda: (types(grown, days - 15), types(grown, days)))
+
+        # ── two places, each asked about for itself ──
+        c.js(*second)
+        c.js("() => LRFGaps.doubts(LRFApp.state.engine, LRFCropData.crop(LRFApp.state.engine, 'gap-odd')).filter(o => o.field !== 'days').forEach(o => LRFApp.commit('left', LRFGaps.leaveOps(LRFApp.state.plan, o).filter(Boolean), { unchecked: true }))")
+        c.settle()
+        beds = "envs => { const e = LRFApp.state.engine; return envs.map(env => e.timingFor('gap-odd', null, env).bed); }"
+        c.hook('cd-odd-use')
+        types(grown, days - 15)
+        c.hook('cd-odd-use')
+        types(grown, days - 10)
+        save_crops(page)
+        check('days taken for one place stay when those of another are typed again', c.js(beds, [env, other]) == [days - 10, days], c.js(beds, [env, other]))
+        c.back()
+
+        # ── the same figure saved on another device while the grower's own waits here ──
+        c.js(*second)
+        c.settle()
+        c.hook('cd-odd-use')
+        types(grown, days - 15)
+        c.js("""([envs, n]) => { const A = LRFApp, list = A.state.plan.assumptions || null, next = structuredClone(list || { v: 1, crops: {}, varieties: {} });
+          next.crops['gap-odd'] = Object.fromEntries(envs.map(env => [env, { dtm: n }]));
+          A.commit('from another device', [{ kind: 'assume', before: list, after: next }], { unchecked: true }); }""", [[env, other], days])
+        c.settle()
+        page.wait_for_timeout(300)
+        save_crops(page)
+        check('what another device saved for the other place stays', c.js(beds, [env, other]) == [days - 15, days], c.js(beds, [env, other]))
+        c.back()
+
         # ── a zero too many, answered before it is saved ──
         wide = '#cdSheet [data-key="sheet|gap-odd|inRow"]'
         page.fill(wide, '960')

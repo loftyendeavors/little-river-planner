@@ -266,24 +266,21 @@
 
   // ───────────────────────── the steps a press makes ─────────────────────────
   const settled = (plan, change) => D.settingsOps(plan, { scoutGaps: { ...kept(plan), ...change } }) || [];
-  const CHANGE = { inRow: n => ({ inRow: n }), rowSp: n => ({ rowSp: n }), days: n => ({ dtm: n }), nursery: n => ({ gh: n / 7, startDays: n }), season: v => ({ fieldSeason: v }), drip: n => ({ tapeLines: n }) };
-  /** Write the figure on the crop's record, with where it came from and the day it was taken. */
+  const CHANGE = { inRow: n => ({ inRow: n }), rowSp: n => ({ rowSp: n }), nursery: n => ({ gh: n / 7, startDays: n }), season: v => ({ fieldSeason: v }), drip: n => ({ tapeLines: n }) };
+  /** Write the figure on the crop's record, with where it came from and the day it was taken. Growing days are none of these: taken, they are typed for their place. */
   function keepOps(eng, o, day) {
     const ops = D.cropOps(eng, eng.crop(o.crop), CHANGE[o.field](o.value));
     return ops && [...ops, ...settled(eng.plan, { [`${o.crop}|${o.field}`]: { took: o.value, from: o.words, short: o.short, day } })];
   }
-  /** Scout's figure off the crop's record again and the one it stood in for back, or null where Scout's does not stand there. A place with days of its own changes nothing of that. */
-  function backOps(eng, o) {
-    const c = eng.crop(o.crop), change = CHANGE[o.field], stands = c && Object.entries(change(o.value)).every(([key, v]) => own(eng, c)[key] === v);
-    return stands && answer(eng.plan, o.crop, o.field).took === o.value ? [...(D.cropOps(eng, c, change(o.have)) || []), ...ownOps(eng.plan, o.crop, o.field)] : null;
-  }
+  /** The plan with Scout's growing days typed for the place they are asked about, to see what they would move. */
+  const withDays = (eng, o) => D.withDays(eng, 'crops', o.crop, o.env, D.daysToKeep(eng, 'crops', o.crop, o.env, o.value));
   const refuseOps = (plan, list) => settled(plan, Object.fromEntries(list.map(o => [`${o.crop}|${o.field}`, { no: o.value }])));
   /** A figure that was asked about stays as it is, until it is changed. */
   const leaveOps = (plan, o) => settled(plan, { [`${o.crop}|${o.field}`]: { left: o.have } });
   /** The note a figure typed by hand leaves. Typed as the very one a new crop starts with, it is the grower's word all the same and is not asked about. */
   function typedOps(eng, crop, field, n) {
     if (n != null && answer(eng.plan, crop, field).left === n) return [];   // answered while the figure waited to be saved
-    if (DOUBTS.includes(field) && made(eng, { id: crop }) && n === (field === 'days' ? FRESH.dtm : FRESH[field])) return leaveOps(eng.plan, { crop, field, have: n });
+    if (DOUBTS.includes(field) && made(eng, { id: crop }) && n === FRESH[field]) return leaveOps(eng.plan, { crop, field, have: n });
     return ownOps(eng.plan, crop, field);
   }
   /** Once the grower changes a figure taken from Scout it is the grower's own: the note of where it came from goes. So does the word to leave the figure before it. */
@@ -325,5 +322,5 @@
     return out;
   }
 
-  return { FIELDS, DOUBTS, NAME, wordOf, kinOf, pageSays, stands, blank, figure, offers, doubts, wantsPage, bedDrip, taken, stopped, toAsk, keepOps, backOps, refuseOps, leaveOps, ownOps, typedOps, askOps, moves };
+  return { FIELDS, DOUBTS, NAME, wordOf, kinOf, pageSays, stands, blank, figure, offers, doubts, wantsPage, bedDrip, taken, stopped, toAsk, keepOps, withDays, refuseOps, leaveOps, ownOps, typedOps, askOps, moves };
 });

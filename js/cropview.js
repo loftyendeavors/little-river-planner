@@ -699,17 +699,15 @@
   /** What keeping one would move in the season, tried on a copy of the plan. */
   function movesOf(o) {
     const eng = App.state.engine, { moves } = offered.get(eng), key = `${o.crop}|${o.field}`;
-    if (!moves.has(key)) moves.set(key, G.moves(eng, App.engineAfter(G.keepOps(eng, o, App.today())), e => F.kept(e).rows.reduce((n, r) => n + (r.worth || 0), 0)));
+    if (!moves.has(key)) moves.set(key, G.moves(eng, o.field === 'days' ? G.withDays(eng, o) : App.engineAfter(G.keepOps(eng, o, App.today())), e => F.kept(e).rows.reduce((n, r) => n + (r.worth || 0), 0)));
     return moves.get(key);
   }
   const SEASON = { none: 'Not set', cool: 'Cool', warm: 'Warm' };
-  // A place can go while a figure for it waits, with its last planting moved on another device: then there is nothing to write
-  const growsAt = (m, env) => m.places.find(p => (env ? p.env === env : p.env !== 'tower'));
   const spaceGap = (key, where) => ({ key: m => `sheet|${m.id}|${key}`, says: n => fig(n), full: n => `${fig(n)} in ${where}`, set: (m, n) => setSpacing(m, { [key]: n }, `${fig(n)} in ${where}`) });
   const GAP = {
     inRow: spaceGap('inRow', 'between plants'),
     rowSp: spaceGap('rowSp', 'between rows'),
-    days: { key: (m, env) => `strip|${m.id}|${env || growsAt(m).env}|growing`, says: n => String(n), full: n => plural(n, 'growing day'), set: (m, n, env) => { const p = growsAt(m, env); return p ? setGrowing(m, p, n) : null; } },
+    days: { key: (m, env) => `strip|${m.id}|${env}|growing`, says: n => String(n), full: n => plural(n, 'growing day') },
     nursery: { key: m => `strip|${m.id}|${m.places.find(p => p.env !== 'tower').env}|nursery`, says: n => String(n), full: n => App.nurseryWord(plural(n, 'nursery day')), set: (m, n) => setNursery(m, m.places.find(p => p.env !== 'tower'), n) },
     season: { key: m => `season|${m.id}`, says: v => SEASON[v], full: v => `${v} season`, set: (m, v) => setSeason(m, v) },
     drip: { key: m => `rec|${m.id}|tapeLines`, says: n => String(n), full: n => plural(n, 'drip line'), set: (m, n) => setDrip(m, n) }
@@ -720,11 +718,10 @@
   /** Take one: it waits for Save under the name of its own field, so that typing another figure there takes its place. */
   function keepGap(o) {
     const g = GAP[o.field], m = () => crops().get(o.crop);
-    const keep = () => { const label = words(m(), null, `${fullOf(o)} (${o.short})`), ops = G.keepOps(App.state.engine, o, App.today()); return o.field === 'drip' ? dripStep(label, ops) : o.field === 'days' ? App.revise(label, ops) : G.DOUBTS.includes(o.field) ? spaceStep(m(), label, ops) : recordStep(m(), label, ops); };
-    // Scout's growing days are written on the whole crop and the grower's for one place: another figure typed over them puts the crop's back first
-    const back = () => { const ops = o.field === 'days' && G.backOps(App.state.engine, o); return ops && App.revise(words(m(), null, `${GAP.days.full(o.have)} again`), ops, { still: true }); };
+    if (o.field === 'days') return hold(g.key(m(), o.env), o.value);   // they are one place's, as the box there writes them: taken, they are typed in it
+    const keep = () => { const label = words(m(), null, `${fullOf(o)} (${o.short})`), ops = G.keepOps(App.state.engine, o, App.today()); return o.field === 'drip' ? dripStep(label, ops) : G.DOUBTS.includes(o.field) ? spaceStep(m(), label, ops) : recordStep(m(), label, ops); };
     // the crop may be taken away on another device while the figure waits: then there is nothing to write
-    return hold(g.key(m(), o.env), o.value, v => { if (!m()) return null; if (v === o.value) return keep(); back(); return g.set(m(), v, o.env); },
+    return hold(g.key(m()), o.value, v => m() && (v === o.value ? keep() : g.set(m(), v)),
       () => { if (!m()) return null; const v = G.stands(App.state.engine, m().c, o.field); return v == null ? '' : g.says(v); });
   }
   const refuse = L => act(() => App.revise(`${crops().get(L[0].crop).c.name}: ${L.length > 1 ? `${L.length} figures` : oneOf(L[0].field)} left empty`, G.refuseOps(App.state.plan, L), { still: true }));

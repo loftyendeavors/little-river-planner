@@ -9,6 +9,7 @@
 - It asks about three figures: the spacing between plants, the spacing between rows and the growing days. A crop made on the farm starts at 12 by 12 in and 60 days, and most of these were never typed by anyone.
 - The page of the variety planted stands before a relative for the spacing between plants, because it speaks of that very crop. A relative set at a spacing the page rules out gives no days or rows either.
 - The days of the crop's varieties count as a span: 80 to 100 gives 90.
+- Growing days taken are written for the one place they were asked about, as typed ones are, and carry no note of their source. Written on the whole crop, they got in the way of the days the grower typed for a place while both waited for Save.
 - 12 or 60 typed by the grower, or typed again over itself, is the grower's word.
 - Where Scout's figure was taken on one device and another typed on a second, the figure that stands is the grower's word too, and is not asked about unless it is ten times off.
 - In the crop's year the days have the orange edge without Scout's mark, for want of room.

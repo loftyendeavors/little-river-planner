@@ -662,5 +662,5 @@
   const numberTyped = text => (/^\$?\s*(\d+\.?\d*|\.\d+)\s*%?$/.test(String(text).trim().replace(/,(?=\d{3}\b)/g, '')) ? parseFloat(String(text).replace(/[$,\s]/g, '')) : null);
 
   return { PLACE, SHORT, IN, FROM, HOW, ALL, KINDS, KIND_IDS, plural, materialOf, howOf, raised, isCover, varietyName, nameOf, ownRec, libCrop, cropFig, cropOps, howOps, varietyDays, varietyOps, settingsOps, carrierOps,
-    daysToKeep, study, crop, sellable, tidy, turnYields, turnProduct, soldName, isUnit, varietyPlaces, priceConfirmed, follows, issuesOf, perFoot, sowingsSaid, thanksgiving, dayTyped, numberTyped };
+    withDays, daysToKeep, study, crop, sellable, tidy, turnYields, turnProduct, soldName, isUnit, varietyPlaces, priceConfirmed, follows, issuesOf, perFoot, sowingsSaid, thanksgiving, dayTyped, numberTyped };
 });

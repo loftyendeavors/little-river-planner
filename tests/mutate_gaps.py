@@ -55,6 +55,7 @@ FAULTS = [
     ("a relative at the starting figure is a source", "unsaid: (eng, c) => made(eng, c) && +own(eng, c)[key] === FRESH[key]", "unsaid: (eng, c) => made(eng, c) && +own(eng, c)[key] === FRESH[key] && c.id === 'x'"),
     ("the space between rows on a page passes for that between plants", "\\b(?:plant spacing|", "\\b(?:plant spacing|row spacing|"),
     ("a no to drip lines in one bed leaves the others asking", "answer(eng.plan, o.crop, 'drip').no !== o.value ? o : null", "o"),
+    ("what Scout's days move is tried for another figure", "'crops', o.crop, o.env, o.value))", "'crops', o.crop, o.env, o.have))"),
     ("beds that differ give a count", "agree((eng.plan.plantings || [])", "(x => x[0] ?? null)((eng.plan.plantings || [])"),
 ]
 JOIN = [
@@ -72,7 +73,6 @@ PAGE = [
     ("a seller's page is not linked", "fromWords(gap.words, gap.url)", "gap.words"),
     ("a figure that looks wrong is asked about with nothing said of what it moves", ". ${movesSaid(odd)}`", "`"),
     ("Leave writes nothing", "G.leaveOps(App.state.plan, o)", "[]"),
-    ("Scout's days stay on the crop under the grower's own for one place", "back(); return g.set(", "return g.set("),
     ("typed over Scout's waiting figure, the last typing alone always stands", "!alone.refused.length && same(planOf(alone.draft), planOf(draft))", "!alone.refused.length"),
     ("the figure typed again as it stands is no answer", "D.numberTyped(typed) === o.have) leaveIt(o)", "false) leaveIt(o)"),
     ("a crop taken away while its figure waits stops the page", "if (!m()) return null; const v", "const v"),
