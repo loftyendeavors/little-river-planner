@@ -133,7 +133,7 @@
   const SPOTS = Object.keys(SPOT_AS);
   const SPOT_WORD = { door: 'south', middle: 'middle', back: 'north' };
   const MUCH_AS = {
-    few: ['just a few plants', 'just a few', 'a few plants', 'a few', 'few', 'one plant', 'a plant', 'two plants', 'a couple of plants', 'a couple', 'couple', 'a little', 'one or two'],
+    few: ['not many', 'not too many', 'just a few plants', 'just a few', 'a few plants', 'a few', 'few', 'one plant', 'a plant', 'two plants', 'a couple of plants', 'a couple', 'couple', 'a little', 'one or two'],
     patches: ['in patches', 'patches', 'patchy', 'a patch', 'several'],
     widespread: ['most of the house', 'most of the plants', 'most of them', 'most', 'everywhere', 'all over', 'lots', 'loads', 'widespread', 'the whole house']
   };
@@ -178,8 +178,13 @@
   const BED_AS = { won: 1, to: 2, too: 2, tree: 3, for: 4 };
   const STEM_AS = { 'for teen': 14, 'fort een': 14, ate: 8, tin: 10 };
 
-  const clean = text => ' ' + String(text).toLowerCase().replace(/[’'‘]/g, '').replace(/([a-z])-([a-z])/g, '$1 $2').replace(/[^a-z0-9. ]+/g, ' ').replace(/\.(?!\d)/g, ' ')
-    .replace(/\bgrey\b/g, 'gray').replace(/\bmould\b/g, 'mold').replace(/\s+/g, ' ').trim() + ' ';
+  const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  /** The words with their pauses kept as " , ": "no, suckers" puts right what "no suckers" denies, and "twenty, one" is two numbers. */
+  const paced = text => ' ' + String(text).toLowerCase().replace(/[’'‘]/g, '').replace(/([a-z])-([a-z])/g, '$1 $2').replace(/(\d) ?[-–] ?(?=\d)/g, '$1 to ').replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
+    .replace(new RegExp(`\\b(${Object.keys(TENS).join('|')})(?: +(${SMALL.slice(1, 10).join('|')}))?\\b`, 'g'), (_, ten, one) => TENS[ten] + (one ? NUMBER[one] : 0))
+    .replace(/[^a-z0-9. ]+/g, ' , ').replace(/\.(?!\d)/g, ' , ').replace(/\bgrey\b/g, 'gray').replace(/\bmould\b/g, 'mold').replace(/\s+/g, ' ').replace(/(?: ,)+(?= |$)/g, ' ,').replace(/^[ ,]+|[ ,]+$/g, '') + ' ';
+  const unpaced = p => p.replace(/ ,(?= )/g, '');
+  const clean = text => unpaced(paced(text));
   const bareOf = t => t.trim().replace(/^(?:(?:hey|ok|okay) )?(?:scout )?/, '').replace(/^(?:(?:uh|um|oh|well|yeah|so|okay|ok) )+(?=\S)/, '').replace(/ (?:please|scout|thanks|thank you)$/, '');
   /** Every phrase of a table that is said, each once and the longest first, with what is left over marked "#" where one was. */
   function phrases(t, map, keys = Object.keys(map)) {
@@ -196,30 +201,43 @@
 
   // Words that carry nothing by themselves. More than a few others that no question knows, and it was talk beside the walk.
   const FILL = new Set(('a an the and or of in on at by to is are its it they theyre their them these those this that there theres we i im ive we ve got have has some see saw seeing just very pretty kind sort little bit so really quite maybe about around with ' +
-    'look looks looking looked like say think guess would said mostly all both one most much more now today still my our plants plant leaves leaf bed beds house row rows here for from up down out over near again also too yes yeah no not be been was were do does did done get gets getting okay ok well right left').split(' '));
+    'look looks looking looked like say think guess would said mostly all both one most much more now today still my our plants plant leaves leaf bed beds house row rows here for from up down out over near again also too yes yeah no not be been was were do does did done get gets getting okay ok well right left hundred point half range between').split(' '));
   const KNOWN = [LOOK_AS, SIGN_AS, CROP_AS, PROBLEM_AS, SPOT_AS, MUCH_AS, KIND_AS, ...Object.values(ONE_OF)];
   function beside(t) {
     let rest = t;
     for (const map of KNOWN) rest = phrases(rest, map).rest;
     return rest.split(' ').filter(w => w && w !== '#' && !FILL.has(w) && !(w in NUMBER) && !/^[\d.]+$/.test(w)).length > 3;
   }
-  const NOT = / (?:not|isnt|arent|dont|wasnt|never|hardly|used to|last week|last monday|if|should be|want|less|more) /;
+  const REFUSE = 'not|isnt|arent|dont|doesnt|didnt|havent|hasnt|wasnt|werent|wont|cant|couldnt|never|hardly|barely|without|used to|last week|last monday|if|should be|want';
+  const NOT = new RegExp(` (?:${REFUSE}|less|more) `), NEG = new RegExp(` (?:no|${REFUSE}) `);
+  /** Something was named to say that it is not there. A "no" with a pause after it only opens the sentence; "not many" is a few. */
+  const denied = p => NEG.test(unpaced(p.replace(/^ (?:no|nope|nah) , /, ' ')).replace(/ (?:not (?:too |very )?(?:many|much|bad|a lot)|no more than) /g, ' '));
+  const NAMES = [...Object.values(SIGN_AS), ...Object.values(PROBLEM_AS)].flat();
+  /** "No thrips", "no longer limp": what follows a "no" without a pause is denied by it, and is not a word put right. */
+  const NO_THING = new RegExp(` no (?:(?:more|new|real|big|signs? of|other) )*(?:longer|better|worse|more|less|good|different|idea|problems?|issues?|signs?|${NAMES.join('|')}) `);
 
   // ── numbers ──
-  /** Every number said, in order: "twelve and a half", "one point two", "13". */
-  function numbers(t) {
-    let u = t.replace(/ (?:mm|millimet(?:er|re)s?|percent) /g, ' ');
+  /**
+   * Every number said, in order: "twelve and a half", "one point two", "three hundred and ten", "13". Null where a part of one was not understood, or
+   * two stand together with no pause ("two fifty"): a figure that is half read would be a wrong one.
+   */
+  function numbers(p) {
+    let u = p.replace(/ (?:mm|millimet(?:er|re)s?|percent) /g, ' ');
     for (const [as, n] of Object.entries(STEM_AS)) u = u.replaceAll(` ${as} `, ` ${n} `);
+    if (/ (?:thousand|million|dozen|quarter|third|minus|negative) /.test(u)) return null;
     u = u.split(' ').map(w => (w in NUMBER ? String(NUMBER[w]) : w)).join(' ')
-      .replace(/ (\d+) point (\d+) /g, ' $1.$2 ').replace(/ point (\d+) /g, ' 0.$1 ')
-      .replace(/ (\d+) and a half /g, ' $1.5 ').replace(/ (\d+) and a half /g, ' $1.5 ').replace(/ half /g, ' ? ');
-    return (u.match(/ (?=\d)[\d.]+(?= )/g) || []).map(Number);
+      .replace(/ point((?: \d)+)(?= )/g, (_, digits) => ' point ' + digits.replace(/ /g, '')).replace(/ (\d+) point (\d+)(?= )/g, ' $1.$2').replace(/ point (\d+)(?= )/g, ' 0.$1')
+      .replace(/ a hundred /g, ' 1 hundred ')
+      .replace(/ ([1-9]) hundred(?: (?:and )?(\d{1,2})(?! hundred))?(?= )/g, (_, h, rest) => ` ${h * 100 + Number(rest || 0)}`)
+      .replace(/ (\d+) and a half(?= )/g, ' $1.5');
+    if (/ (?:hundred|point|half) /.test(u) || / [\d.]+ (?=\d)/.test(u)) return null;
+    const all = (u.match(/ (?=\d)[\d.]+(?= )/g) || []).map(Number);
+    return all.some(Number.isNaN) ? null : all;
   }
   /** The size of one stem in millimeters, or null: "thirty", "two" and "twelve thirteen" are none. */
-  function size(t) {
-    if (/ (?:twenty|thirty|forty|fifty|hundred) (?=\w)/.test(t) || / (?:thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred) /.test(t)) return null;
-    const all = numbers(t);
-    return all.length === 1 && all[0] >= 4 && all[0] <= 20 ? all[0] : null;
+  function size(p) {
+    const all = numbers(p);
+    return all?.length === 1 && all[0] >= 4 && all[0] <= 20 ? all[0] : null;
   }
   /** A size as it is said: "thirteen", "twelve and a half", "11.4". */
   const sizeWord = mm => (Number.isInteger(mm) && SMALL[mm] ? SMALL[mm] : Number.isInteger(mm - 0.5) && SMALL[mm - 0.5] ? SMALL[mm - 0.5] + ' and a half' : String(mm));
@@ -289,7 +307,8 @@
     return got;
   }
   /** A problem named in one breath: what, and as much of where and how much as was said. q.ids: what this house can have. */
-  function problem(t, q) {
+  function problem(t, q, p = t) {
+    if (denied(p)) return null;
     const ids = q.ids || [], said = phrases(t, PROBLEM_AS), codes = [], either = [];
     for (const k of said.out) {
       if (EITHER[k]) {
@@ -314,14 +333,14 @@
   const YES = /^(?:yes|yep|yeah|yup|sure|okay|ok|right|correct|do it|go ahead|please do|yes please|sounds good|thats right|yes it is|yes they are|yes it does|yes we did|yes i did|we did|i did|use it|yes use it|lets use it|lets do it)$/;
   const SAVE = /^(?:(?:yes )?(?:please )?(?:save|save it|save that|finish|finish it|finish house \w+|save house \w+))$/;
   const NO = /^(?:no|nope|nah|no thanks|not yet|not now|not today|we didnt|i didnt|we havent|i havent|no we didnt|no i didnt|no not yet|no not today|havent done it)$/;
-  const NONE = /^(?:no|nope|none|nothing|nothing new|nothing else|nothing today|none of (?:these|them|those)|neither|no signs|no more|thats it|thats all|thats everything|thats all for here|all good|all clear|looks good|clean|no thanks|done|next)$/;
+  const NONE = /^(?:no|nope|none|nothing|nothing new|nothing else|nothing today|none of (?:these|them|those)|neither|no signs|no more|no (?:new |other )?(?:problems?|issues?|pests?)|thats it|thats all|thats everything|thats all for here|all good|all clear|looks good|clean|no thanks|done|next)$/;
   const only = v => ({ do: 'answer', v });
 
   /** A crop's word, or two crops with a word each: "full size lush, cherries balanced". */
-  function readLook(t, q, bare) {
+  function readLook(t, q, bare, p) {
     const words = looksIn(t), crops = phrases(t, CROP_AS, CROPS.filter(c => q.crops.includes(c))).out;
     if (!words.length || NOT.test(t)) return null;
-    const signs = words.length === 1 ? signsIn(t, LOOK[words[0]]) : [];
+    const signs = words.length === 1 && !denied(p) ? signsIn(t, LOOK[words[0]]) : [];
     if (words.length === 1) {
       const v = LOOK[words[0]];
       if (/^(?:both|all|everythings?|theyre (?:all|both)|they are (?:all|both))\b/.test(bare)) return only({ looks: Object.fromEntries(q.crops.map(c => [c, v])) });
@@ -339,9 +358,10 @@
     const ids = look > 0 ? ['curl', 'pale', 'shoot'] : look < 0 ? ['small', 'pale2'] : [], { out } = phrases(t, SIGN_AS, ids);
     return ids.filter(id => out.includes(id));
   }
+  /** A "not" that is no part of the phrase itself ("didn’t recover") takes the word back. */
   const oneOf = (name, t) => {
-    const got = phrases(t, ONE_OF[name]).out;
-    return got.length === 1 ? only(got[0]) : null;
+    const { out, rest } = phrases(t, ONE_OF[name]);
+    return out.length === 1 && !NEG.test(rest) ? only(out[0]) : null;
   };
   /** The rows of plants named: "bed 2 left and bed 3", "row 4", "all but bed 3". q.rows: [{ key, bed, row, of }]. */
   function rowsIn(t, q) {
@@ -371,32 +391,40 @@
     const hits = ways.filter(w => clean(w.label).trim().split(' ').every(word => t.includes(` ${word} `)));
     return hits.length === 1 ? hits[0].id : null;
   }
-  const findOnly = (t, q) => problem(t, q);
-  const placeOf = (t, q) => {
-    const got = place(t, q);
+  const findOnly = (t, q, bare, p) => problem(t, q, p);
+  const placeOf = (t, q, bare, p) => {
+    const got = denied(p) ? null : place(t, q);
     return got && (got.beds || got.spots || got.much || got.sample) ? { do: 'place', where: got } : null;
   };
   const yesNo = bare => (YES.test(bare) || SAVE.test(bare) ? only('yes') : NO.test(bare) ? only('no') : null);
 
-  /** What each page takes as its answer, beside the words every page knows: (t, q, bare) => the answer, or null. */
+  const GONE = new RegExp('^(?:none|(?:theres |there are |i see )?(?:no more(?: of (?:it|them))?|no (?:signs?|trace)(?: of (?:it|them))?|none(?: of (?:it|them))?)|(?:i )?(?:dont|didnt|cant|couldnt) (?:see|find) (?:it|them|any|one|any of (?:it|them))|' +
+    '(?:its |it is |theyre |they are |it |they )?(?:not|isnt|arent|no longer) (?:there|here))(?: (?:any ?more|now|today|at all|left))*$');
+  /** What each page takes as its answer, beside the words every page knows: (t, q, bare, p) => the answer, or null; p is t with its pauses. */
   const READ = {
     look: readLook,
-    signs(t, q, bare) {
+    signs(t, q, bare, p) {
       if (NONE.test(bare)) return only([]);
       const got = signsIn(t, q.look);
-      return got.length && !NOT.test(t) ? only(got) : null;
+      return got.length && !NOT.test(t) && !denied(p) ? only(got) : null;
     },
-    stem(t, q, bare) {
+    stem(t, q, bare, p) {
       if (/ (?:beds?|rows?) /.test(t)) return null;
       if (/^(?:skip|skip it|skip (?:the )?stems?|skip this week|no stems)$/.test(bare)) return only('skip');
-      const mm = NOT.test(t) ? null : size(t);
+      const mm = NOT.test(t) ? null : size(p);
       return mm === null ? null : only(mm);
     },
-    leaks(t, q, bare) {
-      if (/^(?:no|nope|none|nothing|no leaks?|no i dont|no its (?:dry|fine)|all (?:dry|good|clear)|its (?:dry|fine)|looks (?:dry|good|fine)|(?:i )?(?:dont|didnt|cant) see (?:one|any|a leak|anything)|not leaking)$/.test(bare)) return only('none');
-      const kind = phrases(t, KIND_AS).out, where = place(t, q);
-      if (NOT.test(t) || !where) return null;
-      if (YES.test(bare) || / (?:leak|leaks|leaking|spray|spraying|drip|dripping|puddle|found|yes|yeah) /.test(t) || (where.beds && kind.length === 1)) return { do: 'answer', v: 'found', where, kind: kind.length === 1 ? kind[0] : '' };
+    leaks(t, q, bare, p) {
+      if (/^(?:no|nope|none|nothing|no i dont|no its (?:dry|fine)|all (?:dry|good|clear)|its (?:dry|fine)|looks (?:dry|good|fine))$/.test(bare)) return only('none');
+      const { out: kind, rest } = phrases(t, KIND_AS), where = place(t, q);
+      if (!where) return null;
+      if (denied(p) || / (?:nothing|none) /.test(t)) {   // said of one bed, or with a "but", it is no answer for the house
+        if (where.beds || where.spots || kind.length || / (?:but|except) /.test(t)) return null;
+        return / (?:no (?:\w+ )?leaks?|(?:not|isnt|arent|nothings?|nothing is) (?:\w+ )?leaking|(?:dont|didnt|cant|couldnt|havent) (?:\w+ )?(?:see|seen|find|found|spot|have) (?:\w+ )?(?:one|any|leaks?|leaking|anything)|(?:found|see|saw) (?:nothing|none)) /.test(t) ? only('none') : null;
+      }
+      if (NOT.test(t)) return null;
+      const well = / (?:good|fine|dry|ok|okay|clear|clean) /.test(rest);
+      if (YES.test(bare) || / (?:leak|leaks|leaking|spray|spraying|drip|dripping|puddle|found|yes|yeah) /.test(rest) || (where.beds && kind.length === 1 && !well)) return { do: 'answer', v: 'found', where, kind: kind.length === 1 ? kind[0] : '' };
       return null;
     },
     lwhere: placeOf,
@@ -406,23 +434,27 @@
     },
     mid: t => oneOf('mid', t.replace(/ (?:by|at|in the) (?:noon|evening|night|morning) /, ' ')),
     soil: t => (NOT.test(t) ? null : oneOf('soil', t)),
-    open: (t, q, bare) => (/^none$/.test(bare) ? only('gone') : / more /.test(t) ? only('worse') : / less /.test(t) ? only('better') : oneOf('open', t)),
-    new(t, q, bare) {
+    open(t, q, bare) {
+      if (GONE.test(bare)) return only('gone');
+      // "more" of a problem is worse and "less" is better, where nothing takes it back
+      return oneOf('open', t.replace(/ more or less | than (?:last week|last monday|before) /g, ' ').replace(/ more /, ' worse ').replace(/ less /, ' better '));
+    },
+    new(t, q, bare, p) {
       if (NONE.test(bare)) return only('none');
       if (/^(?:yes|yeah|yep|yes i did|i did)$/.test(bare)) return only('yes');
-      return findOnly(t, q);
+      return findOnly(t, q, bare, p);
     },
     group: findOnly,
     more: findOnly,
-    find: (t, q, bare) => (YES.test(bare) || /^(?:next|thats it)$/.test(bare) ? only('yes') : findOnly(t, q)),
+    find: (t, q, bare, p) => (YES.test(bare) || /^(?:next|thats it)$/.test(bare) ? only('yes') : findOnly(t, q, bare, p)),
     photos: (t, q, bare) => (/^(?:thats all|thats enough|enough|done|next|no more|thats it|im done)$/.test(bare) ? only('done') : null),
     unnamed: (t, q, bare) => (/^(?:new|new photos|take new photos|a new one)$/.test(bare) ? only('new') : null),
-    names: (t, q, bare) => (/^(?:unknown|leave it unknown|leave it|keep it unknown|i dont know|not sure|no idea|skip|skip it)$/.test(bare) ? only('unknown') : findOnly(t, q)),
-    much(t, q) {
-      const got = findOnly(t, q);
-      return got || (place(t, q)?.much ? placeOf(t, q) : null);
+    names: (t, q, bare, p) => (/^(?:unknown|leave it unknown|leave it|keep it unknown|i dont know|not sure|no idea|skip|skip it)$/.test(bare) ? only('unknown') : findOnly(t, q, bare, p)),
+    much(t, q, bare, p) {
+      const got = findOnly(t, q, bare, p);
+      return got || (place(t, q)?.much ? placeOf(t, q, bare, p) : null);
     },
-    where: (t, q) => findOnly(t, q) || placeOf(t, q),
+    where: (t, q, bare, p) => findOnly(t, q, bare, p) || placeOf(t, q, bare, p),
     lowered(t, q, bare) {
       if (/^(?:only some|some|some of them|some rows|just some|part|partly|only some rows|not all|not all of them)$/.test(bare)) return only('some');
       const but = / (?:but|except) /.test(t), rows = / beds? | rows? | left | right /.test(t) || but ? rowsIn(t, q) : null;
@@ -453,31 +485,31 @@
       if (/^(?:none|none of them|no|not this week|no move|neither)$/.test(bare)) return only('no');
       return refused(t) ? null : wayOf(t, q);
     },
-    also: (t, q, bare) => (/^(?:add (?:a|one|another)(?: job| one)?|add|one more|another(?: one)?|i have (?:a|another) job)$/.test(bare) ? only('add') : readReview(t, q, bare)),
+    also: (t, q, bare, p) => (/^(?:add (?:a|one|another)(?: job| one)?|add|one more|another(?: one)?|i have (?:a|another) job)$/.test(bare) ? only('add') : readReview(t, q, bare, p)),
     todo(t, q, bare) {
       if (q.text) return yesNo(bare);
       return /^(?:nothing|never mind|nevermind|no|cancel|go back|back|none)$/.test(bare) ? only('back') : null;   // any other words are the job
     },
     end: (t, q, bare) => (/^(?:next|next house|go on|lets go|walk it|ready|im ready|im here)$/.test(bare) || (q.next && t.includes(clean(q.next))) ? only('yes') : yesNo(bare)),
     walked: (t, q, bare) => (/^(?:next|go on|see the move)$/.test(bare) ? only('yes') : yesNo(bare)),
-    lab(t, q, bare) {
+    lab(t, q, bare, p) {
       if (q.kind !== 'disease') return NOT.test(t) ? null : oneOf('lab', t);
       if (/^(?:nothing|nothing clear|none|no|they found nothing|inconclusive)$/.test(bare)) return only('none');
-      return findOnly(t, q);
+      return findOnly(t, q, bare, p);
     },
-    labfig(t, q, bare) {
+    labfig(t, q, bare, p) {
       if (/^(?:none|no figures|leave them out|skip|skip them)$/.test(bare)) return only('none');
-      const all = numbers(t);
-      return all.length === 3 && all[2] > all[1] ? only(all) : null;
+      const all = / (?:less|more|under|over|below|above) /.test(t) ? null : numbers(p);
+      return all?.length === 3 && all[2] > all[1] ? only(all) : null;
     },
-    labother: (t, q, bare) => (NONE.test(bare) ? only('none') : findOnly(t, q)),
+    labother: (t, q, bare, p) => (NONE.test(bare) ? only('none') : findOnly(t, q, bare, p)),
     labname: findOnly,
     houses(t, q) {
       const hits = q.houses.filter(x => t.includes(clean(x.name)) || t.includes(clean(x.name.replace(/ b$/i, ' be'))));
       return hits.length === 1 ? only(hits[0].id) : null;
     },
     out: (t, q, bare) => (q.other && t.includes(clean(q.other)) ? only('yes') : yesNo(bare)),
-    review: (t, q, bare) => readReview(t, q, bare)
+    review: readReview
   };
   const refused = t => NOT.test(t.replace(/ (?:more|less) /g, ' '));   // "more fruit" is a way to steer
   const wayOf = (t, q) => {
@@ -485,10 +517,10 @@
     return id ? only({ way: id }) : null;
   };
   /** The whole house said back: a yes or a save keeps it, and a crop with another word changes that crop. */
-  function readReview(t, q, bare) {
+  function readReview(t, q, bare, p) {
     if (SAVE.test(bare) || YES.test(bare)) return only('yes');
     if (NO.test(bare)) return only('no');
-    return phrases(t, CROP_AS, q.crops || []).out.length ? readLook(t, q, bare) : null;
+    return phrases(t, CROP_AS, q.crops || []).out.length ? readLook(t, q, bare, p) : null;
   }
 
   // ── what every page knows ──
@@ -503,6 +535,19 @@
   const ASKS = /^(?:whats|what is|what are|what does|what do|describe|tell me|how does|define)\b/;
   const FIX = /^(?:no|nope|actually|sorry|wait|make that|make it|change that to|change it to|change that|i said|i meant|i mean)\b ?(?:no |wait |i said |i meant |i mean |make that |make it |its |theyre )*/;
 
+  /** The pages that keep a problem for later: it is no answer to them. */
+  const EARLY = ['look', 'signs', 'stem', 'mid', 'open', 'soil', 'lowered', 'done', 'review', 'also'];
+  /** This page's own "no": it answers the open question, and puts nothing right. */
+  const isNo = r => r?.do === 'answer' && (['no', 'none', 'didnt'].includes(r.v) || (Array.isArray(r.v) && !r.v.length));
+  const opensNo = (page, bare) => Object.values(ONE_OF[page] || {}).flat().some(as => as.startsWith('no ') && (bare + ' ').startsWith(as + ' '));
+  /** What was said from its nth word on, with its pauses. */
+  function fromWord(p, n) {
+    const words = p.trim().split(' ');
+    let i = 0;
+    for (; i < words.length && (n > 0 || words[i] === ','); i++) if (words[i] !== ',') n--;
+    return words.slice(i).join(' ');
+  }
+
   /**
    * What was said to an open question q ({ page, … } with that page's facts), or null where it does not fit:
    *   { do: 'answer', v, … }          an answer to this page
@@ -513,7 +558,7 @@
    *   { do: 'fix', text }             "no, lush": to the question before this one, for whoever holds that question to read
    */
   function hear(q, text) {
-    const t = clean(text), bare = bareOf(t);
+    const p = paced(text), t = unpaced(p), bare = bareOf(t);
     if (!bare) return null;
     if (STOP.test(bare)) return { do: 'stop' };
     if (WAIT.test(bare)) return { do: 'wait' };
@@ -524,19 +569,23 @@
     if (SCRATCH.test(bare)) return { do: 'scratch' };
     if (q.between) {
       const { out, rest } = phrases(t, BETWEEN[q.between].as);
-      return out.length === 1 ? { do: 'find', codes: out, where: place(rest, q, t) || {} } : problem(t, q);
+      return out.length === 1 && !denied(p) ? { do: 'find', codes: out, where: place(rest, q, t) || {} } : problem(t, q, p);
     }
     if (ASKS.test(bare) && !STRANGE.test(bare)) return tell(t, q);
-    const mine = beside(t) ? null : READ[q.page]?.(t, q, bare) || null;
-    const fix = q.before && FIX.exec(bare);
-    if (fix && bare.length > fix[0].length && mine?.v !== 'none' && !NONE.test(bare)) return { do: 'fix', text: bare.slice(fix[0].length), mine };
+    const mine = beside(t) ? null : READ[q.page]?.(t, q, bare, p) || null;
+    const fix = q.before && FIX.exec(bare), after = fix ? bare.slice(fix[0].length) : '';
+    if (after && !NO_THING.test(p) && !isNo(mine) && !NONE.test(bare) && !UNSURE.test(bare) && !STRANGE.test(bare) && !opensNo(q.page, bare)) {
+      if (YES.test(after)) return /^no/.test(bare) ? null : hear({ ...q, before: false }, after);
+      if (NO.test(after) || NONE.test(after)) return hear({ ...q, before: false }, after);   // "actually, no" is to the question that is open
+      return { do: 'fix', text: fromWord(p, t.slice(0, t.indexOf(bare) + fix[0].length).trim().split(' ').length), mine };
+    }
     if (mine) return mine;
     if (STRANGE.test(bare)) return { do: 'strange' };
     if (UNSURE.test(bare)) return { do: 'unsure' };
     if (NEXT.test(bare)) return { do: 'next' };
     if (beside(t)) return null;
     // a problem seen before its page is reached is kept for it; a crop looked at early the same
-    return ['look', 'signs', 'stem', 'mid', 'open', 'soil', 'lowered', 'done', 'review', 'also'].includes(q.page) ? problem(t, q) : null;
+    return EARLY.includes(q.page) ? problem(t, q, p) : null;
   }
 
   // ── what she says ──
@@ -683,7 +732,7 @@
   }
 
   return {
-    PAGES: Object.keys(ASK), SPOTS, SAID, hear, asks, asksAgain, tells, tellProblem, stock, word, lookWord, lookOf, signList, stemWord, middleWord, placeWord, foundWord, sizeWord, own, cap, low, list, ended,
+    PAGES: Object.keys(ASK), EARLY, SPOTS, SAID, hear, asks, asksAgain, tells, tellProblem, stock, word, lookWord, lookOf, signList, stemWord, middleWord, placeWord, foundWord, sizeWord, own, cap, low, list, ended,
     LOOK_WORD, SIGN_WORD, CROP_WORD, SMALL
   };
 });

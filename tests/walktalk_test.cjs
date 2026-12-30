@@ -42,11 +42,11 @@ const CASES = [
   [lookA, 'full size bullish, cherry balanced', 'tomato:2 cherry:0'], [lookA, 'cherry balanced, full size lush', 'cherry:0 tomato:1'], [lookA, 'full size and cherry are lush', 'tomato:1 cherry:1'], [lookA, 'the cherries are lean', 'cherry:-1'],
   [lookB, 'both balanced', 'cucumber:0 pepper:0'], [lookB, 'they’re all balanced', 'cucumber:0 pepper:0'], [lookB, 'both lush and lean', '-'], [lookB, 'peppers bullish', 'pepper:2'],
   // the signs, and one put right in the next breath
-  [up, 'curled tops', '[curl]'], [up, 'curled and suckers', '[curl,shoot]'], [up, 'big pale flowers', '[pale]'], ...same(up, ['none', 'none of these', 'no'], '[]'), [up, 'no, lush', 'fix lush'], [up, 'actually lean', 'fix lean'], [up, 'no suckers', 'fix suckers'],
+  [up, 'curled tops', '[curl]'], [up, 'curled and suckers', '[curl,shoot]'], [up, 'big pale flowers', '[pale]'], ...same(up, ['none', 'none of these', 'no'], '[]'), [up, 'no, lush', 'fix lush'], [up, 'actually lean', 'fix lean'], [up, 'no, suckers', 'fix suckers'], ...same(up, ['no suckers', 'I don’t see any suckers', 'curled tops but no suckers'], '-'), [lookA, 'lush, no curled tops', 'tomato:1'],
   [down, 'small flowers', '[small]'], [down, 'pale new leaves', '[pale2]'], [up, 'maybe', '-'],
   // the stems
   ...same(stem, ['thirteen', '13', '13 mm', 'about 13 millimeters'], '13'), [stem, 'for teen', '14'], ...same(stem, ['twelve and a half', '12.5', 'twelve point five'], '12.5'), [stem, '11.4', '11.4'], [stem, 'seven', '7'],
-  ...same(stem, ['30', 'thirty', 'thirty two', 'two', 'twelve thirteen', 'about the same', 'not thirteen', 'bed 12'], '-'), [stem, 'no, twelve', 'fix twelve'], [stem, 'make that 11', 'fix 11'], [stem, 'skip', 'skip'],
+  ...same(stem, ['30', 'thirty', 'thirty two', 'two', 'twelve thirteen', 'about the same', 'not thirteen', 'bed 12', 'a hundred', 'twenty one'], '-'), [stem, 'no, twelve', 'fix twelve'], [stem, 'make that 11', 'fix 11'], [stem, 'skip', 'skip'],
   // the whole house said back
   ...same(review, ['save', 'Yes.', 'save it', 'yes, save it'], 'yes'), [review, 'no', 'no'], ...same(review, ['don’t save', 'uh huh'], '-'), [review, 'cherries lean', 'cherry:-1'],
   // words every page knows
@@ -60,13 +60,22 @@ const CASES = [
   [newA, 'bacterial speck on the cherries', 'bactSpeck b1'], [newB, 'bacterial', 'bactSpot'], [newA, 'magnesium', 'yellowLower'], [newA, 'yellow between the veins', 'which interveinal'], [newA, 'potassium bed 4, tissue sample taken', 'kDef b4|||sample'], [newA, 'there’s a leak in bed 2, middle', 'leak b2|middle'],
   ...same(newA, ['nothing new', 'nope', 'that’s it', 'nothing'], 'none'), ...same(newA, ['the fan is loud', 'downy mildew', 'pale new leaves', 'bullish', 'thirteen', 'thrips in bed 9', 'thrips and downy mildew'], '-'), ...same(newB, ['late blight', 'boron', 'manganese', 'speck'], '-'),
   [{ ...newA, between: 'graymold' }, 'stems', 'grayMold'], [{ ...newA, between: 'graymold' }, 'on the fruit, bed 2', 'grayMoldFruit b2'], [{ ...newA, between: 'interveinal' }, 'the newest', 'feDef'], [{ ...newA, between: 'graymold' }, 'yes', '-'],
-  [where, 'bed 1 by the door', 'at b1|door'], [where, 'bed three, in the middle, patches', 'at b3|middle|patches'], [where, 'back', 'at |back'], [where, 'bed for', 'at b4'], [where, 'bed 2, both ends', 'at b2|door+back'], [where, 'bed 7', '-'], [whereB, 'bed 4', '-'],
+  [where, 'bed 1 by the door', 'at b1|door'], [where, 'bed three, in the middle, patches', 'at b3|middle|patches'], [where, 'back', 'at |back'], [where, 'bed for', 'at b4'], [where, 'bed 2, both ends', 'at b2|door+back'], [where, 'bed 7', '-'], [where, 'beds 2-4', 'at b2+b3+b4'], [where, 'bed twenty-one', '-'], [whereB, 'bed 4', '-'],
   [much, 'a few', 'at ||few'], [much, 'most of the house', 'at ||widespread'], [much, 'patches', 'at ||patches'], [much, 'bed two', '-'], [much, 'aphids', 'aphids'], [muchB, 'patches, tissue sample taken', 'at ||patches|sample'],
   // seen before its page is reached
   [lookA, 'thrips on the cherries', 'thrips b1'], [stem, 'aphids, bed 2', 'aphids b2'],
   // water
   ...same(leaks, ['no', 'no leak', 'I don’t see one', 'all dry'], 'none'), [leaks, 'yes', 'found'], [leaks, 'yes, bed 2, south, the tape', 'found tape b2|door'], [leaks, 'not sure', 'unsure'], [kind, 'the fitting', 'fitting'], [kind, 'it’s the drip tape', 'tape'], [kind, 'the radio', '-'],
   [soil, 'dry', 'dry'], [soil, 'it holds a ball', 'moist'], [soil, 'not dry', '-'], [soil, 'dry, no wet', '-'],
+  // a "no" that denies is never taken for the thing it denies, nor for a word put right
+  ...same(leaks, ['No leaks here', 'no leaks today', 'I don’t see any leaks', 'nothing is leaking', 'I found nothing', 'it’s not leaking'], 'none'), ...same(leaks, ['no leak in bed 2', 'the drip tape looks good', 'the tape in bed 2 looks good', 'no leaks but a puddle'], '-'),
+  [leaks, 'the drip tape in bed 2 is leaking', 'found tape b2'], [leaks, 'No, there’s a leak in bed 2', 'fix theres a leak in bed 2'], [leaks, 'Actually, I see aphids', 'fix i see aphids'],
+  ...same(newA, ['I don’t see any thrips', 'no thrips', 'it isn’t aphids', 'no more thrips', 'thrips last week'], '-'), [newA, 'No, aphids', 'fix aphids'], [newA, 'more thrips in bed 2', 'thrips b2'], [newA, 'thrips in bed 2, not many', 'thrips b2||few'], [newA, 'no problems', 'none'], [lookA, 'no thrips today', '-'],
+  [where, 'not bed 2', '-'], [{ ...newA, between: 'graymold' }, 'not the stems', '-'], [kind, 'not the tape', '-'],
+  [at(A, 'done'), 'No, not yet', 'no'], [at(A, 'done'), 'Actually, no', 'no'], [move, 'No, not this week', 'no'], [move, 'No, drier beds', 'fix drier beds'], [review, 'No, not yet', 'no'], [review, 'Actually no', 'no'], [review, 'no, yes', '-'], [at(A, 'worked'), 'No, it didn’t work', 'didnt'],
+  [mid, 'No wilting', 'firm'], ...same(mid, ['not firm', 'they didn’t droop', 'no longer limp', 'barely wilted'], '-'), [mid, 'they didn’t recover', 'limp'], [mid, 'No, flagged', 'fix flagged'],
+  ...same(open, ['No more', 'I don’t see it any more', 'I don’t see any', 'it’s not there anymore', 'no sign of it', 'none left', 'no longer there'], 'gone'), ...same(open, ['It’s not gone', 'not better', 'no better', 'no worse', 'it didn’t spread', 'less but spreading'], '-'),
+  [open, 'more than last week', 'worse'], [open, 'a lot less', 'better'], [open, 'no change', 'same'], [open, 'more or less the same', 'same'],
   // the heat, and last week's problems
   [mid, 'flagged, back by evening', 'flagged'], [mid, 'firm all day', 'firm'], [mid, 'still limp', 'limp'], [mid, 'they drooped at noon', 'flagged'], [mid, 'fine', 'firm'], [mid, 'the fan is loud', '-'],
   [open, 'better', 'better'], [open, 'gone', 'gone'], [open, 'worse', 'worse'], [open, 'about the same', 'same'], [open, 'spreading', 'worse'], [open, 'hmm', '-'], [open, 'better or worse', '-'],
@@ -79,7 +88,8 @@ const CASES = [
   [at(A, 'todo'), 'Fix the south door', 'text Fix the south door'], [at(A, 'todo'), 'never mind', 'back'], [at(A, 'todo', { text: 'x' }), 'yes', 'yes'], [at(A, 'todo', { text: 'x' }), 'fix the door', '-'],
   [at(A, 'end', { next: 'House B' }), 'House B', 'yes'], [at(A, 'end', { next: 'House B' }), 'hey can you grab the hose', '-'],
   // the lab
-  [at(A, 'lab', { kind: 'tissue' }), 'in range', 'in-range'], [at(A, 'lab', { kind: 'tissue' }), 'not low', '-'], [at(A, 'lab', { kind: 'disease' }), 'nothing clear', 'none'], [at(A, 'lab', { kind: 'disease' }), 'septoria', 'septoria'], [at(A, 'labfig'), '1.2, range 2 to 4', '[1.2,2,4]'], [at(A, 'labfig'), 'one point two, 2, 4', '[1.2,2,4]'], [at(A, 'labfig'), '3 and 4', '-']
+  [at(A, 'lab', { kind: 'tissue' }), 'in range', 'in-range'], [at(A, 'lab', { kind: 'tissue' }), 'not low', '-'], [at(A, 'lab', { kind: 'disease' }), 'nothing clear', 'none'], [at(A, 'lab', { kind: 'disease' }), 'septoria', 'septoria'], [at(A, 'labfig'), '1.2, range 2 to 4', '[1.2,2,4]'], [at(A, 'labfig'), 'one point two, 2, 4', '[1.2,2,4]'], [at(A, 'labfig'), '3 and 4', '-'], [at(A, 'labfig'), 'Three hundred, two hundred, four hundred', '[300,200,400]'], [at(A, 'labfig'), 'Twenty-five, twenty, forty', '[25,20,40]'], [at(A, 'labfig'), 'three hundred and ten, between two hundred and four hundred', '[310,200,400]'],
+  [at(A, 'labfig'), '1,200, range 900-1,500', '[1200,900,1500]'], [at(A, 'labfig'), 'point two five, point two to point five', '[0.25,0.2,0.5]'], ...same(at(A, 'labfig'), ['two fifty, three hundred, four hundred', 'two fifty, three hundred', 'two thousand, one, three', 'less than 1, 2, 4', '1.2.3, 2, 4', 'one two four'], '-')
 ];
 
 let bad = 0;

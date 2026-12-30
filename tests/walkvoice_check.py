@@ -299,8 +299,10 @@ def the_rest(chrome):
     phone.page.close()
     phone = Phone(chrome, day='2027-05-13', before=LEAKING)
     phone.house(A)
-    heard = [phone.start(), *phone.talk('lush', 'none', 'skip', 'balanced', 'a leak in bed 2 by the door, the tape', 'no, bed 3', 'flagged')]
+    heard = [phone.start(), *phone.talk('lush', 'none', 'Actually, I see aphids', 'skip', 'balanced', 'No, aphids here', 'a leak in bed 2 by the door, the tape', 'no, bed 3', 'flagged')]
     kept = phone.record()[A]
+    check('A problem said after "actually" or "no" leaves the answer before it as it was, and comes up where problems are put down',
+          {r['headScale'] for r in kept['plants'].values()} == {0, 1} and 'aphids' in heard[-1].lower() and not any('undefined' in x for x in heard), [heard, kept])
     check('A leak is put down with its bed, its end and its kind, and put right; the plants at noon are answered',
           [(r['bedId'], r['spot'], r['kind']) for r in kept['leaks'].values() if r['result'] == 'found'] == [('house-a-3', 'door', 'tape')] and [r['answer'] for r in kept['turgor'].values()] == ['flagged'], [heard, kept])
     phone.page.close()

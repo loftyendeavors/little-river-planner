@@ -201,7 +201,7 @@
     }
     if (on.prev && !on.prev.main && !at.main) {
       const r = T.hear({ ...on.prev.q, before: false }, text);
-      if (!fits(r)) return false;
+      if (!fits(r, on.prev.q?.page)) return false;
       on.then = { id: on.prev.id, q: on.prev.q, r };
       if (on.find && r.where) Object.assign(on.find.where, r.where);
       press(does('back'));
@@ -211,18 +211,19 @@
     if (!last?.q) return false;
     const q = { ...last.q, before: false };
     let r = T.hear(q, text);
-    if (last.find && !fits(r)) {     // "no, bed 3", of a problem already put down: the rest of it stands
+    if (last.find && !fits(r, q.page)) {     // "no, bed 3", of a problem already put down: the rest of it stands
       const place = T.hear({ ...q, page: 'where' }, text);
       r = place?.do === 'place' ? { do: 'find', codes: [last.find.code], where: { ...last.find.where, ...place.where } } : null;
-    } else if (last.leak && !fits(r)) {
+    } else if (last.leak && !fits(r, q.page)) {
       const place = T.hear({ ...q, page: 'lwhere' }, text), kind = T.hear({ ...q, page: 'lkind' }, text);
       if (place?.do === 'place' || kind?.do === 'answer') r = { do: 'answer', v: 'found', where: { ...last.leak.where, ...place?.where }, kind: kind?.v || last.leak.kind };
     } else if (last.find && r?.do === 'find') r = { ...r, where: { ...last.find.where, ...r.where } };
-    if (!fits(r)) return false;
+    if (!fits(r, q.page)) return false;
     rewindTo(last, { id: last.id, q: last.q, r });
     return true;
   }
-  const fits = r => r && ['answer', 'find', 'place'].includes(r.do);
+  /** Only what that page itself takes: a problem said there is kept for later, and is no answer to put in place of the one it had. */
+  const fits = (r, page) => r && ['answer', 'find', 'place'].includes(r.do) && !(r.do === 'find' && T.EARLY.includes(page));
   /** Back to one page that was answered: the ones after it keep their answers and are passed over, but not the last, where the house is said back. */
   function skimBut(asked) {
     on.skim = new Set(on.turns.map(x => x.id).filter(id => !asked.includes(id) && id !== at.last));
@@ -282,7 +283,7 @@
         return found(at, r);
       }
     }
-    if (['find', 'which'].includes(r.do) && ['look', 'signs', 'stem', 'mid', 'open', 'soil', 'lowered', 'done'].includes(q.page)) {
+    if (['find', 'which'].includes(r.do) && T.EARLY.includes(q.page)) {
       if (r.do === 'which') return ask({ ...q, between: r.of, where: r.where });
       on.finds.push(...r.codes.map(code => ({ code, where: { ...(q.between ? q.where : {}), ...r.where } })));
       on.q = factsOf(at);
