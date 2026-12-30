@@ -19,7 +19,7 @@
 
   // ── the words, made plain ──
   const FRACTION = { '½': 'half', '¼': 'quarter', '¾': 'three quarters', '1/2': 'half', '1/4': 'quarter', '3/4': 'three quarters', '2/4': 'half' };
-  const PART = /(\d+)?\s*(½|¼|¾|\b[123]\/[24]\b)/g;
+  const PART = /(\b\d{1,2})?\s*(½|¼|¾|\b[123]\/[24]\b)/g;
   /** Small letters and figures only, a pause kept as " , ": "one, thirty" is no hundred and thirty. */
   function plain(text) {
     const t = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’'‘`]/g, '')
@@ -30,7 +30,7 @@
       .replace(/#/g, ' number ').replace(/&/g, ' and ').replace(/-/g, ' ').replace(/[,;:!?]+|\.(?!\d)/g, ' , ').replace(/[^a-z0-9., ]+/g, ' ');
     return figures(t.replace(/\s+/g, ' ').trim()).replace(/(?:^| ),(?: ,)*(?= |$)/g, ' ,').replace(/^[ ,]+|[ ,]+$/g, '');
   }
-  /** Numbers said in words, as figures: "a hundred and thirty", "two fifty", "twenty twenty five". What is not wholly a number is left as it was said. */
+  /** Numbers said in words, as figures: "a hundred and thirty", "two fifty", "twenty twenty five". What is not wholly a number is left as it was said, and '' where it could be two. */
   function figures(text) {
     const w = text.split(' '), out = [];
     const small = x => (/^\d{1,2}$/.test(x) ? Number(x) : ONES.indexOf(x) >= 0 ? ONES.indexOf(x) : TENS.indexOf(x) >= 0 ? (TENS.indexOf(x) + 2) * 10 : -1);
@@ -78,8 +78,10 @@
       if (!big) {
         const next = two(i + k);
         if (next && next[0] >= 10 && n >= 1 && n < 100 && (n < 10 || n === 19 || n === 20)) {     // "two fifty"; "twenty twenty five"
+          const year = n === 19 || n === 20;
           n = n * 100 + next[0];
           k += next[1];
+          if (year && two(i + k)) return '';                    // "twenty twenty twenty five" is 20 of 2025, or 25 of 2020
         } else if (n === 20 && /^(?:oh|o)$/.test(w[i + k] || '') && two(i + k + 1)?.[0] < 10) {
           n = 2000 + two(i + k + 1)[0];
           k += 2;
@@ -186,10 +188,10 @@
     ['grams', /^(\d+(?:\.\d+)?) (?:grams?|g)\b(?: left)?/, m => ({ grams: Number(m[1]) })],
     ['grams', /^(?:half a|a half) gram\b/, () => ({ grams: 0.5 })],
     ['left', new RegExp(`^(?:all|both)(?: of (?:them|the packets))?(?: (?:are|is))?(?: \\d+)? (?:full|unopened|sealed)`), () => ({ all: true })],
-    ['left', /^(\d+|a|the) (?:(?:is|are) )?(?:full|unopened|sealed|whole|new)(?: (?:1|ones?|packets?))?(?: ,)?(?: (?:and|plus))? (?:(?:the )?other (?:one )?(?:is )?|one (?:is )?|an? (?:open )?(?:one )?(?:thats )?)?(three quarters|half|quarter)\b(?: (?:full|left|open|packet|one|of another|of one))*/, m => ({ full: Number(m[1]) || 1, level: LEVEL[m[2]] })],
+    ['left', /^(\d{1,2}|a|the) (?:(?:is|are) )?(?:full|unopened|sealed|whole|new)(?: (?:1|ones?|packets?))?(?: ,)?(?: (?:and|plus))? (?:(?:the )?other (?:one )?(?:is )?|one (?:is )?|an? (?:open )?(?:one )?(?:thats )?)?(three quarters|half|quarter)\b(?: (?:full|left|open|packet|one|of another|of one))*/, m => ({ full: Number(m[1]) || 1, level: LEVEL[m[2]] })],
     ['left', /^(?:full|unopened) and a (three quarters|half|quarter)\b/, m => ({ full: 1, level: LEVEL[m[1]] })],
-    ['left', /^(\d+) and (?:an? )?(three quarters|half|quarter)\b(?: (?:packets?|full|left))*/, m => ({ full: Number(m[1]), level: LEVEL[m[2]] })],
-    ['left', /^(\d+) (?:(?:is|are) )?(?:full|unopened|sealed|whole|new)(?: (?:1|ones?|packets?))?|^(\d+) packets?(?: (?:full|unopened|left))?/, m => ({ full: Number(m[1] ?? m[2]) })],
+    ['left', /^(\d{1,2}) and (?:an? )?(three quarters|half|quarter)\b(?: (?:packets?|full|left))*/, m => ({ full: Number(m[1]), level: LEVEL[m[2]] })],
+    ['left', /^(\d{1,2}) (?:(?:is|are) )?(?:full|unopened|sealed|whole|new)(?: (?:1|ones?|packets?))?|^(\d{1,2}) packets?(?: (?:full|unopened|left))?/, m => ({ full: Number(m[1] ?? m[2]) })],
     ['left', new RegExp(`^(?:about )?(?:a )?(three quarters?|three fourths?|half|one half|quarter|one quarter|a? ?fourth)\\b${LEFT}`), m => ({ level: LEVEL[m[1].trim()] })],
     ['left', new RegExp(`^(?:none left|nothing left|nothing|(?:all |both )?empty|all gone|gone|used up|all used|finished|its out|ran out|run out)\\b`), () => ({ level: 0, all: true })],
     ['left', /^none\b(?: (?:of it|of them|unopened|at all))?/, m => ({ level: 0, ...(/ (?:of it|of them|at all)$/.test(m[0]) ? { all: true } : {}) })],
@@ -284,31 +286,44 @@
   /** Years a packet on the shelf can carry. A number outside them is a number. */
   const onPacket = (year, planYear) => year >= planYear - 15 && year <= planYear + 1;
   const isSaying = got => Object.keys(got).some(k => k !== 'supplier' && k !== 'crop');
-  /** What was said of a packet, as the open question has it: a bare number is a year where the year was asked, and a packet's size where that was. */
-  function tidy(got, q) {
-    const s = { ...got }, bare = s.number != null && !s.seeds && s.level == null && s.full == null;
+  /**
+   * What was said of a packet, as the open question has it: a bare number is a year where the year was asked, a packet's size where that was, and
+   * packets where those were. other: it was said of another packet than the one asked about, and answers nothing.
+   */
+  function tidy(got, q, other) {
+    const s = { ...got }, page = other ? '' : q.page, alone = s.level == null && s.full == null && !s.all, bare = s.number != null && !s.seeds && alone;
     delete s.left;
     if (typeof s.year !== 'number') delete s.year;
     if (typeof s.size !== 'number') delete s.size;
-    if (s.year != null && (q.page === 'size' ? s.number == null : !onPacket(s.year, q.planYear))) {
+    if (s.year != null && (page === 'size' && alone && s.grams == null ? s.number == null && s.size == null : !onPacket(s.year, q.planYear))) {
       if (s.number != null) return null;
       s.number = s.year;
       delete s.year;
     }
-    if (q.page === 'year' && bare) {
+    if (page === 'year' && bare) {
       if (!onPacket(2000 + s.number, q.planYear)) return null;
       s.year = 2000 + s.number;
       delete s.number;
     }
-    if (q.page === 'size' && s.number != null) {
-      if (s.size != null) return null;
+    if (page === 'seeds' && bare && q.row.unit !== 'g') s.seeds = true;
+    if (page === 'size' && s.grams != null && q.row.unit === 'g') {
+      s.number = s.grams;
+      delete s.grams;
+    }
+    if (page === 'size' && s.number != null) {
+      if (s.size != null || (q.row.unit !== 'g' && !Number.isInteger(s.number))) return null;
       s.size = s.number;
       delete s.number;
       delete s.seeds;
     }
-    if (q.page === 'full' && !s.named && s.level === 0 && !s.all && s.full == null) {   // "none", to how many are unopened: the open one is asked next
-      s.full = 0;
-      delete s.level;
+    if (page === 'full') {
+      if (s.level === 0 && !s.all && s.full == null) {   // "none", to how many are unopened: the open one is asked next
+        s.full = 0;
+        delete s.level;
+      } else if (bare && s.number <= Math.max(12, 2 * q.row.packet.packs)) {   // nobody asked for seeds, and a few more than there can be is asked about
+        s.full = s.number;
+        delete s.number;
+      }
     }
     return s;
   }
@@ -364,9 +379,9 @@
       return rows.length && (q.page === 'which' || s.crop) ? { do: 'count', rows, sure: true, named: true, ...s } : null;
     }
     if (best) {
-      const s = tidy({ ...best.rest, named: true }, q);
+      const all = q.rows.filter(r => best.hit.of.some(x => x.name === r.name && x.crop === r.crop)), s = tidy(best.rest, q, !q.row || !all.some(r => r.key === q.row.key));
       if (!s) return null;
-      const all = q.rows.filter(r => best.hit.of.some(x => x.name === r.name && x.crop === r.crop)), rows = narrowed(all, s);
+      const rows = narrowed(all, s);
       return rows.length ? { do: 'count', rows, sure: best.hit.sure, named: true, ...s } : null;
     }
     // the amount is clear and stands after the name: only the name is asked again
@@ -426,6 +441,7 @@
     if ('noYear' in now) delete old.year;
     delete old.near;
     delete old.heavy;
+    if (page === 'open') delete now.all;                // "empty" is said of the open one, and the unopened ones are still there
     return { ...old, ...now };
   }
   /**
@@ -450,7 +466,7 @@
       if (p.unit === 'g') return s.seeds ? { ask: 'grams' } : far(n);
       if (!Number.isInteger(n)) return { ask: 'how' };
       if (!s.seeds && p.packs > 1 && n <= p.packs) return n === p.packs ? { quantity: SL.packetsHold(p, n) } : { ask: 'open', full: n };
-      return !s.seeds && n === 1 ? { ask: 'how' } : far(n);   // "one", over one packet: one seed, or one packet
+      return !s.seeds && n <= 3 ? { ask: 'how' } : far(n);   // "one" is one seed or one packet, and "three" soon the half of "three quarters"
     }
     if (!part && !s.all) return { ask: v.lot && p.packs > 1 ? 'full' : v.lot && !(p.size > 0) ? 'seeds' : 'how' };
     if (!(p.size > 0)) return { ask: v.lot ? 'seeds' : 'size' };
@@ -487,7 +503,7 @@
   const SAID = {
     miss: 'Sorry, I didn’t get that.', wait: 'I’ll wait. Press me to talk.', time: 'Take your time. Press me to talk.', deaf: 'I can’t hear you here. Press the pictures, and I’ll keep up.',
     undone: 'Taken back.', nothing: 'There’s nothing to take back yet.', later: 'That’s no longer the last change. Use Undo.', stop: 'We’ll stop there.', hand: 'Find that one by hand, and go on with the next.',
-    none: 'Say none if it’s empty, or skip.', near: 'The nearest quarter will do.', heavy: 'I can only take a weight in grams.', weight: 'I don’t know what a full one weighs.',
+    none: 'Say none if it’s empty, or skip.', whose: 'If one of them is empty, say its name.', near: 'The nearest quarter will do.', heavy: 'I can only take a weight in grams.', weight: 'I don’t know what a full one weighs.',
     grams: 'That one is kept in grams.', differs: 'The one on the list is another size. Find that one by hand.', order: 'The green key opens it.', unsaved: 'I couldn’t save that. Check the page.', okay: 'Okay.', all: 'That’s all of them.'
   };
   const LINES = {
@@ -507,7 +523,8 @@
       case 'size': return fixed('size' + g, g ? 'Grams in a full one?' : 'Seeds in a full one?', 'None', 'Type a number');
       case 'how': return fixed('how', 'How full is it?', 'None', 'Type a number');
       case 'seeds': return fixed('seeds' + g, g ? 'Grams left?' : 'Seeds left?', 'None', 'Type a number');
-      case 'year': return fixed('year', 'What year?', 'Can’t tell', 'Type a year');
+      case 'year': return q.just ? fixed('year', 'What year?', 'Can’t tell', 'Type a year')
+        : spoken(`${name}, what year?`, `${name}, what year?`, `What year is on the packet of ${name}? You can say can’t tell.`, 'Can’t tell', 'Type a year');
       case 'name': return fixed('name', 'Which packet?', 'Undo', 'Skip');
       case 'maybe': return spoken(`${name}?`, `Did you say ${name}?`, `Was it ${name}? Yes, or no.`, 'No', 'Yes');
       case 'far': return spoken(`${figure(q.quantity, q.row.unit)} left?`, `That’s more than it came with. ${cap(figure(q.quantity, q.row.unit))}?`, `Shall I put down ${figure(q.quantity, q.row.unit)}? Yes, or no.`, 'No', 'Yes');

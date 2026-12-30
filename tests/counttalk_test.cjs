@@ -12,7 +12,7 @@ const rows = [
   row('pink', 'Pink Button', 'Bachelor’s Button', { size: 5600, grams: 28, rate: 200 }), row('red', 'Red Button', 'Bachelor’s Button', { size: 5600 }), row('two', 'Cucumber Snack F1', 'Cucumber', { size: 50, packs: 2 }),
   row('starj', 'Mellow Star', 'Pepper', { size: 250 }, { supplier: johnnys }), row('start', 'Mellow Star', 'Pepper', { size: 100, packs: 5 }, { supplier: territorial }), row('new', 'Cannes Mix II-III', 'Snapdragon', null),
   row('sam', 'Samurai 252', 'Beet', { size: 100 }), row('napa', 'Mini Napa #2', 'Cabbage', { size: 100 }), row('rise', 'Moonrise', 'Marigold', { size: 100 }), row('sun', 'Sunrise', 'Marigold', { size: 100 }),
-  row('oua', 'Ouachita', 'Blackberry', { size: 10 }), row('grams', 'Dara', 'Carrot', { size: 10, unit: 'g' }, { unit: 'g' }), row('bare', 'Polka', 'Raspberry', {}),
+  row('oua', 'Ouachita', 'Blackberry', { size: 10 }), row('grams', 'Dara', 'Carrot', { size: 10, unit: 'g' }, { unit: 'g' }), row('bare', 'Polka', 'Raspberry', {}), row('loose', 'Napoli', 'Carrot', null, { unit: 'g' }),
   row('tide', 'Ember Tide', 'Stock', { size: 100 }), row('frost', 'Ember Frost', 'Stock', { size: 100 })
 ];
 const by = key => rows.find(r => r.key === key), stars = [by('starj'), by('start')];
@@ -51,6 +51,10 @@ const CASES = [
     1,300 seeds = #1300 seeds
     two point five grams = 2.5g
     packet of 250, half = 0.5 of 250
+    2025 1/4 = 0.25 2025
+    2025, full = 1 2025
+    twenty, twenty twenty-five = #20 2025
+    fifty twenty twenty-five = #50 2025
     half, can’t tell = 0.5 no year`],
   ['a figure that can’t be put down is not rounded to one that can', at('row', 'red'), `
     almost empty = near
@@ -68,6 +72,8 @@ const CASES = [
     if Pink Button half = -
     a quarter, 130 = -
     a quarter, half = -
+    Pink Button twenty twenty twenty-five = -
+    a hundred twenty twenty-five = -
     2024, 2025, half = -
     Pink Button half and Red Button none = -
     Pink Button a quarter, no, half = -
@@ -96,15 +102,29 @@ const CASES = [
     twenty twenty-five = 2025
     can’t tell = no year
     2050 = #2050
-    seventy = -`],
+    seventy = -
+    Red Button, 25 = red #25
+    Pink Button, 25 = pink 2025`],
   ['a bare number is the packet where its size was asked', at('size', 'new'), `
     a thousand = of 1000
-    2025 = of 2025`],
+    2025 = of 2025
+    half, 2025 = 0.5 2025
+    Cannes Mix, half, 2025 = new 0.5 2025
+    Cannes Mix, a thousand = new of 1000
+    Red Button, 130 = red #130`],
+  ['a packet kept in grams is as many grams', at('size', 'loose'), `
+    ten grams = of 10
+    2.5 = of 2.5`],
   ['how many are unopened, and then the open one', at('full', 'two'), `
     none = 0 full
     all empty = 0 all
     none of them = 0 all
-    one = #1`],
+    zero = 0 full
+    one = 1 full
+    three = 3 full
+    seventy-five = #75
+    Cucumber Snack, none = two 0 full
+    Red Button, none = red 0`],
   ['one of the two she asked between', at('which', '', { of: stars, by: 'supplier' }), `
     Johnny’s = starj
     the second one = start
@@ -135,7 +155,7 @@ for (const [key, text, want, page] of [
   ['two', 'one full and a half', '75'], ['two', 'both unopened', '100'], ['two', 'half', 'full'], ['two', 'two', '100'], ['two', 'one', 'open'], ['two', 'one full', 'open'], ['two', 'none', '0'],
   ['new', 'a thousand and it’s half', '500 of 1000'], ['new', 'half', 'size'], ['bare', 'half', 'seeds'], ['bare', 'none', '0'],
   ['pink', '9,000', 'far'], ['sam', 'one full and a half', 'far'], ['sam', 'ten grams', 'weight'], ['pink', 'almost full', 'near'], ['pink', 'two ounces', 'heavy'],
-  ['grams', 'four', '4'], ['grams', 'four seeds', 'grams'], ['pink', '1', 'how'], ['pink', '2.5', 'how'], ['pink', 'packet of 250, half', 'differs']
+  ['grams', 'four', '4'], ['grams', 'four seeds', 'grams'], ['pink', '1', 'how'], ['pink', 'three', 'how'], ['pink', 'three seeds', '3'], ['bare', 'three', '3', 'seeds'], ['pink', '2.5', 'how'], ['pink', 'packet of 250, half', 'differs']
 ]) expect(`"${text}" of ${by(key).name}, ${by(key).packet.packs} of ${by(key).packet.size}`, leaves(key, text, page), want);
 
 // ── which of the packets of one name ──
@@ -152,6 +172,9 @@ expect('the open one is joined to the unopened', T.joined('open', { full: 1, yea
 expect('a year told takes back that it can’t be', T.joined('year', { level: 0.5, noYear: true }, { year: 2024 }), { level: 0.5, year: 2024 });
 expect('a year that can’t be told takes back the one before', T.joined('year', { year: 2025 }, { noYear: true }), { noYear: true });
 
+expect('an empty open packet leaves the unopened ones', T.left(by('two'), T.joined('open', { full: 1 }, T.hear(at('open', 'two'), 'it’s empty')), SL), { quantity: 50 });
+expect('three unopened of a lot of two is asked about', T.left(by('two'), T.joined('full', {}, T.hear(at('full', 'two'), 'three')), SL), { ask: 'far', quantity: 150 });
+
 // ── what she says back ──
 const tells = (key, s, after, name = '') => T.tells(by(key), s, { unit: 'seeds', have: 0, onOrder: 0, toSow: 0, ...after }, name).own;
 expect('a packet and its verdict', tells('pink', { level: 0.25, year: 2025 }, { lot: { quantity: 1400 }, short: 0, have: 1400, toSow: 300 }, 'Pink Button'), 'Pink Button, a quarter, twenty twenty-five. Plenty.');
@@ -165,8 +188,8 @@ expect('the sums of a part of it say so', sums(list(3, 9), []), '3 of 9 counted.
 // Every fixed sentence is kept on the phone, so that a count goes on with no signal; and it is written for the ear.
 const stock = new Set(T.stock());
 for (const text of stock) if (!/[.?!]$/.test(text) || /undefined|null|NaN|--|—/.test(text)) fails.push(`"${text}" is no sentence for the ear`);
-for (const page of ['full', 'open', 'size', 'how', 'year', 'seeds', 'name', 'end']) for (const part of Object.values(T.question(at(page, 'pink'))).filter(x => typeof x === 'string' && /[.]$|\?$/.test(x)))
-  if (page !== 'full' && part !== T.question(at(page, 'pink')).title && !stock.has(part)) fails.push(`"${part}" isn’t among the sentences kept on the phone`);
+for (const page of ['full', 'open', 'size', 'how', 'year', 'seeds', 'name', 'end']) for (const part of Object.values(T.question(at(page, 'pink', { just: true }))).filter(x => typeof x === 'string' && /[.]$|\?$/.test(x)))
+  if (page !== 'full' && part !== T.question(at(page, 'pink', { just: true })).title && !stock.has(part)) fails.push(`"${part}" isn’t among the sentences kept on the phone`);
 of += stock.size;
 console.log(JSON.stringify({ passed: of - fails.length, of, failed: fails, finished: true }));
 process.exit(fails.length ? 1 : 0);

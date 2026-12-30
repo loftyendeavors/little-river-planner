@@ -11,6 +11,8 @@
 - "Almost empty", "just under half" and a weight in ounces are asked again, for a quarter picked by her would stand in the stock as if it had been counted.
 - A name alone moves her to that packet and saves nothing.
 - "Can't tell" keeps a year that is already on record.
+- "No, half" corrects the packet just said back. After she has asked anything again it answers her question, and "no, none", which could be either packet's, is asked again.
+- "One", "two" or "three" alone is asked again, as it could be packets, seeds or the start of "three quarters". "Three seeds" is taken.
 - An amount above what the packet came with is asked about first.
 - "Stop" says how the count stands and leaves the microphone shut. "What's short?" says it in the middle, and the count goes on.
 - On a phone held sideways her card stands beside the list instead of under it.

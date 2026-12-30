@@ -224,6 +224,53 @@ def put_right(chrome):
     phone.page.close()
 
 
+def the_packet_meant(chrome):
+    """An amount, a year and a correction stay with the packet they were said of."""
+    def stand(phone, *keys):
+        return [[phone.row(k)['q'], phone.row(k)['year'], phone.row(k)['counted']] for k in keys]
+    phone = Phone(chrome)
+    phone.start()
+    heard = phone.talk('Red Button, a quarter')
+    phone.press('[data-row="pink"] [data-pics] [data-value="0.5"]')
+    heard += [phone.says(), *phone.talk('2025', 'no, three quarters')]
+    check('Of a packet pressed and its year said, "no, three quarters" puts that one right', stand(phone, 'red', 'pink') == [[1400, 2026, True], [4200, 2025, True]], [heard, stand(phone, 'red', 'pink')])
+    phone.page.close()
+    phone = Phone(chrome)
+    phone.start()
+    phone.press('[data-row="pink"] [data-pics] [data-value="0.5"]')
+    heard = [phone.says(), *phone.talk('2025', 'no, three quarters')]
+    check('The same where nothing was said before it', stand(phone, 'pink') == [[4200, 2025, True]], [heard, stand(phone, 'pink')])
+    heard = phone.talk('no, 2024', 'no, none')
+    check('"No, 2024" changes the year alone, and "no, none", which could be either packet, changes nothing', stand(phone, 'pink', 'red') == [[4200, 2024, True], [5600, 2026, False]], [heard, stand(phone, 'pink', 'red')])
+    heard = phone.talk('Red Button, half', 'no, none')
+    check('"No, none" to how many are unopened is said of that packet', stand(phone, 'red', 'two') == [[2800, 2026, True], [100, 2026, False]] and phone.asks() == 'The open one?', [heard, stand(phone, 'red', 'two')])
+    heard = phone.talk('empty')
+    check('An empty open packet with none unopened leaves none', stand(phone, 'two') == [[0, 2026, True]], heard)
+    heard = phone.talk('Mellow Star from Johnny’s, half', 'no, Mellow Star from Territorial')
+    check('The other supplier’s packet is another packet', 'take back' in heard[1].lower(), heard)
+    heard = phone.talk('yes', 'two', 'half')
+    check('It is counted in the place of the first', stand(phone, 'starj', 'start') == [[250, 2026, False], [250, 2026, True]], [heard, stand(phone, 'starj', 'start')])
+    phone.page.close()
+    phone = Phone(chrome)
+    phone.start()
+    heard = phone.talk('Mellow Star, half, 2025', 'Red Button')
+    check('A name in the place of an answer takes nothing with it', stand(phone, 'red') == [[5600, 2026, False]], [heard, stand(phone, 'red')])
+    heard = phone.talk('a quarter', 'what time is it', 'Sorry, half')
+    check('Once she has asked again, "sorry, half" is the answer to what she asked', stand(phone, 'red') == [[1400, 2026, True]], [heard, stand(phone, 'red')])
+    phone.page.close()
+
+
+def an_older_year(chrome):
+    phone = Phone(chrome)
+    phone.page.evaluate(FEW)
+    phone.start()
+    heard = phone.talk('Pink Button, half')
+    first = phone.asks()
+    heard += phone.talk('Red Button, half', 'Cucumber Snack, both unopened', 'Mellow Star from Johnny’s, full', 'Mellow Star from Territorial, none', 'none')
+    check('A year asked right after its packet needs no name, and one asked later says whose it is', first == 'What year?' and phone.asks() == 'Pink Button, what year?' and 'Pink Button, what year?' in heard[-1], [first, phone.asks(), heard])
+    phone.page.close()
+
+
 def by_thumb(chrome):
     """The page and she follow each other."""
     phone = Phone(chrome)
@@ -241,7 +288,22 @@ def by_thumb(chrome):
     phone.press('#countPage [data-look="go"]')
     heard = phone.says()
     check('Over the number pad she is quiet, and goes on once the figure is typed', quiet == [True, 'hidden'] and phone.row('red')['q'] == 90 and heard, [quiet, heard, phone.row('red')])
+    new = next(r for r in phone.page.evaluate(LIST)['rows'] if r['q'] is None and r['toSow'])
+    heard = phone.talk(new['name'] + ', half')
+    phone.page.wait_for_timeout(650)
+    phone.press('[data-hook="guide-yes"]')
+    for c in '250':
+        phone.press(f'.np-pad button:text-is("{c}")')
+    phone.press('#countPage [data-look="go"]')
+    heard.append(phone.says())
+    row = next(r for r in phone.page.evaluate(LIST)['rows'] if r['name'] == new['name'])
+    check('A full packet’s size that is typed goes with the amount that was said', [row['q'], row['size']] == [125, 250], [heard, row])
+    phone.talk('Red Button, 75')
     phone.press('[data-hook="guide-pause"]')
+    phone.press('[data-row="red"] .np-row-head >> nth=0')
+    phone.press('[data-row="red"] .np-box')
+    phone.press('#countPage [aria-label="Back to the list"]')
+    check('Opening the number pad doesn’t end her wait', phone.page.evaluate('document.getElementById("pguide").dataset.mode') == 'paused')
     before = phone.kept()
     phone.page.evaluate("_lines.at(-1).on.heard('Pink Button, none', false)")
     check('While she waits nothing is heard', phone.kept() == before and phone.page.evaluate('_lines.at(-1).off'), phone.kept())
@@ -296,17 +358,40 @@ def every_size(chrome):
         phone.page.close()
 
 
+def asked_first(chrome):
+    """A phone where the microphone has never been allowed."""
+    phone = Phone(chrome)
+    phone.page.evaluate("LRFRiverBar.hearing = async () => 'ask'")
+    phone.press('[data-hook="count-scout"]')
+    phone.page.wait_for_timeout(200)
+    ask = phone.asks()
+    phone.press('[data-row="red"] [data-pics] [data-value="0.5"]')
+    phone.page.wait_for_timeout(650)
+    still = phone.asks()
+    phone.press('[data-hook="guide-yes"]')
+    heard = phone.says()
+    check('A packet pressed while she asks for the microphone leaves that question open, and she goes on after it', ask == still and phone.row('red')['q'] == 2800 and phone.page.evaluate('_lines.length') == 1 and 'can’t hear' not in heard, [ask, still, heard])
+    phone.page.close()
+
+
 def not_for_everybody(chrome):
     phone = Phone(chrome)
-    phone.page.evaluate('LRFApp.crew = true; LRFSeedCount.close(); LRFSeedCount.open()')
-    check('A helper’s phone has no key for her here', phone.page.locator('[data-hook="count-scout"]').count() == 0)
+    keys = phone.page.evaluate("""() => {
+      const key = () => { LRFSeedCount.close(); LRFSeedCount.open(); return document.querySelectorAll('[data-hook="count-scout"]').length; }, was = LRFApp.crew;
+      const own = key();
+      LRFApp.crew = { line: () => null };
+      const helper = key();
+      LRFApp.crew = was;
+      return [own, helper];
+    }""")
+    check('A helper’s phone has no key for her here', keys == [1, 0], keys)
     phone.page.close()
 
 
 with sync_playwright() as pw:
     try:
         browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-        for part in (one_record, unclear, put_right, by_thumb, to_the_end, without_ears, every_size, not_for_everybody):
+        for part in (one_record, unclear, put_right, the_packet_meant, an_older_year, by_thumb, to_the_end, without_ears, every_size, asked_first, not_for_everybody):
             if ONLY and part.__name__ not in ONLY:
                 continue
             try:
