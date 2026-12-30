@@ -1115,7 +1115,8 @@
           take: takeCrew,
           copies: () => root.LRFCrew.copies(),
           ready: () => root.LRFCrew.ready()
-        }
+        },
+        farmday: root.LRFFarmDay
       });
       sync.on(info => { if (statusNow) showStatus(statusNow); emit('sync'); if (info.status === 'in-step') flushSnapshots(); });
       // the photos are counted into what is sent: wait until the ones kept here have been read

@@ -24,6 +24,8 @@ check('words are one plain line, cut where they are too long, and say so', cut.n
 check('fewer days, or a state nobody knows, is no page', throws(() => F.make({ made, days: seven([]).slice(1) })) && throws(() => F.make({ made, days: seven([{ ...job, state: 'maybe' }]) })) && throws(() => F.make({ made, days: seven([{ ...job, state: 'late' }]) })));
 const known = F.make({ made, days: seven([{ ...job, crop: `Lettuce ${'x'.repeat(80)}`, by: '13:00', inside: false }, { ...job, crop: '', by: '', inside: undefined }, { ...job, by: '1 pm', inside: 'House A, set to 62' }]).map((d, i) => ({ ...d, out: ['13:00', 'Dune House at 1', '25:00'][i], stops: ['Dune House'] })) });
 check('its crop, the hour it has to be ready and whether it is under a roof go where they are known, and nothing in their place', JSON.stringify(known.days[0].jobs) === JSON.stringify([{ ...job, crop: `Lettuce ${'x'.repeat(51)}…`, by: '13:00', inside: false }, job, job]), known.days[0].jobs);
+const lasts = F.make({ made, days: seven([{ ...job, due: '2027-08-01' }, { ...job, due: '' }, { ...job, due: 'soon' }, { ...job, state: 'late', since: '2027-07-20', due: '2027-07-20' }]) }).days[0].jobs.map(j => j.due);
+check('a job to do says the last day before it is late, or that it has none', JSON.stringify(lasts) === JSON.stringify(['2027-08-01', '', null, null]), lasts);
 check('of the deliveries of a day only an hour goes', known.days[0].out === '13:00' && known.days.slice(1).every(d => !('out' in d)) && !/Dune/.test(JSON.stringify(known)), known.days);
 finished = true;
 process.exitCode = fail.length ? 1 : 0;

@@ -1,13 +1,17 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The page of the next seven days' jobs, which the widget on the grower's own iPhone reads (docs/design/iphone-widget/round-2). Nothing is sent from here.
+/* The page of the next seven days' jobs, which the widget on the grower's own iPhone reads (docs/design/iphone-widget/round-2). js/sync.js sends it, where the grower has turned it on.
  *
- *   LRFFarmDay.make({ made, days }) -> { v, made, days: [{ day, out?, jobs: [{ name, n, unit, place, state, since?, crop?, by?, inside? }] }] }
+ *   LRFFarmDay.make({ made, days }) -> { v, made, days: [{ day, out?, jobs: [{ name, n, unit, place, state, since?, due?, crop?, by?, inside? }] }] }
  *       made    when it was written, an ISO time
  *       days    today and the six days after it. n: the amount as Today says it. state: 'todo', 'late' (since: the day it was due) or 'done'.
+ *               due: on a job to do that stays on the list until it is done, the last day before it is late, or '' where it is never late. A pick has none: it goes with its day
  *               crop: which it is of, where its name says a variety. by: the hour it has to be ready, 'HH:MM', where the planner knows one.
  *               inside: whether it is under a roof, where that is known
  *       out     the hour the first delivery still to go is due that day, 'HH:MM'. Never whose, or how many there are
  *   LRFFarmDay.read()     -> that page of the plan open here (in the planner only)
+ *   LRFFarmDay.ready()    the kitchens' orders are read again, which are in the order book and not in the plan. Refused where they can't be: no page goes then
+ *   LRFFarmDay.key()      what a page says that does not come from the plan, as a few letters: the orders as last read, the day and the hour
+ *   LRFFarmDay.page()     read(), as the text that is sent
  *   LRFFarmDay.VERSION    one more whenever a page leaves out something the one before it held: the service keeps no older planner's over it
  *
  * What a page holds is named in make() and nowhere else, so whatever else a job carries stays on the farm. Never on it: a price, an order or whose it
@@ -36,7 +40,7 @@
     if (days.length !== DAYS || !days.every(d => DAY.test(d.day))) throw Error('A page of jobs is of seven days.');
     return { v: VERSION, made, days: days.map(d => ({ day: d.day, ...(HOUR.test(d.out) ? { out: d.out } : {}), jobs: d.jobs.map(job => {
       if (!STATES.includes(job.state) || (job.state === 'late' && !DAY.test(job.since))) throw Error('A job is to do, late since a day, or done.');
-      return { name: words(job.name, MOST.name), n: words(job.n, MOST.n), unit: words(job.unit, MOST.unit), place: words(job.place, MOST.place), state: job.state, ...(job.state === 'late' ? { since: job.since } : {}),
+      return { name: words(job.name, MOST.name), n: words(job.n, MOST.n), unit: words(job.unit, MOST.unit), place: words(job.place, MOST.place), state: job.state, ...(job.state === 'late' ? { since: job.since } : {}), ...(job.state === 'todo' && (job.due === '' || DAY.test(job.due)) ? { due: job.due } : {}),
         ...(job.crop ? { crop: words(job.crop, MOST.crop) } : {}), ...(HOUR.test(job.by) ? { by: job.by } : {}), ...(typeof job.inside === 'boolean' ? { inside: job.inside } : {}) };
     }) })) };
   }
@@ -57,7 +61,7 @@
   function planted(t, state, day) {
     const { LRFToday: Today, LRFSowView: Sow, LRFPestSay: Say } = root, [n, unit] = Today.amountOf(t), field = t.half === 'field', beds = field ? Sow.desk.members(t).map(m => m.r.b).filter(Boolean) : [];
     const out = state === 'done' || !field ? '' : Say.keepOut(beds, day);
-    return { name: Today.nameOf(t), n, unit, place: t.id === 'live' ? 'Live trays' : field ? kept(Today.placeOf(t), out) : root.LRFApp.nurseryWord('Nursery'), state, since: t.due, crop: root.LRFTrays.short(t.line.crop.name), inside: field ? roofed(beds.map(b => b.gardenId)) : t.id !== 'harden' };
+    return { name: Today.nameOf(t), n, unit, place: t.id === 'live' ? 'Live trays' : field ? kept(Today.placeOf(t), out) : root.LRFApp.nurseryWord('Nursery'), state, since: t.due, due: t.due, crop: root.LRFTrays.short(t.line.crop.name), inside: field ? roofed(beds.map(b => b.gardenId)) : t.id !== 'harden' };
   }
   /**
    * What a job of a house or a field is called away from the farm: what Today calls it, a job somebody typed in their own words. Two kinds say how a house
@@ -68,7 +72,7 @@
   /** Such a job, with the hours to keep out of its bed, or of any bed of its garden where it names none. */
   function housed(t, day) {
     const { plan, engine: eng } = root.LRFApp.state, bed = t.bedId && eng.bedOf(t.bedId), id = bed ? bed.gardenId : t.gardenId, beds = bed ? [bed] : id ? [{ gardenId: id }, ...plan.beds.filter(b => b.gardenId === id)] : [];
-    return { name: called(t), place: kept(t.place, t.done ? '' : root.LRFPestSay.keepOut(beds, day)), state: t.done ? 'done' : t.late ? 'late' : 'todo', since: t.due, inside: t.kind === 'season' ? true : roofed(id ? [id] : []) };
+    return { name: called(t), place: kept(t.place, t.done ? '' : root.LRFPestSay.keepOut(beds, day)), state: t.done ? 'done' : t.late ? 'late' : 'todo', since: t.due, due: t.due || '', inside: t.kind === 'season' ? true : roofed(id ? [id] : []) };
   }
   /** The hour of the first delivery of a day that has not left the farm: what is picked for that day has to be ready by then. A request still to be answered is no delivery. */
   const first = of => (of ? of.orders.filter(o => ['reserved', 'final'].includes(o.state) && o.time && !o.dispatchedAt).map(o => o.time.from).sort()[0] : undefined);
@@ -89,7 +93,7 @@
     const days = Array.from({ length: DAYS }, (_, i) => {
       const day = E.d2s(E.addDays(E.s2d(today), i)), at = Sow.desk.on(day), cut = picks(day, told);
       const house = at.house.filter(t => !t.tells).map(t => housed(t, day));   // whom to tell of a failed crop is a customer's name
-      const pests = i ? [] : Say.due().map(x => ({ name: x.name, n: x.amount[0] ? root.LRFUI.num(x.amount[0]) : '', unit: x.amount[0] ? x.amount[1] : '', place: x.place, state: x.since ? 'late' : 'todo', since: x.since, inside: roofed(x.gardens || []) }));
+      const pests = i ? [] : Say.due().map(x => ({ name: x.name, n: x.amount[0] ? root.LRFUI.num(x.amount[0]) : '', unit: x.amount[0] ? x.amount[1] : '', place: x.place, state: x.since ? 'late' : 'todo', since: x.since, due: x.id.startsWith('pest:order:') ? '' : day, inside: roofed(x.gardens || []) }));
       // what can't be begun yet, for a spray, never stands first
       const all = [...at.late.map(t => planted(t, 'late', day)), ...cut.filter(x => !x.waits), ...pests, ...at.own.map(t => planted(t, 'todo', day)), ...house, ...cut.filter(x => x.waits), ...at.done.map(t => planted(t, 'done', day))];
       const order = ['late', 'todo', 'done'];
@@ -98,5 +102,29 @@
     return make({ made: new Date().toISOString(), days });
   }
 
-  return { VERSION, DAYS, make, read };
+  // ── for js/sync.js ──
+  const orders = () => (root.LRFOrders && root.LRFOrders.enabled(root.LRFApp) ? root.LRFOrders : null);
+  async function ready() {
+    if (!orders()) return;
+    try {
+      await orders().readBook(root.LRFApp, root.LRFForecast);
+    } catch (_) {
+      throw Error('The restaurants’ orders could not be read, so your iPhone still shows the jobs as they were.');
+    }
+  }
+  let last = { view: null, said: '' };   // the book is a new object each time it is read, and is put into letters once
+  /** With the hour in it a page goes again each hour the planner is open, so its time says how long ago somebody could have changed the plan. */
+  function key() {
+    const view = orders() ? orders().lastBook(root.LRFApp) : null;
+    if (last.view !== view) {
+      const text = JSON.stringify(view && [view.stock, view.orders.map(o => [o.day, o.state, o.time, o.dispatchedAt, o.lines])]);
+      let x = 2166136261;
+      for (let i = 0; i < text.length; i += 1) x = Math.imul(x ^ text.charCodeAt(i), 16777619);
+      last = { view, said: (x >>> 0).toString(36) };
+    }
+    return [VERSION, root.LRFApp.today(), Math.floor(Date.now() / 3600000), last.said].join(' ');
+  }
+  const page = () => JSON.stringify(read());
+
+  return { VERSION, DAYS, make, read, ready, key, page };
 });

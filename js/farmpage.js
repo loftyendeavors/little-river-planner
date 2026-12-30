@@ -120,6 +120,9 @@
     const locked = sync.status === 'signin';
     say(doors.sync.note, locked ? 'Needs the passphrase' : sync.configured ? 'On' : 'Off', locked);
     doors.sync.el.hidden = !sync.supported;
+    const jobs = root.LRFPhoneJobs.word();
+    doors.jobs.el.hidden = !jobs;
+    if (jobs) say(doors.jobs.note, jobs.text, jobs.bad);
     drawNewest();
   }
 
@@ -180,6 +183,7 @@
     };
     doors = {
       sync: door('Devices and sync', 'devices', () => root.LRFBackupUI.openSync(), 'syncBtn', { hook: 'sync-open' }),
+      jobs: door('Jobs on your iPhone', 'phone', () => root.LRFPhoneJobs.open(), 'phoneJobsBtn', { hook: 'phone-jobs-open' }),
       snaps: door('Earlier versions', 'clock', () => root.LRFBackupUI.openSnaps(), 'snapBtn', { hook: 'snaps-open' }),
       copy: door('Take a copy', 'file', openCopy, 'copyBtn', { hook: 'copy-open' }),
       photos: door('Photos', 'photo', () => root.LRFPhotos.open(), 'photosBtn', { hook: 'photos-open' }),

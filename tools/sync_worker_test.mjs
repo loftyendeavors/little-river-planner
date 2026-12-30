@@ -1377,7 +1377,24 @@ for (const wildcard of [true, false, 'throws']) {
   more.days[0] = { day: more.days[0].day, out: '13:00', jobs: more.days[0].jobs };
   r = await sendDay({ ...more, days: more.days.map(d => ({ ...d, stops: ['Dune House'] })) }, plan);
   check('a job\'s crop, its hour and its roof are kept, and of the deliveries only the hour of the first', r.status === 200 && JSON.stringify((await claude(key, CALL)).result.structuredContent) === JSON.stringify(more) && !/Dune/.test(stored()), r);
-  const bad = [page([{ ...pick, state: 'maybe' }]), page([{ ...pick, by: 'when the chef calls' }]), page([{ ...pick, inside: 'House A' }]), page([{ ...pick, crop: 'x'.repeat(61) }]), { ...page([]), days: page([]).days.map(d => ({ ...d, out: '1 pm' })) }, page([{ ...pick, name: '' }]), page([{ ...pick, n: 18 }]), page([{ ...pick, place: 'x'.repeat(401) }]), page([{ ...pick, name: 'two\nlines' }]), page([{ ...basil, since: undefined }]), page([{ ...basil, since: '2027-07-27' }]), page([], { made: 'today' }), page([], { v: 0 }), page('all'),
+  const on = async day => (await claude(key, { ...CALL, params: { ...CALL.params, arguments: { day } } })).result;
+  {
+    const [first, second, third] = more.days.map(d => d.day), job = (name, state, extra = {}) => ({ ...pick, name, state, ...extra }), mixed = { ...more, days: more.days.map((d, i) => ({ day: d.day, jobs: i === 0 ? [job('Sow basil', 'todo', { due: first }), job('Lower the tomatoes', 'todo', { due: '' }), job('Fix the gutter', 'todo', { due: third }), job('Pick chard', 'todo', { by: '13:00' }), job('Weed', 'done')] : i === 1 ? [...Array.from({ length: 30 }, (_, n) => job('Hoe ' + n, 'late', { since: n === 29 ? '2027-07-01' : '2027-07-20' })), job('Plant kale', 'todo'), job('Pick beans', 'todo', { by: '13:00' }), job('Mow', 'done')] : i === 2 ? [job('Prune', 'todo', { due: third }), job('Tie', 'done')] : [] })) };
+    await sendDay(mixed, plan);
+    const [today, next] = (await on(second)).structuredContent.days, names = today.jobs.map(x => x.name);
+    check('asked for a day it gives that day and the next, with what is done counted and not listed', [today, next].map(d => [d.day, d.done, d.late, d.left].join()).join(' ') === `${second},1,31,35 ${third},1,0,1` && !/Weed|Mow|Tie|due/.test(JSON.stringify([today, next])) && next.jobs[0].name === 'Prune', [today, next]);
+    check('of a long list the jobs with an hour stay, then the longest late, and there is room for the others', names.length === 24 && names[0] === 'Pick beans' && names[1] === 'Hoe 29' && names.indexOf('Plant kale') === 11, names);
+    const basil = (await on(second)).structuredContent.days[0], left = (await on(first)).structuredContent.days[0];
+    const of = (d, name) => d.jobs.find(j => j.name === name)?.state;
+    check('what was not done the day before is late once its last day has passed, and is still to do where that is ahead or it has none', basil.late === 31 && of(left, 'Sow basil') === 'todo' && left.late === 0 && ['Lower the tomatoes', 'Fix the gutter'].every(name => of(basil, name) === 'todo'), [basil, left]);
+    const later = (await on(more.days[3].day)).structuredContent.days[0];
+    check('a pick goes with its day', of(left, 'Pick chard') === 'todo' && of(basil, 'Pick chard') === undefined && later.jobs.every(j => !j.by) && later.late === 33 && later.left === 34, later);
+    check('a day before the page is answered with its first', (await on('2020-01-01')).structuredContent.days[0].day === first);
+    check('what is not a day is refused', (await Promise.all(['today', '2027-02-30', 2, null].map(on))).every(x => x.isError === true));
+    await sendDay(more, plan);
+  }
+  check('a planner that asks how the plan stands hears that it is on', (await boss('state')).farmday === true);
+  const bad = [page([{ ...pick, state: 'maybe' }]), page([{ ...pick, by: 'when the chef calls' }]), page([{ ...pick, inside: 'House A' }]), page([{ ...pick, due: 'when Maya is back' }]), page([{ ...pick, crop: 'x'.repeat(61) }]), { ...page([]), days: page([]).days.map(d => ({ ...d, out: '1 pm' })) }, page([{ ...pick, name: '' }]), page([{ ...pick, n: 18 }]), page([{ ...pick, place: 'x'.repeat(401) }]), page([{ ...pick, name: 'two\nlines' }]), page([{ ...basil, since: undefined }]), page([{ ...basil, since: '2027-07-27' }]), page([], { made: 'today' }), page([], { v: 0 }), page('all'),
     { ...page([]), days: page([]).days.slice(1) }, { ...page([]), days: page([]).days.map(d => ({ ...d, day: '2027-07-27' })) }, { ...page([]), days: page([]).days.map((d, i) => (i ? d : { ...d, day: '2027-02-30' })) }, [], 'no page'];
   const taken = [];
   for (const [i, x] of bad.entries()) if ((await sendDay(x, plan)).status !== 400) taken.push(i);
@@ -1414,7 +1431,7 @@ for (const wildcard of [true, false, 'throws']) {
   const noted = await claude(key, { jsonrpc: '2.0', method: 'notifications/initialized' });
   check('its notice is taken and its ping answered', noted.status === 202 && noted.text === '' && JSON.stringify((await claude(key, old('ping', null, 'p-1'))).result) === '{}');
   const { tools } = (await claude(key, old('tools/list'), { headers: { 'mcp-protocol-version': '2025-06-18' } })).result;
-  check('there is one tool, it takes nothing, and it says that it only reads', tools.length === 1 && tools[0].name === 'farm_day' && tools[0].annotations.readOnlyHint === true && tools[0].annotations.destructiveHint === false && Object.keys(tools[0].inputSchema.properties).length === 0, tools);
+  check('there is one tool, it takes a day and nothing else, and it says that it only reads', tools.length === 1 && tools[0].name === 'farm_day' && tools[0].annotations.readOnlyHint === true && tools[0].annotations.destructiveHint === false && Object.keys(tools[0].inputSchema.properties).join() === 'day' && tools[0].inputSchema.additionalProperties === false, tools);
   r = await alone(key, 'server/discover');
   check('a client that says its version each time finds out what is spoken here', r.status === 200 && r.result.supportedVersions[0] === '2026-07-28' && r.result.resultType === 'complete' && r.result.ttlMs > 0 && r.result.cacheScope === 'private', r);
   r = await alone(key, 'tools/call', { name: 'farm_day', arguments: {} });
@@ -1438,7 +1455,7 @@ for (const wildcard of [true, false, 'throws']) {
   const third = (await boss('farmday', 'POST')).key;
   await sendDay(page([pick]), next);
   const off = await boss('farmday', 'DELETE');
-  check('turned off, the page is gone and its key refused at once, and the plan and the sign-in are as they were', off.status === 200 && ![...s.store.keys()].some(k => k.startsWith('farmday/')) && (await claude(third, CALL)).status === 401 && (await boss('farmday')).on === false && (await boss('plan')).text === 'THE PLAN, A PRESS LATER');
+  check('turned off, the page is gone and its key refused at once, and the plan and the sign-in are as they were', off.status === 200 && ![...s.store.keys()].some(k => k.startsWith('farmday/')) && !('farmday' in await boss('state')) && (await claude(third, CALL)).status === 401 && (await boss('farmday')).on === false && (await boss('plan')).text === 'THE PLAN, A PRESS LATER');
   await s.bucket.put('farmday/record', JSON.stringify(page([pick])));
   check('a page left from before is not opened by a new key', (await claude((await boss('farmday', 'POST')).key, CALL)).result.isError === true);
 

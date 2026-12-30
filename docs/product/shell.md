@@ -43,7 +43,9 @@ Kept as drawn December 29, 2026: the day in order, with real photos (`docs/desig
 - **The large size is the day in order:** each job stands where the rain, the light and the van leave room for it.
 - **The job in hand stands over its crop's real photo,** from the planner's photo store. A widget that asks the planner itself may show no photo, so a scheduled Claude task reads the record every hour from 6 am to 6 pm and fills the widget in. A finished job can take that hour to show as done.
 - **Only the grower can read it,** through their own Claude account, with a key that opens this record and nothing else. It can't write.
-- **It is off until the grower turns it on,** on Your farm. Turned off, the record is deleted and the key ends.
+- **It is off until the grower turns it on,** on Your farm, "Jobs on your iPhone". Turned off, the record is deleted and the key ends.
+- **The record goes after each save,** and once an hour while the planner is open, always of the plan the cloud holds. Trouble with sending holds up no saving, and is said on Your farm.
+- **The key is shown once** and kept nowhere in the planner. A new key ends the old one. Changing the passphrase does not end it, and its window says so.
 
 ## Accounts and a guided start
 
