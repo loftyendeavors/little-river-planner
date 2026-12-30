@@ -536,6 +536,8 @@
         nextPlant();
         turned = 0;                                  // a size said is no press made twice
       },
+      /** Scout goes on herself after the third plant, so the key pressed for it a moment ago holds nothing up. */
+      settled: () => { turned = 0; },
       /** Takes the last size out again, and stands at its plant. */
       back() {
         const j = all ? plant : sizes.findLastIndex(Boolean);

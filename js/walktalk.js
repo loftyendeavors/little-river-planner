@@ -328,7 +328,7 @@
     if (!codes.length && !either.length) return null;
     const where = place(said.rest, q, t);
     if (!where) return null;
-    if (either.length) return either.length === 1 && !codes.length ? { do: 'which', of: either[0], where } : null;
+    if (either.length) return either.length === 1 && !codes.length ? { do: 'which', of: either[0], where, adds: ADDS.test(t) } : null;
     return { do: 'find', codes: [...new Set(codes)], where, adds: ADDS.test(t) };
   }
 
@@ -402,6 +402,9 @@
   };
   const yesNo = bare => (YES.test(bare) || SAVE.test(bare) ? only('yes') : NO.test(bare) ? only('no') : null);
 
+  const PLAIN = new Set('its it is theyre they are thats that the them has have been all completely totally entirely now today i think yes yeah'.split(' '));
+  /** The sentence names something, and not what the open question is about. */
+  const isOther = (named, fits) => named.length > 0 && !named.some(fits);
   const GONE = new RegExp('^(?:none|(?:theres |there are |i see )?(?:no more(?: of (?:it|them))?|no (?:signs?|trace)(?: of (?:it|them))?|none(?: of (?:it|them))?)|(?:i )?(?:dont|didnt|cant|couldnt) (?:see|find) (?:it|them|any|one|any of (?:it|them))|' +
     '(?:its |it is |theyre |they are |it |they )?(?:not|isnt|arent|no longer) (?:there|here))(?: (?:any ?more|now|today|at all|left))*$');
   /** What each page takes as its answer, beside the words every page knows: (t, q, bare, p) => the answer, or null; p is t with its pauses. */
@@ -427,7 +430,7 @@
         if (where.beds || where.spots || kind.length || / (?:but|except) /.test(t)) return null;
         return / (?:no (?:\w+ )?leaks?|(?:not|isnt|arent|nothings?|nothing is) (?:\w+ )?leaking|(?:dont|didnt|cant|couldnt|havent) (?:\w+ )?(?:see|seen|find|found|spot|have) (?:\w+ )?(?:one|any|leaks?|leaking|anything)|(?:found|see|saw) (?:nothing|none)) /.test(t) ? only('none') : null;
       }
-      if (NOT.test(t) || OVER.test(t) || / (?:was|were|had|good|fine|dry|ok|okay|clear|clean) /.test(t)) return null;   // a mended one, or "the drip looks good"
+      if (NOT.test(t) || OVER.test(t) || / (?:was|were|had|good|fine|dry|ok|okay|clear|clean) /.test(` ${bare.replace(/^(?:ok|okay)$/, '')} `)) return null;   // a mended one, or "the drip looks good"
       if (YES.test(bare) || / (?:leak|leaks|leaking|spray|spraying|drip|dripping|puddle|found|yes|yeah) /.test(rest) || (where.beds && kind.length === 1)) return { do: 'answer', v: 'found', where, kind: kind.length === 1 ? kind[0] : '' };
       return null;
     },
@@ -436,13 +439,16 @@
       const kind = phrases(t, KIND_AS).out;
       return kind.length === 1 && !NOT.test(t) ? only(kind[0]) : null;
     },
-    mid: t => oneOf('mid', t.replace(/ (?:by|at|in the) (?:noon|evening|night|morning) /, ' ')),
+    mid: (t, q) => (q.crop && isOther(phrases(t, CROP_AS).out, k => k === q.crop) ? null : oneOf('mid', t.replace(/ (?:by|at|in the) (?:noon|evening|night|morning) /, ' '))),
     soil: t => (NOT.test(t) ? null : oneOf('soil', t)),
     open(t, q, bare) {
+      const what = q.what && clean(q.what);
+      if (what && isOther(phrases(t, PROBLEM_AS).out, k => PROBLEM_AS[k].some(p => what.includes(` ${p} `)))) return null;
       if (GONE.test(bare)) return only('gone');
       // "more" of a problem is worse and "less" is better, where nothing takes it back
       const got = oneOf('open', t.replace(/ more or less | than (?:last week|last monday|before) /g, ' ').replace(/ more /, ' worse ').replace(/ less /, ' better '));
-      return got?.v === 'gone' && / (?:some|most|mostly|half|part|partly|quite|about|but|except) /.test(t) ? null : got;   // gone closes it for good
+      // gone closes it for good, so nothing may stand beside it: "pretty much gone" is not gone
+      return got?.v === 'gone' && phrases(phrases(t, ONE_OF.open).rest, PROBLEM_AS).rest.split(' ').some(w => w && w !== '#' && !PLAIN.has(w)) ? null : got;
     },
     new(t, q, bare, p) {
       if (NONE.test(bare)) return only('none');
@@ -461,6 +467,7 @@
     },
     where: (t, q, bare, p) => findOnly(t, q, bare, p) || placeOf(t, q, bare, p),
     lowered(t, q, bare) {
+      if (phrases(t, PROBLEM_AS).out.length) return null;   // "whitefly in bed 1" names a bed, and no rows that were lowered
       if (/^(?:only some|some|some of them|some rows|just some|part|partly|only some rows|not all|not all of them)$/.test(bare)) return only('some');
       const but = / (?:but|except) /.test(t), rows = / beds? | rows? | left | right /.test(t) || but ? rowsIn(t, q) : null;
       if (rows) return NOT.test(t) ? null : { do: 'answer', v: 'rows', rows };
@@ -468,6 +475,7 @@
       return yesNo(bare);
     },
     lowrows(t, q, bare) {
+      if (phrases(t, PROBLEM_AS).out.length) return null;
       if (/^(?:none|no|nothing)$/.test(bare)) return only('none');
       const rows = NOT.test(t) ? null : rowsIn(t, q);
       return rows ? { do: 'answer', v: 'rows', rows } : null;
@@ -523,7 +531,7 @@
   };
   /** The whole house said back: a yes or a save keeps it, and a crop with another word changes that crop. */
   function readReview(t, q, bare, p) {
-    if (SAVE.test(bare) || YES.test(bare)) return only('yes');
+    if (SAVE.test(bare) || (YES.test(bare) && !q.change)) return only('yes');   // "What should I change?" is no question for a yes
     if (NO.test(bare)) return only('no');
     return phrases(t, CROP_AS, q.crops || []).out.length ? readLook(t, q, bare, p) : null;
   }
@@ -543,7 +551,7 @@
   /** The pages that keep a problem for later: it is no answer to them. */
   const EARLY = ['look', 'signs', 'stem', 'mid', 'open', 'soil', 'lowered', 'done', 'review', 'also'];
   /** This page's own "no": it answers the open question, and puts nothing right. */
-  const isNo = r => r?.do === 'answer' && (['no', 'none', 'didnt'].includes(r.v) || (Array.isArray(r.v) && !r.v.length));
+  const isNo = r => r?.do === 'answer' && (['no', 'none'].includes(r.v) || (Array.isArray(r.v) && !r.v.length));
   const opensNo = (page, bare) => Object.values(ONE_OF[page] || {}).flat().some(as => as.startsWith('no ') && (bare + ' ').startsWith(as + ' '));
   /** What was said from its nth word on, with its pauses. */
   function fromWord(p, n) {
@@ -585,7 +593,8 @@
       const plain = hear({ ...q, before: false }, bare.replace(/^(?:no|nope) /, ''));
       if (plain?.do === 'answer') return plain;
     }
-    if (after && !NO_THING.test(p) && !isNo(mine) && !NONE.test(bare) && !UNSURE.test(bare) && !STRANGE.test(bare) && !opensNo(q.page, bare)) {
+    const didnt = q.page === 'worked' && mine?.v === 'didnt' && READ.worked(` ${after} `)?.v === 'didnt';   // "no, it didn't", and not "no, balanced"
+    if (after && !didnt && !NO_THING.test(p) && !isNo(mine) && !NONE.test(bare) && !UNSURE.test(bare) && !STRANGE.test(bare) && !opensNo(q.page, bare)) {
       if (YES.test(after)) return /^no/.test(bare) ? null : hear({ ...q, before: false }, after);
       if (NO.test(after) || NONE.test(after)) return hear({ ...q, before: false }, after);   // "actually, no" is to the question that is open
       return { do: 'fix', text: fromWord(p, t.slice(0, t.indexOf(bare) + fix[0].length).trim().split(' ').length), sure: / (?:said|meant?|make|change) /.test(` ${fix[0]} `), mine };
@@ -713,7 +722,7 @@
     miss: 'Sorry, I didn’t get that.', wait: 'I’ll wait. Press me to talk, or press an answer.', time: 'Take your time. Press me when you’re ready.', deaf: 'I can’t hear you here, so press the answers. I’ll keep asking.', stop: 'We’ll stop there.', saved: 'Saved.',
     back: 'Okay, back one.', skip: 'No stems, then.', scratch: 'I’ve taken that back.', nothing: 'There’s nothing to take back yet.', needs: 'That one needs an answer first.', unsaved: 'That isn’t saved yet. Look at the page.', later: 'Got it. I’ll put that down with the problems.',
     photo: 'I’ll need a photo for that.', unknown: 'I don’t know that one here.', change: 'What should I change? Say a crop and its word, or go back.', twice: 'Two valves water that bed. Press the one that leaks.', far: 'That’s a long way from the last one. Say it once more.', offer: 'Press the rows you did.',
-    noBed: 'That bed isn’t in this house.', hands: 'Press what you need.', own: 'Going in needs a press.'
+    noBed: 'That bed isn’t in this house.', dryBed: 'No valve here waters that bed.', noValve: 'I can’t put down a leak here. No valve waters these beds yet.', hands: 'Press what you need.', own: 'Going in needs a press.'
   };
 
   const STEM_SIZES = Array.from({ length: 33 }, (_, i) => 4 + i / 2);

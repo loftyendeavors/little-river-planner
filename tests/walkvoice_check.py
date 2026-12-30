@@ -215,11 +215,15 @@ def by_thumb(phone, steps):
     phone.page.wait_for_timeout(100)
 
 
+house_b = []                                 # what she says all through House B, when nothing was put right before it
+
+
 def two_houses(chrome):
     said, pressed = Phone(chrome), Phone(chrome)
     said.house(A)
     first = said.start()
     heard = said.talk(*SAID_A, *SAID_B)
+    house_b.extend(heard[len(SAID_A):])
     said.shot('end')
     pressed.house(A)
     by_thumb(pressed, PRESSED_A + PRESSED_B)
@@ -293,13 +297,48 @@ def nothing_unsaid(chrome):
     finds = lambda: sorted((x['code'], [(s['bedId'], s['spot']) for s in x['places']]) for x in record()['problems'])
     two = [('aphids', [('house-a-3', 'door')]), ('thrips', [('house-a-2', 'door')])]
     check('A second problem is put down beside the first', finds() == two, [heard, record()])
-    row = phone.talk('next')[0]
+    heard = phone.talk('No, the aphids are in bed 4')
+    two[0] = ('aphids', [('house-a-4', 'door')])
+    check('A problem named again with another bed is put right, and not in both beds', finds() == two, [heard, record()])
+    heard = phone.talk('blisters', 'There’s gray mold too', 'the stems', 'a few', 'bed 1', 'south', 'a few', 'bed 1', 'south', 'nothing')
+    two = sorted([*two, ('edema', [('house-a-1', 'door')]), ('grayMold', [('house-a-1', 'door')])])
+    check('A second problem said while the first is being put down waits for it', finds() == two and phone.at() == 'lowered', [heard, record()])
+    heard = phone.talk('whitefly in bed 1', 'a few', 'south', 'nothing')
+    two = [*two, ('whitefly', [('house-a-1', 'door')])]
+    check('A problem said after the problems’ page is put down at once, and the walk comes back', finds() == two and phone.at() == 'lowered', [heard, record()])
+    phone.press(NEXT)
+    phone.says()
+    row = phone.talk('scratch that', 'next')[1]
     check('"Next" does not lower the rows', 'needs an answer' in row and phone.at() == 'lowered', row)
     phone.talk('yes')
     heard = phone.talk('cherries lean', 'none')
     check('A crop changed at the end brings the week’s move up again', 'No move' in heard[1] and heard[1].endswith('Shall I save it?'), heard)
     heard = phone.talk('yes', 'scratch that')
     check('A save that was taken back is said again, and waits for its own yes', heard[0].startswith('House A is done') and 'The cherries are lean' in heard[1] and heard[1].endswith('Shall I save it?') and 'finish' not in record()['pages'], heard)
+    heard = phone.talk('yes', *SAID_B)
+    check('House B is asked about whole after House A was put right', heard[1:] == house_b, [heard, house_b])
+    phone.page.close()
+    phone = Phone(chrome)
+    phone.house(A)
+    by_thumb(phone, [NEXT, NEXT, word('better'), NEXT, NEXT])
+    heard = [phone.at(), phone.start(), *phone.talk('thrips in bed 2', 'a few', 'south', 'nothing')]
+    check('A problem is put down as well where she came along after the problems’ page', heard[0] == 'lowered' and phone.at() == 'lowered' and [x['code'] for x in phone.record()[A]['problems']] == ['thrips'], heard)
+    heard = phone.talk('thrips in bed 3, south, a few', 'nothing', 'No, the thrips are in bed 4')
+    places = [(s['bedId'], s['spot']) for x in phone.record()[A]['problems'] for s in x['places']]
+    check('Only the last place of a problem is put right', sorted(places) == [('house-a-2', 'door'), ('house-a-4', 'door')], [heard, places])
+    heard = phone.talk('a leak in bed 3')
+    check('Where no valve waters a bed she says so, and goes on', 'No valve waters these beds yet' in heard[0] and phone.at() == 'new', heard)
+    phone.page.close()
+
+
+def by_thumb_beside_her(chrome):
+    phone = Phone(chrome)
+    phone.house(A)
+    phone.start()
+    phone.talk('lush', 'none', '12', '13')
+    phone.press(NEXT)                        # the third stem, by thumb
+    middle = phone.says()
+    check('The third stem pressed by thumb is said back, and she goes on', middle.startswith('The middle one is'), middle)
     phone.page.close()
 
 
@@ -333,7 +372,7 @@ def the_rest(chrome):
     phone.page.close()
     phone = Phone(chrome, day='2027-05-13', before=LEAKING)
     phone.house(A)
-    heard = [phone.start(), *phone.talk('lush', 'none', 'Actually, I see aphids', 'skip', 'balanced', 'No, aphids here', 'a leak in bed 2 by the door, the tape', 'no, bed 3', 'Actually, I see mites in bed 2', 'flagged')]
+    heard = [phone.start(), *phone.talk('lush', 'none', 'Actually, I see aphids', 'skip', 'balanced', 'No, aphids here', 'a leak in bed 2 by the door, the tape', 'no, bed 3', 'Actually, I see mites in bed 2', 'Actually, there’s another leak in bed 2', 'flagged')]
     kept = phone.record()[A]
     check('A problem said after "actually" or "no" leaves the answer before it as it was, and comes up where problems are put down',
           {r['headScale'] for r in kept['plants'].values()} == {0, 1} and 'aphids' in heard[-1].lower() and not any('undefined' in x for x in heard), [heard, kept])
@@ -354,7 +393,7 @@ def the_rest(chrome):
 with sync_playwright() as pw:
     try:
         browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
-        for part in (two_houses, every_page, nothing_unsaid, small_and_quiet, the_rest):
+        for part in (two_houses, every_page, nothing_unsaid, by_thumb_beside_her, small_and_quiet, the_rest):
             try:
                 part(browser)
             except Exception as err:      # one part that stops is told by name, and the others still run
