@@ -12,7 +12,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, E = root.LRFEngine, F = root.LRFForecast, P = root.LRFParts, H = root.LRFHarvestDay, Sheet = root.LRFHarvestPage;
-  const { h, add, num, toast, answerHere } = root.LRFUI, Desk = () => root.LRFSowView.desk;
+  const { h, add, num, toast, answerHere, own, named, units } = root.LRFUI, Desk = () => root.LRFSowView.desk;
   const SAYS = 900;     // milliseconds the pressed key says that it is saved, in which no press counts: a wet glove presses twice
   const DEAF = 500;     // milliseconds in which a page that has just come up doesn't hear a press: it may be the second of one meant for the page before
   const LIT = 120000;   // how long the screen is kept on after the last press, in milliseconds
@@ -55,7 +55,7 @@
     const L = root.LRFToday, eng = App.state.engine, beds = [...new Map(Desk().members(t).map(m => [m.r.b.id, m.r.b])).values()], gardens = new Set(beds.map(b => b.gardenId)), garden = t.half === 'nursery' ? null : eng.gardenOf(beds[0]);
     const one = garden && gardens.size === 1, kind = eng.isTower(beds[0]) ? 'Tower' : eng.isSoilBed(beds[0]) ? 'Bed' : '', [n, unit] = L.amountOf(t), out = root.LRFPestSay.keepOut(beds, App.today());
     const how = Desk().handling(t).filter(Boolean).join(', ').replace(/(\d)–(\d)/g, '$1 to $2').replace(/ · /g, ', '), crop = t.line.variety && t.id !== 'out' ? root.LRFTrays.short(t.line.crop.name) : '';
-    return { key: `task:${t.key}`, name: L.nameOf(t), garden: t.half === 'nursery' ? 'Nursery' : one ? garden.name : 'Several gardens', id: one ? garden.id : '', beds: one ? inBeds(kind, H.numbers(beds)) : L.placeOf(t), n, unit, done: !isOpen(t), hot: out && `${upper(out)}.`, note: [crop, ...how.split(', ')].filter(x => x && x !== `${n} ${unit}`).join(', '),
+    return { key: `task:${t.key}`, name: L.nameOf(t), variety: t.line.variety ? t.line.name : '', garden: t.half === 'nursery' ? 'Nursery' : one ? garden.name : 'Several gardens', id: one ? garden.id : '', beds: one ? inBeds(kind, H.numbers(beds)) : L.placeOf(t), n, unit, done: !isOpen(t), hot: out && `${upper(out)}.`, note: [crop, ...how.split(', ')].filter(x => x && x !== `${n} ${unit}`).join(', '),
       run: () => Desk().record([t.key], { date: App.today() }), back: () => Desk().takeBack([t.key]) };
   }
   const farmJob = t => ({ key: `farm:${t.id}`, name: t.text, garden: t.place || 'The farm', id: t.gardenId || '', beds: '', n: '', unit: '', done: !!t.done, hot: keepOutOf(t.gardenId), note: t.late ? `${num(t.late)} ${t.late === 1 ? 'day' : 'days'} late` : '', run: () => Desk().tickFarm(t), back: () => Desk().tickFarm(t) });
@@ -209,13 +209,13 @@
   const plain = (words, press, dataset) => h('button', { type: 'button', onclick: press, dataset }, words);
   const slab = (words, press, more) => h('button.np-out-slab', { type: 'button', onclick: e => press(e.currentTarget), dataset: { hook: 'out-go' }, ...more }, words);
   const closeKey = () => plain('Close', close, { hook: 'out-close' });
-  const listKey = () => h('button', { type: 'button', dataset: { hook: 'out-list' }, onclick: () => show('list') }, P.icon('list'), h('span.np-out-tally', told()));
+  const listKey = () => h('button', { type: 'button', dataset: { hook: 'out-list' }, onclick: () => show('list') }, P.icon('list'), h('span.np-out-tally', { dataset: { own: 'true' } }, told()));
   const backKey = (words, back) => h('button', { type: 'button', 'aria-label': `Back to ${words}`, dataset: { hook: 'out-back' }, onclick: back }, P.icon('left'), words);
   function band(first) {
     const off = root.navigator.onLine === false;
     return h('header.np-out-band', h('div', first, closeKey()), h('div.np-out-gone', { 'aria-hidden': 'true' }, h('i', { style: { width: gone() } })), off ? h('p', { role: 'status', dataset: { hook: 'out-signal' } }, `No signal. ${num(kept())} kept on this phone.`) : null);
   }
-  const why = j => j.held || ui.why || j.hot, head = j => [h('h1', j.name), h('h2', [j.garden, j.beds].filter(Boolean).join(', ')), why(j) ? h('p', { role: 'status', dataset: { hot: '', hook: 'out-why' } }, why(j)) : null];
+  const why = j => j.held || ui.why || j.hot, head = j => [h('h1', named(j.name, [j.variety])), h('h2', own(j.garden, '', j.beds && `, ${j.beds}`)), why(j) ? h('p', { role: 'status', dataset: { hot: '', hook: 'out-why' } }, why(j)) : null];
   const second = (...keys) => h('div.np-out-second', keys);
   const undoKey = () => {
     const { last } = ui;
@@ -262,13 +262,13 @@
         undo();
         if (last && !ui.last && !ui.why) show('pad', { typed });
       };
-      return [band(ui.last && ui.last.stands() ? backKey(name, again) : listKey()), h('div.np-out-job.np-out-ask', h('h1', `${miss} ${unitOf(x, x.need)} short`), h('p', `You picked ${had} of ${num(x.total, 3)}.`)), second(plain(`Pick ${miss} more`, () => show('one', { typed: '' }), { hook: 'out-more' })), slab(`Leave at ${had}`, key => leave(key))];
+      return [band(ui.last && ui.last.stands() ? backKey(name, again) : listKey()), h('div.np-out-job.np-out-ask', h('h1', units(`${miss} ${unitOf(x, x.need)} short`)), h('p', `You picked ${had} of ${num(x.total, 3)}.`)), second(plain(`Pick ${miss} more`, () => show('one', { typed: '' }), { hook: 'out-more' })), slab(`Leave at ${had}`, key => leave(key))];
     },
     list() {
       const tab = (id, words) => h('button', { type: 'button', 'aria-pressed': String(ui.tab === id), dataset: { tab: id }, onclick: () => show('list', { tab: id, at: '', last: null }) }, `${words} ${num(open(id).length)}`), rows = [];
       let garden = null;
       for (const j of set()) {
-        if (j.garden !== garden) rows.push(h('h3', garden = j.garden));
+        if (j.garden !== garden) rows.push(h('h3', { dataset: { own: 'true' } }, garden = j.garden));
         rows.push(h('button', { type: 'button', dataset: { line: j.key, done: String(j.done) }, onclick: () => show('one', { at: j.key }) }, h('span', h('b', j.name), h('small', upper(j.beds) || (ui.tab === 'job' ? j.note : ''))),
           j.done ? P.icon('tick') : j.held ? h('small.np-out-n', { dataset: { hot: '' } }, j.brief) : j.n ? h('span.np-out-n', h('b', `${ui.tab === 'pick' && !j.sure ? 'About ' : ''}${typeof j.n === 'number' ? num(j.n, 3) : j.n}`), h('small', j.unit)) : null));
       }

@@ -8,6 +8,8 @@ usage: python3 -I outdoors_check.py <app-dir> <shots-dir>     env: WIDTH=390
 import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import as_typed
 target, shots, WIDTH = Path(sys.argv[1]), Path(sys.argv[2]), int(os.environ.get("WIDTH", "390"))
 shots.mkdir(parents=True, exist_ok=True)
 DAY = "2027-06-14"
@@ -143,7 +145,7 @@ def run(page):
     check("nor has a helper's phone", before == 1 and own is None, [before, own])
 
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
+    b = as_typed(p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"]))
     page = b.new_context(viewport={"width": WIDTH, "height": 844 if WIDTH > 350 else 568}, has_touch=True).new_page()
     page.set_default_timeout(8000); page.on("pageerror", lambda e: errors.append(str(e))); page.add_init_script(LIT)
     page.clock.install(time=f"{DAY}T14:00:00Z"); page.context.route(lambda u: not u.startswith("http://127.0.0.1"), lambda r: r.abort())

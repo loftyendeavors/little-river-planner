@@ -85,6 +85,9 @@
 .np-out .np-out-list svg { width: 48px; height: 48px; margin: 0 -6px 0 auto; color: var(--out-go); stroke-width: 3; }
 .np-out .np-out-list button:active :is(svg, small) { color: inherit; }
 
+/* a capital on every word of a key, as on every other page (css/app.css); a line of the list is a key that holds sentences, and has none */
+@media screen { @layer capitals { .np-out :is(.np-out-band, .np-out-second) button, .np-out-slab { text-transform: capitalize; } } }
+
 /* the way in, on Today and Harvest */
 .np-out-way { flex: none; display: flex; align-items: center; gap: var(--np-space-12); width: 100%; height: 56px; padding: 0 var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: #0a2b36; color: #fcfdfa; font: 600 var(--np-type-20)/24px var(--np-face); }
 .np-out-way svg { width: 28px; height: 28px; }
