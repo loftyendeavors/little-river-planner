@@ -47,13 +47,13 @@
     if (p.liveTray) return 'tray';
     if ((eng.failedOn && eng.failedOn(p)) || (p.workflow && p.workflow.outcome === 'failed')) return 'failed';
     const s = SL.sowing(eng, p);
-    if (s && s.sown) return 'sown';
+    if (s && (s.sown || s.begun)) return 'sown';   // sown to a row is seed in as well
     return eng.pinned(p) ? 'own-days' : 'swap';
   }
   /** The first day the seed or the plants went in, for the line that says a planting is left as it is (SeedLib's sowing kinds). */
   const IN_KINDS = ['sow', 'potup', 'harden', 'field', 'move', 'harvest', 'flip'];
   function doneOn(p) {
-    const days = IN_KINDS.map(k => SL.doneDate(p, k)).filter(Boolean).sort();
+    const days = [...IN_KINDS.map(k => SL.doneDate(p, k)), ...E.partsSown(p).map(x => x.date)].filter(Boolean).sort();
     return days.length ? days[0] : null;
   }
 

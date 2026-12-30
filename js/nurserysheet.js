@@ -39,7 +39,7 @@
       empty(p.from - 1);
       bands.push({ part: p, tone: i, from: p.from, to: p.to, name: p.name, rows: W.rowsWord(p), each: each ? num(each, 1) : '', state: p.state,
         crop: crops.length > 1 ? T.short(p.crop) : '', seeds: W.partSeeds(p, job), skipped: p.partial && p.skippedAmount > 0 ? `${num(share(p.skippedAmount))} skipped` : '',
-        figure: Desk().amountText(share(p.partial && W.isOpen(job) ? p.openAmount : p.amount), p.unit).replace(/ seeds?$/, ''),
+        figure: Desk().amountText(share(p.partial && p.state === 'open' ? p.openAmount : p.amount), p.unit).replace(/ seeds?$/, ''),
         runs: [p.before ? `carries on from ${word} ${num(x.at - 1)}` : '', (x.end || p).after ? `goes on in ${word} ${num(x.at + (x.more || 1))}` : ''].filter(Boolean),
         hand: W.isOpen(job) && seed ? W.shortSays(seed, stock) : '' });
       next = p.to + 1;
@@ -49,7 +49,7 @@
   }
   /** Three or more full trays of one variety, one after another, stand as one drawing with a small tray to tick for each. */
   function alike(trays) {
-    const out = [], full = x => x.t.parts.length === 1 && x.t.emptyFrom === null;
+    const out = [], full = x => x.t.parts.length === 1 && x.t.emptyFrom === null && !x.t.parts[0].line.rowsIn;   // one stopped part-way has trays that differ
     for (const x of trays) {
       const run = out[out.length - 1];
       if (run && full(x) && full(run[0]) && run[0].t.parts[0].key === x.t.parts[0].key) run.push(x); else out.push([x]);

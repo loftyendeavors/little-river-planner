@@ -143,8 +143,14 @@
       line.skipped = !open.length && !done.length && left.length ? left.sort().pop() : null;   // the day it was skipped on, when nothing of it was sown
       line.delayedFrom = open.map(m => { const put = Week.delayOf(m.p, m.s.kind); return put && put.to === line.date ? put.from : null; }).filter(Boolean).sort()[0] || null;
       line.doneOn = done.length ? done.map(m => m.s.done).sort().pop() : null;
-      line.openAmount = round6(open.reduce((n, m) => n + (m.s.amount || 0), 0));
-      line.doneAmount = round6(closed.reduce((n, m) => n + (m.s.amount || 0), 0));
+      // stopped part-way in its trays: the seed that is in, and the rows it fills. In the trays it is a sowing of the day it was begun on.
+      line.part = round6(open.reduce((n, m) => n + (m.s.part || 0), 0));
+      line.begun = line.part > 0;
+      line.partDay = open.flatMap(m => eng.partsSown(m.p).map(x => x.date)).sort().pop() || null;   // the last day some of it went in
+      line.trayDay = [...done, ...open].map(m => eng.trayDay(m.p) || m.s.done).filter(Boolean).sort().pop() || null;
+      line.openAmount = round6(Math.max(0, open.reduce((n, m) => n + (m.s.amount || 0), 0) - line.part));
+      line.doneAmount = round6(closed.reduce((n, m) => n + (m.s.amount || 0), 0) + line.part);
+      line.rowsIn = line.begun && line.state === 'open' && line.batch && line.batch.rowsSown > 1 ? Math.min(line.batch.rowsSown - 1, Math.max(1, Math.round(line.batch.rowsSown * line.part / line.amount))) : 0;
       line.skippedAmount = round6(skipped.reduce((n, m) => n + (m.s.amount || 0), 0));
       line.estimate = round6(open.reduce((n, m) => n + (m.s.estimate || 0), 0));
       line.openCells = open.reduce((n, m) => n + (m.r.cells || 0), 0);
@@ -168,10 +174,10 @@
     }
     let splitAny = false;
     for (const [g, gLines] of byG) {
-      const doneLines = gLines.filter(l => l.doneOn);
-      const openLines = gLines.filter(l => !l.doneOn && (l.state === 'open' || l.state === 'part'));
+      const doneLines = gLines.filter(l => l.trayDay);
+      const openLines = gLines.filter(l => !l.trayDay && (l.state === 'open' || l.state === 'part'));
       if (!doneLines.length || !openLines.length || !now) continue;
-      const doneDay = doneLines.map(l => l.doneOn).sort()[0];
+      const doneDay = doneLines.map(l => l.trayDay).sort()[0];
       if (!(now > doneDay)) continue;
       splitAny = true;
       if (openLines.length === 1) {
@@ -358,7 +364,7 @@
     return [amountText(whole(line.plants), line.stock ? line.stock.unit : 'plants'), [beds ? plural(beds, 'bed') : '', towers && v.towers ? plural(towers, 'tower') : '', line.containers && v.crates ? plural(line.containers, 'container') : ''].filter(Boolean).join(' · ')];
   }
   /** How much a line is to handle, said as its row says it. */
-  const handling = line => (line.section ? jobHow(line) : [howText(line), howNote(line), line.state === 'part' && line.openAmount > 0 ? `${amountText(line.openAmount, line.unit)} left` : '']).filter(Boolean).join(' · ');
+  const handling = line => (line.section ? jobHow(line) : [howText(line), howNote(line), (line.state === 'part' || line.begun) && line.openAmount > 0 ? `${amountText(line.openAmount, line.unit)} left` : '']).filter(Boolean).join(' · ');
   /** Where the work is, or what it is for. */
   function jobWhere(line) {
     if (line.section === 'out') return [outPlace(line), outNext(line)].filter(Boolean).join(' · ');
@@ -437,11 +443,33 @@
    * names them (setKey), and it stands only while every one of them is still open.
    */
   const setKey = keys => (keys.length === 1 ? keys[0] : 'set:' + JSON.stringify(keys));
-  function several(keys) {
-    const list = keys.map(k => tasks().find(t => t.key === k));
+  /** How many rows a sowing can be stopped among: those it takes of its trays, where they are sown by the seed and none of it is recorded apart. Else 0. */
+  function rowsToStop(t) {
+    const l = t.line, rows = t.sow && l.state === 'open' && l.unit === 'seeds' && l.stockUnit === 'seeds' && root.LRFTrayMap.gridOf(l) ? l.batch.rowsSown : 0;
+    return !App.crew && root.LRFTrayMap.inTrays(l) && rows > 1 && l.amount >= rows ? rows : 0;
+  }
+  /** The seed in the first `rows` rows of a sowing, of all it takes. */
+  const seedsTo = (l, rows) => Math.round(l.amount * rows / l.batch.rowsSown);
+  /**
+   * A sowing answered as stopped part-way: `rows` of its rows are sown, counted from its first. The same task, but its items record only
+   * the seed not yet in up to there, shared over its plantings by what each still takes; `stopped` says it in words.
+   */
+  function stoppedAt(t, rows) {
+    const l = t.line, all = rowsToStop(t), to = seedsTo(l, rows), quantity = Math.min(to - l.part, l.estimate);
+    if (!(rows < all) || !(quantity > 0)) return t;
+    const shares = SL.shareAmount(quantity, l.open.map(m => m.s.estimate), l.stockUnit);
+    return { ...t, stopped: `${num(to)} of ${amountText(l.amount, l.unit)} sown`, items: () => l.open.map((m, i) => ({ id: m.p.id, kind: m.s.kind, part: true, quantity: shares[i] })) };
+  }
+  /** The job of a key as it is answered: `part` { key, rows } says that one sowing among them was stopped part-way. */
+  const jobOf = (key, part) => {
+    const t = part && String(key).startsWith('set:') ? several(JSON.parse(key.slice(4)), part) : byKey(key);
+    return t && part && t.key === part.key && isOpen(t) ? stoppedAt(t, part.rows) : t;
+  };
+  function several(keys, part) {
+    const list = keys.map(k => jobOf(k, part));
     if (!list.length || !list.every(t => t && isOpen(t))) return null;
     const [first] = list, open = list.flatMap(t => t.line.open), crops = [...new Set(list.map(t => t.line.crop.name))];
-    return { ...first, key: setKey(keys), keys, title: crops.length === 1 ? first.title : `${ACT[first.id]} ${plural(crops.length, 'crop')}`, items: () => list.flatMap(t => t.items()),
+    return { ...first, key: setKey(keys), keys, title: crops.length === 1 ? first.title : `${ACT[first.id]} ${plural(crops.length, 'crop')}`, items: () => list.flatMap(t => t.items()), stopped: (list.find(t => t.stopped) || {}).stopped,
       line: { ...first.line, members: list.flatMap(t => t.line.members), open, name: plural(list.length, 'variety', 'varieties'), openAmount: round6(list.reduce((n, t) => n + (t.line.openAmount || 0), 0)) } };
   }
   /** The plantings a task stands for, with the kind of job each one records. */
@@ -453,6 +481,7 @@
   };
   function partNote(t) {
     const l = t.line;
+    if (l.begun && l.state === 'open') return `${num(Math.round(l.part))} of ${amountText(l.amount, l.unit)} sown`;
     if (l.state !== 'part') return '';
     const total = l.members.length;
     const skipped = l.members.filter(m => (t.sow ? (!m.s.done && !m.s.sown && Week.skipOf(m.p, m.s.kind)) : m.st && m.st.skipped)).length;
@@ -484,7 +513,7 @@
     else if (t.sow) bits.push(l.kind === 'live' ? [l.variety ? l.name : '', l.sub].filter(Boolean).join(', ') : l.variety ? l.name : 'no variety chosen', howText(l), howNote(l), remainSow, ...parts(whereText(l)));
     else { const how = jobHow(l); bits.push(l.variety ? l.name : 'no variety chosen', how[0], how[1], ...parts(jobWhere(l))); }
     bits.push(yearText(t));
-    if (l.state === 'part') bits.push(partNote(t));
+    if (l.state === 'part' || l.begun) bits.push(partNote(t));
     if (isOpen(t) && l.delayedFrom) bits.push(`${t.id === 'out' ? 'kept from' : 'delayed from'} ${shortDay(l.delayedFrom)}`);
     else if (isOpen(t) && t.sow && l.set) bits.push('its day set by hand');
     if (isOpen(t) && !t.sow && t.id !== 'out' && l.pushed.length) bits.push(`${days(Math.max(...l.pushed.map(f => f.days)))} later than first planned`);
@@ -1136,13 +1165,13 @@
   /**
    * The plantings whose sowing these jobs close without recording it. A planting potted up, hardened off or planted out was
    * sown, so its sowing, never recorded, leaves the list (js/seedlib.js SOWN_KINDS) and no seed comes off stock for it. Nothing
-   * about that changes here: it is said, before and after, wherever the jobs are. Its own sowing in the same step is recorded.
+   * about that changes here: it is said, before and after, wherever the jobs are. One sown to a row and then potted up has its record: what went in. Its own sowing in the same step is recorded.
    */
   function sownWith(items) {
     const eng = App.state.engine, year = App.planYear(), asked = new Set(items.map(i => i.id + '|' + i.kind)), out = new Set();
     for (const i of items) {
       const p = eng.planting(i.id), s = p && SL.onTasks(eng, p, year) ? SL.sowing(eng, p) : null;
-      if (!s || !(s.unit === 'seeds' || s.unit === 'g') || s.done || s.sown || (s.failed && !s.done) || i.kind === s.kind || asked.has(p.id + '|' + s.kind) || Week.skipOf(p, s.kind)) continue;
+      if (!s || !(s.unit === 'seeds' || s.unit === 'g') || s.done || s.sown || s.begun || (s.failed && !s.done) || i.kind === s.kind || asked.has(p.id + '|' + s.kind) || Week.skipOf(p, s.kind)) continue;
       out.add(p.id);
     }
     return [...out];
@@ -1318,11 +1347,11 @@
         done.planOfRecord ? 'the plan as it stood is kept under Earlier versions as the plan of record' : ''].filter(Boolean).join(' · '), said.actions);
       return true;
     }
-    UI.toast([`${cap(cropWord(t.line.crop.name))} ${PAST[t.id]}${date === now ? (off ? ' today' : '') : ` ${shortDay(date)}`}${off > 0 ? `, ${days(off)} late` : off < 0 ? `, ${days(-off)} early` : ''}`,
+    UI.toast([t.stopped ? `${t.line.name}: ${t.stopped}${date === now ? '' : ` ${shortDay(date)}`}` : `${cap(cropWord(t.line.crop.name))} ${PAST[t.id]}${date === now ? (off ? ' today' : '') : ` ${shortDay(date)}`}${off > 0 ? `, ${days(off)} late` : off < 0 ? `, ${days(-off)} early` : ''}`,
       went ? `${num(went.n)} of ${num(went.of)} plants` : '',
       groundText(was, ids, done.overlaps),
       unit ? seedSummaryText(done.seedSummary, unit) : '',
-      said.text, ...moved, off && !moved.length && !sown ? 'nothing else moves' : '',
+      said.text, ...moved, off && !t.stopped && !moved.length && !sown ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
       done.failed.length ? `${plural(done.failed.length, 'planting')} left as it was: ${done.failed[0].why}` : '',
       done.planOfRecord ? 'the plan as it stood is kept under Earlier versions as the plan of record' : ''].filter(Boolean).join(' · '), withReviewStock(said.actions, done.seedSummary));
@@ -1392,12 +1421,12 @@
   }).filter(Boolean).join(' · ');
   /** The box "The later jobs were done that day too" is offered where a planting in these rows has its sowing and a later job. */
   const sowingAndLater = rows => { const sown = new Set(rows.filter(t => t.sow).flatMap(t => t.items().map(i => i.id))); return rows.some(t => !t.sow && t.items().some(i => sown.has(i.id))); };
-  /** "Mark all done": the tasks of one group recorded on one day, as one step with Undo, and what that did said once. */
-  function finishAll(keys, date, together, drawn) {
+  /** "Mark all done": the tasks of one group recorded on one day, as one step with Undo, and what that did said once. `part`: the one stopped part-way (jobOf). */
+  function finishAll(keys, date, together, drawn, part) {
     // "each": every task on the day it was due, so that nothing moves; otherwise all of them on the one day chosen
     // `drawn`: an area button's jobs, looked up again; only those still open and free are recorded
     const area = drawn ? stillFree(drawn) : null, wanted = area && new Set(area.keep.map(j => `${j.id}|${j.kind}`));
-    const each = date === 'each', list = (area ? [...new Set(area.keep.map(j => j.key))] : keys).map(byKey).filter(t => t && isOpen(t));
+    const each = date === 'each', list = (area ? [...new Set(area.keep.map(j => j.key))] : keys).map(k => jobOf(k, part)).filter(t => t && isOpen(t));
     const itemsOf = t => t.items().filter(i => !wanted || wanted.has(`${i.id}|${i.kind}`));
     const items = list.flatMap(t => itemsOf(t).map(i => (each ? { ...i, date: t.due } : i)));
     if (each) date = App.today();
@@ -1415,15 +1444,15 @@
     const normKind = k => (k === 'out' ? 'flip' : k);
     const doneSet = new Set(done.done.map(r => `${r.id}|${normKind(r.kind)}`));
     const succeeded = taskItems.filter(x => x.items.some(i => doneSet.has(`${i.id}|${normKind(i.kind)}`)));
-    const count = succeeded.length || done.done.length;
+    const stopped = succeeded.find(x => x.t.stopped), whole = succeeded.length - (stopped ? 1 : 0), count = whole || done.done.length;
     const allSowings = succeeded.length > 0 && succeeded.every(x => x.t.sow);
-    const head = area ? areaHead(drawn, area.keep, area.left, done) : done.waiting.length
+    const head = area ? areaHead(drawn, area.keep, area.left, done) : stopped && !whole ? '' : done.waiting.length
       ? `${plural(count, allSowings ? 'sowing' : 'task')} ${date === now ? 'today' : shortDay(date)} · ${waitingText(done.waiting)}`
       : allSowings && !each
         ? `${plural(count, 'sowing')} completed${date === now ? '' : ' ' + shortDay(date)}`
         : `${plural(count, 'task')} recorded ${each ? 'each on the day it was due' : date === now ? 'today' : shortDay(date)}`;
     const moved = movedText(before, list.every(t => t.id === 'plant' || t.id === 'direct')), said = closes.after(), sown = said.n;
-    UI.toast([head, groundText(was, ids, done.overlaps),
+    UI.toast([head, stopped ? `${stopped.t.line.name}: ${stopped.t.stopped}` : '', groundText(was, ids, done.overlaps),
       seedSummaryText(done.seedSummary, null),
       said.text, ...moved, !moved.length && !sown && !area ? 'nothing else moves' : '',
       done.held ? `${plural(done.held, 'planting')} would have left ${App.planYear()} and stayed where ${done.held === 1 ? 'it was' : 'they were'}` : '',
@@ -1511,13 +1540,13 @@
   // ── the popup calendar: the one place a day is chosen (when it was done, what to put it off to, which day to look at) ──
   const rowOf = key => [...listHost().querySelectorAll('[data-line]')].find(r => r.dataset.line === key) || null;   // its line, before its card
   const cardOf = () => listHost().querySelector('[data-card]');
-  function openPop(mode, t, anchor, keys, seedQty) {
+  function openPop(mode, t, anchor, keys, seedQty, part) {
     const now = App.today(), year = App.planYear(), first = `${year}-01-01`, last = `${year}-12-31`;
     const earliest = keys ? keys.map(byKey).filter(Boolean).map(x => x.due).sort()[0] || now : null;
     const bench = anchor === 'bnDate';   // the calendar of the Nursery's benches: the day picked is the day they are drawn on
     const at = bench ? E.d2s(App.state.date) : mode === 'go' ? (ui.day || ui.week) : mode === 'delay' ? (t.due > now ? t.due : now) : now, view = d(at < first && mode === 'delay' ? first : at);
     const back = focusMark(listHost());   // where the keyboard was, given back when the answer is in
-    ui.pop = { mode, back, bench, key: t ? t.key : null, keys: keys || null, due: t ? t.due : null, seedQty: seedQty == null ? null : seedQty, seedIds: seedQty == null ? null : openIds(t), y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
+    ui.pop = { mode, back, bench, part: part || null, key: t ? t.key : null, keys: keys || null, due: t ? t.due : null, seedQty: seedQty == null ? null : seedQty, seedIds: seedQty == null ? null : openIds(t), y: view.getFullYear(), m: view.getMonth(), anchor: anchor || null,
       lo: mode === 'go' ? '0000-01-01' : mode === 'delay' ? (now > first ? now : first) : mode === 'all' ? plus(earliest, -120) : t ? plus(t.due, -120) : now, hi: mode === 'go' ? '9999-12-31' : mode === 'delay' ? last : now };
     render(); drawPop(); placePop();
     ui.pop.loose = !!t && !rowOf(t.key);   // asked for a sowing that has no row on the page: it stands among those never done (js/todaymissed.js)
@@ -1534,6 +1563,9 @@
     render();
     focusBack(listHost(), back);
   }
+  /** The job, or the jobs, the open calendar asks about, as they would be recorded. */
+  const popJob = p => (p.key ? jobOf(p.key, p.part) : null);
+  const popJobs = p => p.keys.map(k => jobOf(k, p.part)).filter(Boolean);
   /** Beside the list, so the row being answered for stays in view; a day to look at opens under the date that was pressed. */
   function placePop() {
     const p = ui.pop, pop = $('tkPop');
@@ -1764,9 +1796,9 @@
   }
   /** What a day would mean, said before it is chosen. */
   function dayHint(k) {
-    const p = ui.pop, now = App.today(), t = p.key ? byKey(p.key) : null, head = h('b', k === now ? 'Today' : shortDay(k));
+    const p = ui.pop, now = App.today(), t = popJob(p), head = h('b', k === now ? 'Today' : shortDay(k));
     // sowings never recorded that the step will count as done, whatever the day: said beside what moves
-    const sown = p.mode === 'all' || p.mode === 'done' ? sownWith(p.keys ? p.keys.map(byKey).filter(Boolean).flatMap(x => x.items()) : t ? t.items() : []).length : 0;
+    const sown = p.mode === 'all' || p.mode === 'done' ? sownWith(p.keys ? popJobs(p).flatMap(x => x.items()) : t ? t.items() : []).length : 0;
     if (k === 'each') return [h('b', 'Each on the day it was due'), ` · ${sown ? `nothing moves · ${sownText(sown, true)}` : 'nothing moves'}`];
     if (p.bench) return [head, ` · ${Bench.dayWords(k)}`];
     if (p.mode === 'go') {
@@ -1775,7 +1807,7 @@
     }
     if (p.mode === 'all') {
       // what one day for all of them moves: plantings pushed out later by late sowing or hardening off, and harvests counted from a later day in the ground
-      const list = p.keys.map(byKey).filter(Boolean), pre = App.previewWork(list.flatMap(x => x.items()), { date: k, follow: true, together: p.together }, { impact: false, firsts: true }), moved = pre.moved || [], firsts = (pre.firsts || []).filter(f => !f.none);
+      const list = popJobs(p), pre = App.previewWork(list.flatMap(x => x.items()), { date: k, follow: true, together: p.together }, { impact: false, firsts: true }), moved = pre.moved || [], firsts = (pre.firsts || []).filter(f => !f.none);
       const said = [moved.length ? `${plural(moved.length, 'planting')} ${moved.length === 1 ? 'goes' : 'go'} out up to ${days(Math.max(...moved.map(m => m.days)))} later` : '', firsts.length ? `${plural(firsts.length, 'first harvest')} ${firsts.length === 1 ? 'moves' : 'move'}` : '', noneText(pre.firsts)].filter(Boolean);
       const rest = [said.length ? said.join(' · ') : 'nothing moves', sownText(sown, true)].filter(Boolean).join(' · ');
       if (!pre.waiting.length) return [head, ` · ${plural(list.length, 'task')} · ${rest}`];
@@ -1807,7 +1839,7 @@
     return [head, ` · ${off > 0 ? `${days(off)} late` : off < 0 ? `${days(-off)} early` : 'on its day'} · ${!moved.length ? firstsText(pre.firsts) || 'nothing moves' : pairs.length === 1 && pairs[0][1] !== 'null' ? `planting out ${day(d(pairs[0][0]))} → ${day(d(pairs[0][1]))}, and the harvest with it` : `${plural(moved.length, 'planting')} ${moved.length === 1 ? 'goes' : 'go'} out ${days(Math.max(...moved.map(m => m.days)))} later`}${moved.length && noneText(pre.firsts) ? ` · ${noneText(pre.firsts)}` : ''}${sown ? ` · ${sownText(sown, true)}` : ''}`];
   }
   function restHint() {
-    const p = ui.pop, t = p.key ? byKey(p.key) : null;
+    const p = ui.pop, t = popJob(p);
     if (p.bench) return 'Pick any day to see its benches.';
     if (p.mode === 'go') return ui.day ? 'Pick any day to see what it holds.' : 'Pick any day to see its week.';
     if (p.mode === 'delay' && t && t.id === 'out' && !p.over && !p.ask && !(p.offer && p.offer.blocked)) return 'Pick the new last picking day.';
@@ -1815,9 +1847,10 @@
     if (past) return Week.pastText(past);
     if (p.mode === 'delay') return delayRest(t);
     // where Today would leave a job open, that is said as soon as the calendar opens: a phone has no hover
-    if (p.mode === 'all' && App.previewWork(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items()), { date: App.today(), follow: true }, { impact: false }).waiting.length) return dayHint(App.today());
-    if (p.mode === 'all') { const sown = sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length; return 'One day for all of them, or each on the day it was due. A sowing or hardening off recorded after its day moves planting out, and the harvest, by as many days.' + (sown ? ` Whichever day: ${sownText(sown, true)}.` : ''); }
+    if (p.mode === 'all' && App.previewWork(popJobs(p).flatMap(x => x.items()), { date: App.today(), follow: true }, { impact: false }).waiting.length) return dayHint(App.today());
+    if (p.mode === 'all') { const sown = sownWith(popJobs(p).flatMap(x => x.items())).length; return 'One day for all of them, or each on the day it was due. A sowing or hardening off recorded after its day moves planting out, and the harvest, by as many days.' + (sown ? ` Whichever day: ${sownText(sown, true)}.` : ''); }
     const sown = t ? sownWith(t.items()).length : 0, also = sown ? ` Whichever day: ${sownText(sown, true)}.` : '';
+    if (t && t.stopped) return 'The circled day is when it was due. The rest of it stays on the list.';
     return (t && (t.id === 'plugs' || t.id === 'rockwool' || t.id === 'harden') ? 'The circled day is when it was due: nothing moves. A later day moves planting out, and the harvest, by as many days.' : 'The circled day is when it was due.') + also;
   }
   /** The day pressed in the Delay calendar that was too late for potting up: the job it would come after, or null. */
@@ -1873,14 +1906,15 @@
       const alsoSown = sown ? `, and ${sownText(sown, true)}` : '';
       return `It is due ${shortDay(t.due)}, in ${days(diff(t.due, now))}. Ticked now, picking ends today${dropText ? ` and the forecast drops by ${dropText}` : ''}${alsoSown}.`;
     }
+    if (t.stopped) return `It is due ${shortDay(t.due)}, in ${days(diff(t.due, now))}. Recorded now, what you marked is sown today and the rest stays on the list.`;
     const pre = App.previewWork(t.items(), { date: now, follow: true }, { impact: false, firsts: true }), firsts = pre.firsts || [], pairs = [...new Set(firsts.map(f => `${f.from}|${f.to}`))].map(x => x.split('|')), sown = sownWith(t.items()).length;
     return `It is due ${shortDay(t.due)}, in ${days(diff(t.due, now))}. Ticked now, it is recorded as done today${!firsts.length ? (sown ? '' : ', and nothing else moves') : pairs.length === 1 ? `, and its first harvest moves ${day(d(pairs[0][0]))} → ${day(d(pairs[0][1]))}` : `, and ${plural(firsts.length, 'planting')} ${firsts.length === 1 ? 'is' : 'are'} picked sooner`}${sown ? `, and ${sownText(sown, true)}` : ''}.`;
   }
   function drawPop() {
-    const p = ui.pop, pop = $('tkPop'), now = App.today(), t = p.key ? byKey(p.key) : null;
+    const p = ui.pop, pop = $('tkPop'), now = App.today(), t = popJob(p);
     if (p.key && (!t || !isOpen(t))) { closePop(); return; }
     const head = (title, small) => [h('span.tk-grab', { 'aria-hidden': 'true' }), h('div.tk-pophead', h('div', h('strong', title), h('small', small)), h('button.tk-x', { type: 'button', 'aria-label': 'Close', dataset: { close: '1' } }, '×'))];
-    const seedNote = !t || p.seedQty == null ? '' : typeof p.seedQty === 'object' ? ` · ${plural(Object.values(p.seedQty).reduce((k, n) => k + n, 0), 'plant')}` : ` · ${seedQtyText(p.seedQty, t.line.unit)} used`;
+    const seedNote = t && t.stopped ? ` · ${t.stopped}` : !t || p.seedQty == null ? '' : typeof p.seedQty === 'object' ? ` · ${plural(Object.values(p.seedQty).reduce((k, n) => k + n, 0), 'plant')}` : ` · ${seedQtyText(p.seedQty, t.line.unit)} used`;
     if (p.mode === 'ahead') {
       clear(pop);
       add(pop, head('Done already?', `${t.title} · ${t.id === 'out' ? outPlace(t.line) : t.line.name}${seedNote}`), h('p.tk-ask', { dataset: { hook: 'tasks-ahead-ask' } }, aheadText(t, now)),
@@ -1908,7 +1942,7 @@
       cells.push(h('button.tk-cell' + (k === now ? '.now' : '') + (due ? '.due' : '') + (cur ? '.cur' : '') + (p.mode === 'go' && k === (p.bench ? E.d2s(App.state.date) : ui.day) || k === p.ask || k === p.over ? '.sel' : '') + (busy && busy.has(k) ? '.has' : ''),
         { type: 'button', disabled: !ok, dataset: ok ? { pick: k } : {}, 'aria-label': `${shortDay(k)}${due ? ', the day it was due' : cur ? ', where it is now' : k === now ? ', today' : ''}` }, String(i)));
     }
-    const lastOfPrev = E.d2s(new Date(p.y, p.m, 0)), firstOfNext = E.d2s(new Date(p.y, p.m + 1, 1)), eachSown = p.mode === 'all' ? sownWith(p.keys.map(byKey).filter(Boolean).flatMap(x => x.items())).length : 0;
+    const lastOfPrev = E.d2s(new Date(p.y, p.m, 0)), firstOfNext = E.d2s(new Date(p.y, p.m + 1, 1)), eachSown = p.mode === 'all' ? sownWith(popJobs(p).flatMap(x => x.items())).length : 0;
     const tie = p.mode === 'all' && !App.crew && sowingAndLater(p.keys.map(byKey).filter(x => x && isOpen(x)));
     if (!tie) p.together = false;
     // the plan changed under the calendar: the day pressed fits now, or no longer does
@@ -1949,11 +1983,11 @@
     if (!ui.pop) focusBack(listHost(), back);
   }
   function answer(k) {
-    const p = ui.pop, t = p.key ? byKey(p.key) : null, row = p.key ? rowOf(p.key) : null, weekly = !ui.day;
+    const p = ui.pop, t = popJob(p), row = p.key ? rowOf(p.key) : null, weekly = !ui.day;
     ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true;
     if (p.bench) { root.LRFTraysView.benchesOn(k); return; }
     if (p.mode === 'go') { if (weekly) show(null, T.monday(k)); else viewDay(k); return; }
-    if (p.mode === 'all') { ui.open = null; ui.adjust = null; finishAll(p.keys, k, p.together, p.area); render(); return; }
+    if (p.mode === 'all') { ui.open = null; ui.adjust = null; finishAll(p.keys, k, p.together, p.area, p.part); render(); return; }
     if (!t || !isOpen(t)) { render(); return; }
     if (p.mode === 'delay') { ui.open = null; ui.adjust = null; delayTo(t, k); render(); return; }
     if (row) row.classList.remove('pending');
@@ -2098,7 +2132,7 @@
   }
   /** What is said of a job beside its name: `flag` what stands in its way, `full` the same at length, `notes` the rest. Seed is said by `seedOf`. */
   function saysOf(t) {
-    const l = t.line, notes = [yearText(t), l.state === 'part' ? partNote(t) : ''], sf = isOpen(t) ? seasonFlag(t) : null, flag = isOpen(t) ? pastJob(t) || bedText(t) || (sf ? sf.text : '') : '', note = noteOf(t);
+    const l = t.line, notes = [yearText(t), l.state === 'part' || l.begun ? partNote(t) : ''], sf = isOpen(t) ? seasonFlag(t) : null, flag = isOpen(t) ? pastJob(t) || bedText(t) || (sf ? sf.text : '') : '', note = noteOf(t);
     if (isOpen(t) && l.delayedFrom) notes.push(`put off from ${shortDay(l.delayedFrom)}`);
     else if (isOpen(t) && t.sow && l.set) notes.push('its day set by hand');
     if (isOpen(t) && !t.sow && l.pushed.length) notes.push(`${days(Math.max(...l.pushed.map(f => f.days)))} later than first planned`);
@@ -2128,25 +2162,28 @@
   }
   /**
    * Record jobs answered as one. With a day, on that day: asked for by name on the key ("Sown today", "Sown Monday"). With none, today;
-   * late ones are asked their day first, and ones a week or more off are asked whether they are done already. `quantity`: the seed one sowing took.
+   * late ones are asked their day first, and ones a week or more off are asked whether they are done already. `quantity`: the seed one sowing took; `part`
+   * { key, rows }: the one of them stopped part-way, with that many of its rows sown.
    */
-  function record(keys, { date, quantity } = {}) {
-    const list = keys.map(byKey).filter(t => t && isOpen(t)), now = App.today(), one = list.length === 1 ? list[0] : null;
+  function record(keys, { date, quantity, part } = {}) {
+    const list = keys.map(k => jobOf(k, part)).filter(t => t && isOpen(t)), now = App.today(), one = list.length === 1 ? list[0] : null;
     if (!list.length) return;
     if (!date && list.some(t => t.due < now)) {
-      if (one) openPop('done', one, null, null, quantity);
-      else openPop('all', null, null, list.map(t => t.key));
+      if (one) openPop('done', one, null, null, quantity, part);
+      else openPop('all', null, null, list.map(t => t.key), null, part);
       return;
     }
-    if (!date && list.some(t => diff(t.due, now) >= AHEAD_ASK)) { openPop('ahead', one || several(list.map(t => t.key)), null, null, quantity); return; }
+    if (!date && list.some(t => diff(t.due, now) >= AHEAD_ASK)) { openPop('ahead', one || several(list.map(t => t.key), part), null, null, quantity, part); return; }
     if (one) finishTick(one, date || now, quantity);
-    else finishAll(list.map(t => t.key), date || now);
+    else finishAll(list.map(t => t.key), date || now, false, null, part);
     render();
   }
+  /** Has a job a record to take back: it is done, skipped, or a sowing stopped part-way. */
+  const recorded = t => !!t && (!isOpen(t) || !!(t.sow && t.line.begun));
   /** The plantings of those jobs whose record was written by the last press of them: one press writes one moment on all it records (js/appwork.js). */
   function lastRecorded(list) {
-    const all = list.filter(t => t.state !== 'skipped').flatMap(t => t.line.members.filter(m => (t.sow ? m.s : m.st).done).map(m => {
-      const kind = t.sow ? m.s.kind : t.line.kind, entry = Week.lastRecord(m.p, kind);
+    const all = list.filter(t => t.state !== 'skipped').flatMap(t => t.line.members.filter(m => (t.sow ? m.s.done || m.s.begun : m.st.done)).map(m => {
+      const kind = t.sow ? m.s.kind : t.line.kind, entry = t.sow && !m.s.done ? App.state.engine.partsSown(m.p).pop() : Week.lastRecord(m.p, kind);
       return { t, id: m.p.id, kind, at: String((entry && entry.at) || '') };
     }));
     const last = all.reduce((x, r) => (r.at > x ? r.at : x), '');
@@ -2154,7 +2191,7 @@
   }
   /** Take back what the last press of those jobs recorded, as one step: never an earlier press, and never a skip beside it. */
   function takeBackLast(keys) {
-    const list = keys.map(byKey).filter(t => t && !isOpen(t)), last = lastRecorded(list), jobs = [...new Set(last.map(r => r.t))];
+    const list = keys.map(byKey).filter(recorded), last = lastRecorded(list), jobs = [...new Set(last.map(r => r.t))];
     if (!last.length) { if (list.length) takeBack(list[0]); return; }
     const done = jobs[0].sow ? App.takeBackSowings(last.map(r => r.id)) : App.takeBackWork(last.map(({ id, kind }) => ({ id, kind })));
     if (!done) return;
@@ -2167,7 +2204,7 @@
     if (t && isOpen(t)) openPop('delay', t, anchor);
   }
   const onTask = (key, run) => { const t = byKey(key); if (t && isOpen(t)) run(t); };
-  const desk = { nursery, days: nurseryDays, says: saysOf, seed: seedOf, goesTo, outIfToday, record, putOff, setKey, takeBack: takeBackLast, lastPress: keys => [...new Set(lastRecorded(keys.map(byKey).filter(t => t && !isOpen(t))).map(r => r.t))],
+  const desk = { nursery, days: nurseryDays, says: saysOf, seed: seedOf, goesTo, outIfToday, record, putOff, setKey, takeBack: takeBackLast, lastPress: keys => [...new Set(lastRecorded(keys.map(byKey).filter(recorded)).map(r => r.t))], rowsToStop, seedsTo,
     skip: key => onTask(key, skipTask), note: (key, text) => onTask(key, t => App.noteWork(t.items(), text)),
     /** The seed one sowing takes, as the record will read it: { planned, unit, stockUnit, says(typed) → { ok, value, why, words } }. */
     amount: key => { const t = byKey(key), rs = rowStock(t); return { planned: rs.estimate, unit: rs.unit, stockUnit: rs.stockUnit, can: !!(rs.key && rs.stockUnit), says: typed => { const r = SL.typedAmount(rs, typed); return { ...r, words: r.ok ? root.LRFPanels.onHandSays(rs, r.value) : r.why }; } }; },
@@ -2516,7 +2553,7 @@
     if (save) { pick(save.dataset.save); return; }
     if (e.target.closest('[data-schedule]')) { reviewSchedule(); return; }
     if (e.target.closest('[data-review]')) { const past = pastChosen(); if (past) review(past); return; }
-    if (e.target.closest('[data-ahead]')) { const t = byKey(p.key), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && t.keys) { finishAll(t.keys, App.today()); render(); } else if (t && isOpen(t)) strike(t, row, App.today(), p.seedQty); else render(); focusBack(listHost(), p.back); return; }
+    if (e.target.closest('[data-ahead]')) { const t = popJob(p), row = rowOf(p.key); ui.pop = null; $('tkPop').hidden = true; $('tkScrim').hidden = true; if (t && t.keys) { finishAll(t.keys, App.today(), false, null, p.part); render(); } else if (t && isOpen(t)) strike(t, row, App.today(), p.seedQty); else render(); focusBack(listHost(), p.back); return; }
     if (e.target.closest('[data-more="takeback"]')) { closePop(); askTakeBack(); }
   }
 

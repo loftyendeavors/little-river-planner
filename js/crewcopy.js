@@ -78,7 +78,7 @@
       shelter: all('gardenId'),
       tasks: { delay: { '*': all('from own to') }, skip: { '*': true } },
       towerCycle: all('days nurseryDays replantSameDay v'),
-      workflow: { ...all('failureDate outcome'), history: [{ ...all('action at corrected date kind planned previousActual rec who'), follow: all('days from sowOn to'), before: { ...all('date sow sowOn'), jobs: { '*': all('date held late push') } }, traySlot: all('cells cols cropOut from group keep medium more rows shared to') }] }
+      workflow: { ...all('failureDate outcome'), history: [{ ...all('action at corrected date kind part planned previousActual rec sown who'), follow: all('days from sowOn to'), before: { ...all('date sow sowOn'), jobs: { '*': all('date held late push') } }, traySlot: all('cells cols cropOut from group keep medium more rows shared to') }] }
     }],
     settings: { ...all(`bedTopIn benchTrays buffer farm firstCoolField firstWarmField frostFirst frostLast germ harvestOrder houseKeeps lastOutdoorField microV2
       timeZone timing turnover year`), cropTypeList: all('deleted v'), features: all('climate crates greenhouses map nursery pests restaurants spacing towers varieties water'), lastPicking: all('field heated tower tunnel v'), weeklyOverplanting: all('pct v') },

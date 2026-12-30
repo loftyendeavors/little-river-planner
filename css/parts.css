@@ -650,9 +650,11 @@ b.np-seeds { font-size: var(--np-type-16); }
 .np-tray-dim { opacity: 0.38; }
 .np-tray-seed { fill: var(--np-ink); opacity: 0.72; }
 .np-tray-row { fill: var(--np-mut); font: 400 var(--np-type-13)/16px var(--np-face); }
+.np-tray-row[data-last] { fill: var(--np-ink); font-weight: 600; }
 .np-tray-mark { stroke: var(--np-g4); stroke-width: 3; }
 .np-tray-hit { fill: transparent; cursor: pointer; }
-.np-tray-hit:focus-visible { outline: none; stroke: var(--np-g4); stroke-width: 3; }
+.np-tray-hit:focus { outline: none; }
+.np-tray-hit:focus-visible { stroke: var(--np-g4); stroke-width: 3; }
 /* what is pressed: beside the list, or the whole of a phone */
 .np-panel { position: sticky; top: var(--np-space-12); display: grid; gap: var(--np-space-16); min-width: 0; padding: var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 .np-panel > header { display: flex; align-items: center; gap: var(--np-space-12); min-height: var(--np-key); }
@@ -673,12 +675,14 @@ b.np-seeds { font-size: var(--np-type-16); }
 .np-trays[data-many] { gap: var(--np-space-8); }
 .np-trays figure { margin: 0; text-align: center; }
 .np-trays figcaption { margin-top: var(--np-space-4); font-weight: 600; }
+.np-trays figcaption small { display: block; font-weight: 400; }
 .np-variety { display: flex; align-items: center; gap: var(--np-space-12); min-height: 64px; padding: var(--np-space-8) 0; border-top: 1px solid var(--np-line); }
 .np-variety p { flex: 1; min-width: 0; }
 .np-variety p small { display: block; }
 .np-panel-sum { display: flex; align-items: baseline; justify-content: space-between; gap: var(--np-space-12); min-height: 24px; color: var(--np-mut); }
 .np-panel-sum b { font: 600 var(--np-type-20)/24px var(--np-face); color: var(--np-ink); }
 .np-panel-keys { display: flex; gap: var(--np-space-8); }
+.np-nudge { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-8); }
 .np-panel-keys .np-key:last-child { flex: 1; }
 .np-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-8); }
 .np-input { width: 100%; min-width: 0; height: var(--np-key); padding: 0 var(--np-space-16); border: 1px solid var(--np-edge); border-radius: var(--np-corner-12); background: var(--np-white); color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); }

@@ -202,7 +202,8 @@
   const part = (p, name) => objectOr(objectOr(p && p.tasks, {})[name], {});
   const isDay = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && validDate(s2d(x));
   /** The day a job was skipped on, or null. */
-  const skipOf = (p, kind) => { const x = part(p, 'skip')[kind]; return isDay(x) ? x : null; };
+  /** The day a job was skipped. A sowing begun on one device and skipped on another is begun. */
+  const skipOf = (p, kind) => { const x = part(p, 'skip')[kind]; return isDay(x) && !(kind === 'sow' && E.partsSown(p).length) ? x : null; };
   /** Where a job was put off from and to: { from, to, own? }, or null. */
   const delayOf = (p, kind) => { const x = objectOr(part(p, 'delay')[kind], null); return x && isDay(x.from) && isDay(x.to) ? x : null; };
   const noteOf = (p, kind) => { const x = part(p, 'note')[kind]; return typeof x === 'string' ? x : ''; };
@@ -546,7 +547,8 @@
     return out.sort((a, b) => a.at.localeCompare(b.at));
   }
   /**
-   * Record a job. input: { date, quantity?, note?, follow? }; ctx: { now, uid, today }.
+   * Record a job. input: { date, quantity?, note?, follow?, part? }; ctx: { now, uid, today }.
+   * part: a sowing stopped part-way, `quantity` seeds of it in (js/seedlib.js, sowPart).
    * follow (on unless false): a transplant sown or hardened off late goes out as many days later.
    * Returns what LRFSeedLib.recordSowing returns, with `moved` ({ days, from, to }) when the planting was pushed and
    * `held` when it would have left the plan's year and was left where it was.
@@ -557,6 +559,7 @@
     const plants = input && input.plants != null ? counted(engine, p, kind, input.plants) : null;
     const push = input && input.follow === false ? null : SL.realDay(date) ? pushFor(engine, p, kind, date) : null;
     let result;
+    if (input && input.part && kind === 'sow') return { ...SL.sowPart(engine, inventory, p, input, ctx), moved: null, held: false };   // stopped part-way: the rest is still to do
     if (st.seed) {
       result = SL.recordSowing(engine, inventory, p, input, ctx);
       const history = result.planting.workflow.history;
@@ -635,6 +638,7 @@
   function takeBack(engine, inventory, p, kind, ctx) {
     const dk = doneKind(kind);
     const st = step(engine, p, kind), was = done(p, kind);
+    if (!was && kind === 'sow' && E.partsSown(p).length) return { ...SL.takeBackPart(engine, inventory, p, ctx), restored: null };
     if (!was) throw new Error(`No ${kind === 'out' ? 'pull out' : SL.DONE_WORD[kind] || 'work'} is recorded for this planting.`);
     const back = pushed(p, kind);
     let result;
@@ -876,6 +880,7 @@
   function skip(p, kind, day) {
     if (kind === 'out' && day != null) throw new Error('Pull out cannot be skipped.');
     if (day != null && !isDay(day)) throw new Error('Choose a real calendar date.');
+    if (day != null && kind === 'sow' && E.partsSown(p).length) throw new Error('Part of it is sown. Take that back first, or record the rest.');
     return withTask(p, 'skip', kind, day);
   }
 

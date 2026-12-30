@@ -103,7 +103,6 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1298 | Saving itself, settings, sign-in, no signal. Steps 1 to 4 have no new screen; being built | nothing | The owner's plan changes over last |
 | #1305 | Successions. The Map plans an open bed week by week, with the harvest as hills (#1740). **Left:** the older page still plans from a crop and holds towers and crates; it is drawn (`docs/design/successions/from-a-crop/`) | the owner's answer to the drawing | none set |
 | #1262 | Seed packets counted by voice, in any order. Its drawing is kept (Dec 23) | the walk by voice (#1217), whose files it shares | none set |
-| #1301 | Nursery: stopping part-way inside one variety on a tray. The rest is in | nothing | none set |
 | #1376 | Autopilot, every ask on one page | sending: #695 | |
 | #1307 | Pests and diseases, the later steps: insects by degree days and the forecast, plant disorders, suggested spray and release dates | the owner's answer to the proposal | |
 | #1381 | Loose ends, Find, Print and the small windows. All in but Loose ends' other questions answering by themselves (planting in an open bed and the last picking day do: #1676, #1683) | nothing | |

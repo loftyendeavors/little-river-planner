@@ -185,7 +185,7 @@
       const b = l.batch;
       if (!b) return of(sum(mine, m => m.r.cells), 'cell');
       if (b.medium === 'pots') return of(l.state === 'part' ? l.openCells : b.cells, 'pot');
-      if (l.group && l.groupLines.length > 1 && Number.isInteger(b.rowsSown)) return of(b.rowsSown, 'row');
+      if (l.group && l.groupLines.length > 1 && Number.isInteger(b.rowsSown)) return of(b.rowsSown - (l.rowsIn || 0), 'row');
       return of(whole(b.trays), l.kind === 'rockwool' ? 'sheet' : 'tray');
     }
     if (t.id === 'potup') return of(l.pots, 'pot');
@@ -216,6 +216,7 @@
     if (day && n > 1) return { short: day.item.short, have: day.item.onHand, need: day.item.need, ordered: seed.ordered, unit: seed.unit, jobs: n };
     return seed.have + 1e-9 < seed.need ? { ...seed, short: seed.need - seed.have, jobs: 1 } : null;
   }
+  const PART = /recorded|skipped|seeds sown/;   // the note that says how much of a job is done
   /** What sets a job apart, the most pressing first: { words, look, share }. `look`: hot needs the grower now, amb is worth a look. */
   function marksOf(t, m) {
     const out = [], says = Desk().says(t), short = shortOf(t, m), l = t.line;
@@ -224,12 +225,12 @@
     else if (!t.sow && Desk().short(t, m.stock)) out.push({ words: Desk().short(t, m.stock), look: 'hot' });
     if (l.state === 'part') {
       const done = l.members.length - l.open.length;
-      out.push({ words: says.notes.find(x => /recorded|skipped/.test(x)) || '', share: done / l.members.length });
-    }
+      out.push({ words: says.notes.find(x => PART.test(x)) || '', share: done / l.members.length });
+    } else if (l.begun) out.push({ words: says.notes.find(x => PART.test(x)) || '', share: l.part / l.amount });
     if (t.sow && l.group && l.groupLines.length > 1) out.push({ words: Desk().slot(t) });
     const load = !t.sow && Desk().carried(t);
     if (load && / shared /.test(` ${load.text} `)) out.push({ words: load.text.split(' · ').pop() });
-    for (const x of says.notes) if (!/recorded|skipped/.test(x)) out.push({ words: x });
+    for (const x of says.notes) if (!PART.test(x)) out.push({ words: x });
     if (says.note) out.push({ words: `“${says.note}”` });
     return out;
   }
@@ -475,7 +476,7 @@
       marks.map((x, i) => h('p', { 'data-look': i === 0 && says.flag ? (says.full ? 'amb' : 'hot') : /short|no seed/i.test(x) ? 'hot' : null }, cap(x))), load ? load.where.map(x => h('p.np-mut', x)) : null,
       says.note && m.more !== t.key ? h('p', `“${says.note}”`) : null,
       m.said && m.said.key === t.key ? h('p.np-hot', { role: 'status', dataset: { hook: 'tasks-said' } }, h('b', m.said.word), ` ${m.said.text}`) : null,
-      short ? h('div.np-two', l.variety && root.LRFSwap.choices(App.state.engine, l.variety.id).length ? act('Could stand in', { act: 'short-swap', variety: l.variety.id, hook: 'tasks-seed-short-swap' }) : null,
+      short ? h('div.np-two', l.variety && !l.begun && root.LRFSwap.choices(App.state.engine, l.variety.id).length ? act('Could stand in', { act: 'short-swap', variety: l.variety.id, hook: 'tasks-seed-short-swap' }) : null,
         act('Look at the seed', { act: 'short-stock', variety: l.variety ? l.variety.id : '', query: l.name, hook: 'tasks-seed-short-stock' })) : null,
       root.LRFCrewNews.told(t), go, PutOff.keys(t, m, beds.length > 0), beds.length ? null : place.pick, h('div.np-card-more', moreEl(t, m, go, beds.length ? { season: PutOff.bed(t), pick: place.pick } : {})));
   }

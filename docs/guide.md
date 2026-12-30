@@ -132,6 +132,7 @@ Before a new date is applied, the window says which harvests and yields would ch
 - **A tick records the job.** It dates the planting and takes the seed used off your stock. Undo takes it back.
 - **A late job** asks which day it was done and shows what that moves. A crop sown a week late goes out a week later. Work done early moves nothing.
 - **Putting a job off** moves the planting and what follows it. Potting up and moving out only change their own day.
+- **Stopping part-way on a tray.** On the **Nursery**, press the last row you sowed. That much seed comes off your stock, and the rest of the variety stays on the list. Press the last row again later to finish it, or **Undo** to take the last part back.
 - **Skipping a sowing** means it was not sown. Its seed, trays, bench room and later jobs go too. Its bed and its harvest stay in the plan.
 - Work can't be recorded on a day that hasn't come yet.
 

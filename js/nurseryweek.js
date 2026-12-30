@@ -4,8 +4,8 @@
  * page, and what a press records, is Tasks' own (LRFSowView.desk, js/sowview.js): the same sowings, the same questions, the same Undo.
  * js/traymap.js says which rows of which tray each variety takes. js/traysview.js puts the page on screen under the Nursery's head.
  *
- * A sowing is recorded whole: the plan has no place for "row 9 of 12" of one variety. So a row pressed on a drawn tray means everything
- * down to the end of that variety.
+ * A row pressed on a drawn tray is the last one sowed: what stands above it is recorded, a variety stopped part-way with the seed that went
+ * in, and the rest stays on the list. A sowing not sown by the row, or recorded in part already, is answered down to its end.
  */
 (function (root) {
   'use strict';
@@ -24,7 +24,8 @@
   const list = words => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
   const wide = () => root.matchMedia('(min-width: 2400px)').matches;
 
-  // what stands open beside the list: { what: 'tray' | 'job' | 'ready', key: a job on it, stop: the last job finished on a tray, or null }
+  // what stands open beside the list: { what: 'tray' | 'job' | 'ready', key: a job on it, stop: the last row sown, { key: its job, rows: how many
+  // of that job's rows, or null for all of it }, or null }
   let open = null, typed = null, focusOn = null;
 
   // ── the jobs on screen, by the tray that is filled ──
@@ -34,7 +35,10 @@
   const seedsACell = l => (l.kind === 'live' ? App.state.engine.liveSow(l.crop).perCell : l.batch ? l.batch.seedsPerCell : 0) || 0;
   /** Seed of several sowings in one phrase: seeds together, weight beside it. */
   /** The seed a sowing still takes: of one recorded in part, what is left. */
-  const leftOf = t => (t.line.state === 'part' ? t.line.openAmount : t.line.amount);
+  const leftOf = t => (t.line.state === 'part' || t.line.begun ? t.line.openAmount : t.line.amount);
+  /** All a sowing takes, also what is in already of one stopped part-way. */
+  const wholeOf = t => (t.line.state === 'part' ? t.line.openAmount : t.line.amount);
+  const begun = t => !!t.sow && !!t.line.begun;
   function seedWords(jobs, amount = leftOf) {
     const by = new Map();
     for (const t of jobs) if (t.sow && amount(t) > 0) by.set(t.line.unit, (by.get(t.line.unit) || 0) + amount(t));
@@ -97,7 +101,7 @@
   function finish(g) {
     g.open = g.jobs.filter(isOpen);
     g.done = g.jobs.filter(t => !isOpen(t));
-    const seeds = seedWords(g.jobs);
+    const seeds = seedWords(g.jobs, wholeOf);
     if (g.kind === 'live') {
       const how = App.state.engine.liveSow(g.jobs[0].line.crop);
       for (const t of g.jobs) {
@@ -147,7 +151,7 @@
     const l = t.line, mine = partsOf(g, t);
     if (g.kind === 'live') return [plural(Math.ceil(l.trays - 1e-9), 'tray')];
     if (!mine.length) return Desk().handling(t).filter(Boolean);
-    if (g.jobs.length === 1 && !g.numbered) return [`${plural(l.batch.rowsSown, 'row')} of ${num(mine[0].x.t.cols)}`];
+    if (g.jobs.length === 1 && !g.numbered && g.trays.every(x => x.t.parts.length === 1)) return [`${plural(l.batch.rowsSown, 'row')} of ${num(mine[0].x.t.cols)}`];
     if (g.trays.length === 1) return [rowsWord(mine[0].p)];
     const word = cap(wordOf(g));
     return mine.map(({ x, p }) => `${word} ${num(x.at)}, ${rowsWord(p).toLowerCase()}`);
@@ -164,17 +168,41 @@
       if (!kinds.has(kind)) kinds.set(kind, `var(--np-fruit-${kinds.size % 12 + 1})`);
       colors.set(t.key, kinds.get(kind));
     }
+    paintBeside(groups);
+  }
+  /** A variety sown on an earlier day beside one stopped part-way fills its rows still, though its job is not on this day's list. */
+  function paintBeside(groups) {
+    for (const g of groups) if (g.kind === 'trays') for (const { t } of g.trays) for (const p of t.parts) if (!colors.has(p.key)) colors.set(p.key, `var(--np-fruit-${new Set(colors.values()).size % 12 + 1})`);
   }
   const chip = key => h('i.np-chip', { style: { background: colors.get(key) }, 'aria-hidden': 'true' });
-  /** Which rows are lit: all of them on a tray not begun; once some of it is sown, or a row is pressed, only what is sown or meant. */
+  const isBegun = g => g.jobs.some(t => t.state === 'done' || begun(t));
+  /** The places a group can be stopped at, in the order it is sown: every row still to sow of a sowing that can be stopped among its rows, else its end. */
+  function stopsOf(g) {
+    return g.open.flatMap(t => {
+      const all = Desk().rowsToStop(t), from = t.line.rowsIn || 0;
+      return all ? Array.from({ length: all - from }, (_, i) => ({ t, key: t.key, rows: from + i + 1 < all ? from + i + 1 : null })) : [{ t, key: t.key, rows: null }];
+    });
+  }
+  const sameStop = (a, b) => !!a && !!b && a.key === b.key && a.rows === b.rows;
+  /**
+   * How many of a part's rows are lit, from its first: all of them on a tray not begun; once some of it is sown, or a row is pressed, only
+   * what is sown or meant.
+   */
   function litOf(g, stop) {
-    const upTo = stop == null ? null : g.jobs.findIndex(t => t.key === stop), begun = g.done.some(t => t.state === 'done');
-    return p => { const t = g.jobs.find(x => x.key === p.key); return !t || p.state === 'skipped' ? false : !isOpen(t) || (upTo == null || upTo < 0 ? !begun : g.jobs.indexOf(t) <= upTo); };
+    const upTo = stop ? g.jobs.findIndex(t => t.key === stop.key) : -1, some = isBegun(g);
+    return p => {
+      const t = g.jobs.find(x => x.key === p.key), all = p.to - p.from + 1;
+      if (p.state === 'skipped') return 0;
+      if (!t) return p.state === 'done' ? all : 0;
+      if (!isOpen(t) || (!stop && !some) || g.jobs.indexOf(t) < upTo) return all;
+      if (stop && t.key === stop.key) return stop.rows == null ? all : Math.max(0, Math.min(all, stop.rows - p.first));
+      return p.sown || 0;
+    };
   }
   const DOTS = { 1: [[0.5, 0.5]], 2: [[0.33, 0.5], [0.67, 0.5]], 3: [[0.5, 0.3], [0.3, 0.66], [0.7, 0.66]] };
   /**
-   * One tray, every cell, in `w` by `ht`: a 10 × 20 tray is the same outside whatever its cells. o.lit: which parts are lit; o.dots: a
-   * dot a seed, up to three a cell; o.rows: the row numbers and what a press on a row does. A plain tray (sown all over, or with cells no
+   * One tray, every cell, in `w` by `ht`: a 10 × 20 tray is the same outside whatever its cells. o.lit: how many rows of a part are lit; o.dots: a
+   * dot a seed, up to three a cell; o.rows: the row numbers; o.mark: a line under the last row lit. A plain tray (sown all over, or with cells no
    * tray here has) is one piece: no dots, no rows.
    */
   function drawTray(t, w, ht, o) {
@@ -189,31 +217,37 @@
     let next = 1;
     for (const p of [...t.parts].sort((a, b) => a.from - b.from)) {
       if (p.from > next) svg.append(cells(next, p.from - 1, 'np-tray-none'));
-      const lit = o.lit(p), n = o.dots && !t.plain && lit && DOTS[seedsACell(p.line)];
-      svg.append(cells(p.from, p.to, p.state === 'skipped' ? 'np-tray-none' : lit ? '' : 'np-tray-dim', colors.get(p.key)));
+      const lit = o.lit(p), end = p.from + lit - 1, n = o.dots && !t.plain && lit && DOTS[seedsACell(p.line)];
+      if (lit) svg.append(cells(p.from, end, '', colors.get(p.key)));
+      if (end < p.to) svg.append(cells(end + 1, p.to, p.state === 'skipped' ? 'np-tray-none' : 'np-tray-dim', colors.get(p.key)));
       if (n) {
         const r = Math.min(cw, ch) * 0.085, dots = s('g.np-tray-seed');
-        for (let row = p.from - 1; row < p.to; row++) for (let c = 0; c < t.cols; c++) for (const [x, y] of n) dots.append(s('circle', { cx: x0 + m + c * cw + x * (cw - gap), cy: m + row * ch + y * (ch - gap), r }));
+        for (let row = p.from - 1; row < end; row++) for (let c = 0; c < t.cols; c++) for (const [x, y] of n) dots.append(s('circle', { cx: x0 + m + c * cw + x * (cw - gap), cy: m + row * ch + y * (ch - gap), r }));
         svg.append(dots);
       }
       next = p.to + 1;
     }
     if (next <= t.rows) svg.append(cells(next, t.rows, 'np-tray-none'));
+    const last = o.mark && !t.plain ? lastLit(t, o.lit) : 0, marked = last > 0 && t.parts.some(p => p.to > last && p.state !== 'skipped');
     if (o.rows && !t.plain) {
       const every = ch >= 14;
-      for (let r = 1; r <= t.rows; r++) if (every || r === 1 || r % 5 === 0) svg.append(s('text.np-tray-row', { x: 18, y: m + (r - 1) * ch + (ch - gap) / 2 + 5, 'text-anchor': 'end' }, String(r)));
-      const last = Math.max(0, ...t.parts.filter(o.lit).map(p => p.to));
-      if (last && last < t.rows && t.parts.some(p => p.from > last)) { const y = m + last * ch - gap / 2; svg.append(s('path.np-tray-mark', { d: `M${x0 - 2} ${y}H${x0 + w + 2}` })); }
+      for (let r = 1; r <= t.rows; r++) if (every || r === 1 || r % 5 === 0 || (marked && r === last)) svg.append(s('text.np-tray-row', { x: 18, y: m + (r - 1) * ch + (ch - gap) / 2 + 5, 'text-anchor': 'end', 'data-last': marked && r === last ? '' : null }, String(r)));
     }
-    return { svg, top: row => m + (row - 1) * ch };
+    if (marked) { const y = m + last * ch - gap / 2; svg.append(s('path.np-tray-mark', { d: `M${x0 - 2} ${y}H${x0 + w + 2}` })); }
+    return { svg, height: ht, top: row => m + (row - 1) * ch };
   }
+  /** The last row lit on a tray, 0 for none. */
+  const lastLit = (t, lit) => Math.max(0, ...t.parts.filter(p => lit(p)).map(p => p.from + lit(p) - 1));
   /** A tray too small for its cells: its rows as bands, the empty part dark. */
   function smallTray(t, ht, lit) {
     const w = Math.round(ht * 0.55), svg = s('svg.np-tray-pic', { width: w, height: ht, viewBox: `0 0 ${w} ${ht}`, 'aria-hidden': 'true' }, s('rect.np-tray-rim', { width: w, height: ht, rx: 4 })), one = (ht - 5) / t.rows;
     for (const p of t.parts) {
-      const band = s('rect', { x: 2.5, y: 2.5 + (p.from - 1) * one, width: w - 5, height: Math.max(1, (p.to - p.from + 1) * one - 0.6), rx: 1.5, class: p.state === 'skipped' ? 'np-tray-none' : lit(p) ? '' : 'np-tray-dim' });
-      band.style.fill = p.state === 'skipped' ? '' : colors.get(p.key);
-      svg.append(band);
+      const end = p.from + lit(p) - 1;
+      for (const [from, to, cls] of [[p.from, end, ''], [end + 1, p.to, p.state === 'skipped' ? 'np-tray-none' : 'np-tray-dim']]) if (to >= from) {
+        const band = s('rect', { x: 2.5, y: 2.5 + (from - 1) * one, width: w - 5, height: Math.max(1, (to - from + 1) * one - 0.6), rx: 1.5, class: cls });
+        band.style.fill = p.state === 'skipped' ? '' : colors.get(p.key);
+        svg.append(band);
+      }
     }
     return svg;
   }
@@ -290,10 +324,11 @@
   /** Sown, today or on its day, or put off: what late work is answered with. */
   function lateKeys(g, big) {
     const keys = g.open.map(t => t.key), id = keyId('put', keys[0]), done = g.open[0].sow ? 'Sown' : 'Done', go = g.go;
+    const since = g.open.some(t => begun(t) && t.line.partDay > g.day);   // the rest can't have been sown before the part that was
     return [P.key(`${done} today`, e => sow(e, keys, { date: App.today() }), { look: go ? 'go' : 'pale', big }),
-      P.key(`${done} ${onDue(g.day)}`, e => sow(e, keys, { date: g.day }), { big }), at(P.key('Put it off', quietly(() => Desk().putOff(keys, id)), { big }), id)];
+      since ? null : P.key(`${done} ${onDue(g.day)}`, e => sow(e, keys, { date: g.day }), { big }), at(P.key('Put it off', quietly(() => Desk().putOff(keys, id)), { big }), id)];
   }
-  const groupKey = (g, big) => at(P.key(g.done.length ? 'Rest sown' : UI.named(g.sown, g.jobs.map(t => t.line.name)), e => sow(e, g.open.map(t => t.key)), { look: g.go ? 'go' : null, big, label: `${g.done.length ? 'The rest of ' : ''}${g.done.length ? g.title : g.sown}: ${list(g.open.map(t => t.line.name))}` }), keyId('sown', g.open[0].key));
+  const groupKey = (g, big) => at(P.key(isBegun(g) || g.done.length ? 'Rest sown' : UI.named(g.sown, g.jobs.map(t => t.line.name)), e => sow(e, g.open.map(t => t.key)), { look: g.go ? 'go' : null, big, label: `${isBegun(g) || g.done.length ? `The rest of ${g.title}` : g.sown}: ${list(g.open.map(t => t.line.name))}` }), keyId('sown', g.open[0].key));
   const jobData = (g, key) => ({ job: '1', line: key, hook: 'nursery-group' });
   const saidOf = (m, keys) => (m.said && (keys.includes(m.said.key) || m.said.key === Desk().setKey(keys)) ? h('p.np-hot', { role: 'status' }, h('b', m.said.word), ` ${m.said.text}`) : null);
 
@@ -341,6 +376,7 @@
     if (!m.next.length) return null;
     const groups = groupsOf(m.next), date = m.next[0].due, fig = root.LRFSowView.fillFigures(m.next);
     paintMore(groups);
+    paintBeside(groups);
     return h('button.np-next', { type: 'button', id: 'nuNext', dataset: { hook: 'nursery-next' }, onclick: () => goDay(date) },
       h('span', h('b', `Next, ${UI.DAYS[d(date).getDay()]} ${day(d(date))}`), h('small', [fig && fig.trays ? plural(fig.trays, 'tray') : '', fig && fig.sheets ? plural(fig.sheets, 'sheet') : '', plural(new Set(m.next.map(t => t.line.name)).size, 'variety', 'varieties'), seedWords(m.next)].filter(Boolean).join(', '))),
       h('span.np-minis', groups.flatMap(g => g.trays.map(x => smallTray(x.t, 40, litOf(g)))).slice(0, 8)), P.icon('right'));
@@ -382,17 +418,18 @@
   /** The seed of one variety's rows on one tray: what they take, or of a sowing recorded in part what is left and what is done. */
   function partSeeds(p, t) {
     const got = p.amount == null ? t.line.amount : p.amount, unit = p.unit || t.line.unit, seeds = n => (n > 0 ? Desk().amountText(unit === 'g' ? n : Math.round(n), unit) : '');
-    return p.partial && isOpen(t) ? [`${seeds(p.openAmount)} left`, p.doneAmount > 0 ? `${num(Math.round(p.doneAmount))} done` : ''].filter(Boolean).join(', ') : seeds(got);
+    return p.partial && isOpen(t) && p.state === 'open' ? [`${seeds(p.openAmount)} left`, p.doneAmount > 0 ? `${num(Math.round(p.doneAmount))} done` : ''].filter(Boolean).join(', ') : seeds(got);
   }
   /** Where a tray's names stand beside it: level with their rows, pushed apart where rows are few. */
-  function namesBeside(g, x, pic, height, upTo, m) {
-    const parts = [...x.t.parts].sort((a, b) => a.from - b.from), room = height / Math.max(1, parts.length), size = room >= 96 ? 'l' : room >= 60 ? 'm' : 's', box = h('div.np-names', { 'data-size': size });
+  function namesBeside(g, x, pic, height, stop, m) {
+    const phone = onPhone(), parts = [...x.t.parts].sort((a, b) => a.from - b.from), room = height / Math.max(1, parts.length), size = room >= 96 ? 'l' : room >= 60 ? 'm' : 's', box = h('div.np-names', { 'data-size': size }), lit = litOf(g, stop), said = !!stop || g.open.some(begun);
     for (const p of parts) {
       const t = g.jobs.find(j => j.key === p.key);
-      if (!t) continue;
-      const over = !isOpen(t), meant = upTo >= 0 && g.jobs.indexOf(t) <= upTo, rows = x.t.plain ? '' : rowsWord(p), amount = partSeeds(p, t);
+      if (!t) { box.append(h('div.np-name', chip(p.key), h('span', h('b', p.name), h('small', p.state === 'skipped' || !p.line.doneOn ? p.state : doneWord({ state: p.state, on: p.line.doneOn }, m.now))))); continue; }
+      const over = !isOpen(t), to = lit(p), all = p.to - p.from + 1, part = said && to > 0 && to < all, seeds = part ? `${num(Desk().seedsTo(t.line, to))} of ${Desk().amountText(t.line.amount, t.line.unit)}` : '', row = part ? `${phone ? '' : 'sown '}to row ${num(p.from + to - 1)}` : '';
+      const amount = part ? (phone ? seeds.replace(/ seeds?$/, '') : cap(row)) : t.line.begun ? Desk().amountText(t.line.amount, t.line.unit) : partSeeds(p, t), rows = part || x.t.plain ? '' : rowsWord(p);
       box.append(at(h('button.np-name', { type: 'button', dataset: { job: '1', line: t.key }, onclick: quietly(() => show({ what: 'job', key: t.key, back: g.jobs[0].key })) }, chip(t.key), size === 's' ? null : tile(t.line, size === 'l'),
-        h('span', h('b', t.line.name), size === 's' ? h('small', [amount, rows.toLowerCase()].filter(Boolean).join(', ')) : [amount, rows].filter(Boolean).map(w => h('small', w)), shortOf(t, m), over || meant || upTo >= 0 ? h('small', { 'data-sown': over || meant }, over ? doneWord(t, m.now) : meant ? 'sown' : 'not yet') : null)), keyId('name', t.key)));
+        h('span', h('b', t.line.name), size === 's' ? h('small', [amount, rows.toLowerCase()].filter(Boolean).join(', ')) : [amount, rows].filter(Boolean).map(w => h('small', w)), shortOf(t, m), over || said ? h('small', { 'data-sown': over || to > 0 }, over ? doneWord(t, m.now) : part ? (phone ? row : seeds) : to ? 'sown' : 'not yet') : null)), keyId('name', t.key)));
     }
     // measured once it stands on the page
     root.requestAnimationFrame(() => {
@@ -405,42 +442,72 @@
     return box;
   }
   function trayPanel(g, m) {
-    const phone = onPhone(), live = g.kind === 'live', upTo = open.stop ? g.jobs.findIndex(t => t.key === open.stop) : -1, lit = litOf(g, open.stop), press = g.open.length > 1;
-    const meant = g.open.filter(t => upTo >= 0 && g.jobs.indexOf(t) <= upTo), left = g.open.filter(t => !meant.includes(t)), rates = [...new Set(g.jobs.map(howOf).filter(Boolean))];
-    const all = g.jobs.reduce((n, t) => n + leftOf(t), 0), sown = [...g.done.filter(t => t.state === 'done'), ...meant];
-    const note = sown.length && seedWords(sown) ? `${seedWords(sown).replace(/ seeds?$/, '')} of ${seedWords(g.jobs) || num(all)} sown` : [g.sub, rates.length === 1 ? rates[0] : ''].filter(Boolean).join(', ');
-    const pressed = key => () => { open = { ...open, stop: open.stop === key ? null : key }; focusOn = keyId('cells', key); render(); };
-    const body = [];
-    if (g.trays.length === 1 && !(live && g.jobs.length > 1)) {
-      const height = phone ? Math.max(280, Math.min(493, root.innerHeight - 350)) : Math.max(300, Math.min(413, root.innerHeight - 478)), width = phone ? Math.min(200, root.innerWidth - 175) : 229, pic = drawTray(g.trays[0].t, width, height, { lit, dots: true, rows: true });
-      if (press) for (const p of g.trays[0].t.parts) {
-        const t = g.jobs.find(x => x.key === p.key);
-        if (!t || !isOpen(t)) continue;
-        const y = pic.top(p.from), hit = s('rect.np-tray-hit', { x: 0, y, width: width + 26, height: pic.top(p.to + 1) - y, rx: 6, role: 'button', tabindex: '0', id: keyId('cells', t.key), 'aria-label': `Sown to row ${p.to}, the end of ${t.line.name}`, 'aria-pressed': String(open.stop === t.key), dataset: { hook: 'nursery-tray-row' } });
-        hit.addEventListener('click', pressed(t.key));
-        hit.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pressed(t.key)(); } });
+    const phone = onPhone(), live = g.kind === 'live', stops = stopsOf(g), press = stops.length > 1, i = stops.findIndex(x => sameStop(x, open.stop)), stop = i < 0 ? null : stops[i];
+    if (!stop) open.stop = null;   // what was pressed is recorded since, or gone
+    const lit = litOf(g, stop), upTo = stop ? g.jobs.indexOf(stop.t) : -1, part = stop && stop.rows != null ? stop.t : null;
+    const meant = g.open.filter(t => g.jobs.indexOf(t) < upTo || (stop && t === stop.t && !part)), rates = [...new Set(g.jobs.map(howOf).filter(Boolean))];
+    // the seed this press would record, and the seed in once it is
+    const now = t => (meant.includes(t) ? leftOf(t) : t === part ? Desk().seedsTo(t.line, stop.rows) - t.line.part : 0), sown = t => (t.state === 'done' ? wholeOf(t) : (begun(t) ? t.line.part : 0) + now(t));
+    const inAll = seedWords(g.jobs, sown), all = g.jobs.reduce((n, t) => n + wholeOf(t), 0), begunNow = isBegun(g);
+    const note = inAll ? `${inAll.replace(/ seeds?$/, '')} of ${seedWords(g.jobs, wholeOf) || num(all)} sown` : [g.sub, rates.length === 1 ? rates[0] : ''].filter(Boolean).join(', ');
+    const stopAt = x => { open = { ...open, stop: x ? { key: x.key, rows: x.rows } : null }; };
+    const stopId = x => keyId('cells', x.rows == null ? x.key : `${x.key}-${x.rows}`);
+    const pressed = (x, id = stopId(x)) => () => { stopAt(sameStop(x, stop) ? null : x); focusOn = id; render(); };
+    /** The rows of one drawn tray that can be pressed; `byRow` false: the tray as one, down to the last row of it. */
+    const pressable = (x, pic, width, byRow) => {
+      if (!press || (live && g.jobs.length > 1)) return;
+      const hits = stops.flatMap(y => {
+        const p = x.t.parts.find(q => q.key === y.key);
+        if (!p) return [];
+        const all = Desk().rowsToStop(y.t), row = all ? p.from + (y.rows == null ? all : y.rows) - 1 - p.first : p.to;
+        return row < p.from || row > p.to ? [] : [{ y, p, row, from: all ? row : p.from }];
+      });
+      for (const { y, p, row, from } of byRow ? hits : hits.slice(-1)) {
+        const end = row === p.to && y.rows == null, top = byRow ? pic.top(from) : 0;
+        const hit = s('rect.np-tray-hit', { x: 0, y: top, width, height: byRow ? pic.top(row + 1) - top : pic.height, rx: 6, role: 'button', tabindex: end || !byRow || sameStop(y, stop) ? '0' : '-1', id: stopId(y),
+          'aria-label': `Sown to ${g.trays.length > 1 ? `${wordOf(g)} ${num(x.at)}, ` : ''}row ${row}, ${end ? 'the end of ' : ''}${y.t.line.name}`, 'aria-pressed': String(sameStop(y, stop)), dataset: { hook: 'nursery-tray-row', row } });
+        hit.addEventListener('click', pressed(y));
+        hit.addEventListener('keydown', e => {
+          const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0, next = by && stops[stops.indexOf(y) + by];
+          if (e.key !== 'Enter' && e.key !== ' ' && !next) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (next) { stopAt(next); focusOn = stopId(next); render(); } else pressed(y)();
+        });
         pic.svg.append(hit);
         pic.svg.removeAttribute('aria-hidden');
       }
-      body.push(h('div.np-one-tray', h('div', g.trays[0].t.plain ? null : h('small.np-stake', 'Stake end'), pic.svg), namesBeside(g, g.trays[0], pic, height, upTo, m)));
+    };
+    const body = [];
+    if (g.trays.length === 1 && !(live && g.jobs.length > 1)) {
+      const height = phone ? Math.max(280, Math.min(493, root.innerHeight - 350)) : Math.max(300, Math.min(413, root.innerHeight - 478)), width = phone ? Math.min(200, root.innerWidth - 175) : 229, pic = drawTray(g.trays[0].t, width, height, { lit, dots: true, rows: true, mark: true });
+      pressable(g.trays[0], pic, width + 26, true);
+      body.push(h('div.np-one-tray', h('div', g.trays[0].t.plain ? null : h('small.np-stake', 'Stake end'), pic.svg), namesBeside(g, g.trays[0], pic, height, stop, m)));
     } else {
       const many = g.trays.length, size = many > 24 ? [44, 80] : many > 6 ? [62, 112] : many > 3 ? [98, 154] : [phone ? 108 : 142, phone ? 214 : 268], count = !live;
-      body.push(h('div.np-trays', { 'data-many': many > 6 }, g.trays.map(x => h('figure', many > 24 ? smallTray(x.t, size[1], lit) : drawTray(x.t, size[0], size[1], { lit, dots: many < 4 }).svg, count ? h('figcaption', `${g.wool ? 'Sheet' : 'Tray'} ${num(x.at)}`) : null))));
+      const drawn = x => { const pic = drawTray(x.t, size[0], size[1], { lit, dots: many < 4, mark: true }); if (count) pressable(x, pic, size[0], many < 4); return pic.svg; };
+      const reached = x => { const last = lastLit(x.t, lit), end = Math.max(...x.t.parts.map(p => p.to)); return !last ? 'not yet' : last < end ? `to row ${num(last)}` : 'sown'; };
+      body.push(h('div.np-trays', { 'data-many': many > 6 }, g.trays.map(x => h('figure', many > 24 ? smallTray(x.t, size[1], lit) : drawn(x), count ? h('figcaption', `${g.wool ? 'Sheet' : 'Tray'} ${num(x.at)}`, (stop && count) || g.open.some(begun) ? h('small', reached(x)) : null) : null))));
       body.push(h('div.np-names-list', g.jobs.map(t => {
-        const over = !isOpen(t), on = meant.includes(t);
+        const over = !isOpen(t), on = meant.includes(t), to = sown(t), seeds = !over && to > 0 && to < wholeOf(t) ? h('small', { 'data-sown': true }, `${num(to)} of ${Desk().amountText(wholeOf(t), t.line.unit)}`) : h('small', Desk().amountText(wholeOf(t), t.line.unit));
         return h('div.np-variety', { dataset: { job: '1', line: t.key }, 'data-on': on }, chip(t.key), tile(t.line),
-          h('p', at(h('button', { type: 'button', onclick: quietly(() => show({ what: 'job', key: t.key, back: g.jobs[0].key })) }, t.line.name), keyId('name', t.key)), [Desk().amountText(leftOf(t), t.line.unit), ...whereOf(g, t)].map(x => h('small', x)), shortOf(t, m)),
-          over ? h('small', doneWord(t, m.now)) : press ? at(P.key(on ? 'Sown to here' : 'To here', pressed(t.key), { on: open.stop === t.key }), keyId('cells', t.key)) : null);
+          h('p', at(h('button', { type: 'button', onclick: quietly(() => show({ what: 'job', key: t.key, back: g.jobs[0].key })) }, t.line.name), keyId('name', t.key)), seeds, whereOf(g, t).map(x => h('small', x)), shortOf(t, m)),
+          over ? h('small', doneWord(t, m.now)) : g.open.length > 1 ? at(P.key(on ? 'Sown to here' : 'To here', pressed({ key: t.key, rows: null }, keyId('cells', `${t.key}-here`)), { on: !!stop && stop.key === t.key && !part }), keyId('cells', `${t.key}-here`)) : null);
       })));
-      if (rates.length === 1) body.push(h('p.np-mut', `${rates[0]}, ${seedWords(g.jobs)}`));
+      if (rates.length === 1) body.push(h('p.np-mut', `${rates[0]}, ${seedWords(g.jobs, wholeOf)}`));
     }
-    const last = meant.length ? partsOf(g, meant[meant.length - 1]).pop() : null;
-    const say = !meant.length ? g.sown : last && !live ? `Sown to ${g.trays.length > 1 ? `${wordOf(g)} ${num(last.x.at)}, ` : ''}row ${num(last.p.to)}` : `Sown, ${plural(meant.reduce((n, t) => n + Math.ceil(t.line.trays - 1e-9), 0), 'tray')}`;
-    const go = P.key(meant.length ? say : g.done.length ? 'Rest of it sown' : 'All of it sown', e => { const keys = (meant.length ? meant : g.open).map(t => t.key); sow(e, keys); }, { look: 'go', big: phone });
+    /** The last tray and row that would be sown: of the last sowing meant, where its lit rows end. */
+    const lastAt = stop ? partsOf(g, stop.t).filter(({ p }) => lit(p) > 0).pop() : null;
+    const say = !stop ? g.sown : lastAt && !live ? `Sown to ${g.trays.length > 1 ? `${wordOf(g)} ${num(lastAt.x.at)}, ` : ''}row ${num(lastAt.p.from + lit(lastAt.p) - 1)}` : `Sown, ${plural(meant.reduce((n, t) => n + Math.ceil(t.line.trays - 1e-9), 0), 'tray')}`;
+    const go = P.key(stop ? say : begunNow || g.done.length ? 'Rest of it sown' : 'All of it sown', e => { const keys = (stop ? [...meant, ...(part ? [part] : [])] : g.open).map(t => t.key); sow(e, keys, part ? { part: { key: part.key, rows: stop.rows } } : undefined); }, { look: 'go', big: phone });
+    const togo = t => (isOpen(t) ? leftOf(t) - now(t) : 0), left = seedWords(g.jobs, togo), rest = g.open.filter(t => !meant.includes(t)), white = { look: phone ? 'white' : null, big: phone };
+    const nudge = (by, icon, words) => { const next = stops[i + by], key = at(P.key(words, () => { stopAt(next); focusOn = key.id; render(); }, { ...white, icon }), by < 0 ? 'nuLess' : 'nuMoreRow'); key.disabled = !next; return key; };
+    const byRow = stops.some(x => x.rows != null), words = stop ? [h('b', seedWords(g.jobs, now) || plural(meant.length, 'variety', 'varieties')), h('span', rest.length ? `${left ? left.replace(/ seeds?$/, '') : num(rest.length)} to go` : '')]
+      : press && byRow ? h('span', `${begunNow && left ? `${left} to go. ` : 'Stopped part-way? '}Press the last row you sowed.`) : press ? h('span', 'Stopped part-way? Press the last variety you finished.') : null;
     const foot = [
-      h('div.np-panel-sum', meant.length ? [h('b', seedWords(meant) || plural(meant.length, 'variety', 'varieties')), h('span', left.length ? `${seedWords(left) ? seedWords(left).replace(/ seeds?$/, '') : num(left.length)} to go` : '')] : press ? h('span', 'Stopped part-way? Press the last variety you finished.') : null),
-      phone && !meant.length && m.groups.filter(x => x.trays.length).length > 1 ? stripOf(g, m) : null,
-      h('div.np-panel-keys', meant.length ? P.key('Undo', () => { open = { ...open, stop: null }; render(); }, { look: phone ? 'white' : null, big: phone }) : phone || live || g.wool ? null : P.key('Print the day', () => root.LRFPrint.open('nursery', { day: g.day, form: 'drawn' })), at(go, 'nuPanelGo'))];
+      h('div.np-panel-sum', words),
+      phone && stop && byRow ? h('div.np-nudge', nudge(-1, 'up', 'One row less'), nudge(1, 'down', 'One row more')) : phone && !stop && m.groups.filter(x => x.trays.length).length > 1 ? stripOf(g, m) : null,
+      h('div.np-panel-keys', stop ? P.key('Undo', () => { stopAt(null); render(); }, white) : g.open.some(begun) ? at(P.key('Undo', quietly(() => Desk().takeBack(g.jobs.map(t => t.key))), white), keyId('undo', g.jobs[0].key)) : phone || live || g.wool ? null : P.key('Print the day', () => root.LRFPrint.open('nursery', { day: g.day, form: 'drawn' })), at(go, 'nuPanelGo'))];
     return [headOf(UI.named(g.title, g.jobs.map(t => t.line.name)), note), body, foot];
   }
   /** On a phone, the day's other trays under the one drawn. More of them than the page is wide are pushed sideways, and the one drawn is kept in sight. */
@@ -463,7 +530,7 @@
     let go = null, used = null;
     if (over) go = andUndo([t.key], phone);
     else {
-      go = P.key(t.sow ? `Sown, ${sum}` : t.id === 'potup' ? 'Potted up' : 'Out', e => {
+      go = P.key(t.sow ? `${begun(t) ? 'Rest sown' : 'Sown'}, ${sum}` : t.id === 'potup' ? 'Potted up' : 'Out', e => {
         const r = typed && typed.key === t.key ? amount.says(typed.value) : null;   // as the box stands at the press
         if (!r || r.ok) sow(e, [t.key], r ? { quantity: r.value } : {});
       }, { look: 'go', big: phone });
@@ -481,9 +548,9 @@
       [h('p', subOf(t)), h('p', Desk().goesTo(t).filter(Boolean).join(', ')), carried ? carried.where.map(x => h('p.np-mut', x)) : null, sayings(t), handOf(t, m), seed && !seed.entered ? h('p.np-mut', 'No seed is entered for it.') : null, over ? h('p', doneWord(t, m.now).replace(/^./, c => c.toUpperCase())) : null, saidOf(m, [t.key])],
       [used, go, over ? null : h('div.np-two', at(P.key('Put it off', quietly(() => Desk().putOff([t.key], putId)), k), putId),
         amount && amount.can ? P.key('Seed used', () => { typed = told ? null : { key: t.key, value: String(amount.planned) }; focusOn = told ? null : 'nuUsed'; render(); }, { ...k, on: !!told }) : null,
-        P.key('Skip it', quietly(() => { open = null; Desk().skip(t.key); render(); }), k),
+        begun(t) ? andUndo([t.key], phone) : P.key('Skip it', quietly(() => { open = null; Desk().skip(t.key); render(); }), k),   // what is part sown is not skipped: its sown part is taken back first
         seed && (!seed.entered || seed.have < seed.need) ? P.key('Count seed', () => countSeed(t), k) : null,
-        seed && seed.have < seed.need && t.line.variety && root.LRFSwap.choices(App.state.engine, t.line.variety.id).length ? P.key('Could stand in', () => root.LRFSwap.open(t.line.variety.id, render), k) : null,
+        seed && seed.have < seed.need && !begun(t) && t.line.variety && root.LRFSwap.choices(App.state.engine, t.line.variety.id).length ? P.key('Could stand in', () => root.LRFSwap.open(t.line.variety.id, render), k) : null,
         back ? P.key('The whole tray', back, k) : null),
       over ? null : note, phone || !places.length ? null : h('div.np-to-map', places.length > 1 ? place : null, P.key('Show on the Map', () => Desk().toMap(t.key, places.length > 1 ? place.value : places[0].id), { look: 'quiet' }))]];
   }
@@ -550,14 +617,14 @@
   function morePanel() {
     const phone = onPhone(), rows = sownOnes(), row = open.what === 'more-of' && rows.find(x => x.key === open.key), trays = sownTrays(rows);
     if (!row) return [headOf('Sow more', 'Press what came up thin'), rows.length ? trays.map(({ g, date, rows: on }) => h('section.np-again',
-      h('header', g && g.trays.length ? h('span.np-minis', g.trays.slice(0, 4).map(x => smallTray(x.t, 48, () => true))) : null, h('p', h('b', g ? g.title : 'Sown'), h('small', phone && ago(date) ? `Sown ${ago(date)}` : [`Sown ${dayOn(date)}`, ago(date)].filter(Boolean).join(', '))), on.every(x => x.unit === 'seeds') ? h('span', 'Seeds') : null),
+      h('header', g && g.trays.length ? h('span.np-minis', g.trays.slice(0, 4).map(x => smallTray(x.t, 48, p => p.to - p.from + 1))) : null, h('p', h('b', g ? g.title : 'Sown'), h('small', phone && ago(date) ? `Sown ${ago(date)}` : [`Sown ${dayOn(date)}`, ago(date)].filter(Boolean).join(', '))), on.every(x => x.unit === 'seeds') ? h('span', 'Seeds') : null),
       on.map(x => at(h('button', { type: 'button', dataset: { hook: 'nursery-more' }, onclick: () => { typed = null; show({ what: 'more-of', key: x.key }); if (!phone && x.can) { focusOn = 'nuMoreSeeds'; render(); } } },
         x.jobs.length ? chip(x.jobs[0].key) : null, tile(x.line), h('p', h('b', x.name), whereSown(x).map(w => h('small', w)), x.again.length ? h('small', { 'data-sown': true }, againSays(x)) : null),
         h('b', !x.first ? '' : x.unit === 'seeds' ? num(x.seeds) : Desk().amountText(x.seeds, x.unit)), P.icon('right')), `nuMore-${x.key}`)))) : h('p.np-mut', 'Nothing sown is still in the nursery.'), null];
 
     const mine = p => row.jobs.some(t => t.key === p.key), pics = row.groups.flatMap(g => g.trays.filter(x => g.kind === 'trays' && x.t.parts.some(mine)).map(x => ({ g, x }))).slice(0, 3), places = whereSown(row);
     const head = headOf(UI.own(row.name), row.first ? `${Desk().amountText(row.seeds, row.unit)}, sown ${dayOn(row.date)}` : '', tile(row.line, true), () => { typed = null; show({ what: 'more' }); });
-    const where = h('section.np-again-where', pics.map(({ x }) => drawTray(x.t, pics.length > (phone ? 1 : 2) ? 60 : 76, pics.length > (phone ? 1 : 2) ? 104 : 132, { lit: mine }).svg),
+    const where = h('section.np-again-where', pics.map(({ x }) => drawTray(x.t, pics.length > (phone ? 1 : 2) ? 60 : 76, pics.length > (phone ? 1 : 2) ? 104 : 132, { lit: p => (mine(p) ? p.to - p.from + 1 : 0) }).svg),
       h('p', row.groups[0] ? h('span', row.groups[0].title) : null, places.map(w => h('b', w)), h('small', row.can ? `They go out with the rest, ${day(d(row.out))}.` : row.why)));
     const before = row.again.length ? h('section.np-again', row.again.map(x => h('div', h('p', h('b', moreOf(x.quantity, x.unit)), h('small', `Sown ${dayOn(x.date)}`)), P.key('Undo', () => { const y = App.takeBackAgain(x.id, x.batchId); if (y) UI.toast(`${row.name}: taken back${y.returned ? `, ${Desk().amountText(y.returned, y.stockUnit)} back on the shelf` : ''}${y.lost ? `, ${Desk().amountText(y.lost, y.stockUnit)} could not go back: that lot is gone` : ''}`, { label: 'Undo', run: App.undo }); render(); })))) : null;
     if (!row.can) return [head, [where, before], null];
@@ -704,7 +771,7 @@
     const press = () => show(g.trays.length ? { what: 'tray', key: g.open[0].key, stop: null } : { what: 'job', key: g.open[0].key });
     const job = t => h('div.np-kind', { dataset: { job: '1', line: t.key }, 'data-over': !isOpen(t) }, tile(t.line), h('p', h('b', t.line.name), shortOf(t, m) || h('small', !isOpen(t) ? doneWord(t, m.now) : tray ? plural(t.line.batch.cells, 'cell') : [whereOf(g, t).join(', '), g.kind === 'live' ? Desk().goesTo(t)[0] : ''].filter(Boolean).join(', ')), isOpen(t) ? sayings(t) : null), g.trays.length ? chip(t.key) : null);
     const jobs = g.trays.length ? h('div', g.jobs.map(job)) : h('div', g.jobs.map(t => at(h('button.np-kind', { type: 'button', dataset: { job: '1', line: t.key }, onclick: quietly(() => show({ what: 'job', key: t.key })) }, tile(t.line), h('p', t.line.name, h('small', whereOf(g, t).join(', ')), sayings(t)), P.icon('right')), keyId('job', t.key))));
-    const later = g.late && Desk().outIfToday(keys), late = g.late ? h('small.np-hot', `Not ${g.open[0].sow ? 'sown' : 'done'} ${onDue(g.day)}`) : null;
+    const later = g.late && Desk().outIfToday(keys), late = g.late ? h('small.np-hot', `Not ${g.open.some(begun) ? 'finished' : g.open[0].sow ? 'sown' : 'done'} ${onDue(g.day)}`) : null;
     const face = [tray ? drawTray(g.trays[0].t, 40, 56, { lit: litOf(g) }).svg : null, h('div', h('h3', UI.named(g.title, g.jobs.map(t => t.line.name)), h('small', [g.sub, g.seeds].filter(Boolean).join(', ')), late), g.trays.length && !tray ? h('span.np-minis', small(g, 36, 10)) : null)];
     return h('section.np-group', data, g.trays.length ? at(h('button.np-face', { type: 'button', 'aria-label': `${g.title}: ${list(g.jobs.map(t => t.line.name))}`, onclick: quietly(press) }, h('span', face, P.icon('right')), jobs), keyId('tray', g.jobs[0].key)) : [h('div.np-face', face), jobs],
       later ? h('p', h('b', `${g.open[0].sow ? 'Sown' : 'Done'} today, it goes out ${day(d(later.to))}.`), ` ${plural(later.days, 'day')} later than planned.`) : null, saidOf(m, keys),

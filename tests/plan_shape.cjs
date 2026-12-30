@@ -1513,6 +1513,8 @@
     'plantings[].workflow.history[].follow.to': 'text',
     'plantings[].workflow.history[].kind': 'text',
     'plantings[].workflow.history[].note': 'text',
+    'plantings[].workflow.history[].part': 'text',       // a sowing stopped part-way: names the part, on the line that recorded it and on the one that took it back
+    'plantings[].workflow.history[].sown': 'number',     // the seed that went in with it
     'plantings[].workflow.history[].planned': 'text',
     'plantings[].workflow.history[].plants': 'number',   // #784: on a planting out, the plants that went in where that isn't what the spacing plans; 0 is none, absent a full stand
     'plantings[].workflow.history[].previousActual': 'null|text',
