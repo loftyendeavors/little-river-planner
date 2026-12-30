@@ -47,8 +47,7 @@ with sync_playwright() as pw:
             js("id => { LRFApp.select(null); LRFApp.setView('map'); LRFMapPage.full(id); }", squash)
             page.locator('button[aria-label^="More"]:visible').last.click()
             page.get_by_text("Mark as failed…").last.click()
-            page.locator('[data-hook="card-cal"], [data-hook="card-fail"]:visible').first.wait_for()
-            if not page.locator('[data-hook="card-cal"]').count(): hook("card-fail").click()
+            hook("card-cal").wait_for()   # the menu opens the days by itself, a frame later
         else:
             js("id => { LRFApp.setView('timeline'); LRFApp.select(null); LRFApp.select({ type: 'planting', id }); LRFTimelineCard.more(); LRFCropCard.show('work'); }", squash)
             hook("card-fail").click()
