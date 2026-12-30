@@ -61,7 +61,7 @@
     if (sel) {
       const v = sel.type === 'variety' ? m.eng.variety(sel.id) : null, crop = m.eng.crop(v ? v.cropId : sel.id), from = v ? S.supplierShort(v) : '';
       body = h('div.np-sp-body', { dataset: { hook: 'seed-phone-one' } });
-      add(clear(host), P.phoneHead(v ? v.name : cropName(crop), { note: v ? [cropName(crop), from].filter(Boolean).join(', ') : 'No variety chosen', back: () => { ui.sel = null; schedule(); } }), body);
+      add(clear(host), P.phoneHead(v ? UI.own(v.name) : cropName(crop), { note: v ? [cropName(crop), from].filter(Boolean).join(', ') : 'No variety chosen', back: () => { ui.sel = null; schedule(); } }), body);
       use.card(body, { bar: r => use.level(use.enough(r)), openOrder: () => { const x = lines.find(y => y.key === sel.line) || lines.find(y => y.v && y.v.id === sel.id); ui.orderAt = x && x.r.variety ? `v:${x.r.variety.id}|${x.r.unit}` : ''; S.openOrder(); } });
     } else {
       const sheet = root.LRFSeedOrders.phone(use), next = short.map(x => use.shortFrom(x.r)).filter(Boolean).sort((a, b) => a - b)[0];
@@ -69,7 +69,7 @@
       const note = !short.length ? 'Enough for everything still to sow' : `${num(short.length)} short${next ? `, the first ${use.isSoon(short.find(x => +use.shortFrom(x.r) === +next).r) ? 'due' : 'sown'} ${day(next)}` : ''}`;
       body = h('div.np-sp-body', { dataset: { hook: `seed-phone-${tab}` } }, tab === 'order' ? sheet.order() : tab === 'way' ? sheet.way() : list(use.shown));
       const foot = tab === 'list' ? h('footer.np-sp-foot', finder(), P.key('Count seed', () => root.LRFSeedCount.open(), { look: 'go', big: true })) : tab === 'order' ? sheet.foot() : null;
-      add(clear(host), P.phoneHead('Seed', { note, back: () => root.LRFPhoneBar.open() }), P.phoneTabs('Seed', tabs, tab, go), body, foot);
+      add(clear(host), P.phoneHead('Seed library', { note, back: () => root.LRFPhoneBar.open() }), P.phoneTabs('Seed library', tabs, tab, go), body, foot);
       if (tab === 'list' && use.shown.length > room) body.addEventListener('scroll', () => { if (body.scrollTop + body.clientHeight * 2 > body.scrollHeight) { room += ROWS; schedule(); } }, { passive: true, once: false });
     }
     body.scrollTop = place[now] || 0;

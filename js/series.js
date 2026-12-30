@@ -17,7 +17,7 @@
   const { h, add, num, day, span, plainDays: plain } = UI;
   const lower = c => String((c && c.name) || 'crop').toLowerCase();
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
-  const field = (label, control, help) => h('label.field', h('span', label), control, help ? h('small', help) : null);
+  const field = (label, control, help) => h('label.field', h('span', UI.units(label)), control, help ? h('small', help) : null);
   const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
   const KIND = { bed: 'Bed', tower: 'Tower', containers: 'Crates', bench: 'Bench' };
   /** A space named so that the part that tells rows apart comes first: "Bed 12 · North Field". */
@@ -46,7 +46,7 @@
     const homes = S.homes(eng, w).filter(x => App.shows(eng).bed(x.bed) && App.shows(eng).garden(x.garden)), shown = W.all ? homes : homes.slice(0, 8), r = a && a.r;
     add(host,
       h('header.insp-head.planting', { style: { '--crop': color } }, T.el({ varietyId: w.varietyId, cropId: w.cropId, color, label: (v && v.name) || crop.name, size: 64, cls: 'head' }),
-        h('p.eyebrow', { title: wait.of > 1 ? `Number ${num(wait.k)} of a succession of ${num(wait.of)}, ${num(wait.every)} days apart` : '' }, `No bed yet${wait.of > 1 ? ` · ${num(wait.k)} of ${num(wait.of)}` : ''}`), h('h2', { id: 'wtTitle' }, v && v.name ? `${crop.name} · ${v.name}` : crop.name),
+        h('p.eyebrow', { title: wait.of > 1 ? `Number ${num(wait.k)} of a succession of ${num(wait.of)}, ${num(wait.every)} days apart` : '' }, `No bed yet${wait.of > 1 ? ` · ${num(wait.k)} of ${num(wait.of)}` : ''}`), h('h2', { 'data-own': true, id: 'wtTitle' }, v && v.name ? `${crop.name} · ${v.name}` : crop.name),
         h('button.icon-btn.close', { type: 'button', 'aria-label': 'Close', onclick: () => App.select(null) }, '×')),
       h('p.wt-note', { id: 'wtNote' }, 'It counts toward nothing until it is on a bed: not seeds required, the sowing lists, the benches or the forecast.'),
       h('section.insp-section.form',

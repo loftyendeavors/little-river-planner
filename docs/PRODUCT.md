@@ -36,7 +36,7 @@ All four, before the first sowing of 2027 (the date is in `docs/ROADMAP.md`):
 - **[In the field](product/field.md)**: the farm walk, the crew’s phones, picking, and a planting that fails. Sections: “The farm walk”, “The crew's own phones”, “Recording a harvest”, “Outdoors, in bright sun”, “When a planting fails”.
 - **[Restaurants and chefs](product/restaurants.md)**: kitchens, chef links, orders and deliveries.
 - **[The map](product/map.md)**: putting a farm on the map, and what the map shows. Sections: “Putting the farm on the map”, “The map carries information, not only crops”.
-- **[Seeds, towers and crates](product/seeds-and-crates.md)**: seed packets and lots, towers and crates. Sections: “Seed packets and lots”, “Towers and crates”.
+- **[Seeds, towers and crates](product/seeds-and-crates.md)**: the pages of Crops, seed packets and lots, towers and crates. Sections: “Crops, and its three pages”, “Seed packets and lots”, “Towers and crates”.
 - **[Water and feed](product/water.md)**: watering, feeding and the soil meters.
 - **[Houses](product/houses.md)**: who decides, sends and explains, and the climate of the houses, pests and diseases with it. Sections: “Steering: who decides, who sends, who explains”, “Houses: climate in the same app”.
 - **[Scout](product/scout.md)**: the planner’s assistant.

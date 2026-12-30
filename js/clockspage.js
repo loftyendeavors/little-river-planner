@@ -304,7 +304,7 @@
       const words = minutesOn(x, ref, n), minutes = parseInt(words, 10) || 0;
       return line(dayAt(ref, n), bar(minutes, 0, words || 'Not known yet'), words || 'Not known');
     });
-    return [P.phoneHead(zoneName(item), { note: x.dry ? lineUnder({ ...x, item: { ...item, waiting: [] } }) : clockName(x.clock), back: () => closeZone(v) }), notes(v), nowCard(x),
+    return [P.phoneHead(root.LRFUI.own(zoneName(item)), { note: x.dry ? lineUnder({ ...x, item: { ...item, waiting: [] } }) : clockName(x.clock), back: () => closeZone(v) }), notes(v), nowCard(x),
       h('section.np-ck-group', { 'aria-label': 'Its week' }, h('header', h('b', 'Its week')), h('div.np-card.np-ck-week', past, h('div', { 'data-now': true }, h('b', dayWords(dayAt(ref, 0))), todayParts(x, ref, true)), ahead))];
   }
 

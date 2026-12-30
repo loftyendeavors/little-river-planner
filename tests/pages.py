@@ -7,6 +7,26 @@
 import json
 
 
+TYPED = """document.addEventListener('DOMContentLoaded', () => {
+  const plain = rules => { for (const r of rules) r.cssRules?.length ? plain(r.cssRules) : r.style?.textTransform === 'capitalize' && r.style.removeProperty('text-transform'); };
+  for (const sheet of document.styleSheets) { try { plain(sheet.cssRules); } catch { /* a sheet from elsewhere */ } }
+});"""
+
+
+def as_typed(browser):
+    """A browser whose pages read as the words are typed in the code. The style sheet gives headings and keys a capital on every word, and
+    inner_text() reads them so; a check that compares words is about what they say."""
+    make = browser.new_context
+
+    def context(**how):
+        made = make(**how)
+        made.add_init_script(TYPED)
+        return made
+    browser.new_context = context
+    browser.new_page = lambda **how: context(**how).new_page()
+    return browser
+
+
 def go(page, view):
     """Press the page's name in the bar, or in the head of the page on screen; where it is in neither, press its word first. On a phone, the page beside this one."""
     press_page(page, view)

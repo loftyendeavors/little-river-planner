@@ -179,7 +179,7 @@ with sync_playwright() as pw:
     page.evaluate("d => LRFTraysView.benchesOn(d)", peak["day"])
     assert peak["used"]+" of "+peak["cap"] in hook("bench-reading").inner_text()
     hook("bench-crop").first.click()
-    assert "Moves out" in page.locator(".np-bp-side").inner_text()
+    assert "Moves out" in page.locator(".np-bp-side").text_content()
     passed.append("Pool-specific peak, batch spaces, whole trays, release dates and keyboard access")
 
     with page.expect_download() as download:

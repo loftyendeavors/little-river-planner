@@ -14,7 +14,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import plan_store
-from pages import bar, on_timeline, waits
+from pages import as_typed, bar, on_timeline, waits
 
 target, shots = sys.argv[1], sys.argv[2]
 os.makedirs(shots, exist_ok=True)
@@ -51,7 +51,7 @@ FIGURES = """() => { const A = LRFApp, eng = A.state.engine, year = A.planYear()
 STATE = "({ n: LRFApp.state.plan.plantings.length, w: LRFApp.waiting().length, undo: LRFApp.state.undo.length, sel: LRFApp.state.sel && LRFApp.state.sel.type, view: LRFApp.state.view })"
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    browser = as_typed(pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']))
     ctx = browser.new_context(viewport={'width': 1480, 'height': 900}, accept_downloads=True)
     page = ctx.new_page()
     page.set_default_timeout(15000)

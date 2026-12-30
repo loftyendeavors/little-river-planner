@@ -101,7 +101,7 @@
         return bedKey(bed, [h('b', String(bed.bed)), holds?.tile()], !holds);
       }));
     };
-    const which = () => (others.length || zone.id ? choice('Which zone', [...Z.zonesOf(v.book, v.id).map(z => [z.id, z.name]), ['', 'New zone']], zone.id, to, 'zn-which') : null);
+    const which = () => (others.length || zone.id ? choice('Which zone', [...Z.zonesOf(v.book, v.id).map(z => [z.id, root.LRFUI.own(z.name)]), ['', 'New zone']], zone.id, to, 'zn-which') : null);
     /** Whether one of the garden's zones is on no stretch of the row over the beds: it waters no bed that is there, or another is drawn on all of its beds. The row can't open it, so the list does. */
     const unseen = () => {
       const zones = Z.zonesOf(v.book, v.id), drawn = new Set(all.map(bed => zones.find(z => Z.watersOf(eng(), v.book, z).includes(bed.id))));
@@ -111,11 +111,11 @@
 
     // ── the right side ──
     const row = (name, note, control) => h('div.np-w-row', h('p', h('b', name), note), control);
-    const field = (name, value, change, { hook, words, type = 'number' }) => h('label.np-w-field', h('span', name, words ? h('small', words) : null), h('input.np-input', { type, inputmode: type === 'number' ? 'decimal' : null, min: type === 'number' ? 0 : null, step: type === 'number' ? 'any' : null, value: value ?? '', dataset: { hook }, oninput: e => change(e.target.value) }));
+    const field = (name, value, change, { hook, words, type = 'number' }) => h('label.np-w-field', h('span', UI.units(name), words ? h('small', words) : null), h('input.np-input', { type, inputmode: type === 'number' ? 'decimal' : null, min: type === 'number' ? 0 : null, step: type === 'number' ? 'any' : null, value: value ?? '', dataset: { hook }, oninput: e => change(e.target.value) }));
     const top = (name, note, back = '') => h('header.np-w-back', key('', face(back), { hook: 'zn-back', icon: 'left', label: 'Back to the zone' }), h('p', h('b', name), h('small', note)));
     const trouble = () => {
       const [held] = Z.holders(eng(), v.book, zone, v.ctx.gardens()).here;
-      return zone.wrong ? [h('p', zone.wrong), held && !zone.face ? key(`Open ${held.name}`, () => to(held.id, held.gardenId), { hook: 'zn-open-other', look: 'white' }) : null] : null;
+      return zone.wrong ? [h('p', zone.wrong), held && !zone.face ? key(UI.own(held.name, 'Open '), () => to(held.id, held.gardenId), { hook: 'zn-open-other', look: 'white' }) : null] : null;
     };
     const wrong = () => slot(h('div.np-w-wrong', { role: 'alert' }), trouble);
     const foot = (...keys) => h('footer.np-w-keys', wrong(), keys);
@@ -139,10 +139,10 @@
     function mainFace() {
       const tape = W.piece(v.book, 'tapes', zone.kit.tape), clock = name => (name === zone.clock && /^\d+$/.test(name) ? `Clock ${name}` : name);
       const pickClock = name => set({ clock: name, station: name === zone.clock ? zone.station : Z.freeStation(v.book, v.ctx.status, name) });
-      return [names.length ? choice('Its clock', [...(names.length > 4 && !zone.clock ? [['', 'Choose its clock']] : []), ...names.map(name => [name, clock(name)])], zone.clock, pickClock, 'zn-clock') : null,
+      return [names.length ? choice('Its clock', [...(names.length > 4 && !zone.clock ? [['', 'Choose its clock']] : []), ...names.map(name => [name, root.LRFUI.own(clock(name))])], zone.clock, pickClock, 'zn-clock') : null,
         h('div.np-w-rows', zone.clock ? row('Station', slot(h('span'), stationNote), dial('Station', zone.station, 1, station => put({ station }), { hook: 'zn-station', none: '–', first: 1 })) : null,
           row('Longest run', h('small', 'The planner’s limit'), dial('Longest run', zone.longest, 5, longest => put({ longest }), { hook: 'zn-longest', unit: 'min', none: '–', first: 60 })),
-          row('Drip tape', h('small', zone.flow === 'typed' ? 'Its flow is typed' : 'The whole garden'), h('button.np-key', { type: 'button', 'data-look': 'line', dataset: { hook: 'zn-tape' }, onclick: () => set({ face: 'tape' }) }, zone.flow === 'typed' ? 'Typed flow' : tape ? `${num(tape.spacing)} in. drip` : 'Choose one', P.icon('down')))),
+          row('Drip tape', h('small', zone.flow === 'typed' ? 'Its flow is typed' : 'The whole garden'), h('button.np-key', { type: 'button', 'data-look': 'line', dataset: { hook: 'zn-tape' }, onclick: () => set({ face: 'tape' }) }, zone.flow === 'typed' ? 'Typed flow' : tape ? root.LRFUI.units(`${num(tape.spacing)} in. drip`) : 'Choose one', P.icon('down')))),
         slot(h('div.np-w-three-figs'), figures)];
     }
     function tapeFace() {

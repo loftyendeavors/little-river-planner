@@ -2,7 +2,7 @@
 /* Kitchens (js/kitchenspage.js), on the steps and colors of css/parts.css. */
 .np-kitchens { padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); }
 .np-kitchens :is(h2, h3, p) { margin: 0; }
-.np-kitchens :is(h2, h3, .np-head nav button, .np-tabs button, .np-key, .np-seg button, .np-kt-yes b, .np-kt-done b, .np-kt-way b, .np-kt-kind, .np-kt-row b) { text-transform: capitalize; }
+@media screen { @layer capitals { .np-kitchens :is(.np-kt-yes b, .np-kt-done b, .np-kt-way b, .np-kt-kind, .np-kt-row b) { text-transform: capitalize; } } }
 .np-kitchens :is(h2, h3) { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
 .np-kitchens .np-head { margin-bottom: var(--np-space-8); }
 .np-kt-status { display: flex; align-items: center; gap: var(--np-space-16); min-height: 48px; margin-bottom: var(--np-space-8); color: var(--np-mut-land); }

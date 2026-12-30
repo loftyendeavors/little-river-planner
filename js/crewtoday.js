@@ -140,7 +140,7 @@
   const WHY = ['The bed isn’t ready', 'Something ran out', 'No time today', 'Something else'];
   function cantCard(t, { name, tile }) {
     const say = h('input.np-input', { type: 'text', maxLength: 200, placeholder: 'Say more, if it helps', 'aria-label': 'Say more, if it helps', value: open.more, oninput: () => (open.more = say.value) });
-    const go = P.key(`Tell ${App.crew.owner()}`, () => {
+    const go = P.key(UI.own(App.crew.owner(), 'Tell '), () => {
       const { why } = open;
       const more = open.more.trim();
       shut();

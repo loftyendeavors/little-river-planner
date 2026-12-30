@@ -14,7 +14,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import water, Watering
+from pages import as_typed, water, Watering
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -211,7 +211,7 @@ try:
     if SHOT_DIR:
         SHOT_DIR.mkdir(parents=True, exist_ok=True)
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        browser = as_typed(pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']))
 
         def opened(width, height, seed=False, **more):
             page = browser.new_page(viewport={'width': width, 'height': height}, timezone_id='America/New_York', **more)

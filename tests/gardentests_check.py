@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import TestsPage
+from pages import as_typed, TestsPage
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
@@ -215,7 +215,7 @@ def left_open(browser):
 
 try:
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+        browser = as_typed(pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']))
         for width in (1707, 390):
             part(f'The tests at {width} px', lambda: tests(browser, width))
             part(f'Drained water at {width} px', lambda: drained(browser, width))

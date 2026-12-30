@@ -275,7 +275,7 @@
       const days = () => on.ready ? P.key('Delivery days',()=>source.days(),{look:'white',hook:'orders-days'}) : null;
       if (P.onPhone()) {
         const o = on.order;
-        return top.replaceChildren(...(o ? [P.phoneHead(o.name,{note:o.word,back:()=>source.back()})] :
+        return top.replaceChildren(...(o ? [P.phoneHead(root.LRFUI.own(o.name),{note:o.word,back:()=>source.back()})] :
           stock ? [P.phoneHead('Inventory',{back:()=>source.show('orders'),keys:record()})] :
           bills ? [P.phoneHead('Invoices',{note:on.toSend,back:()=>source.show('orders')})] :
           [P.phoneHead('Orders',{keys:source?.show ? [P.key('Inventory',()=>source.show('stock'),{look:'white',hook:'orders-inventory'}),P.key('Invoices',()=>source.show('bills'),{look:'white',hook:'orders-invoices'})] : null}),P.phoneSides('orders')]).filter(Boolean));
@@ -572,12 +572,13 @@
     const clock = (t,half) => { const [h,m] = t.split(':').map(Number); return (h%12 || 12)+(m?':'+String(m).padStart(2,'0'):'')+(half?h<12?' am':' pm':''); };
     const hours = t => t ? clock(t.from,(t.from<'12:00')!==(t.to<'12:00'))+' to '+clock(t.to,true) : '';
     const when = (day,time) => long(day)+(time?', '+hours(time):'');
-    const head = (o,side) => `<header>${nkey('list',icon('back'),'quiet','data-bare="true" aria-label="All orders"')}<div><h2>${esc(o.name)}</h2>
+    const head = (o,side) => `<header>${nkey('list',icon('back'),'quiet','data-bare="true" aria-label="All orders"')}<div><h2 data-own>${esc(o.name)}</h2>
         <p>${status(o)} · #${esc(o.key.slice(0,4).toUpperCase())}</p></div>${side || `<span class="np-or-when">${when(o.day,o.time)}</span>`}</header>
         ${o.note?`<p class="np-or-note">“${esc(o.note)}”</p>`:''}`;
     const sum = (words,figure,was='') => `<div class="np-or-sum"><b>${words}</b><span>${was}<b>${figure}</b></span></div>`;
     // The card beside an order: what moves it on.
-    const side = (title,body) => `<aside class="np-or-card np-or-side" aria-label="${title}"><h3>${title}</h3>${body}</aside>`;
+    const own = name => `<span data-own>${esc(name)}</span>`;
+    const side = (title,body,kitchen='') => `<aside class="np-or-card np-or-side" aria-label="${title}${kitchen && ' '+esc(kitchen)}"><h3>${title}${kitchen && ' '+own(kitchen)}</h3>${body}</aside>`;
     const undoShown = o => confirmed && undoKey===o.key;
     const takeBack = o => data.reopen && ['reserved','declined'].includes(o.state) && !undoShown(o) ? nkey('reopen','Back to review','quiet',`aria-label="Put ${esc(o.name)} back in review"`) : '';
 
@@ -647,10 +648,10 @@
             money:`<span data-live="am${i}">${off || r.bad?'—':cash(line(l,n))}</span>`,
             act:button('no',icon(off?'refresh':'off'),`class="np-or-act" data-i="${i}" aria-pressed="${off}" aria-label="${off?'Put back':'Deny'} ${esc(l.name)}" title="${off?'Put back':'Deny'}"`)});
         }).join('')}</div>${sum('Total',`<span data-live="sum" id="orTotal">${cash(money)}</span>`)}</section>
-        ${side('Answer '+esc(o.name),`<div data-live="foot">${share?`<p>There is not enough picked for every kitchen.</p>${nkey('sharing','Share the short harvest')}`:''}
+        ${side('Answer',`<div data-live="foot">${share?`<p>There is not enough picked for every kitchen.</p>${nkey('sharing','Share the short harvest')}`:''}
           ${reviewingSplit && short?`<p class="late">A shared order is held from what is picked. Harvest ${esc(unpicked)} first, or deny it.</p>`:''}
           ${nkey(none?'refuse':'reserve',none?'Decline the order':'Approve, '+cash(money),'go',bad || (reviewingSplit && short)?'disabled':'')}
-          ${nkey('deny-all',none?'Put all back':'Deny all')}</div>`)}`;
+          ${nkey('deny-all',none?'Put all back':'Deny all')}</div>`,o.name)}`;
     }
     // Typing an amount changes the figures round it, never the box itself.
     function freshen(html) {
@@ -673,10 +674,10 @@
           row(l,{off:true,price:false,under:l.reservationReason==='Taken off'?'Taken off':'Denied'+(l.reservationReason?', '+esc(l.reservationReason.toLowerCase()):''),amount:`<s>${units(l,l.requested)}</s>`,money:'—',act:'<span></span>'})).join('')}</div>
         ${sum('Total','<span id="orTotal"></span>')}
         ${data.change || takeBack(o)?`<footer>${data.change?nkey('change','Change the order'):'<span></span>'}${takeBack(o)}</footer>`:''}</section>
-        ${side('Pack '+esc(o.name),`<div><p class="late" id="orHint" role="status"></p>
+        ${side('Pack',`<div><p class="late" id="orHint" role="status"></p>
           ${data.mode==='off' && live?`<p>Finish packing opens when QuickBooks is connected.</p>${data.quickbooks?nkey('qb','Connect QuickBooks'):''}`:''}
           ${nkey('pack','<span id="orCount"></span>','go')}${nkey('all','Tick all')}
-          ${data.reopen?'':nkey('decline','Decline','quiet')}</div>`)}`;
+          ${data.reopen?'':nkey('decline','Decline','quiet')}</div>`,o.name)}`;
     }
     // ---- an approved order, changed before it is packed ----
     // The grower's draft for one order at a time. It belongs to the order as it stood: a change made elsewhere starts it afresh.
@@ -747,11 +748,11 @@
       const save = c.changed && !c.bad && !c.empty, leave = c.changed ? 'Leave it as it was' : 'Back to packing';
       const tell = confirm==='cancel' ? side('Cancel this order?',`<div><p>${esc(o.name)} gets nothing on ${long(o.day)}, and what is picked is free to sell.</p>
           ${nkey('cancel-yes','Cancel the order','go')}${nkey('back','Keep it')}</div>`) :
-        side('Tell '+esc(o.name),`<div data-live="tell">${c.empty?'<p>Nothing is left on this order. Cancel the whole order to take everything off.</p>':
+        side('Tell',`<div data-live="tell">${c.empty?'<p>Nothing is left on this order. Cancel the whole order to take everything off.</p>':
           !c.changed?'<p>Change an amount, the day, or add a crop.</p>':d.wording?`<textarea data-words rows="5" aria-label="The message">${esc(words)}</textarea>`:
           words?`<p class="np-or-words">${esc(words)}</p>${button('words','Change the words','class="np-or-link"')}`:''}
           ${nkey('save-text','Save and text them','go',save?'':'disabled')}${nkey('save-told','Save, I told them','',save?'':'disabled')}
-          ${nkey('untell','Back to the change','quiet')}${nkey('unchange-draft',leave,'quiet')}</div>`);
+          ${nkey('untell','Back to the change','quiet')}${nkey('unchange-draft',leave,'quiet')}</div>`,o.name);
       return `<section class="np-or-card np-or-det" data-panel>${head(o,`<div class="np-or-menu">${nkey('pop-day',when(d.day,d.time)+icon('down'),'edge',`aria-haspopup="true" aria-expanded="${popped==='day'}" ${c.moved?'data-on':''}`)}${popped==='day'?dayPop(o,d):''}</div>`)}
         <div class="np-or-lines" data-rows="change">${c.lines.map((x,i)=>{
           const on = x.n!==x.was, under = here || x.n===null ? freed(o,x,have[i]) : '';
@@ -913,7 +914,7 @@
         }).join('')}</div>${sum(off?'No charge':'Final total',`<span id="orTotal">${cash(total(o))}</span>`)}</section>
         ${off?takeBack(o) && side('Declined',`<div><p>${esc(o.name)} was told this order can’t be filled.</p>${takeBack(o)}</div>`):
           side(o.dispatchedAt?'Out for delivery':'Send '+esc(o.name),`<div>${confirm==='dispatch'?'':invoiceRow(o)}${leave}
-            ${next && !confirm?nkey('choose','Next: '+esc(next.name),'',`data-key="${esc(next.key)}" aria-label="Pack ${esc(next.name)} next"`):''}</div>`)}`;
+            ${next && !confirm?nkey('choose','Next: '+own(next.name),'',`data-key="${esc(next.key)}" aria-label="Pack ${esc(next.name)} next"`):''}</div>`)}`;
     }
     function ordersTab() {
       const o = active();
@@ -1179,7 +1180,7 @@
           b.state==='later'?button('bc-again','Try again',id)+`<b class="bc-say">${esc(b.reason)}</b>`:
           `<div>${check.people?`<select data-bcust ${id} aria-label="Customer in QuickBooks"><option value="">Choose</option>${check.people.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>`:
             `<div class="bc-two">${b.likely?button('bc-who',esc(b.likely.name),`${id} data-who="${esc(b.likely.id)}" class="main grow"`):''}${button('bc-people',b.likely?'Another':'Choose a customer',id)}</div>`}</div>`}</div>`;
-      return `<form class="bc-c" data-check="${esc(k.id)}" novalidate><h3>${c.checked?button('bc-fold',esc(k.name)+icon('right'),`${id} aria-expanded="true"`):esc(k.name)}</h3>
+      return `<form class="bc-c" data-check="${esc(k.id)}" novalidate><h3 data-own>${c.checked?button('bc-fold',esc(k.name)+icon('right'),`${id} aria-expanded="true"`):esc(k.name)}</h3>
         ${line('mail',c.emails.length?'Invoices are emailed to':'No email for invoices yet','emails',c.emails.map(esc).join('<br>'),
           f.emails.map((e,i)=>billBox(k,'emails',i?'Another email':'Email',e,`data-i="${i}" type="email" inputmode="email" placeholder="name@restaurant.com"`)).join('')+
           (c.emails.length && f.emails.length<5?button('bc-more','Add another email',`${id} class="txt"`):''))}

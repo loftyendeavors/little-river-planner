@@ -604,7 +604,7 @@
     }
     /** Today's crop card, with a way back to the bed's card where there is one. */
     function showDetails() {
-      const card = face.back ? cardNow() : null, key = `details ${face.planting || face.bed}`, wayBack = card ? Parts.key(card.name, () => {
+      const card = face.back ? cardNow() : null, key = `details ${face.planting || face.bed}`, wayBack = card ? Parts.key(UI.own(card.name), () => {
         show({ ...face, kind: face.crate ? 'crate' : 'bed' }, cardNow() || card);
       }, { icon: 'left' }) : jobKey();
       hold(key, wayBack, { whole: !face.one, name: 'All details' });

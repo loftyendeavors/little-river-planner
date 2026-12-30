@@ -331,7 +331,7 @@
     Panel.refill(panel, [h('div.np-lay-body', { dataset: { hook: 'maker' } }, h('header.np-lay-title', h('p', h('b', G.first ? 'Your first garden' : 'A new garden'))), G.pots ? null : sayLine(Block.EXAMPLE), kinds,
       h('div.np-lay-rows', Panel.row('Name', name), G.pots ? potRows() : rows(false), Panel.row('Direction', h('div.np-lay-two', Panel.key('Turn a quarter', () => turnBy(90), { id: 'gmQuarter' }), Panel.key('Turn a little', () => turnBy(LITTLE), { id: 'gmLittle' })))),
       sum(), pots ? h('div.np-lay-end', Panel.key(G.pots ? 'Beds instead' : 'Pots or crates instead', flipPots, { id: 'gmPots', look: 'quiet', icon: G.pots ? 'field' : 'crate' })) : null),
-    h('footer.np-lay-foot', Panel.key('Cancel', cancel, { id: 'gmCancel' }), Panel.key(`${alone ? 'Keep' : 'Add'} ${G.name}`, keep, { id: 'gmKeep', look: 'go', shut: bad }))]);
+    h('footer.np-lay-foot', Panel.key('Cancel', cancel, { id: 'gmCancel' }), Panel.key(UI.own(G.name, alone ? 'Keep ' : 'Add '), keep, { id: 'gmKeep', look: 'go', shut: bad }))]);
   }
   function redraw() {
     if (page) drawPage();
@@ -408,7 +408,7 @@
   function drawPage() {
     const body = page.el.querySelector('.np-maker-body'), on = liesOn(G), foot = (words, back, go, shut) => h('footer.np-maker-foot', Panel.key('Back', back, { look: 'white', big: true, hook: 'maker-back' }), Panel.key(words, go, { look: 'go', big: true, shut, hook: 'maker-go' }));
     if (page.step === 'size') {
-      Panel.refill(body, [h('h1', G.name), h('div.np-maker-rows', rows(true)), sayLine('Or say it'), foot(`Keep ${G.name}`, leavePage, () => show('lie'))]);
+      Panel.refill(body, [h('h1', { 'data-own': true }, G.name), h('div.np-maker-rows', rows(true)), sayLine('Or say it'), foot(`Keep ${G.name}`, leavePage, () => show('lie'))]);
       return;
     }
     // the arrows stay the same keys while one is held down

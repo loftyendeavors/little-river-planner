@@ -66,6 +66,26 @@
   const numFormat = digits => { let f = numFormats.get(digits); if (!f) { f = new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }); numFormats.set(digits, f); } return f; };
   const num = (n, digits = 0) => n == null || Number.isNaN(+n) ? '—' : numFormat(digits).format(Number(n));
   const feet = n => `${num(n, 1)} ft`;
+  /**
+   * The words of a heading, a key or a field's name, where the style sheet puts a capital on every word (css/app.css): a unit after a figure or at the
+   * end keeps its own letters, "Water 12 min", "Length (ft)", and so does pH. Words that hold no unit come back as they are. The parts are bdi, the
+   * element for a name inside other words, so that no style meant for a card's or a key's own spans reaches them.
+   */
+  const UNIT = /(\d )((?:sq |cu )?ft|lb|oz|kg|g|mg|in\.|in(?=…|$)|min|gal|ppm|psi|mm|cm|am|pm|mS\/cm|mL)(?!\w)|(, |\()((?:sq |cu )?ft|lb|oz|in|gal|ppm|psi|mS\/cm|mL|g)(?=\)?$)|( )(lb\/acre|lb|ft)$|^()(lb|oz)(?= a week)|(^|[\s(])(pH)(?!\w)/;
+  function units(words) {
+    const parts = typeof words === 'string' ? words.split(UNIT) : [];   // the words, then what stands before a unit and the unit, five ways to find one
+    return parts.length > 1 ? h('bdi', parts.map((x, i) => (x && i % 11 && i % 11 % 2 === 0 ? h('bdi', { 'data-own': true }, x) : x))) : words;
+  }
+  /** A name the grower typed, in a heading or a key that has a capital on every word: it keeps its own letters. before, after: the words round it. */
+  const own = (name, before, after) => {
+    const el = h('bdi', { 'data-own': true }, name);
+    return before || after ? h('bdi', before, el, after) : el;
+  };
+  /** Words that may hold one of these names, wherever it stands in them. */
+  function named(words, names) {
+    const name = names.find(n => n && words.includes(n)), at = name ? words.indexOf(name) : -1;
+    return name ? own(name, words.slice(0, at), words.slice(at + name.length)) : words;
+  }
   const dollars = n => '$' + Math.round(n).toLocaleString('en-US');
   /**
    * A date field whose date is taken when the grower has finished with it. A browser says `change` after every key that leaves
@@ -392,5 +412,5 @@
     return [...words, one || last].join(' ');
   }
 
-  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, dollars, cropName, cropOne, dateTyped, isoWeek, inkOn, toast, hideToast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
+  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, units, own, named, dollars, cropName, cropOne, dateTyped, isoWeek, inkOn, toast, hideToast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
 })(window);

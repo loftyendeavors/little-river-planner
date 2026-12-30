@@ -7,6 +7,9 @@ import functools, http.server, json, os, sys, threading
 from datetime import date, timedelta
 from pathlib import Path
 from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pages import as_typed
 target, shots, WIDTH = Path(sys.argv[1]), Path(sys.argv[2]), int(os.environ.get("WIDTH", "1707"))
 shots.mkdir(parents=True, exist_ok=True)
 PHONE = WIDTH < 700
@@ -549,7 +552,7 @@ def from_map(page):
     js("A.setView('sow');")
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
+    browser = as_typed(pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"]))
     ctx = browser.new_context(viewport={"width": WIDTH, "height": 844}, is_mobile=PHONE, has_touch=PHONE, reduced_motion="reduce", timezone_id="America/New_York")
     page = ctx.new_page()
     page.on("pageerror", lambda e: errors.append((e.stack or str(e))[:300]))

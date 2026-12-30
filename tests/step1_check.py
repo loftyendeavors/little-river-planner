@@ -59,7 +59,7 @@ import io
 from PIL import Image
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, on_timeline, seed_photos
+from pages import as_typed, go, on_timeline, seed_photos
 SIDE_PANEL = "try { if (localStorage.getItem('lrf.tryCard') === null) localStorage.setItem('lrf.tryCard', '0'); } catch (_) {}"   # the side panel, as this check was written for; the card is the default since #175
 _buf = io.BytesIO(); Image.new('RGB', (320, 240), (86, 140, 92)).save(_buf, 'JPEG', quality=80); JPEG = _buf.getvalue()
 
@@ -117,7 +117,7 @@ def confirm(page, label=None):
 
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox'])
+    browser = as_typed(pw.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--no-sandbox']))
 
     # ═══ A. the app with its own data: names, labels, the one-line lot, wording, the garden ═══
     server_a, url_a = serve(app)

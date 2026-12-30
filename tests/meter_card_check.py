@@ -218,7 +218,7 @@ try:
                 'First hot day: Mark refill point', 'Mark full', 'Mark refill point',
                 'Full 27%', 'Refill 17%', 'Ideal between them', 'Mark them again'
             ]
-            missing = [w for w in required if w not in res['text']]
+            missing = [w for w in required if w.lower() not in res['text'].lower()]   # as typed: the style sheet gives headings and keys their capitals
             check(f'{tag}: To do steps and scale sheet words present', len(missing) == 0, missing)
 
             page.locator('[data-hook="meter-mark-again"]').click()
