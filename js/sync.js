@@ -367,6 +367,12 @@
       }
     }
 
+    /** The plan here is the very one the cloud holds. On a farm that saves itself it counts as that one from now on, though it was loaded here since. */
+    function noteOpened(mode) {
+      const own = itself() && mode === 'plan';
+      if (own) st.loads = host.loads();
+      if (host.loads() === st.loads && (cfg.opened === undefined || (own && cfg.opened !== openedAt()))) keep({ opened: openedAt() });
+    }
     /** The photos travel beside the plan: the farm photo and the small variety photos. Sent when they have changed here. */
     async function photosUp(remote) {
       const mine = await host.extrasKey(), stampOf = f => (f ? f.etag : null);
@@ -402,12 +408,22 @@
       let pullMap = null;
       let applyThumbs = null;
       // The farm photo changed on two devices, on a farm that saves itself: each keeps its own, and nothing is written over, until one is
-      // chosen by adding a photo here again. Versions hold no photos, so the one lost could not be had back.
-      const two = itself() && mapChangedHere && mapChangedRemote && !!remoteMap, apart = cfg.mapApart || {}, mapApart = two && !(apart.etag === remoteMap && apart.key !== localMapKey);
-      change.mapApart = two && mapApart ? { etag: remoteMap, key: localMapKey } : null;
+      // chosen by adding a photo here again, be it the same one. Versions hold no photos, so the one lost could not be had back.
+      // The cloud's is looked at once: it may be the very photo that is here, sent from here and its answer lost, or added on both.
+      let apart = null, alike = false;
+      if (itself() && localMapKey && mapChangedHere && mapChangedRemote && remoteMap) {
+        const had = cfg.mapApart || {}, added = ex.map.at || '';
+        if (had.etag !== remoteMap) {
+          const { etags } = await fetchPhotos({ map: remote.map });
+          apart = { etag: etags.mapEtag, theirs: etags.mapKey, key: localMapKey, added };
+        } else if (had.key === localMapKey && !(added > (had.added || ''))) apart = had;
+        alike = (apart || had).theirs === localMapKey;
+        if (alike) { change.mapEtag = (apart || had).etag; change.mapKey = localMapKey; apart = null; }
+      }
+      change.mapApart = apart;
 
-      if (mapApart) {
-        /* neither is sent or fetched */
+      if (apart || alike) {
+        /* neither is sent or taken in */
       } else if (ex && ex.map && ex.map.bytes && (mapChangedHere || mapGone || (!cfg.mapEtag && !remoteMap))) {
         change.mapEtag = (await call('PUT', '/file/map', { body: ex.map.bytes, headers: { 'x-lrf-type': ex.map.mime || 'image/jpeg' } })).etag;
         change.mapKey = localMapKey;
@@ -468,7 +484,7 @@
         change.extrasKey = exBefore === exAfter && matchesNext(ex, { ...cfg, ...change }) ? exAfter : null;
       }
       keep(change);
-      st.photoNote = mapApart ? 'the farm photo was changed on two devices, so each keeps its own: add the one you want again here to send it to the others' : '';
+      st.photoNote = apart ? 'the farm photo was changed on two devices, so each keeps its own: add the one you want again here to send it to the others' : '';
       return true;
     }
     async function fetchPhotos(files) {
@@ -689,12 +705,12 @@
     /**
      * The plan's fingerprint leaves the photos out. One that is only on this device is sent before the plan it stands beside is
      * replaced. False while it can't be. Nothing is sent where the cloud's farm photo has been changed too: one of the two would be
-     * written over with nobody asked.
+     * written over with nobody asked. (On a farm that saves itself photosUp sees to that, and settles two that are alike.)
      */
     async function photosSafe() {
       if (host.extrasKey() === cfg.extrasKey) return true;
       const there = (st.files && st.files.map && st.files.map.etag) || null;
-      if (there !== (cfg.mapEtag || null) && mapDigest((await host.extras()).map) !== (cfg.mapKey || null)) return false;
+      if (!itself() && there !== (cfg.mapEtag || null) && mapDigest((await host.extras()).map) !== (cfg.mapKey || null)) return false;
       await photosUp(st.files).catch(error => { st.photoNote = error.message; });
       return host.extrasKey() === cfg.extrasKey;
     }
@@ -849,7 +865,7 @@
           else if (act === 'push') await push(cfg.base);
           else if (act === 'pull') { if (await pull('Before opening the plan from the cloud')) host.say(`Your plan was opened from the cloud: ${what(st.cloud)}.`); else set('newer'); }
           else if (act === 'in-step' && mode === 'plan' && joins() && (cfg.v || 0) >= 3 && cloudKnows() < KNOWS) await push(cfg.base);   // a device that joins says the planner's number at once: from then on a page that knows nothing of lines is refused, and this device can tell a whole plan from a change
-          else if (act === 'in-step') { st.first = false; if (cfg.opened === undefined && host.loads() === st.loads) keep({ opened: openedAt() }); await photosUp(st.files).catch(error => { st.photoNote = error.message; }); await ensureKept().catch(error => { st.keptNote = (error && error.message) || ''; }); set('in-step'); }
+          else if (act === 'in-step') { st.first = false; noteOpened(mode); await photosUp(st.files).catch(error => { st.photoNote = error.message; }); await ensureKept().catch(error => { st.keptNote = (error && error.message) || ''; }); set('in-step'); }
           else if ((act === 'newer' || act === 'conflict') && mode === 'plan' && joins() && await takeIn()) { /* joined and taken in, or waiting for the page to be idle */ }
           else if (act === 'conflict' && mode === 'plan' && itself() && st.apart && await standAside()) { /* the cloud's plan is open, or waits for the page to be idle */ }
           else if (act === 'newer') { if (!(await openNewer(reason === 'connect'))) set('newer'); }

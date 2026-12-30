@@ -7,6 +7,7 @@ usage: python3 -I itself_check.py <app-dir> <shots-dir> <repo-dir>
   - the plan a device had before its first join is kept by name;
   - what both changed waits in Loose ends with both values, over a reload, until it is settled, changed again or taken off the list;
   - a version opened with no signal is known for a whole plan after the page is closed and opened: what it lacks is not taken out of the farm;
+  - a farm photo changed on both stays as each has it until one is added again, be it the same;
   - two plans that can't be joined: the farm's is open, this device's is an earlier version, and Loose ends says so;
   - the farm at the root address is asked as before until its setting says otherwise (tools/sync_client_test.mjs; here, that its choice is still shown).
 """
@@ -228,6 +229,18 @@ with sync_playwright() as pw:
         B.unroute(SYNC + '/**')
         look(B); look(A)
         check('nothing of the farm is taken out by a version opened with no signal, though the page was closed since: the farm\'s plan stands, and the version\'s is kept', had and gone and A.evaluate(there) and B.evaluate(there) and B.evaluate(P, X2)['note'] == 'work since' and len([s for s in snaps(B) if 'not joined' in s['name'] and s['here']]) == 2 and len(B.evaluate(ENDS)) == 1, [had, gone, A.evaluate(there), B.evaluate(there), snaps(B)[:4], B.evaluate(ENDS)])
+        # ── 4. the farm photo changed on both, and the one already here added again ──
+        where = 'a farm photo on both'
+        ADD = """async color => { const c = document.createElement('canvas'), m = LRFApp.state.plan.map || {}; c.width = Math.round((m.imgW || 800) / 4); c.height = Math.round((m.imgH || 600) / 4);
+            const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, c.width, c.height); const b = await new Promise(done => c.toBlob(done, 'image/png'));
+            await LRFApp.addPhotos([new File([b], 'farm.png', { type: 'image/png' })]); return LRFApp.state.plan.lrfNext.mapImage.sha256; }"""
+        SHOWN = "LRFApp.state.plan.lrfNext.mapImage.sha256"
+        A.evaluate(ADD, '#7a9e6b'); look(A); look(B)
+        green = A.evaluate(ADD, '#4f7d5a'); look(A)
+        tan = B.evaluate(ADD, '#b59a6a'); said = look(B)['photoNote']; look(A)
+        kept = [A.evaluate(SHOWN) == green, B.evaluate(SHOWN) == tan]
+        B.evaluate(ADD, '#b59a6a'); after = look(B)['photoNote']; look(A)
+        check('a farm photo changed on both stays as each has it and the page says so, and the one already here added again goes to the other', kept == [True, True] and 'two devices' in said and after == '' and A.evaluate(SHOWN) == tan, [kept, said, after, A.evaluate(SHOWN) == tan])
         check('no error on either page', A.errors == [] and B.errors == [], [A.errors[:3], B.errors[:3]])
     except Exception as e:
         check('the check ran to its end', False, [repr(e)[:300], where])

@@ -1448,6 +1448,47 @@ for (const joins of [false, true]) {
       check('a photo added again on one of them is the one chosen: it goes to the other', there() === 6 + edit && first(ja) === 6 + edit && !j.photoNote, [there(), first(ja), j.photoNote]);
     }
   }
+  { // the farm photo here and in the cloud are one and the same, though neither device's note says so
+    const photo = (n, at) => ({ bytes: new Uint8Array([n, n, n]), mime: 'image/jpeg', ...(at ? { at } : {}) }), first = b => b.map && b.map.bytes[0];
+    const { wj, ja, jb } = await own('s14'), there = () => wj.store.get('farms/friend-farm/file/map').bytes[0], puts = from => wj.calls.slice(from).filter(c => c === 'PUT ' + FARM + '/file/map' || c === 'PUT /file/map').length;
+    ja.map = photo(1); await ja.sync.run('poll'); await jb.sync.run('poll');
+    const before = noteOf(jb);
+    jb.map = photo(2); await jb.sync.run('poll');
+    const lost = joining(browser(wj, 's14-again', jb.plan));
+    Object.assign(lost, { map: photo(2), saved: JSON.stringify({ ...noteOf(jb), mapEtag: before.mapEtag, mapKey: before.mapKey, extrasKey: null }) }); lost.env.kept = jb.env.kept; lost.make(); await lost.sync.start();
+    const i = await lost.sync.run('poll');
+    check('a farm photo sent from here whose answer was lost is not taken for one changed on two devices', there() === 2 && !i.photoNote && !noteOf(lost).mapApart && noteOf(lost).mapKey === noteOf(jb).mapKey, [there(), i.photoNote]);
+    await ja.sync.run('poll'); ja.map = photo(3); await ja.sync.run('poll'); await lost.sync.run('poll');
+    check('and the next photo another device adds still reaches it', first(lost) === 3 && there() === 3, [first(lost), there()]);
+
+    ja.map = photo(4, '2027-05-01T10:00:00Z'); await ja.sync.run('poll');
+    lost.map = photo(5, '2027-05-01T10:00:00Z'); const apart = await lost.sync.run('poll');
+    lost.map = photo(5, '2027-05-01T11:00:00Z'); const chosen = await lost.sync.run('poll'); await ja.sync.run('poll');
+    check('the same photo added again on a device is the one chosen, and goes to the other', /two devices/.test(apart.photoNote) && !chosen.photoNote && there() === 5 && first(ja) === 5, [apart.photoNote, chosen.photoNote, there(), first(ja)]);
+
+    ja.map = photo(6); await ja.sync.run('poll'); lost.map = photo(7); const again = await lost.sync.run('poll');
+    ja.map = photo(7); await ja.sync.run('poll'); const n = wj.calls.length, met = await lost.sync.run('poll');
+    check('and one device given the photo the other holds settles it on both, with nothing sent', /two devices/.test(again.photoNote) && !met.photoNote && there() === 7 && puts(n) === 0, [again.photoNote, met.photoNote, there(), puts(n)]);
+
+    lost.map = null; ja.map = photo(8); await ja.sync.run('poll'); await lost.sync.run('poll'); await lost.sync.run('poll');
+    check('a device that has lost its farm photo takes the cloud\'s', first(lost) === 8, first(lost));
+  }
+  { // a whole plan loaded and sent, and the page closed right after, before another look
+    const { wj, ja, jb } = await own('s16');
+    await ja.sync.run('poll');
+    ja.plan = planOf(4, 'restored'); ja.loads++; ja.openedAt = 'later'; await ja.sync.run('change');
+    const again = joining(browser(wj, 's16-again', ja.plan));
+    Object.assign(again, { saved: ja.saved, openedAt: ja.openedAt }); again.env.kept = ja.env.kept; again.make();
+    await jb.sync.run('poll'); await jb.change('phone-1');
+    plus(again, 'laptop-1'); await again.sync.start();
+    check('a loaded plan that was sent is the farm\'s own from then on, and a change made after it is joined', has(await wj.plan(), ['restored-3', 'phone-1', 'laptop-1']) && again.asides.length === 0 && again.joins === 1, [await wj.plan(), again.asides.length, again.joins]);
+  }
+  { // the very plan the farm holds, loaded again here
+    const { wj, ja, jb } = await own('s15');
+    jb.loads++; jb.openedAt = 'loaded again'; await jb.sync.run('poll');
+    await ja.change('laptop-1'); await jb.change('phone-1');
+    check('the same plan loaded again changes nothing: the next change here is joined, and nothing is set aside', has(await wj.plan(), ['laptop-1', 'phone-1']) && jb.asides.length === 0 && jb.joins === 1, [await wj.plan(), jb.asides.length, jb.joins]);
+  }
   { // a newer plan that can't be taken in yet, and a change made here meanwhile
     const { wj, ja, jb } = await own('s12');
     ja.plan = planOf(4, 'restored'); ja.loads++; ja.sync.touch(); await ja.tick();

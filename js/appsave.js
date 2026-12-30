@@ -407,7 +407,7 @@
     /** The photos kept beside the plan: the farm photo and the small variety photos. */
     async function photoFiles(mine = state.plan.lrfNext || {}) {
       let map = null, thumbs = null;
-      try { const b64 = mine.mapImage && shared.store.backend !== 'memory' ? await shared.store.loadBlob('mapimage') : null; if (b64) map = { bytes: fromBase64(b64), mime: mine.mapImage.mime || 'image/jpeg' }; } catch (_) { /* the plan is saved without its photo */ }
+      try { const b64 = mine.mapImage && shared.store.backend !== 'memory' ? await shared.store.loadBlob('mapimage') : null; if (b64) map = { bytes: fromBase64(b64), mime: mine.mapImage.mime || 'image/jpeg', at: mine.mapImage.at || '' }; } catch (_) { /* the plan is saved without its photo */ }
       try { const all = Thumbs.all(), list = all instanceof Map ? Object.fromEntries(all) : all; if (list && Object.keys(list).length) thumbs = JSON.stringify(list); } catch (_) { /* nor its thumbnails */ }
       return { map, thumbs };
     }
