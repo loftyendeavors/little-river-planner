@@ -130,11 +130,11 @@
     return key;
   };
   const HELP = [
-    ['tick', 'Finish a job', 'Press its circle', '[data-hook="tasks-tick"]'],
-    ['day', 'Put a job off', 'Press the three dots', '[data-hook="tasks-open"] [data-icon="more"]'],
-    ['harvest', 'Write down a harvest', 'Press Record Harvest', '[data-hook="task-pick"]'],
-    ['clock', 'See another day', 'Press the day', '[data-hook="tasks-day"]:not([aria-current]):not([aria-pressed="true"])'],
-    ['arrange', 'Choose your widgets', 'Press Arrange', '[data-hook="arrange-open"]']
+    ['tick', 'Finish a job', 'Press its circle', '[data-act="tick"]'],
+    ['day', 'Put a job off', 'Press the three dots', '[data-act="open"] [data-icon="more"]'],
+    ['harvest', 'Write down a harvest', 'Press Record Harvest', '[data-act="harvest"]'],
+    ['clock', 'See another day', 'Press the day', '[data-act="day"]:not([aria-current]):not([aria-pressed="true"])'],
+    ['arrange', 'Choose your widgets', 'Press Arrange', '#tkArrange']
   ];
   function headOf(m) {
     if (phone()) {
