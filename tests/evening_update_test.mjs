@@ -22,7 +22,8 @@ const world = JSON.parse(process.env.WORLD), [, , , path] = process.argv, ask = 
 const told = process.argv.indexOf('--jq');
 let answer;
 if (path.endsWith('/pages')) answer = { build_type: 'workflow', html_url: 'https://site/' };
-else if (path.includes('/issues')) answer = world.holds.filter((h) => h.state === q.get('state'));
+else if (path.includes('/timeline')) answer = [{ event: 'labeled' }, ...world.holds.find((h) => path.includes('/issues/' + h.number + '/')).fixes.map((at) => ({ event: 'cross-referenced', source: { issue: { pull_request: { merged_at: at } } } })), { event: 'cross-referenced', source: { issue: {} } }];
+else if (path.includes('/issues')) answer = world.holds.filter((h) => h.state === q.get('state') && q.get('labels') === 'hold-publish' && (h.closed_at || '9') >= (q.get('since') || ''));
 else if (path.includes('/runs')) answer = { workflow_runs: world.main.map(({ sha, ran }) => ({ head_sha: sha, status: ran ? 'completed' : 'in_progress', conclusion: ran || null })) };
 else if (path.includes('/commits')) answer = world.main.map(({ sha, at }) => ({ sha, commit: { committer: { date: at } } }));
 else if (path.includes('/compare/')) {
@@ -61,12 +62,18 @@ check('in summer the walk begins an hour earlier by the world’s clock', goes({
 const urgent = [{ ...night[0], says: 'A fix\n\n[publish now]\n' }, ...night.slice(1)];
 check('an urgent fix goes up at once', goes({ now: '2026-12-31T19:00:00Z', event: 'workflow_run', main: urgent, live: sha(2) }), '4');
 check('an urgent fix that is live already is not urgent again', goes({ now: '2026-12-31T02:30:00Z', event: 'workflow_run', main: urgent, live: sha(4) }), 'waits');
-const hold = (more) => [{ number: 7, state: 'closed', created_at: '2026-12-31T02:50:00Z', state_reason: 'completed', ...more }];
+const hold = (more) => [{ number: 7, state: 'closed', created_at: '2026-12-31T02:50:00Z', closed_at: '2026-12-31T03:40:00Z', state_reason: 'completed', fixes: [], ...more }];
 check('an open hold stops the evening', goes({ now: '2026-12-31T04:15:00Z', holds: hold({ state: 'open' }) }), 'waits');
 check('and an urgent fix', goes({ now: '2026-12-31T04:15:00Z', event: 'workflow_run', main: urgent, holds: hold({ state: 'open' }) }), 'waits');
 check('a fault the walk found and since mended is still in the build the walk was given', goes({ now: '2026-12-31T11:54:00Z', holds: hold() }), 'waits');
 check('one that proved to be no fault holds nothing', goes({ now: '2026-12-31T11:54:00Z', holds: hold({ state_reason: 'not_planned' }) }), '2');
-check('a fault of an earlier evening, mended before this walk, holds nothing', goes({ now: '2026-12-31T04:15:00Z', holds: hold({ created_at: '2026-12-30T02:50:00Z' }) }), '2');
+const older = (fixes, more) => hold({ created_at: '2026-12-30T02:50:00Z', fixes, ...more });
+check('an older fault whose fix the walk had, closed by the walk, holds nothing', goes({ now: '2026-12-31T04:15:00Z', holds: older(['2026-12-30T03:43:00Z']) }), '2');
+check('an older fault mended only after the walk began is still in the build', goes({ now: '2026-12-31T04:15:00Z', holds: older(['2026-12-30T03:43:00Z', '2026-12-31T02:30:00Z']) }), 'waits');
+check('an older fault closed with no fix to be seen is taken as still there', goes({ now: '2026-12-31T04:15:00Z', holds: older([]) }), 'waits');
+check('a fault closed before the walk holds nothing', goes({ now: '2026-12-31T04:15:00Z', holds: older([], { closed_at: '2026-12-30T20:00:00Z' }) }), '2');
+check('main’s newest of that moment, passing late, still goes up over the older one', goes({ now: '2026-12-31T19:00:00Z', event: 'workflow_run', live: sha(2), main: [night[0], { ...night[1], ran: 'success' }, ...night.slice(2)] }), '3');
+check('an older build never takes the place of a newer one whose checks failed when run again', goes({ now: '2026-12-31T19:00:00Z', event: 'workflow_run', live: sha(4), main: [{ ...night[0], ran: 'failure' }, ...night.slice(1)] }), 'waits');
 check('by hand, the newest that passed goes up', goes({ now: '2026-12-31T19:00:00Z', event: 'workflow_dispatch' }), '4');
 rmSync(dir, { recursive: true });
 console.log(JSON.stringify({ passed, of: passed + failed.length, failed }));
