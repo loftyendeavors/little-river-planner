@@ -56,6 +56,7 @@ def run(page):
     check("added: as many plantings as it said, and the weeks it said have some to pick", js("LRFApp.state.plan.plantings.length") == count + p["n"] and not any(before) and after.count(False) == p["open"], [before, after, p])
     hook("cs-undo").click(); back_at(start); ready(); check("undone in one step, with the crop still open", js("LRFSowingsPage.now().crop.id") == crop["id"] and hook("cs-add").count() == 1)
 
+    hook("cs-add").click(); changed(start); js("LRFApp.undo()"); back_at(start); ready(); check("undone elsewhere in the planner, the sowings are not told of as added, and are proposed again", hook("cs-add").count() == 1)
     # the weeks are widened into weeks that have some, and the plan is changed elsewhere while they are asked for
     head = lambda: page.locator(".np-cs-one h2").inner_text(); none = head(); hook("cs-when").click(); page.get_by_role("button", name="Less: First Week").click(); ready()
     check("weeks that have some to pick are not called empty", head() != none and "Nothing" in none and "Nothing" not in head(), [none, head()])

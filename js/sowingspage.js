@@ -443,7 +443,8 @@
       choose((lacks()[0] || rest()[0]).id);
       ui.crop = false;
     }
-    if (ui.done && ui.done.id !== ui.id) ui.done = null;
+    // what was added is told of only while it stands: taken back anywhere in the planner, it is proposed again
+    if (ui.done && (ui.done.id !== ui.id || !App.state.undo.includes(ui.done.step))) Object.assign(ui, { done: null, ask: ui.ask || (gap(crop()) ? fresh(crop(), gap(crop())) : null) });
     const list = !small || !ui.crop ? h('section.np-cs-list', { 'aria-label': 'Crops' }, listParts()) : null, one = !small || ui.crop ? h('section.np-cs-one', { 'aria-label': crop().name }) : null;
     add(clear(host), one && small ? null : head, h('div.np-cs-two', list, one));
     if (one) drawCrop(one);
