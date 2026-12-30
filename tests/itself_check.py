@@ -285,6 +285,74 @@ with sync_playwright() as pw:
         B.unroute(SYNC + '/**')
         look(B); look(A)
         check('gone back to with no signal and the page closed since, it is still a change like any other', gone and alike() and B.evaluate(P, X1)['price'] == 31 and B.evaluate(P, moved)['note'] == '' and stands(B) == ten and len([s for s in snaps(B) if 'not joined' in s['name']]) == kept_aside, [gone, stands(B), snaps(B)[:4]])
+        # ── 6. what was recorded since the version, on the plan both devices already hold, and by a helper ──
+        where = 'going back, and what was recorded since'
+        def call(path, method='GET', body=None, token=None):
+            head = {'origin': ORIGIN, 'content-type': 'application/json', **({'authorization': 'Bearer ' + token} if token else {})}
+            with urllib.request.urlopen(urllib.request.Request(SYNC + '/f/meadow' + path, method=method, data=None if body is None else json.dumps(body).encode(), headers=head), timeout=20) as r:
+                return json.loads(r.read() or b'{}')
+        maya = call('/crew', 'POST', {'name': 'Maya', 'kind': 'jobs'}, call('/login', 'POST', {'key': FARM_KEY})['token'])
+        UPTO = "() => ((LRFApp.state.plan.lrfNext || {}).crew || {}).upTo || 0"
+        def helper(n, record):
+            """One record of the helper's, sent from their phone and taken into the plan by the laptop."""
+            call('/crew/my/records', 'POST', {'records': [{'id': 'maya-record-%04d' % n, **record}]}, 'c1.%s.%s' % (maya['id'], maya['key']))
+            for _ in range(8):
+                look(A)
+                if A.evaluate(UPTO) >= n:
+                    break
+            settled(A, 'in-step'); look(B)
+        helper(1, {'kind': 'job', 'day': '2027-03-01', 'data': {'text': 'Sweep the barn'}})
+        A.evaluate("LRFApp.snapshot('At noon')"); settle(A)
+        HELPED = "() => [((LRFApp.state.plan.lrfNext || {}).crew || {}).upTo || 0, LRFApp.state.plan.plantings.filter(p => ((p.workflow || {}).history || []).some(h => h.who === 'Maya')).length]"
+        KEPT = """() => { const n = LRFApp.state.plan.lrfNext, w = n.waterFeed || {}; return { picks: (n.harvestEntries || []).map(x => x.plantingId + ' ' + x.marketable).sort(), sale: (n.sales || []).map(x => x.id), soil: Object.keys(((w.walks || {})['g|2027-09-08'] || {}).soil || {}),
+            run: Object.keys(w.reports || {}).filter(id => id === 'r-noon'), task: Object.keys(w.tasks || {}).filter(id => id === 't-noon'), spray: Object.keys((w.pests || {}).log || {}) }; }"""
+        # a planting made since with a harvest on it, a reading and a job of a walk, a spray, a watering of a zone made since, and a sale; all of it on both devices before anything is gone back to
+        A.evaluate("([s]) => LRFApp.commit('A planting since', [{ before: null, after: { ...LRFApp.state.plan.plantings.find(p => p.id === s.id), id: 'made-noon' } }], { unchecked: true })", [pick])
+        A.evaluate(PICK, [pick, 3.5]); A.evaluate(PICK, [{**pick, 'id': 'made-noon'}, 7.25])
+        A.evaluate("""() => { const n = LRFApp.state.plan.lrfNext, w = n.waterFeed || {}, at = '2027-09-08T13:00:00.000Z', bed = LRFApp.state.plan.beds[0].id;
+          LRFApp.commit('The day', [{ kind: 'own', key: 'waterFeed', before: n.waterFeed, after: { ...w, zones: { ...w.zones, 'z-noon': { id: 'z-noon', name: 'North', beds: [bed] } },
+            reports: { ...w.reports, 'r-noon': { id: 'r-noon', job: 'j-noon', kind: 'run', zoneId: 'z-noon', status: 'Ran', elapsed: 20, at, entered: at } },
+            walks: { ...w.walks, 'g|2027-09-08': { gardenId: 'g', date: '2027-09-08', soil: { [bed]: { bedId: bed, vwc: 31, at } } } }, tasks: { ...w.tasks, 't-noon': { id: 't-noon', text: 'Mend the door', at } },
+            pests: { ...w.pests, log: { ...(w.pests || {}).log, 's-noon': { id: 's-noon', kind: 'spray', at, date: '2027-09-08', beds: [bed] } } } } },
+            { kind: 'own', key: 'sales', before: n.sales, after: [...(n.sales || []), { id: 'sale-noon', invoiceId: 'i', syncToken: '1', date: '2027-09-08', name: 'Beets', quantity: 3, amount: 12 }] }], { unchecked: true }); }""")
+        edit(A, moved, {'note': 'after noon'}); settled(A, 'in-step')
+        # a helper's sowing, taken in by the laptop
+        theirs = A.evaluate(SUBJECT)
+        helper(2, {'kind': 'done', 'day': theirs['day'], 'job': 'sow|' + theirs['id'], 'data': {'name': 'Sow', 'items': [{'id': theirs['id'], 'kind': 'sow'}]}})
+        helped, noon, before = A.evaluate(HELPED), A.evaluate(KEPT), A.evaluate("LRFApp.contentKey()")
+        held = noon == B.evaluate(KEPT) and len(noon['picks']) == 3 and all(noon.values()) and helped[1] == 1
+        A.evaluate(BACK, 'At noon'); settled(A, 'in-step'); look(B); look(A); look(B); settled(A, 'in-step')
+        gone = [page.evaluate("(ids) => [ids.map(id => LRFApp.state.plan.plantings.some(p => p.id === id)), !!((LRFApp.state.plan.lrfNext.waterFeed || {}).zones || {})['z-noon']]", ['made-noon', theirs['id']]) for page in (A, B)]
+        check('going back leaves every harvest, sale, reading, watering, spray and job recorded since on both devices, though the planting and the zone they were on are gone with the plan', held and [A.evaluate(KEPT), B.evaluate(KEPT)] == [noon, noon] and gone == [[[False, True], False]] * 2 and A.evaluate(P, moved)['note'] == '' and alike(),
+              [held, noon, A.evaluate(KEPT), gone])
+        check('a helper\'s sowing goes back with the plan and doesn\'t come by itself again', helped[0] == 2 and [A.evaluate(HELPED), B.evaluate(HELPED)] == [[helped[0], 0]] * 2 and A.evaluate(P, theirs['id'])['sown'] is None, [helped, A.evaluate(HELPED), B.evaluate(HELPED)])
+        # each page is opened on what has lost its planting
+        for page in (A, B):
+            page.evaluate("async () => { for (const b of document.querySelectorAll('[data-view-btn]')) { LRFApp.setView(b.dataset.viewBtn); await new Promise(r => setTimeout(r, 0)); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); } LRFApp.setView('map'); }")
+            settle(page)
+        check('every page still opens', A.errors == [] and B.errors == [], [A.errors[:3], B.errors[:3]])
+        listed = len([s for s in snaps(A) if s['name'].startswith('Before going back')])
+        A.evaluate(BACK, 'At noon'); settle(A)
+        check('gone back to again with nothing but such records since, the plan is already as it was', len([s for s in snaps(A) if s['name'].startswith('Before going back')]) == listed and A.evaluate(KEPT) == noon, [listed, snaps(A)[:3]])
+        A.evaluate("LRFApp.undo()"); settled(A, 'in-step'); look(B)
+        check('Undo gives the plan from before to the letter, the helper\'s sowing with it', A.evaluate("LRFApp.contentKey()") == before and alike() and B.evaluate(HELPED) == helped, [before, A.evaluate("LRFApp.contentKey()"), B.evaluate(HELPED)])
+        A.evaluate("LRFApp.redo()"); settled(A, 'in-step')
+        # the page is opened again, so there is no Undo left: more is picked, and the version from before it is gone back to
+        A.reload(); ready(A); settled(A, 'in-step')
+        A.evaluate(PICK, [pick, 1.25]); settled(A, 'in-step')
+        A.evaluate("(name) => { window.went = LRFApp.snapshots().then(s => LRFApp.restoreSnapshot(s.rows.find(r => r.name === name))); return 0; }", 'Before going back to “At noon”')
+        wait_until(A, "!!document.querySelector('dialog[open] .btn.primary')"); settle(A)
+        asked, fits = A.inner_text('dialog[open]').lower(), A.evaluate(FIT)
+        A.click('dialog[open] .btn.primary'); A.evaluate("window.went"); settled(A, 'in-step'); look(B); look(A)
+        check('the question before going back says that harvests, sales and readings are not gone back on, and fits', all(w in asked for w in ('harvests', 'sales', 'readings')) and fits == [], [asked, fits])
+        more = {**noon, 'picks': sorted(noon['picks'] + [pick['id'] + ' 1.25'])}
+        check('with the page opened again since, the version from before going back brings the plan back, and what was picked in between stays', [A.evaluate(KEPT), B.evaluate(KEPT)] == [more, more] and A.evaluate(HELPED) == helped and A.evaluate(P, 'made-noon') is not None and A.evaluate(P, moved)['note'] == 'after noon' and alike(), [more, A.evaluate(KEPT), A.evaluate(HELPED)])
+        # an edit can leave a field that is there and says nothing, which no file holds: it is no difference
+        A.evaluate("() => { const p = LRFApp.state.plan.plantings.find(x => !x.note && !x.liveTray && !x.done); return LRFApp.commit('Nothing', [{ before: p, after: { ...p, note: undefined } }], { unchecked: true }); }")
+        A.evaluate("LRFApp.snapshot('As it stands')"); settle(A)
+        A.evaluate(BACK, 'As it stands'); settle(A)
+        check('gone back to at once, a version is the plan as it is, and nothing is kept or changed for it', not [s for s in snaps(A) if 'As it stands' in s['name'] and s['name'] != 'As it stands'], snaps(A)[:3])
+        # ── 7. the hours ──
         # an hour later: the plan as it stood is kept once, before the first change of the hour
         where = 'the next hour'
         A.evaluate("(() => { const D = Date; class L extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + 3600000); } static now() { return D.now() + 3600000; } } window.Date = L; })()")
@@ -292,7 +360,22 @@ with sync_playwright() as pw:
         had = len(hours()); edit(A, X1, {'price': 41}); settled(A, 'in-step'); edit(A, X1, {'price': 42}); settled(A, 'in-step')
         A.wait_for_timeout(300)
         text = A.evaluate("([id]) => LRFSnaps.list().then(l => LRFSnaps.text((l.find(s => s.name === 'Start of the hour') || { id: '' }).id)).then(t => t && JSON.parse(t).plantings.find(p => p.id === id).price)", [X1])
-        check('on a farm that saves itself the plan is kept as it stood at the start of each hour with a change', [had, len(hours()), text] == [0, 1, 31], [had, len(hours()), text])
+        check('on a farm that saves itself the plan is kept as it stood at the start of each hour with a change', [len(hours()) - had, text] == [1, 31], [had, len(hours()), text])
+        # the page opened again later the same day: its first change keeps the hour, and the day's is the one already kept
+        where = 'the same day, opened again'
+        LATER = "(h) => { const D = Date; class L extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + h * 3600000); } static now() { return D.now() + h * 3600000; } } window.Date = L; }"
+        HERE = "LRFSnaps.list().then(l => l.filter(s => /^(day|hour):/.test(s.why)).map(s => [s.why.split(':')[0], s.key]))"
+        A.reload(); ready(A); settled(A, 'in-step'); A.evaluate(LATER, 3)
+        stood, was = A.evaluate("LRFApp.contentKey()"), A.evaluate(HERE)
+        edit(A, X1, {'price': 43}); settled(A, 'in-step'); edit(A, X1, {'price': 44}); settled(A, 'in-step')
+        wait_until(A, "([n]) => LRFSnaps.list().then(l => l.filter(s => /^hour:/.test(s.why)).length > n)", [len([x for x in was if x[0] == 'hour'])])
+        now = A.evaluate(HERE)
+        check('a page opened later in the day keeps the plan as it stood at its first change too', len(now) == len(was) + 1 and [x for x in now if x not in was] == [['hour', stood]], [was, now, stood])
+        A.reload(); ready(A); settled(A, 'in-step'); A.evaluate(LATER, 27)
+        stood, was = A.evaluate("LRFApp.contentKey()"), A.evaluate(HERE)
+        edit(A, X1, {'price': 45}); settled(A, 'in-step'); A.wait_for_timeout(300)
+        now = A.evaluate(HERE)
+        check('and at the first change of a day the same plan is kept once, as the start of the day', len(now) == len(was) + 1 and [x for x in now if x not in was] == [['day', stood]], [was, now, stood])
         where = 'no room for a season of versions'
         room = A.evaluate("""async () => { const S = LRFSnaps, day = n => ({ name: 'Start of day ' + n, auto: true, why: 'day:x' + n, at: new Date(Date.now() - n * 86400000).toISOString(), season: true });
           for (let n = 30; n > 0; n--) await S.add(day(n), '{"a":1}');
@@ -301,6 +384,13 @@ with sync_playwright() as pw:
           try { await S.add({ ...day(0), name: 'The last one' }, '{"a":2}'); } catch (_) { /* counted below */ } finally { IDBObjectStore.prototype.put = put; }
           return [had, await count(), (await S.list()).some(s => s.name === 'The last one'), S.KEEP_AUTO]; }""")
         check('a browser with no room for the season drops back to the newest 20, and the new version is kept', room[0] >= 30 and room[1] == room[3] + 1 and room[2], room)
+        # signed out, the browser goes on keeping versions as any other does
+        out = A.evaluate("""async () => { const S = LRFSnaps, day = (n, more) => ({ name: 'Day ' + n, auto: true, why: 'day:y' + n, at: new Date(Date.now() - n * 86400000).toISOString(), ...more });
+          for (let n = 60; n > 30; n--) await S.add(day(n, { season: true }), '{"a":1}');
+          for (let n = 25; n > 0; n--) await S.add({ ...day(n), why: 'day:z' + n }, '{"a":3}');
+          const l = await S.list(), body = id => new Promise(done => { const r = indexedDB.open('lrf-next-snaps'); r.onsuccess = () => { const q = r.result.transaction('text').objectStore('text').get(id); q.onsuccess = () => { r.result.close(); done(typeof q.result); }; }; });
+          const mine = l.filter(s => /^day:z/.test(s.why)); return [l.filter(s => /^day:y/.test(s.why)).length, mine.length <= S.KEEP_AUTO && mine.length > 0, mine.some(s => s.season), await body(mine[0].id), (l.find(s => /^day:y/.test(s.why)) || {}).season]; }""")
+        check('the season\'s versions stay when the browser signs out of the farm, and those kept there are neither marked nor packed', out == [30, True, False, 'string', True], out)
         check('no error on either page', A.errors == [] and B.errors == [], [A.errors[:3], B.errors[:3]])
     except Exception as e:
         check('the check ran to its end', False, [repr(e)[:300], where])

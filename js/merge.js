@@ -2703,6 +2703,7 @@
    *                                                        it (`kept`): that sowing's seed stays used. It may be the very sowing the other
    *                                                        side recorded, which then drew seed twice: that is for the grower to say
    */
+  const UNSAID = ['houses', 'gapsHidden', 'crew', 'kitchenAnswers'];
   /**
    * #1046: a planner from before the houses' equipment was saved leaves the whole key out of what it sends. Nothing takes the key away
    * (it is only ever emptied: js/climateview.js), so a side without it says nothing of it: it holds what the start held. The same holds
@@ -2712,7 +2713,7 @@
    */
   function unsaid(start, side) {
     const at = [p => p.lrfNext, p => p.lrfNextKeep?.keep], put = [(p, v) => ({ ...p, lrfNext: v }), (p, v) => ({ ...p, lrfNextKeep: { ...p.lrfNextKeep, keep: v } })];
-    return ['houses', 'gapsHidden', 'crew', 'kitchenAnswers'].reduce((said, key) => at.reduce((plan, of, i) => {
+    return UNSAID.reduce((said, key) => at.reduce((plan, of, i) => {
       const was = of(start)?.[key], own = of(plan);
       return was !== undefined && (own === undefined || (isObj(own) && own[key] === undefined)) ? put[i](plan, { ...own, [key]: was }) : plan;
     }, said), side);
@@ -2825,7 +2826,102 @@
     return { value: join(ctx, place, [place], start, mine, theirs), items: report.items };
   }
 
-  const api = { merge, verify, unkeyed, same, tally, bare, joinTexts, joinOne, laterRead, WHOLE, NO_IDS, TOGETHER, PLACE, TIME };
+  // ───────────────────────────── going back to a version ─────────────────────────────
+  /**
+   * What going back to a version does with each thing a plan holds, by its place. How the farm is laid out, what is planned on it, the work and
+   * the seed of its plantings, and how its equipment is set go back with the plan. What was picked, sold, asked for, measured, watered, fed or
+   * sprayed happened whatever the plan says, so it stays. A place named in neither stays too, as nothing is lost by it; tests/shape_test.cjs
+   * holds every key a plan can have to these two, so that a new one is put in one of them.
+   */
+  const GOES_BACK = new Set(['v', 'gardens', 'beds', 'plantings', 'crops', 'varieties', 'customers', 'containers', 'map', 'settings', 'assumptions', 'cropUnits', 'salesMix', 'products', 'nursery',
+    'planningPreferences', 'seedInventory', 'liveTrayPlans',
+    ...['crates', 'trayStart', 'trays', 'groups', 'facts', 'waiting', 'supplies', 'runs', 'gapsHidden', 'houses.*.gear', 'houses.*.free'].map(key => 'lrfNext.' + key),
+    ...['zones', 'tanks', 'recipes', 'products', 'constantFeed', 'targets', 'cropTargets', 'tapes', 'regulators', 'injectors', 'setups', 'standard', 'dosatrons', 'feedInjectors', 'fedBy'].map(key => 'lrfNext.waterFeed.' + key)]);
+  const STAYS = new Set([
+    ...['harvestEntries', 'sales', 'saleItems', 'buyerDemand', 'kitchenAnswers', 'crew', 'houses.*.log'].map(key => 'lrfNext.' + key),
+    ...['reports', 'receipts', 'requests', 'voids', 'accepted', 'review', 'cancelled', 'soil', 'soilDays', 'probePlacements', 'labs', 'labReports', 'labTests', 'labSamples', 'waters', 'fertilityChecks', 'walks', 'weeks', 'tasks',
+      'pests', 'forecasts', 'asks'].map(key => 'lrfNext.waterFeed.' + key)]);
+  const PLACES = [...GOES_BACK, ...STAYS], holdsPlaces = pat => PLACES.some(p => p.startsWith(pat + '.'));
+  /** Marks on another record, by its id or its job: that it is struck, or which of two reports of one job counts. */
+  const MARKS = ['voids', 'accepted', 'review', 'cancelled'];
+  /** One thing a plan holds, in two: what goes back with the plan, and what stays. */
+  function parted(node, pat) {
+    if (GOES_BACK.has(pat)) return [node, undefined];
+    if (STAYS.has(pat) || !holdsPlaces(pat) || !isObj(node)) return [undefined, node];
+    const back = {}, stays = {}, any = holdsPlaces(pat + '.*');
+    for (const [key, value] of Object.entries(node)) {
+      const [a, b] = parted(value, `${pat}.${any ? '*' : key}`);
+      if (a !== undefined) back[key] = a;
+      if (b !== undefined) stays[key] = b;
+    }
+    return [back, Object.keys(stays).length ? stays : undefined];
+  }
+  /** The two parts as one again. */
+  const whole = (back, stays) => (isObj(back) && isObj(stays) ? Object.fromEntries([...new Set([...Object.keys(back), ...Object.keys(stays)])].map(key => [key, whole(back[key], stays[key])])) : stays === undefined ? back : stays);
+  /**
+   * What a version's records and the plan's now are taken to have begun from: what both hold, as the version has it. So one changed or put right
+   * since stands as it is now, and one that only one of them holds is that one's own, and stays. Left out where the version's says it is the
+   * later, as in one kept aside from another device: then the rules above tell the two apart.
+   */
+  function shared(then, now, pat) {
+    if (idsOf(then) && idsOf(now)) { const N = new Map(now.map(x => [x.id, x])); return then.filter(x => N.has(x.id)).map(x => shared(x, N.get(x.id), pat + '[]')).filter(x => x !== undefined); }
+    if (!isObj(then) || !isObj(now)) return then;
+    const at = x => [x.updatedAt, wholeAt(pat) ? '' : x.at].filter(v => typeof v === 'string').sort().pop() || '';
+    if (at(then) > at(now) || (pat === 'lrfNext.sales[]' && laterRead(then, now) > 0)) return undefined;
+    return Object.fromEntries(Object.entries(then).filter(([key, value]) => now[key] !== undefined || value === null || typeof value !== 'object')
+      .map(([key, value]) => [key, shared(value, now[key], `${pat}.${esc(key)}`)]).filter(([, value]) => value !== undefined));
+  }
+  /** Every key and text in a record, for whether it names another. */
+  function namesIn(node, out = new Set()) {
+    if (typeof node === 'string') out.add(node);
+    else if (node && typeof node === 'object') for (const [key, value] of Object.entries(node)) { out.add(key); namesIn(value, out); }
+    return out;
+  }
+  const without = (book, keys) => Object.fromEntries(Object.entries(book || {}).filter(([key]) => !keys.includes(key)));
+  /**
+   * A list or a map of records the plan now holds and the version doesn't is left empty, so that what another device put in it meanwhile can still
+   * be joined; one that is empty in the version and not in the plan now is nothing.
+   */
+  function emptiedAs(now, own) {
+    const out = { ...own }, none = v => (Array.isArray(v) ? !v.length : isObj(v) && !Object.keys(v).length);
+    for (const [key, value] of Object.entries(now)) if (out[key] === undefined && (Array.isArray(value) || UNSAID.includes(key) || (isObj(value) && Object.values(value).every(v => v && typeof v === 'object')))) out[key] = Array.isArray(value) ? [] : {};
+    for (const key of Object.keys(out)) if (now[key] === undefined && none(out[key])) delete out[key];
+    return out;
+  }
+  /**
+   * The plan gone back to a version: `then`, with what stays joined from both by the rules above: every record either holds, and of one both
+   * hold the later. What the crew sent, and how far it was read, is as it is now: read again, a helper's work that went back with the plan
+   * would be put on it once more. A record whose planting, bed or garden the version hasn't got keeps its own words.
+   * @returns { ok: true, plan, before, returned } or { ok: false, why }. `before`: the plan now, as an Undo puts it back. `returned`: how many
+   *   harvests taken back since are on record again.
+   */
+  function backTo(then, now, options) {
+    const own = plan => (isObj(plan.lrfNext) ? plan.lrfNext : {}), bookIn = part => (isObj(part) && isObj(part.waterFeed) ? part.waterFeed : null);
+    const [back, had] = parted(own(then), 'lrfNext'), held = parted(own(now), 'lrfNext')[1] || {}, { crew: sent, ...records } = had || {};
+    if (bookIn(records) && bookIn(held)) {
+      // a mark taken off since stays off: the version's stand only on records the plan now hasn't got
+      const known = namesIn(without(held.waterFeed, MARKS)), marks = {};
+      for (const key of MARKS) if (isObj(records.waterFeed[key])) marks[key] = Object.fromEntries(Object.entries(records.waterFeed[key]).filter(([id]) => !known.has(id)));
+      records.waterFeed = { ...records.waterFeed, ...marks };
+    }
+    const began = shared(isObj(records.waterFeed) ? { ...records, waterFeed: without(records.waterFeed, MARKS) } : records, held, 'lrfNext');
+    const r = merge({ ...then, lrfNext: whole(back, began) }, { ...then, lrfNext: whole(back, records) }, { ...then, lrfNext: whole(back, held) }, options);
+    if (!r.ok) return r;
+    const out = { ...own(r.plan) };
+    if (sent !== undefined && out.crew === undefined) out.crew = sent;
+    const book = own(now).waterFeed;
+    if (isObj(out.waterFeed) && isObj(book)) {
+      // a fertilizer got since stays on the shelf where its deliveries and fills are on record: they would else be of nothing
+      const named = namesIn(parted(out.waterFeed, 'lrfNext.waterFeed')[1]), shelf = Object.entries(book.products || {}).filter(([id]) => named.has(id) && !(out.waterFeed.products || {})[id]);
+      out.waterFeed = emptiedAs(book, shelf.length ? { ...out.waterFeed, products: { ...out.waterFeed.products, ...Object.fromEntries(shelf) } } : out.waterFeed);
+    }
+    // a pick that says no use of its own is read by its planting, which may have gone or been set otherwise in the version
+    const plan = settleUses(now, then, now, { ...r.plan, lrfNext: emptiedAs(own(now), out) });
+    const lacks = UNSAID.filter(key => own(plan)[key] !== undefined && own(now)[key] === undefined), picks = new Set(listOf(own(now), 'harvestEntries').map(x => x.id));
+    return { ok: true, plan, before: lacks.length ? { ...now, lrfNext: { ...own(now), ...Object.fromEntries(lacks.map(key => [key, {}])) } } : now, returned: listOf(own(plan), 'harvestEntries').filter(x => !picks.has(x.id)).length };
+  }
+
+  const api = { merge, verify, unkeyed, same, tally, bare, joinTexts, joinOne, backTo, laterRead, WHOLE, NO_IDS, TOGETHER, PLACE, TIME, GOES_BACK, STAYS };
   root.LRFMerge = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

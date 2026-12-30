@@ -1976,6 +1976,75 @@ tryCase('houses: a change undone on one device (the record emptied) goes on the 
   check('and a list added without ids, or with one twice, would be found', found.includes('extras:no-id') && found.includes('more:repeated'), found);
 }
 
+// ───────────────────────────── going back to a version (backTo) ─────────────────────────────
+{
+  const O = { order: SL.DONE_ORDER }, WEEK = '2027-06-07', bed = FARM.beds.find(b => b.gardenId), own = plan => plan.lrfNext || {}, book = plan => own(plan).waterFeed || {};
+  // one record of every kind that stays, by its place: { a list } or { a map }, with `at` where the kind has one
+  const seen = (id, at) => ({ id, at, value: 3 });
+  const KINDS = { harvestEntries: id => [{ id, plantingId: X1, date: '2027-06-08', thing: 'head', unit: 'lb', marketable: id === 'old' ? 4 : 6, culls: 0, use: 'commercial' }], sales: id => [{ id, invoiceId: id, syncToken: '1', quantity: 2 }], saleItems: id => [{ id, sku: id }],
+    buyerDemand: id => [{ id, buyer: id, week: WEEK, amount: 5 }], kitchenAnswers: id => ({ [id]: { answer: 'yes', weeks: { [WEEK]: 4 }, told: '2027-06-08' } }), 'houses.*.log': id => ({ [id]: seen(id, '2027-06-08T10:00:00Z') }),
+    labReports: id => [{ id, date: id === 'old' ? '2027-06-01' : '2027-06-08', sample: id }], labTests: id => [{ id, date: '2027-06-08', sample: id }], fertilityChecks: id => [{ id, date: '2027-06-08', bedId: id }],
+    walks: id => ({ ['house|' + WEEK]: { garden: 'house', day: WEEK, soil: { [id]: seen(id, '2027-06-07T09:00:00Z') } } }), weeks: id => ({ ['house|' + WEEK]: { garden: 'house', week: WEEK, days: { [id === 'old' ? '2027-06-07' : '2027-06-08']: { ran: { minutes: 20 } } } } }),
+    pests: id => ({ log: { [id]: { id, kind: 'spray', at: '2027-06-08T10:00:00Z', productId: 'p' } } }), voids: id => ({ ['gone-' + id]: true }), accepted: id => ({ ['job-' + id]: 'r-' + id }), review: id => ({ ['gone-' + id]: 'same' }), cancelled: id => ({ ['job-' + id]: true }),
+    forecasts: id => ({ [id === 'old' ? '2027-05-31' : WEEK]: { at: '2027-06-08T10:00:00Z', rows: [] } }), asks: id => ({ [id === 'old' ? '2027-05-31' : WEEK]: { at: '2027-06-08T10:00:00Z', rows: [] } }) };
+  const kinds = [...M.STAYS].filter(place => place !== 'lrfNext.crew').map(place => ({ place, inBook: place.startsWith('lrfNext.waterFeed.'), key: place.replace(/^lrfNext\.(waterFeed\.)?/, '') }));
+  const recordOf = (kind, id) => (KINDS[kind.key] || (x => ({ [x]: seen(x, '2027-06-08T10:00:00Z') })))(id);
+  const at = (plan, kind) => (kind.inBook ? book(plan)[kind.key] : kind.key === 'houses.*.log' ? own(plan).houses?.a?.log : own(plan)[kind.key]);
+  const put = (plan, kind, value) => ({ ...plan, lrfNext: kind.inBook ? { ...own(plan), waterFeed: { ...book(plan), [kind.key]: value } } : kind.key === 'houses.*.log' ? { ...own(plan), houses: { ...own(plan).houses, a: { ...own(plan).houses?.a, log: value } } } : { ...own(plan), [kind.key]: value } });
+  const inBoth = (a, b) => (Array.isArray(a) ? [...a, ...b] : Object.fromEntries([...new Set([...Object.keys(a), ...Object.keys(b)])].map(key => [key, isObj(a[key]) && isObj(b[key]) ? inBoth(a[key], b[key]) : key in a ? a[key] : b[key]])));
+  const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v), holds = (a, b) => (Array.isArray(b) ? b.every(x => a?.some(y => same(x, y))) : isObj(b) ? Object.entries(b).every(([key, value]) => holds(a?.[key], value)) : same(a, b));
+  const all = (plan, id) => kinds.reduce((p, kind) => put(p, kind, recordOf(kind, id)), plan), laid = { ...FARM, lrfNext: { waterFeed: { zones: { z: { id: 'z', name: 'North' } }, products: { p: { id: 'p', name: 'Fish' } } }, houses: { a: { gear: { heater: { btu: 1 } } } }, groups: { [FARM.crops[0].id]: { lb: 'root' } } } };
+  // the version, and the plan now: a planting moved, one taken out and one added, a zone renamed, a heater swapped, the work of a sowing
+  const added = { ...planting(FARM, X1), id: 'since' }, changed = plan => {
+    const next = record(setP(plan, X2, { date: E.d2s(E.addDays(E.s2d(planting(plan, X2).date), 9)) }), A1.id, 'sow', DAY, mine()), o = own(next);
+    return { ...next, plantings: [...next.plantings.filter(p => p.id !== plain[2]), added], lrfNext: { ...o, waiting: [{ id: 'w', cropId: added.cropId }], waterFeed: { ...o.waterFeed, zones: { z: { id: 'z', name: 'South' }, y: { id: 'y', name: 'West' } }, tanks: { t: { id: 't', name: 'Drum' } } }, houses: { a: { ...o.houses.a, gear: { heater: { btu: 2 } } } } } };
+  };
+  const planOf = plan => { const { waterFeed: b = {}, houses = {}, groups, waiting = [] } = own(plan); return { ...plan, lrfNext: { groups, waiting, zones: b.zones || {}, tanks: b.tanks || {}, products: b.products || {}, gear: houses.a?.gear || {} } }; };
+  const undoOf = (r, now) => M.merge(r.plan, r.before, now, O);
+  tryCase('going back: the plan is as it was at the version, and of every kind of record that stays, each one the plan now holds is still there', () => {
+    const now = changed(all(laid, 'new')), r = M.backTo(laid, now, O), lost = kinds.filter(kind => !holds(at(r.plan, kind), recordOf(kind, 'new'))).map(kind => kind.place);
+    return [ok(r) && kinds.length > 20 && same(planOf(r.plan), planOf(laid)) && !lost.length, [r.ok, r.why, lost]];
+  });
+  tryCase('and so is each one the version holds that was taken back since, beside the ones since', () => {
+    const now = changed(all(laid, 'new')), r = M.backTo(all(laid, 'old'), now, O), lost = kinds.filter(kind => !holds(at(r.plan, kind), inBoth(recordOf(kind, 'old'), recordOf(kind, 'new')))).map(kind => kind.place);
+    return [ok(r) && !lost.length && r.returned === 1, [r.ok, r.why, lost, r.returned]];
+  });
+  tryCase('a record both hold stands as it is now: a harvest put right since, a sale read again, a mark taken off a reading, a time taken off a record', () => {
+    const then = all(laid, 'one'), pick = { ...recordOf(kinds.find(k => k.key === 'harvestEntries'), 'one')[0], marketable: 9, updatedAt: '2027-06-09T10:00:00Z' }, sale = { id: 'one', invoiceId: 'one', syncToken: '2', quantity: 1 };
+    const struck = { ...then, lrfNext: { ...own(then), waterFeed: { ...book(then), reports: { one: { ...seen('one', '2027-06-08T10:00:00Z'), job: 'j' } }, voids: { one: true }, probePlacements: { one: { id: 'one', bedId: 'b', at: '2027-06-01T10:00:00Z', endAt: '2027-06-05T10:00:00Z' } } } } };
+    const { endAt, ...open } = book(struck).probePlacements.one, now = { ...changed(struck), lrfNext: { ...own(changed(struck)), harvestEntries: [pick], sales: [sale], waterFeed: { ...book(changed(struck)), voids: {}, probePlacements: { one: open } } } };
+    const r = M.backTo(struck, now, O), aside = M.backTo(now, struck, O);
+    return [ok(r) && same(own(r.plan).harvestEntries, [pick]) && same(own(r.plan).sales, [sale]) && !book(r.plan).voids.one && same(book(r.plan).probePlacements.one, open) && ok(aside) && same(own(aside.plan).harvestEntries, [pick]) && same(own(aside.plan).sales, [sale]),
+      [r.why, own(r.plan || {}).harvestEntries, own(r.plan || {}).sales, book(r.plan || {}).voids, book(r.plan || {}).probePlacements, aside.why]];
+  });
+  tryCase('Undo gives the plan from before, whatever the version held that it doesn\'t, and Redo the plan gone back to', () => {
+    const out = [[laid, changed(all(laid, 'new'))], [all(laid, 'old'), changed(all(laid, 'new'))], [all(changed(laid), 'old'), FARM], [FARM, all(changed(laid), 'new')]].map(([then, now]) => {
+      const r = M.backTo(then, now, O), undone = undoOf(r, r.plan), redone = ok(undone) && M.merge(r.before, r.plan, undone.plan, O), empty = o => Object.fromEntries(Object.entries(o || {}).filter(([, v]) => !isObj(v) || Object.keys(v).length));
+      return ok(r) && ok(undone) && ok(redone) && same({ ...undone.plan, lrfNext: empty(own(undone.plan)) }, { ...now, lrfNext: empty(own(now)) }) && same(redone.plan, r.plan);
+    });
+    return [out.every(Boolean), out];
+  });
+  tryCase('a plan that differs only by what was recorded since is already as it was at the version', () => {
+    const r = M.backTo(laid, all(laid, 'new'), O), other = M.backTo(laid, changed(laid), O), now = all(laid, 'new');
+    return [ok(r) && same(r.plan, now) && !same(other.plan, changed(laid)), [r.why, same(r.plan, now)]];
+  });
+  // a harvest and a reading on a planting and a zone the version hasn't got, and a phone that has recorded more on them meanwhile
+  tryCase('what was recorded on a planting the version hasn\'t got stays, says what it was grown for, and joins with what another device recorded meanwhile', () => {
+    const entry = (id, plantingId, more) => ({ id, plantingId, cropId: added.cropId, name: 'Picked', date: '2027-06-08', unit: 'lb', marketable: 6, culls: 0, ...more }), base = changed(laid);
+    const kept = { ...base, plantings: base.plantings.map(p => (p.id === 'since' ? { ...p, use: 'personal' } : p)), lrfNext: { ...own(base), harvestEntries: [entry('h1', 'since')], waterFeed: { ...book(base), reports: { r1: { id: 'r1', kind: 'run', job: 'j1', zoneId: 'y', at: '2027-06-08T10:00:00Z' } }, receipts: { d: { id: 'd', productId: 'q', lb: 50 } }, products: { ...book(base).products, q: { id: 'q', name: 'Kelp' }, u: { id: 'u', name: 'Unused' } } } } };
+    const r = M.backTo(laid, kept, O), phone = { ...kept, lrfNext: { ...own(kept), waiting: [...own(kept).waiting, { id: 'w2', cropId: added.cropId }], harvestEntries: [...own(kept).harvestEntries, entry('h2', X1)], waterFeed: { ...book(kept), reports: { ...book(kept).reports, r2: { id: 'r2', kind: 'run', job: 'j2', zoneId: 'y', at: '2027-06-08T12:00:00Z' } } } } };
+    const both = M.merge(kept, phone, r.plan, O), back = ok(both) && undoOf(r, both.plan), ids = plan => (own(plan).harvestEntries || []).map(x => x.id).sort().join();
+    return [ok(r) && !planting(r.plan, 'since') && own(r.plan).harvestEntries[0].use === 'personal' && !!book(r.plan).reports.r1 && !!book(r.plan).products.q && !book(r.plan).products.u
+      && ok(both) && ids(both.plan) === 'h1,h2' && !planting(both.plan, 'since') && Object.keys(book(both.plan).reports).length === 2 && own(both.plan).waiting.map(w => w.id).join() === 'w2'
+      && ok(back) && ids(back.plan) === 'h1,h2' && !!planting(back.plan, 'since') && Object.keys(book(back.plan).reports).length === 2, [r.why, own(r.plan || {}), both.why, back && back.why, ok(both) && own(both.plan).waiting]];
+  });
+  tryCase('what a helper sent stays read, and what a helper took back since doesn\'t come back', () => {
+    const helped = id => ({ id, plantingId: X1, date: '2027-06-08', unit: 'lb', marketable: 5, culls: 0, who: 'Maya', rec: 'c-' + id, seq: id === 'h1' ? 3 : 7 }), withCrew = (plan, upTo, list, open) => ({ ...plan, lrfNext: { ...own(plan), harvestEntries: list, crew: { upTo, open } } });
+    const then = withCrew(laid, 4, [helped('h1')], { a: { kind: 'stuck', what: 'done', seq: 4 } }), now = withCrew(changed(laid), 9, [helped('h2')], { b: { kind: 'stuck', what: 'done', seq: 8 } }), r = M.backTo(then, now, O), none = M.backTo(laid, now, O), before = undoOf(r, r.plan);
+    return [ok(r) && same(own(r.plan).crew, own(now).crew) && same(own(none.plan).crew, own(now).crew) && own(r.plan).harvestEntries.map(x => x.id).join() === 'h2' && ok(before) && same(before.plan, now), [r.why, own(r.plan || {}).crew, own(r.plan || {}).harvestEntries]];
+  });
+}
+
 // ───────────────────────────── 4. pairs of runs of edits ─────────────────────────────
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 // the plan the pairs start from has work recorded already, so that taking back has a subject

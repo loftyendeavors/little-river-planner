@@ -250,7 +250,7 @@ The passphrase is typed once on each device and not kept. The browser holds a si
 
 **Earlier versions**, on the farm's page, lists the whole plan as it stood at earlier moments. The planner takes one at the first change of each day and before anything that replaces the plan, and keeps the newest 20. One you name yourself is kept until you delete it. **Go back to it** keeps today's plan first, so it can be undone.
 
-On a farm that has an address of its own on the service, the start of each day stays all season, and so does the first of each hour for two days. Going back is one step there: each record goes back to how it stood, your other devices follow, **Undo** takes it back, and what another device recorded meanwhile stays.
+On a farm that has an address of its own on the service, the start of each day stays all season, and so does the first of each hour for two days. Going back is one step there: the plantings, beds, crops, seed and settings go back to how they stood, your other devices follow, and **Undo** takes it back. Harvests, sales, readings, waterings and sprays recorded since stay, and one you had taken back since is on record again.
 
 These versions stay in this browser. They are not in a downloaded copy or the plan folder, and clearing the browser's site data removes them. One you name while sync is on is also kept in the cloud; one taken before that is not.
 

@@ -376,10 +376,10 @@
   }
   /**
    * The plan put back as it was at a version (js/appsave.js, goBack), as one step. What changed is found by the merge's own rules, for the
-   * whole plan, so an Undo leaves what another device has done since as it is.
+   * whole plan, so an Undo leaves what another device has done since as it is. `before`: the plan now, as an Undo puts it back.
    */
-  function goBackTo(label, after) {
-    const step = { label, ops: [], back: { before: state.plan, after } };
+  function goBackTo(label, after, before) {
+    const step = { label, ops: [], back: { before, after } };
     state.undo.push(step);
     if (state.undo.length > 200) state.undo.shift();
     state.redo.length = 0;
@@ -392,8 +392,8 @@
   }
   /** The plan now, with what changed from one plan to another put on it; null when that can't be done. */
   function carriedOn(from, to) {
-    const asKept = plan => JSON.parse(JSON.stringify(plan));   // as a file holds it: an edit can leave a field that is there and says nothing, which the merge takes for a fault
-    const r = root.LRFMerge.merge(asKept(from), asKept(to), asKept(state.plan), { order: SL.DONE_ORDER });
+    const now = JSON.parse(JSON.stringify(state.plan));   // as a file holds it, as the two are: an edit can leave a field that is there and says nothing, which the merge takes for a fault
+    const r = root.LRFMerge.merge(from, to, now, { order: SL.DONE_ORDER });
     return r.ok ? r.plan : null;
   }
   function redo() {
