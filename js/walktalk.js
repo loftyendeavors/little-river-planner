@@ -266,7 +266,7 @@
         ids.push(b.id);
       }
     }
-    const plain = `\\d+|${Object.keys(NUMBER).join('|')}`, alike = `(?:${Object.keys(BED_AS).join('|')})(?! (?:the|sure|a|some))`;
+    const plain = `\\d+|${Object.keys(NUMBER).join('|')}`, alike = `(?:${Object.keys(BED_AS).join('|')})(?! (?:the|sure|a|some|now|that|this|me|us))`;
     const word = `(?:${plain}|${alike})`;                                  // "bed for" is bed 4, and "bed 3 too" and "bed 3 to the south" are bed 3
     const add = n => {
       const bed = beds.find(b => b.label === String(n));
@@ -280,13 +280,15 @@
       return ' #';
     });
     // a number without "and" is a bed only after "beds": "bed 3, one or two plants" is one bed, and how many plants
-    const isCount = `(?! (?:(?:or|to) (?:${plain}) )?(?:plants?|leaf|leaves|percent|rows?|of|spots?|patch|patches|fruits?|days?|weeks?) )`;
-    if (new RegExp(` bed (?:${word}) (?:${plain})(?! or )${isCount}(?= )`).test(rest)) wrong = true;   // "bed 2 3": one bed, or two
-    rest = rest.replace(new RegExp(` (?:beds (?:${word})(?: (?:${plain})(?! or )${isCount})*|bed (?:${word}))(?: (?:bed (?:${plain})|(?:and|or) (?:beds? )?${word})${isCount})*(?= )`, 'g'), all => {
+    const isCount = `(?! (?:(?:or|to) (?:${plain}) )?(?:plants?|leaf|leaves|percent|rows?|of|spots?|patch|patches|fruits?|days?|weeks?|more|(?:in|on|at) (?:the )?beds?) )`;
+    const bare = `(?: (?:${plain})(?! or )${isCount})`, more = `(?: (?:bed (?:${plain})|(?:and|or) (?:beds? )?${word})${isCount.replace('patch|patches|', '')})`;
+    rest = rest.replace(new RegExp(` (?:beds (?:${word})${bare}*|bed (?:${word})(?:${bare}+(?= and (?:${plain}) ))?)${more}*(?= )`, 'g'), all => {
       if (/ or /.test(all)) wrong = true;            // "bed 2 or 3": the grower is not sure
       for (const w of all.split(' ')) if (w && numberOf(w) !== null) add(numberOf(w));
-      return ' #';
+      return ' @';
     });
+    if (new RegExp(` @(?:${bare}| (?:and|or) (?!one )(?:${plain}))(?= )`).test(rest)) wrong = true;   // "bed 2 3", "bed 2 and 3 plants": one bed, or two
+    rest = rest.replace(/ @(?= )/g, ' #');
     return wrong ? null : { ids, rest };
   }
   const LAB = / (?:tissue sample|tissue test|took a sample|take a sample|sample taken|sample sent|send a sample|sent a sample|lab sample|lab test|sent to a lab)(?: taken| sent)? /;
@@ -294,7 +296,7 @@
   const words = list => new Set(list.split(' ')), BOTH_ENDS = / (?:both ends|either end) /, ENDS = / (?:both ends|either end|all along|the whole bed|whole bed|end to end) /;
   const BY_BED = words('# in on at of for the and my our this here again too also leaves plants fruit rows row a'), IS_CLEAN = words('is are looks look was thats that one ones its clean clear fine good ok okay');
   /**
-   * What "everywhere" and "all over" are said of, { beds, spots, much }: the bed, the crop or the end of the beds they are said with, or the house, without
+   * What "everywhere" and "all over" are said of, { beds, spots, much, isHere }: the bed, the crop or the end of the beds they are said with, or the house, without
    * what is named after "but". null where neither was said. A sentence that tells more of a bed than that ("everywhere, bed 2 is the worst") has no
    * beds: it can be meant in several ways, and what is guessed here would be saved for a whole house. It is asked again.
    */
@@ -308,7 +310,7 @@
       return {
         ids: ids.length ? ids : ofCrops, spots: SPOTS.filter(s => ends.out.includes(s)), named: ids.length + crops.out.length + ends.out.length > 0,
         isOut: / (?:but|except|besides|clean|clear|fine|good|ok|okay) /.test(part), clear: !(ids.length && ofCrops.length && ids.some(id => !ofCrops.includes(id))), next: / # and (?!#)/.test(named?.rest ?? ''), more: ends.rest.split(' ').filter(w => w && !BY_BED.has(w)),
-        ofHouse: phrases(ends.rest, PROBLEM_AS).rest.split(' ').every(w => !w || OF_HOUSE.has(w))
+        ofHouse: phrases(ends.rest, PROBLEM_AS).rest.replace(EVERY_BED, ' ').split(' ').every(w => !w || OF_HOUSE.has(w))
       };
     };
     const [after, ...less] = t.slice(said.index + said[0].length - 1).split(LESS), next = ` ${after.trim()} `;
@@ -320,14 +322,16 @@
     return {
       beds: (of.ids.length ? of.ids : beds.map(b => b.id)).filter(id => !but?.ids.includes(id)),
       spots: (of.spots.length ? of.spots : SPOTS).filter(s => !but?.spots.includes(s)),
-      much: much.length === 1 ? much[0] : 'widespread'
+      much: much.length === 1 ? much[0] : 'widespread',
+      isHere: !by.ids.length && !before.ids.length && !but && !/ (?:house|greenhouse|beds?) /.test(t)
     };
   }
-  const OF_HOUSE = words('# in on of for the and my our this here again too also a almost nearly i see saw seeing seen found there theres is are its it we weve ive have has got them they theyre house greenhouse place whole now today really very pretty just some lot lots of bunch bad all over everywhere yes so well new more both crops beds bed every each four little few only');
+  const EVERY_BED = / (?:every|each|all|all of|all four) (?:(?:of )?(?:the|my|our) )?(?:single )?beds? /;
+  const OF_HOUSE = words('# in on of for the and my our this here again too also a almost nearly i see saw seeing seen found there theres is are its it we weve ive have has got them they theyre house greenhouse place whole now today really very pretty just some lot lots of bunch bad all over everywhere yes so well new more crops little few only');
   /** What may stand between two beds, or two problems, that are named together. With any other word there, each may have a story of its own. */
-  const JOINS = words('and in on at the my our also too plus as well both bed beds again with has have had got there theres is are i see saw found some leaf leaves plant plants fruit row rows'), joined = part => part.split(' ').every(w => !w || w === '#' || JOINS.has(w));
+  const JOINS = words('and in on at the my our also too plus as well both bed beds again with has have got a one there theres is are i see saw found some leaf leaves plant plants fruit row rows'), BESIDE = words('just only today now here this that these those them they theyre it its very really bad pretty we weve ive im think new so much around about to of yes yeah okay ok actually sorry meant mean no or lower upper top tops bottom older old newest under underside undersides each uh um im seeing starting started does do near by noticed spotted morning bit'), joined = (part, also) => part.split(' ').every(w => !w || w === '#' || JOINS.has(w) || also?.has(w));
   /** A place named to leave it out, or to say it is clean: "every bed but bed 2", "bed 2 is clean". What is meant is asked, not guessed. */
-  const LEFT_OUT = / (?:(?:but|except|besides|apart from|other than) (?:(?:in|on|at|for|not|only|the) )*# |# (?:.* )?(?:clean|clear|fine|good|ok|okay|healthy|none|nothing|moved) )/;
+  const LEFT_OUT = / (?:(?:but|except|besides|apart from|other than) (?:(?:in|on|at|for|not|the) )*# |# (?:.* )?(?:clean|clear|fine|good|ok|okay|healthy|none|nothing|moved) )/;
   /**
    * Where, and how much of it: { beds, spots, much, sample }, each only where it was said, or null where a bed was named that is not here.
    * q.beds: [{ id, label, crops }]. A crop that stands in one bed names that bed.
@@ -341,14 +345,26 @@
     const named = bedsIn(t, beds);
     if (!named) return null;
     const all = widely(whole, beds);
-    if (all) return all.beds.length && all.spots.length ? { ...got, ...all } : null;
-    const marks = phrases(bedsIn(t.replace(/ #(?= )/g, ''), beds).rest, CROP_AS).rest;
-    if (!marks.split('#').slice(1, -1).every(joined) || LEFT_OUT.test(phrases(marks, SPOT_AS).rest)) return null;   // "bed 2 south and bed 3 north" too: an end for each bed
+    if (all) {
+      const { isHere, ...where } = all;
+      if (!where.beds.length || !where.spots.length) return null;
+      if (isHere && q.bed) delete where.beds;                                       // of the bed that is being asked about, and not of the house
+      if (q.page === 'where' && where.much === 'widespread') delete where.much;     // how many plants was asked before
+      return { ...got, ...where };
+    }
+    const placed = bedsIn(t.replace(/ #(?= )/g, ''), beds), crops = phrases(placed.rest, CROP_AS), marks = crops.out.length > 1 ? crops.rest : placed.rest;
+    if (LEFT_OUT.test(phrases(crops.rest, SPOT_AS).rest)) return null;
+    if (!marks.split('#').slice(1, -1).every(part => joined(part))) return null;     // "bed 2 south and bed 3 north" too: an end for each bed
+    if (named.ids.length > 1) {
+      const about = [PROBLEM_AS, KIND_AS, CROP_AS, SPOT_AS, MUCH_AS].reduce((left, as) => phrases(left, as).rest, placed.rest.replace(ENDS, ' '));
+      if (!joined(about, BESIDE) || / @ .*# .*@ /.test(phrases(placed.rest.replace(/#/g, '%'), SPOT_AS).rest.replace(/#/g, '@').replace(/%/g, '#'))) return null;
+    }
     let { ids, rest } = named;
     // a crop names the bed it stands in. Where it stands in several, or in none of the beds named, she asks which bed
     const standing = phrases(ids.length ? t : whole, CROP_AS).out.map(crop => beds.filter(b => b.crops?.includes(crop)).map(b => b.id)).filter(of => of.length);
     if (ids.length) ids = standing.every(of => of.some(id => ids.includes(id))) ? ids : [];
     else if (standing.every(of => of.length === 1)) ids = [...new Set(standing.flat())];
+    if (standing.length && !ids.length && phrases(rest, SPOT_AS).out.length > 1) return null;
     if (ids.length) got.beds = ids;
     if (BOTH_ENDS.test(rest)) got.spots = ['door', 'back'];
     else if (ENDS.test(rest)) got.spots = [...SPOTS];
@@ -380,7 +396,7 @@
     if (!codes.length && !either.length) return null;
     if (codes.length + either.length > 1) {          // "thrips in bed 2 and aphids in bed 3": each has a place of its own, and one sentence puts down one
       const parts = said.rest.split('#'), here = part => bedsIn(` ${part} `, q.beds || [])?.ids.length !== 0;
-      if (!parts.slice(1, -1).every(joined) || here(parts.slice(1, -1).join(' ')) || (here(parts[0]) && here(parts.at(-1)))) return null;
+      if (!parts.slice(1, -1).every(part => joined(part)) || here(parts.slice(1, -1).join(' ')) || (here(parts[0]) && here(parts.at(-1)))) return null;
     }
     const where = place(said.rest, q, t), more = adding(ADDS_PLACE, t, q), adds = more || adding(ADDS, t, q) || adding(ADDS, said.rest, q);
     if (!where) return null;
@@ -435,7 +451,7 @@
   /** Whether a sentence tells of rows and nothing more. "Bed 4 looks dry" is no row lowered, nor is "it was bed 4", of a problem put down before. */
   function onlyRows(t, q) {
     const did = / (?:did|done|finished|leaned|lowered) /.test(t), plain = t.replace(/ left (?:now|today|for now|yet|over) $/, ' left ');
-    if (TO_DO.test(t) || LEFT_TO_DO.test(plain) || LEFT_OR_TO_DO.test(plain) || (q.page === 'lowered' && BED_LEFT.test(plain)) || / beds? \w+ (?:\w+ )*no /.test(t)) return false;
+    if (TO_DO.test(t) || LEFT_TO_DO.test(plain) || LEFT_OR_TO_DO.test(plain) || (q.page === 'lowered' && BED_LEFT.test(plain)) || / beds? \w+ (?:\w+ )*no | no (?:on|for|to|in) |^(?=.* yes ).* no /.test(t)) return false;
     if (/ (?:left|right)(?: rows?| side)? (?:of|in|on) (?:the )?bed \w+ (?:and|bed) (?!.* (?:left|right|all|both) )/.test(t)) return false;   // "the left row of bed 2 and bed 3": of one, or of both
     if (q.page === 'lowered' && !did && / (?:in|at) beds? /.test(sidesLast(t)) && !/ (?:rows?|left|right) /.test(t)) return false;   // "in bed 4" is where something is
     const named = bedsIn(sidesLast(t), [...new Set(q.rows.map(r => r.bed))].map(label => ({ id: label, label }))), rest = phrases(named?.rest ?? t, CROP_AS).rest;

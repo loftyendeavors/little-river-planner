@@ -711,6 +711,7 @@
       }
     },
     much: {
+      facts: () => ({ bed: Boolean(on.find?.where.beds) }),
       ahead(p) {
         const { where } = finding();
         if (!where.much) {
