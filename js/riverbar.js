@@ -402,6 +402,12 @@
     return (a?.p?.id || '') === (b?.p?.id || '') && (a?.b?.id || '') === (b?.b?.id || '');
   }
 
+  /** Once more when the page has drawn what was just picked: its card can open, close or change its width after Scout has heard of it. */
+  function placeAfter() {
+    place();
+    requestAnimationFrame(place);
+  }
+
   function revealOnMap(s) {
     if (!s?.b || !A.onMap() || isPhone()) return;
     place();
@@ -427,23 +433,24 @@
   }
 
   // ── placement & rendering ──
-  function hasPlantingCard() {
-    return !!(
-      (A.state.view === 'timeline' && document.querySelector('.stage > .lrf-card:not(.leaving)')) ||
-      (root.LRFMapPage.showing() && root.LRFMapPage.acts()?.face())
-    );
+  /** The card of what is picked, standing open on the Timeline or the Map, or null. */
+  function openCard() {
+    if (A.state.view === 'timeline') return document.querySelector('.stage > .lrf-card:not(.leaving), #tlSide:not([hidden])');
+    return root.LRFMapPage.showing() && root.LRFMapPage.acts()?.face() ? document.querySelector('.np-drawer') : null;
   }
 
   function place() {
     if (bar.hidden) return;
     if (isPhone()) {
-      bar.classList.remove('scout-beside');
+      bar.style.right = '';
       bar.style.top = '';
       bar.style.maxHeight = '';
       return;
     }
-    const beside = hasPlantingCard() && innerWidth >= 820;
-    bar.classList.toggle('scout-beside', beside);
+    // Where the card comes to rest, not where it is while it slides in: its place in the page leaves the slide out.
+    const open = innerWidth >= 820 && openCard(), frame = open && open.offsetParent;
+    const left = frame ? frame.getBoundingClientRect().left + frame.clientLeft + open.offsetLeft : 0;
+    bar.style.right = left ? Math.round(innerWidth - left + 12) + 'px' : '';
     const header = document.querySelector('header.np-bar');
     const top = header ? Math.max(56, Math.round(header.getBoundingClientRect().bottom + 12)) : 74;
     bar.style.top = top + 'px';
@@ -926,7 +933,7 @@
     box.value = '';
     bar.hidden = true;
     card.hidden = true;
-    bar.classList.remove('scout-beside');
+    bar.style.right = '';
     get('mark').setAttribute('aria-expanded', 'false');
     if (wasOpen && restoreFocus) {
       const target =
@@ -2631,9 +2638,8 @@
         clearSuggestions();
         render(false);
         if (subj?.b && A.onMap() && !isPhone()) revealOnMap(subj);
-      } else {
-        place();
       }
+      placeAfter();
     });
     A.on('plan', () => {
       stopAll();
@@ -2685,7 +2691,7 @@
       render(false);
     });
     A.on('view', () => {
-      if (!bar.hidden) place();
+      if (!bar.hidden) placeAfter();
     });
     root.addEventListener('resize', place);
     root.visualViewport?.addEventListener('resize', place);

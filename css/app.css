@@ -4072,7 +4072,6 @@ body.phone .mc-close, body.phone .mc-todo-item, body.phone .btn.small.mc-todo-op
   max-height: calc(100dvh - 92px);
   display: flex; flex-direction: column;
 }
-#pocket.scout-beside { right: 408px; }
 #pcard {
   max-height: inherit; display: flex; flex-direction: column; overflow: hidden;
   color: var(--ink); font: 400 var(--type-15)/1.35 var(--body); font-variant-numeric: tabular-nums;
@@ -4243,7 +4242,7 @@ body.phone .mc-close, body.phone .mc-todo-item, body.phone .btn.small.mc-todo-op
 #psend { background: var(--look-key); color: var(--raised); }
 #pmic[aria-pressed="true"] { background: var(--flag-deep); color: var(--flag-ink); }
 @media (max-width: 700px) {
-  #pocket, #pocket.scout-beside { inset: 0; top: 0; right: 0; bottom: 0; left: 0; width: auto; max-height: none; z-index: 95; }
+  #pocket { inset: 0; top: 0; right: 0; bottom: 0; left: 0; width: auto; max-height: none; z-index: 95; }
   #pcard { height: 100%; max-height: none; border-radius: 0; box-shadow: none; }
   #phead { padding-top: calc(var(--space-12) + env(safe-area-inset-top, 0px)); }
   #pbar { padding-bottom: calc(var(--space-12) + env(safe-area-inset-bottom, 0px)); }
