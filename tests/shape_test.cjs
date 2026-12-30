@@ -112,6 +112,14 @@ tryCase('the planner\'s own collections (planio.js CORE_KEYS) and what it keeps 
   return [missing.length === 0, missing];
 });
 
+tryCase('going back to a version says of each thing a plan holds whether it goes back or stays (js/merge.js GOES_BACK, STAYS), once, and names no other', () => {
+  const { GOES_BACK, STAYS } = require(path.join(APP, 'js/merge.js')), said = [...GOES_BACK, ...STAYS], parent = p => p.split('.').slice(0, -1).join('.');
+  // the places that hold more than one of them are said key by key: what the planner keeps beside a plan, its water book, and one house
+  const split = new Set(said.map(parent)), held = all.map(e => e.place).filter(p => p && !split.has(p) && !p.includes('[]') && split.has(parent(p))), own = held.filter(p => !/^lrfNext\.[^.]+$/.test(p) || OWN_KEYS.includes(p.slice('lrfNext.'.length)));
+  const places = own.filter(p => p !== 'lrfNextKeep' && !said.some(s => s.startsWith(p + '.'))), missing = places.filter(p => !said.includes(p)), other = said.filter(p => !places.includes(p));
+  return [said.length === new Set(said).size && places.length > 60 && !missing.length && !other.length, { missing, other }];
+});
+
 // ── 3. the farm, and what the planner's own functions make of it ──
 const split = IO.split(JSON.parse(fs.readFileSync(PLAN, 'utf8')));
 const FARM = Object.freeze({ ...split.core, seedInventory: JSON.parse(fs.readFileSync(STOCK, 'utf8')) });

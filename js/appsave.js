@@ -30,6 +30,8 @@
       withForecasts,
       mayNote,
       commit,
+      undo,
+      goBackTo,
       refuse,
       emptyExtras,
       takeCrew,
@@ -593,7 +595,7 @@
     // ───────────────────────────── snapshots ─────────────────────────────
     // The whole plan as it stood at a moment, kept in this browser (and, when named, in the cloud) so it can be gone back to.
     const Snaps = (!(root.LRFPutAway && root.LRFPutAway.on) && root.LRFSnaps) || null, Sync = root.LRFSync || null;
-    let sync = null, snapDay = '', flushing = false;
+    let sync = null, snapDay = '', snapHour = '', flushing = false;
     const recordKeys = new Map();
     let snapsAvailable = null;
     let snapQueue = Promise.resolve();
@@ -685,6 +687,7 @@
           const planKey = contentKey(plan);
           const key = readable ? planKey : 'partial:' + planKey;
           const weeks = [root.LRFForecastLog, root.LRFAskLog].reduce((n, log) => n + log.read((plan.lrfNext || {}).waterFeed).length, 0);   // the key leaves out what was forecast and asked for each week: a plan with more of it is not the same one kept
+          const season = savesItself();
           let superseded = [];
           let supersedeYear = null;
           if (options.skipSame || options.daily || options.why) {
@@ -715,12 +718,14 @@
                 superseded = mine.filter(old => readable || isPartialKey(old.key));
               }
             }
-            if (options.skipSame && kept[0] && kept[0].key === key && (kept[0].weeks || 0) === weeks) return kept[0];
+            // the start of a day stays all season, and that of an hour for two days: one that goes sooner doesn't stand in for it
+            const hourly = /^hour:/.test(options.why || ''), hour = new Date().toISOString().slice(0, 13), stays = s => !season || !(options.daily || hourly) || !s.auto || /^day:/.test(s.why || '') || (hourly && !!s.join && String(s.at).slice(0, 13) === hour);
+            if (options.skipSame && kept[0] && kept[0].key === key && (kept[0].weeks || 0) === weeks && stays(kept[0])) return kept[0];
           }
           const made = await planText(plan, { partial: true, attic });
           const space = sync ? sync.info().url : '';
           const finalKey = made.partial && !isPartialKey(key) ? 'partial:' + key : key;
-          const record = await Snaps.add({ name: made.partial ? `${name} (plan only)` : name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key: finalKey, weeks, device: Folder ? Folder.device() : '', at: made.savedAt, space }, made.text);
+          const record = await Snaps.add({ name: made.partial ? `${name} (plan only)` : name, auto: !!options.auto, join: !!options.join, why: options.daily ? 'day:' + options.daily : options.why || '', plantings: plan.plantings.length, waiting: ((plan.lrfNext || {}).waiting || []).length, year: +(plan.settings && plan.settings.year) || null, key: finalKey, weeks, device: Folder ? Folder.device() : '', at: made.savedAt, space, season }, made.text);
           // Rename earlier Plans of record only after the new snapshot is safely written (#485).
           const yr = supersedeYear;
           for (const old of superseded) {
@@ -770,11 +775,16 @@
         }
       } catch (_) { /* tried again at the next sync */ } finally { flushing = false; }
     }
+    /** Before the first change of a day, and on a farm that saves itself of an hour, the plan as it stood is kept. */
     function startOfDay() {
-      const today = E.d2s(new Date());
-      if (snapDay === today || !state.ready || !Snaps || elsewhere()) return;
+      const now = new Date(), today = E.d2s(now), hour = `${today}T${String(now.getHours()).padStart(2, '0')}`;
+      if (!state.ready || !Snaps || elsewhere()) return;
+      const plan = state.plan, opening = snapDay === today ? null : snapshot(`Start of ${day(now)}`, { auto: true, skipSame: true, daily: today, plan });
       snapDay = today;
-      snapshot(`Start of ${day(new Date())}`, { auto: true, skipSame: true, daily: today, plan: state.plan });
+      if (snapHour === hour || !savesItself()) return;
+      snapHour = hour;
+      // once the day's is kept, which holds this very plan at the first change of the day and an older one on a page opened again later in it
+      Promise.resolve(opening).then(() => snapshot('Start of the hour', { auto: true, join: true, skipSame: true, why: 'hour:' + hour, plan }));
     }
     /** Every snapshot there is to go back to: the ones in this browser, and the ones the cloud holds (its named ones, its own, and a copy of each earlier day). */
     async function snapshots() {
@@ -788,8 +798,8 @@
           for (const r of rows) r.cloud = ids.has(r.id);
           for (const c of there) {
             if (c.kind === 'snap' && byId.has(c.id)) continue;
-            const m = c.meta || {}, d = c.kind === 'day' ? E.s2d(c.id) : null;
-            rows.push({ id: c.id, kind: c.kind, name: c.kind === 'day' ? `End of ${E.validDate(d) ? day(d) : c.id}` : m.name || 'Kept version', at: m.savedAt || m.at || c.uploaded || '', auto: c.kind === 'day' || !!m.auto, why: m.why || '', plantings: m.plantings, waiting: m.waiting || 0, year: m.year || null, bytes: m.bytes || c.size, label: m.label || '', here: false, cloud: true });
+            const m = c.meta || {}, d = c.kind === 'day' ? E.s2d(c.id) : null, own = c.kind !== 'snap';   // `own`: the service's own copies, of a day or an hour
+            rows.push({ id: c.id, kind: c.kind, name: c.kind === 'day' ? `End of ${E.validDate(d) ? day(d) : c.id}` : c.kind === 'hour' ? 'End of the hour' : m.name || 'Kept version', at: m.savedAt || m.at || c.uploaded || '', auto: own || !!m.auto, why: m.why || '', plantings: m.plantings, waiting: m.waiting || 0, year: m.year || null, bytes: m.bytes || c.size, label: m.label || '', here: false, cloud: true });
           }
         } catch (error) { cloudNote = error.kind === 'offline' ? 'The cloud could not be reached, so only the versions on this device are listed.' : `The cloud’s versions could not be listed: ${error.message}`; }
       }
@@ -809,16 +819,69 @@
       return { rows, cloudNote, available: !!Snaps && await Snaps.available() };
     }
     const snapshotText = row => (row.here ? Snaps.text(row.id) : sync.getSnap(row.kind, row.id));
+    /** A plan's file taken apart, with what this device notes for itself about its own plan (when it was loaded, its photo) left as it is. */
+    function openedCore(file, mine) {
+      const own = (file.lrfNextKeep && file.lrfNextKeep.keep) || {}, { lrfNextKeep, ...rest } = file, note = {};
+      IO.assertPlan(rest);
+      const split = IO.split(rest);
+      for (const key of Object.keys(mine)) if (!OWN_KEYS.includes(key)) note[key] = mine[key];
+      for (const key of OWN_KEYS) if (own[key] != null) note[key] = own[key];
+      return { attic: split.attic, core: tidy({ ...split.core, lrfNext: note }) };
+    }
+    /**
+     * The plan open here gone back to a version as one step (js/merge.js, backTo): { plan: as it is now, back, attic, here, extras }. Null when
+     * the version can only be opened as a whole plan: another farm's or year's, or one without the records kept beside the plan or with others.
+     */
+    async function wayBack(text) {
+      const M = root.LRFMerge, plan = state.plan;
+      try {
+        const file = JSON.parse(text);
+        if (!file.lrfNextKeep || file.lrfNextKeep.partial || !guard(file, 'snapshot').ok) return null;
+        const { core: then, attic } = openedCore(file, plan.lrfNext || {}), here = await loadAttic(), extras = await loadExtras();
+        if (!M.same(attic.rest || {}, here.rest || {}) || yearOf(plan) !== yearOf(then) || !(sameFarm(plan, then) || sharesPlanting(plan, then))) return null;
+        const now = JSON.parse(JSON.stringify(plan)), back = M.backTo(then, now, { order: SL.DONE_ORDER });   // as a file holds it: an edit can leave a field that is there and says nothing
+        return back.ok ? { plan, back, same: M.same(M.bare(back.plan), M.bare(now)), attic, here, extras } : null;
+      } catch (_) { return null; }
+    }
+    /**
+     * On a farm that saves itself, going back is a change like any other: the plan goes back to how it stood, as one step, so Undo takes it
+     * back and the other devices join it. What was picked, sold, measured or sprayed since stays. @returns whether it is done.
+     */
+    async function goBack(row, text) {
+      for (let turn = 0; turn < 4; turn++) {
+        while (backupBusy || joinBusy) await (backupBusy || joinBusy);
+        const way = await wayBack(text);
+        if (!way) { toast('That version can’t be gone back to in one step any more, so nothing was changed.'); return false; }
+        const { plan, back, attic, here, extras } = way;
+        if (way.same) { toast(`The plan is already as it was at “${row.name}”.`); return true; }
+        if (!wholeOf(await snapshot(`Before going back to “${row.name}”`, { why: 'back:' + contentKey(plan), quiet: true, plan }))) { toast('The plan as it is now could not be kept first, so nothing was changed.'); return false; }
+        // the suppliers' pages of a variety that comes back come back with it
+        const lost = Object.keys(attic.varieties || {}).filter(id => !(here.varieties || {})[id] && !extras.varieties[id]);
+        if (lost.length) {
+          for (const id of lost) extras.varieties[id] = attic.varieties[id];
+          try { await shared.store.saveBlob('attic-new', JSON.stringify(extras)); } catch (_) { toast('The suppliers’ pages kept with that version could not be saved here, so nothing was changed.'); return false; }
+        }
+        if (elsewhere()) return refuse(elsewhere());
+        if (state.plan !== plan || joinBusy || backupBusy) continue;   // changed meanwhile: what goes back is found again
+        const step = goBackTo(`Went back to “${row.name}”`, back.plan, back.before), n = back.returned;
+        toast(`The plan is as it was at “${row.name}”.${n ? ` ${UI.num(n)} harvest${n === 1 ? '' : 's'} taken back since ${n === 1 ? 'is' : 'are'} on record again.` : ''}`, { label: 'Undo', run: () => undo({ forStep: step }) });
+        return true;
+      }
+      toast('The plan here kept changing, so nothing was put back. Try again.');
+      return false;
+    }
     /** Make the plan what it was at a snapshot. The plan as it is now is kept first. */
     async function restoreSnapshot(row, options = {}) {
       if (elsewhere()) return refuse(elsewhere());
       let text = null;
       try { text = await snapshotText(row); } catch (error) { toast(`That version could not be read: ${(error && error.message) || 'it is out of reach'}`); return false; }
       if (!text) { toast('That version is no longer kept.'); return false; }
+      const own = savesItself(), step = own && !!(await wayBack(text));
       if (!options.asked) {
-        const at = new Date(row.at), ok = await UI.confirm({ title: `Go back to “${row.name}”?`, body: `The plan becomes what it was ${Number.isFinite(+at) ? `on ${day(at)} at ${clock(row.at)}` : 'then'}${Number.isFinite(+row.plantings) ? `, with ${row.plantings} plantings` : ''}. The plan as it is now is kept first, so this can be taken back. The undo list starts again.`, confirmLabel: 'Go back to it' });
+        const at = new Date(row.at), ok = await UI.confirm({ title: `Go back to “${row.name}”?`, body: `The plan becomes what it was ${Number.isFinite(+at) ? `on ${day(at)} at ${clock(row.at)}` : 'then'}${Number.isFinite(+row.plantings) ? `, with ${row.plantings} plantings` : ''}. The plan as it is now is kept first, so this can be taken back. ${step ? 'Harvests, sales and readings recorded since stay. Your other devices follow, and Undo takes it back.' : own ? 'The whole plan is opened, with that version’s own harvests, sales and readings. The undo list starts again.' : 'The undo list starts again.'}`, confirmLabel: 'Go back to it' });
         if (!ok) return false;
       }
+      if (step) return goBack(row, text);
       const done = await importBackup(new File([text], `the version “${row.name}”`, { type: 'application/json' }), { exact: true, asked: true, quiet: true, why: `Before going back to “${row.name}”`, entry: 'snapshot' });
       if (!done) return false;
       const before = state.lastAuto;   // the plan as it was a moment ago, kept by importBackup
@@ -930,12 +993,7 @@
         if (r.same && !r.taken.any) return { ok: true, same: true, key: contentKey(plan), taken: r.taken, report: r.report, twice: 0 };
         let core, attic;
         try {
-          const file = JSON.parse(r.text), own = (file.lrfNextKeep && file.lrfNextKeep.keep) || {};
-          delete file.lrfNextKeep; IO.assertPlan(file);
-          const split = IO.split(file), mine = plan.lrfNext || {}, note = {};
-          for (const key of Object.keys(mine)) if (!OWN_KEYS.includes(key)) note[key] = mine[key];   // what this device notes for itself stays its own
-          for (const key of OWN_KEYS) if (own[key] != null) note[key] = own[key];
-          attic = split.attic; core = tidy({ ...split.core, lrfNext: note });
+          ({ core, attic } = openedCore(JSON.parse(r.text), plan.lrfNext || {}));
         } catch (error) { return { ok: false, apart: true, why: `The joined plan could not be opened (${(error && error.message) || 'unreadable'}).` }; }
         // The first join of a device that was never asked: its plan is kept by name too, and goes to the cloud. Found again by its content when this is tried again.
         if (o.first && !wholeOf(await snapshot(`Before joining plans from two devices, ${day(new Date())}`, { why: 'first-join:' + contentKey(plan), quiet: true, plan }))) return { ok: false, why: 'The plan here could not be kept first (this browser gives the page no room for earlier versions), so nothing was taken in.' };

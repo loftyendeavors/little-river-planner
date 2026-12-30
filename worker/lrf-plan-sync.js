@@ -32,6 +32,7 @@
  *   PUT    /file/<name>
  *   GET    /snaps            the snapshots kept here
  *   GET    /snap/<id>   PUT /snap/<id>   DELETE /snap/<id>
+ *   GET    /day/<id>    /hour/<id>       the plan as a day, or an hour, left it
  *   GET    /crew             who on the crew is let in, and the stamps of the plan's copies made for them; never a key
  *   POST   /crew             { name, kind }  ->  { id, key }: let one person in; the key is told this once
  *   PUT    /crew/<id>        { name?, kind?, link? }: rename, change what they may do, or give a new key in place of the old
@@ -97,7 +98,8 @@
  * Four rules:
  *   1. A write never lands on a plan the sender has not seen. Every PUT /plan names the stamp (etag) of the plan
  *      it replaces; if the bucket holds a different one, nothing is written and the sender is told what is there.
- *   2. Nothing is lost by a write. The plan as it stood at the end of each earlier day is kept (30 days), and a
+ *   2. Nothing is lost by a write. The plan as it stood at the end of each earlier day is kept (30 days; on a farm that
+ *      saves itself 400, and the end of each hour for two days), and a
  *      plan replaced on purpose over a different one is kept as a snapshot first. Since version 3, so is a plan
  *      replaced by one that joins two devices' changes (the sender's note says `merged`): the last 10 of those,
  *      and the first of each hour for a day. That way back does not depend on the joining being right.
@@ -113,7 +115,7 @@
  * Browsers are answered only from the planner's own address. The plan is never logged.
  */
 const PLANNERS = ['https://loftyendeavors.github.io'];
-const LIMITS = { plan: 8 * 1024 * 1024, file: 16 * 1024 * 1024, meta: 1800, days: 30, autos: 20, snaps: 300, merges: 10, mergeHours: 24 };
+const LIMITS = { plan: 8 * 1024 * 1024, file: 16 * 1024 * 1024, meta: 1800, days: 30, season: 400, hours: 48, autos: 20, snaps: 300, merges: 10, mergeHours: 24 };
 const GUARD = { key: 'guard', tries: 5, window: 15 * 60, lock: 15 * 60, longest: 24 * 3600, forget: 24 * 3600 };
 const TOKEN = { life: 180 * 24 * 3600, renew: 7 * 24 * 3600 };
 const FILES = { map: true, thumbs: true };
@@ -310,9 +312,9 @@ async function dropStale(bucket, ...keys) {
     }
   }
 }
-async function pruneDays(bucket) {
+async function pruneDays(bucket, season) {
   try {
-    await prune(bucket, await listAll(bucket, 'day/'), LIMITS.days);
+    await prune(bucket, await listAll(bucket, 'day/'), season ? LIMITS.season : LIMITS.days);
   } catch (_) {
     /* the plan is stored: a thinning that failed is done by the next day's save */
   }
@@ -320,7 +322,7 @@ async function pruneDays(bucket) {
 async function listAll(bucket, prefix) {
   const out = [];
   let cursor;
-  for (let page = 0; page < 5; page++) {
+  for (let page = 0; page < 20; page++) {
     const got = await bucket.list({ prefix, cursor, include: ['customMetadata'] });
     out.push(...got.objects);
     if (!got.truncated) break;
@@ -346,7 +348,18 @@ async function pruneMerges(bucket, now) {
   const old = all.filter(key => !keep.has(key));
   for (let i = 0; i < old.length; i += 40) await bucket.delete(old.slice(i, i + 40));
 }
-async function putPlan(request, bucket, origin, now) {
+/** The hours older than the last two days go. */
+async function pruneHours(bucket, now) {
+  const since = 'hour/' + new Date((now - LIMITS.hours * 3600) * 1000).toISOString().slice(0, 13);
+  try {
+    const old = (await listAll(bucket, 'hour/')).map(o => o.key).filter(key => key < since);
+    for (let i = 0; i < old.length; i += 40) await bucket.delete(old.slice(i, i + 40));
+  } catch (_) {
+    /* the plan is stored: a thinning that failed is done by the next hour's save */
+  }
+}
+/** `season`: this farm saves itself, so each day is kept all season, and each hour for two days. */
+async function putPlan(request, bucket, origin, now, season) {
   const base = request.headers.get('x-lrf-base') || '', replace = request.headers.get('x-lrf-replace') === '1', meta = readMeta(request);
   if (!base) return json(400, { error: 'Say which plan this one replaces (x-lrf-base).' }, origin);
   if (!meta || !dayOf(meta.savedAt)) return json(400, { error: 'The note sent with the plan could not be read.' }, origin);
@@ -360,6 +373,17 @@ async function putPlan(request, bucket, origin, now) {
   let autoBefore = null;
   let dayBefore = null;
   let wasDay = null;
+  let hourBefore = null;
+  let wasHour = null;
+  // The plan was written by another device meanwhile: what was set aside for this write goes again. A copy of a day or an hour the plan has
+  // moved on from is right whoever wrote, and stays.
+  const moved = async () => {
+    await dropStale(bucket, before, autoBefore);
+    const current = await bucket.head('plan'), still = when => !!current && String(metaOf(current).savedAt || '').startsWith(when);
+    if (dayBefore) { if (still(wasDay)) await dropStale(bucket, dayBefore); else await pruneDays(bucket, season); }
+    if (hourBefore && still(wasHour)) await dropStale(bucket, hourBefore);
+    return json(412, { error: 'changed', plan: stamp(current) }, origin);
+  };
   if (there) {
     const was = metaOf(there), stampNow = new Date(Date.now()).toISOString().replace(/[:.]/g, '-') + '-' + Math.random().toString(36).slice(2, 6);   // from the same clock as `now`: the kept plans are thinned by their names
     wasDay = dayOf(was.savedAt);
@@ -384,26 +408,20 @@ async function putPlan(request, bucket, origin, now) {
     // the first save of a day: the plan as it was left on its last day goes into the daily copies
     if (wasDay && wasDay !== dayOf(meta.savedAt) && !(await bucket.head(`day/${wasDay}`))) {
       const copied = await copy(bucket, 'plan', `day/${wasDay}`, was, there.etag, true);
-      if (copied === 'stale') {
-        await dropStale(bucket, before, autoBefore);
-        return json(412, { error: 'changed', plan: stamp(await bucket.head('plan')) }, origin);
-      }
-      if (copied === 'copied') {
-        dayBefore = `day/${wasDay}`;
-      }
+      if (copied === 'stale') return moved();
+      if (copied === 'copied') dayBefore = `day/${wasDay}`;
+    }
+    // and on a farm that saves itself, the first save of an hour: the plan as it was left in the last one
+    const hour = text => (/^\d{4}-\d{2}-\d{2}T\d{2}/.exec(String(text || '')) || [null])[0];
+    wasHour = season ? hour(was.savedAt) : null;
+    if (wasHour && wasHour !== hour(meta.savedAt) && now - Date.parse(was.savedAt) / 1000 < LIMITS.hours * 3600 && !(await bucket.head(`hour/${wasHour}`))) {
+      const copied = await copy(bucket, 'plan', `hour/${wasHour}`, was, there.etag, true);
+      if (copied === 'stale') return moved();
+      if (copied === 'copied') hourBefore = `hour/${wasHour}`;
     }
   }
   const put = await putIf(bucket, 'plan', bytes, there ? there.etag : null, { customMetadata: { m: JSON.stringify({ ...meta, at: new Date(now * 1000).toISOString() }) }, httpMetadata: { contentType: 'application/octet-stream' } });
-  if (!put) {
-    if (before) { try { await bucket.delete(before); } catch (_) { /* a copy left behind is thinned later; the sender is still told its plan did not land */ } }
-    if (autoBefore) await dropStale(bucket, autoBefore);
-    const current = await bucket.head('plan');
-    if (dayBefore) {
-      if (current && dayOf(metaOf(current).savedAt) === wasDay) await dropStale(bucket, dayBefore);
-      else await pruneDays(bucket);
-    }
-    return json(412, { error: 'changed', plan: stamp(current) }, origin);
-  }
+  if (!put) return moved();
   if (before) { try { await pruneMerges(bucket, now); } catch (_) { /* the plan is stored: a thinning that failed is done by the next joined plan, and must not turn this answer into an error */ } }
   if (autoBefore) {
     try {
@@ -412,7 +430,8 @@ async function putPlan(request, bucket, origin, now) {
       /* the plan is stored: a thinning that failed is done by the next replace */
     }
   }
-  if (dayBefore) await pruneDays(bucket);
+  if (dayBefore) await pruneDays(bucket, season);
+  if (hourBefore) await pruneHours(bucket, now);
   return json(200, { ok: true, plan: stamp(put) }, origin);
 }
 const send = (obj, origin, extra) => new Response(obj.body, { status: 200, headers: { 'content-type': (obj.httpMetadata && obj.httpMetadata.contentType) || 'application/octet-stream', 'x-lrf-etag': obj.etag, 'x-lrf-meta': encodeURIComponent(JSON.stringify(metaOf(obj))), ...cors(origin), ...(extra || {}) } });
@@ -2498,7 +2517,7 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope) 
       ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), ...(crew ? { crew: { people: metaOf(crew).n || 0, seq: (wrote && metaOf(wrote).n) || 0 } } : {}), ...(day ? { farmday: true } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
   }
   if (path === '/plan' && method === 'GET') { const obj = await bucket.get('plan'); return obj ? send(obj, origin) : json(404, { error: 'No plan is stored here yet.' }, origin); }
-  if (path === '/plan' && method === 'PUT') return putPlan(request, bucket, origin, now);
+  if (path === '/plan' && method === 'PUT') return putPlan(request, bucket, origin, now, savesItself(url, env) > 0);
   let m = /^\/file\/([a-z]+)$/.exec(path);
   if (m && FILES[m[1]]) {
     if (method === 'GET') { const obj = await bucket.get('file/' + m[1]); return obj ? send(obj, origin, { 'x-lrf-type': (obj.customMetadata && obj.customMetadata.type) || '' }) : json(404, { error: 'Not stored here.' }, origin); }
@@ -2510,11 +2529,11 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope) 
     }
   }
   if (path === '/snaps' && method === 'GET') {
-    const [snaps, days] = await Promise.all([listAll(bucket, 'snap/'), listAll(bucket, 'day/')]);
+    const [snaps, days, hours] = await Promise.all([listAll(bucket, 'snap/'), listAll(bucket, 'day/'), listAll(bucket, 'hour/')]);
     const row = (o, kind) => ({ id: o.key.slice(o.key.indexOf('/') + 1), kind, size: o.size, uploaded: o.uploaded instanceof Date ? o.uploaded.toISOString() : null, meta: metaOf(o) });
-    return json(200, { snaps: [...snaps.map(o => row(o, 'snap')), ...days.map(o => row(o, 'day'))] }, origin);
+    return json(200, { snaps: [...snaps.map(o => row(o, 'snap')), ...days.map(o => row(o, 'day'))], ...(hours.length ? { hours: hours.map(o => row(o, 'hour')) } : {}) }, origin);   // apart: a page from before there were any would take them for named ones
   }
-  m = /^\/(snap|day)\/([A-Za-z0-9-]{4,64})$/.exec(path);
+  m = /^\/(snap|day|hour)\/([A-Za-z0-9-]{4,64})$/.exec(path);
   if (m) {
     const key = `${m[1]}/${m[2]}`;
     if (method === 'GET') { const obj = await bucket.get(key); return obj ? send(obj, origin) : json(404, { error: 'That snapshot is not stored here.' }, origin); }

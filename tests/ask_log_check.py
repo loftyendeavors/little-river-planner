@@ -183,12 +183,12 @@ with sync_playwright() as pw:
         copy.close()
 
         # a week the kitchens' plans can't be read in
+        laptop.route(CLOUD + "/chef/requests", lambda route: route.abort())   # before the page opens: it reads them by itself as it does
         page = opened(laptop, "2027-08-03")
-        page.route(CLOUD + "/chef/requests", lambda route: route.abort())
         page.evaluate("LRFApp.setView('kitchens')")
         read(page)
         blocked = page.evaluate(f"!!({LOG})['2027-08-02']")
-        page.unroute(CLOUD + "/chef/requests")
+        laptop.unroute(CLOUD + "/chef/requests")
         read(page, "log()['2027-08-02']")
         check("a week the kitchens' plans could not be read in has no record until they can, and then says that nothing was asked", [blocked, page.evaluate(f"({LOG})['2027-08-02']?.rows")] == [False, {}], [blocked, page.evaluate(LOG)])
 

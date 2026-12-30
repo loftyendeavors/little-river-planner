@@ -86,6 +86,8 @@ with sync_playwright() as pw:
             else: page.evaluate("void LRFApp.startPlan({ farm: 'Hollow Oak Farm', year: 2028, frostLast: '05-10', frostFirst: '10-12' }).then(ok => { if (ok) LRFMapEdit.open(); })")
             page.wait_for_function("!LRFApp.isSample()", timeout=20000)
         page.wait_for_timeout(1500)
+        try: page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=6000)   # a new plan is stored a second time a moment after it opens
+        except Exception: pass   # the line below says what the header shows instead
         check("Enter in a field starts the plan, as the button does", entered)
         now = page.evaluate(STATE)
         check("Start the plan: the plan is the grower's own, with the name and year typed, the two frosts typed and the three dates worked from them, all five its own", not now["sample"] and now["farm"] == FARM and now["year"] == 2028 and now["dates"] == worked["dates"] and now["own"], now)

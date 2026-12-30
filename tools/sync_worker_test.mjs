@@ -503,7 +503,7 @@ for (const wildcard of [true, false, 'throws']) {
   const meadowSnaps = (await (await askFarm(iso, 'meadow', 'snaps', { token: tM })).json()).snaps;
   const rootSnaps = (await (await ask(iso, 'snaps', { token: tRoot })).json()).snaps;
   check('daily, replace, and merge pruning on a friend farm leaves other farms untouched and avoids slug prefix collisions',
-    meadowSnaps.filter(s => s.kind === 'day').length === 30 &&
+    meadowSnaps.filter(s => s.kind === 'day').length === 33 &&
     meadowSnaps.filter(s => s.kind === 'snap' && s.id.startsWith('auto-')).length === 20 &&
     meadowSnaps.some(s => s.id.startsWith('merge-')) &&
     rootSnaps.filter(s => s.kind === 'day').length === 1 &&
@@ -512,6 +512,24 @@ for (const wildcard of [true, false, 'throws']) {
     iso.store.has('farms/alex/day/2027-06-01') && iso.store.has('farms/alex/snap/s-shared1'),
     { meadowDays: meadowSnaps.filter(s => s.kind === 'day').length, rootDays: rootSnaps.filter(s => s.kind === 'day').length, alSnaps });
 
+  { // a farm that saves itself: each day of the season, and each hour of the last two days
+    const list = async () => (await (await askFarm(iso, 'meadow', 'snaps', { token: tM })).json());
+    for (let i = 0; i < 27; i++) { later(86400); pM = (await (await putFarmPlan(iso, 'meadow', tM, 'SEASON ' + i, pM.etag, { m: 2 })).json()).plan; }
+    let got = await list(); const days = got.snaps.filter(s => s.kind === 'day');
+    const firstDay = await (await askFarm(iso, 'meadow', 'day/' + days.map(s => s.id).sort()[0], { token: tM })).text();
+    check('a farm that saves itself has each of 60 days to go back to, as each was left', days.length === 60 && firstDay.length > 0 && new Set(days.map(s => s.id)).size === 60, [days.length, firstDay]);
+    for (let i = 0; i < 72; i++) { later(3600); for (const x of ['a', 'b']) pM = (await (await putFarmPlan(iso, 'meadow', tM, `HOUR ${i}${x}`, pM.etag, { m: 2 })).json()).plan; }
+    got = await list(); const hours = got.hours || [], ids = hours.map(s => s.id).sort(), texts = [];
+    for (const id of [ids[0], ids[ids.length - 1]]) texts.push(await (await askFarm(iso, 'meadow', 'hour/' + id, { token: tM })).text());
+    check('and each hour of the last two days as it was left, the older ones gone', ids.length >= 47 && ids.length <= 49 && texts[1] === 'HOUR 70b' && /^HOUR 2\db$/.test(texts[0]), [ids.length, texts]);
+    check('the hours are listed apart from what an older page knows', !got.snaps.some(s => s.kind === 'hour') && got.snaps.filter(s => s.kind === 'day').length >= 62);
+    const other = await (await ask(iso, 'snaps', { token: tRoot })).json(); let p = (await (await ask(iso, 'state', { token: tRoot })).json()).plan;
+    for (let i = 0; i < 3; i++) { later(3600); p = (await (await putPlan(iso, tRoot, 'ROOT HOUR ' + i, p.etag)).json()).plan; }
+    check('the farm at the root address keeps no hours, and its answer is as it was', !('hours' in other) && ![...iso.store.keys()].some(k => k.startsWith('hour/')) && !('hours' in (await (await ask(iso, 'snaps', { token: tRoot })).json())));
+    // two devices send at once over the same plan, an hour after the last: the one refused leaves no wrong copy
+    later(3600); const at = pM.etag, both = await Promise.all(['A', 'B'].map(x => putFarmPlan(iso, 'meadow', tM, 'AT ONCE ' + x, at, { m: 2 }))), last = (await list()).hours.map(s => s.id).sort().at(-1);
+    check('of two sent at once one is refused, and the hour kept is the one before both', both.map(x => x.status).sort().join() === '200,412' && (await (await askFarm(iso, 'meadow', 'hour/' + last, { token: tM })).text()) === 'HOUR 71b', [both.map(x => x.status), last]);
+  }
   { // Paginated snaps + prototype-getter R2Object / R2Objects fidelity
     const pf = makeFarms({ meadow: MEADOW_KEY }, { pageSize: 7 });
     const rawList = pf.bucket.list.bind(pf.bucket);

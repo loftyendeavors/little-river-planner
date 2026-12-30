@@ -12,11 +12,24 @@ mode = sys.argv[6] if len(sys.argv) > 6 else 'node'; words = [w.lower() for w in
 
 # (the rule or guard taken out, as it is, as the fault has it, words of the line that must fail)
 NODE = [
+  # going back to a version (backTo)
+  ('going back loses what was recorded since', "held = parted(own(now), 'lrfNext')[1] || {}", "held = {}", 'each one the plan now holds is still there'),
+  ('going back leaves out what was taken back since', "{ ...then, lrfNext: whole(back, records) }", "{ ...then, lrfNext: back }", 'taken back since, beside the ones since'),
+  ('going back drops a mark with the record it is on', "const MARKS = ['voids', 'accepted', 'review', 'cancelled'];", "const MARKS = [];", 'taken back since, beside the ones since'),
+  ('going back strikes a reading again', ".filter(([id]) => !known.has(id))", "", 'a record both hold stands as it is now'),
+  ('going back joins what both hold as if neither came of the other', "lrfNext: whole(back, began) }", "lrfNext: back }", 'a record both hold stands as it is now'),
+  ('going back gives back what was cleared in a record', "    if (!holds && ![joinKept, joinDayParts].includes(ruleAt(pat))) return then;   // one record, or one part of it that is read as one\n    const own = (key, value) => holds && ", "    const own = (key, value) => ", 'stays cleared, wherever the record is'),
+  ('going back to a version kept aside loses what was put right there', "if (!holds && (at(then) > at(now) || ", "if (!holds && (", 'a record both hold stands as it is now'),
+  ('going back leaves no list for another device to add to', "if (out[key] === undefined && (", "if (false && (", 'joins with what another device recorded'),
+  ('going back takes a fertilizer off the shelf that has a delivery', ".filter(([id]) => named.has(id) && ", ".filter(([id]) => false && ", 'joins with what another device recorded'),
+  ('going back loses what a pick was grown for', "const plan = settleUses(now, then, now, ", "const plan = ((a, b, c, d) => d)(now, then, now, ", 'says what it was grown for'),
+  ('Undo of a going back leaves what only the version held', "before: lacks.length ? ", "before: false ? ", 'Undo gives the plan from before'),
+  ('going back reads what the crew sent once more', "if (sent !== undefined && out.crew === undefined)", "if (sent !== undefined)", 'what a helper sent stays read'),
   # what stands in the greenhouses (#1046)
   ('the join takes the house whole', "'lrfNext.houses.*': joinMissing,", "'lrfNext.houses.*': joinWholeKept,", 'houses: two devices change two things'),
   ('an output a thing stands on is still read as joined to nothing', "if (freed[key] && !held.has(key)) drives[key]", "if (freed[key]) drives[key]", 'houses: Nothing said of an output on one device', 'housecontrols.js'),
   ('a planner too old to know the houses\' record takes it away', "      mine = unsaid(start, mine);\n      theirs = unsaid(start, theirs);\n", "", 'houses: a plan sent by an older planner'),
-  ('a planner too old to know the weeks hidden on purpose takes them away', "['houses', 'gapsHidden', 'crew', 'kitchenAnswers'].reduce(", "['houses', 'crew', 'kitchenAnswers'].reduce(", 'weeks with none hidden on purpose'),
+  ('a planner too old to know the weeks hidden on purpose takes them away', "UNSAID = ['houses', 'gapsHidden', 'crew', 'kitchenAnswers']", "UNSAID = ['houses', 'crew', 'kitchenAnswers']", 'weeks with none hidden on purpose'),
   # by shape
   ('the same box changed on both sides: this device\'s value stands', "    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });\n    return t;\n  }\n  function joinObject", "    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });\n    return m;\n  }\n  function joinObject", 'the same box changed to different values'),
   ('the same box changed on both sides is not reported', "    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });\n    return t;\n  }\n  function joinObject", "    return t;\n  }\n  function joinObject", 'the same box changed to different values'),
