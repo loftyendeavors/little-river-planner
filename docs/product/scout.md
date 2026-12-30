@@ -23,7 +23,7 @@
 - **Where a figure looks wrong, Scout asks, and changes nothing** (the same drawing, #1293). The figure stands with an orange edge and counts until the grower presses "Leave 12" or "Use 21". Days are asked about first, then spacing, one at a time.
   - It asks about the spacing between plants, between rows, and the growing days. Two cases: a crop made on the farm still stands at what every new crop starts with (12 by 12 in, 60 days) and a source says otherwise; or a spacing is ten times, or a tenth of, what the source says.
   - Spacing between plants comes from the seller's page of the variety planted, then relatives. Spacing between rows comes from relatives only, because a page gives rows for a field with paths. Days come from the crop's own varieties, then relatives.
-  - Growing days are asked about, and taken, one place at a time (the field, a greenhouse), exactly as the grower types them. A crop that grows in two places is asked about in each.
+  - Growing days are asked about, and taken, one place at a time (the field, a greenhouse), exactly as the grower types them. A crop that grows in two places is asked about in each, until "Leave 60" answers for all of them.
   - A source that agrees with the figure, or a page whose span holds it, ends the matter. So does the grower's word: a figure left, or typed, is not asked about again until it is another one.
   - The starting price of $2 is not Scout's. "Confirm price" asks about it.
 - **Scout answers from more pages** (Dec 28, 2026, 1:36 pm: "Do it"): a house's readings, the weather, what was picked and a water zone's week, beside the six look-ups it has (#1612). The rule on what leaves the planner stands: only the records that question needs, and never customers, prices, orders or invoices.
