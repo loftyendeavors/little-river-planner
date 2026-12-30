@@ -85,12 +85,12 @@
     return h('dialog.np.np-dialog', { id, 'aria-label': title, dataset: hook ? { hook } : {}, oncancel: e => {
       e.preventDefault();
       close();
-    } }, h('header', h('div', h('h2', { 'data-own': own }, title), note), cross), body);
+    } }, h('header', h('div', h('h2', { 'data-own': own }, units(title)), note), cross), body);
   }
   /** A choice of view: its sides lie in one tray, the chosen one in white. sides: [[value, words], …] */
   function segment(name, sides, chosen, choose) {
     return h('div.np-seg', { role: 'group', 'aria-label': name }, sides.map(([value, words]) =>
-      h('button', { type: 'button', 'aria-pressed': String(value === chosen), onclick: () => choose(value) }, words)));
+      h('button', { type: 'button', 'aria-pressed': String(value === chosen), onclick: () => choose(value) }, units(words))));
   }
   const NEAR = 5.5;   // the fewest jobs that make the tallest hill, so that a week of one job a day stays low ground
   /**
@@ -180,7 +180,7 @@
    * the right edge. scout: a key that stands in place of Scout's mark, or null in a window that is closed there.
    */
   function phoneHead(title, { note, back, keys, scout = root.LRFScoutGuide?.markKey() } = {}) {
-    return h('header.np-top', back ? key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', title, note ? h('small', note) : null), keys || null, scout || null);
+    return h('header.np-top', back ? key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', units(title), note ? h('small', note) : null), keys || null, scout || null);
   }
   /** The page's own tabs on a phone: words with a line under the one on screen, as on a computer. */
   const phoneTabs = (name, tabs, view, open) => h('nav.np-tabs', { 'aria-label': name }, tabs.map(([v, words]) => h('button', { type: 'button', 'aria-current': v === view ? 'page' : null, onclick: () => open(v) }, words)));

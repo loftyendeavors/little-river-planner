@@ -1290,7 +1290,7 @@
     menu = watchActs(h('div.card-menu', { role: 'menu', dataset: { hook: 'card-menu' } },
       h('div.card-menu-head', h('b', spec.title), spec.sub ? h('small', spec.sub) : null),
       spec.items.map(item => item ? h('button.card-menu-item' + (item[4] === 'bad' ? '.bad' : ''), { type: 'button', role: 'menuitem', dataset: { hook: 'card-menu-item', act: item[0] }, onclick: () => { closePops(); item[2](); } },
-        h('span', item[1]), item[3] ? h('kbd', item[3]) : null) : h('hr'))));
+        h('span', UI.units(item[1])), item[3] ? h('kbd', item[3]) : null) : h('hr'))));
     menu.lrfAnchor = anchor || null;
     if (at) popAt(menu, at.x + 4, at.y + 4);
     else { const r = anchor.getBoundingClientRect(); popAt(menu, r.right - 236, r.bottom + 4); }

@@ -68,17 +68,18 @@
   const feet = n => `${num(n, 1)} ft`;
   /**
    * The words of a heading, a key or a field's name, where the style sheet puts a capital on every word (css/app.css): a unit after a figure or at the
-   * end keeps its own letters, "Water 12 min", "Length (ft)". Words that hold no unit come back as they are.
+   * end keeps its own letters, "Water 12 min", "Length (ft)", and so does pH. Words that hold no unit come back as they are. The parts are bdi, the
+   * element for a name inside other words, so that no style meant for a card's or a key's own spans reaches them.
    */
-  const UNIT = /(\d )(lb|oz|kg|ft|min|gal|ppm|mm|cm|am|pm)\b|(, |\()((?:sq |cu )?ft|lb|oz|in|gal|ppm|psi|mS\/cm|mL|g)(?=\)?$)|( )(lb\/acre)$|^()(lb|oz)(?= a week)/;
+  const UNIT = /(\d )((?:sq |cu )?ft|lb|oz|kg|g|mg|in\.|in(?=…|$)|min|gal|ppm|psi|mm|cm|am|pm|mS\/cm|mL)(?!\w)|(, |\()((?:sq |cu )?ft|lb|oz|in|gal|ppm|psi|mS\/cm|mL|g)(?=\)?$)|( )(lb\/acre|lb|ft)$|^()(lb|oz)(?= a week)|(^|[\s(])(pH)(?!\w)/;
   function units(words) {
-    const parts = typeof words === 'string' ? words.split(UNIT) : [];   // the words, then what stands before a unit and the unit, four ways to find one
-    return parts.length > 1 ? h('span', parts.map((x, i) => (x && i % 9 && i % 9 % 2 === 0 ? h('span', { 'data-own': true }, x) : x))) : words;
+    const parts = typeof words === 'string' ? words.split(UNIT) : [];   // the words, then what stands before a unit and the unit, five ways to find one
+    return parts.length > 1 ? h('bdi', parts.map((x, i) => (x && i % 11 && i % 11 % 2 === 0 ? h('bdi', { 'data-own': true }, x) : x))) : words;
   }
   /** A name the grower typed, in a heading or a key that has a capital on every word: it keeps its own letters. before, after: the words round it. */
   const own = (name, before, after) => {
-    const el = h('span', { 'data-own': true }, name);
-    return before || after ? h('span', before, el, after) : el;
+    const el = h('bdi', { 'data-own': true }, name);
+    return before || after ? h('bdi', before, el, after) : el;
   };
   /** Words that may hold one of these names, wherever it stands in them. */
   function named(words, names) {

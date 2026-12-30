@@ -422,7 +422,7 @@
   function valves({ v, card, set }) {
     const zones = W.values(v.book.zones).filter(z => z.gardenId === v.id);
     if (!zones.length || (zones.length === 1 && zones[0].beds?.length)) return null;
-    const sides = [...zones.map(z => [z.id, z.name]), ['', 'The whole garden']], pick = zoneId => set({ zoneId, off: new Set() });
+    const sides = [...zones.map(z => [z.id, root.LRFUI.own(z.name)]), ['', 'The whole garden']], pick = zoneId => set({ zoneId, off: new Set() });
     if (!v.phone && sides.length < 5) return choice('Which valve', sides, card.zoneId, pick, 'gw-valve');
     return h('div.np-w-which', { role: 'group', 'aria-label': 'Which valve', dataset: { hook: 'gw-valve' } }, sides.map(([id, name]) => key(name, () => pick(id), { on: card.zoneId === id })));
   }
@@ -519,7 +519,7 @@
         toggle.dataset.hook = 'gw-estimate';
         return toggle;
       })(P.toggle('Work out the gallons', () => set({ estimate: !card.estimate }), card.estimate))),
-      fed === 'feed' && !skipped ? [list.length > 1 ? choice('Which Dosatron', list.map(x => [x.id, x.name]), d?.id || '', dosatron => set({ dosatron }), 'gw-dosatron') : null,
+      fed === 'feed' && !skipped ? [list.length > 1 ? choice('Which Dosatron', list.map(x => [x.id, root.LRFUI.own(x.name)]), d?.id || '', dosatron => set({ dosatron }), 'gw-dosatron') : null,
         d ? figure('Its dial, 1 to', card.ratio, ratio => ({ ratio }), { hook: 'gw-ratio', words: `As set, 1 to ${num(d.ratio)}` }) : null,
         choice('How much was fed', [['all', 'All of it'], ['part', 'Part of it']], card.part ? 'part' : 'all', part => set({ part: part === 'part' }), 'gw-part'), card.part ? figure('Gallons with feed', card.treated, treated => ({ treated }), { hook: 'gw-treated', words: 'Empty if not known' }) : null] : null);
   }

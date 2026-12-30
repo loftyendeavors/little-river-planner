@@ -293,7 +293,7 @@
     return [P.key(`${done} today`, e => sow(e, keys, { date: App.today() }), { look: go ? 'go' : 'pale', big }),
       P.key(`${done} ${onDue(g.day)}`, e => sow(e, keys, { date: g.day }), { big }), at(P.key('Put it off', quietly(() => Desk().putOff(keys, id)), { big }), id)];
   }
-  const groupKey = (g, big) => at(P.key(g.done.length ? 'Rest sown' : g.sown, e => sow(e, g.open.map(t => t.key)), { look: g.go ? 'go' : null, big, label: `${g.done.length ? 'The rest of ' : ''}${g.done.length ? g.title : g.sown}: ${list(g.open.map(t => t.line.name))}` }), keyId('sown', g.open[0].key));
+  const groupKey = (g, big) => at(P.key(g.done.length ? 'Rest sown' : UI.named(g.sown, g.jobs.map(t => t.line.name)), e => sow(e, g.open.map(t => t.key)), { look: g.go ? 'go' : null, big, label: `${g.done.length ? 'The rest of ' : ''}${g.done.length ? g.title : g.sown}: ${list(g.open.map(t => t.line.name))}` }), keyId('sown', g.open[0].key));
   const jobData = (g, key) => ({ job: '1', line: key, hook: 'nursery-group' });
   const saidOf = (m, keys) => (m.said && (keys.includes(m.said.key) || m.said.key === Desk().setKey(keys)) ? h('p.np-hot', { role: 'status' }, h('b', m.said.word), ` ${m.said.text}`) : null);
 

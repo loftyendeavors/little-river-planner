@@ -152,7 +152,7 @@
       return [
         t ? h('div.np-tw-holds', t.parts.map(x => h('button.np-tw-pick', { type: 'button', onclick: () => lot(x.key) }, root.LRFTowerPic.leaf(m.face.get(x.key).leaf, 40), h('span', h('b', m.face.get(x.key).name), h('small', page().plural(x.plants, 'plant'))), P.icon('right')))) : null,
         h('h3', `${k.sections} sections, ${total} ports`), h('p', 'The kind of tower, by its sections'), pick(few), many.length ? [h('p', 'High density, 8 ports a section'), pick(many)] : null,
-        mates.length > 1 ? P.segment('Which towers', [['one', 'This tower'], ['all', `All ${mates.length} in ${bed.gardenId === mates[0].garden.id ? mates[0].garden.name : 'the row'}`]], kindFor, v => {
+        mates.length > 1 ? P.segment('Which towers', [['one', 'This tower'], ['all', bed.gardenId === mates[0].garden.id ? root.LRFUI.own(mates[0].garden.name, `All ${mates.length} in `) : `All ${mates.length} in the row`]], kindFor, v => {
           kindFor = v;
           again();
         }) : null,

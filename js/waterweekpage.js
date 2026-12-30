@@ -198,7 +198,7 @@
   function zonePanel(v, z, close) {
     const { row } = z, g = gardensOf(v).find(x => x.zones.includes(z)) || { name: placeOf(z.gardenId), zones: [z] }, it = stands(v, z), says = z.row.now && answerOf(v, z), asked = z.ask && !z.ask.answer && !z.ask.blockedBy, why = at.open.has('why');
     return h('section.np-card.np-ww-panel', { 'aria-label': nameOf(z), dataset: { zone: z.id } }, h('header', h('h3', { 'data-own': true }, g.name), h('small', clockOf(row)), close),
-      g.zones.length > 1 ? P.segment('Its zones', g.zones.map(x => [x.id, shortName(x)]), z.id, id => press(v, id)) : null,
+      g.zones.length > 1 ? P.segment('Its zones', g.zones.map(x => [x.id, root.LRFUI.own(shortName(x))]), z.id, id => press(v, id)) : null,
       h('div.np-ww-says', h('h2', { 'data-tone': it.tone, 'data-own': true }, it.words + (it.ahead && asked ? ' if left' : '')), key('Why', () => unfold(v, 'why'), { hook: 'ww-why', look: 'quiet', on: why || null })),
       says ? h('p.np-ww-source', [it.ahead || it.words === 'Good all week' ? '' : says.more, row.measured ? 'As its meter reads' : 'An estimate, not a reading'].filter(Boolean).join('. ')) : h('p.np-ww-source', notRead(z)),
       why ? whyList(v, z) : null, says ? bigWeek(v, z) : null, totals(v, z), standing(v, z), tanksOf(v, [z]).map(m => fedBy(v, m)), zoneKeys(v, z));

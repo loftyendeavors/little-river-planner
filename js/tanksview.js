@@ -351,7 +351,7 @@
     const m = v.lead, head = P.head('Water', { tabs: v.ctx.tabs, view: 'Feed', open: v.ctx.open, keys: m ? [h('span', tanksWords(v)), recipesKey(v, 'white')] : null });
     if (!m) return [head, none(v)];
     const trips = trip(v), scout = m.hasStrength ? asked(v, m) : null;
-    const card = (x, main) => h('section.np-card.np-w-fill', { 'aria-label': title(x), dataset: { hook: 'tk-lead-card', dosatron: x.d.id } }, h('header', h('h2', title(x)), h('p', about(x))),
+    const card = (x, main) => h('section.np-card.np-w-fill', { 'aria-label': title(x), dataset: { hook: 'tk-lead-card', dosatron: x.d.id } }, h('header', h('h2', UI.named(title(x), [x.d.name])), h('p', about(x))),
       x.hasStrength ? h('div.np-w-pans', x.tankStates.map(t => pan(v, x, t, t === main))) : unset(v, x));
     return [head,
       v.done ? h('section.np-card.np-w-both', { dataset: { hook: 'tk-both' } }, h('div', v.done.tankStates.map(t => drawn(v.done, t, 92, true))),

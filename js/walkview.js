@@ -1102,7 +1102,7 @@
         if (!nextBtn) return;
         if (whole && !off && !own && pagesOf(stop).at(-1)?.id === cur.id) label = 'Finish ' + stop.name;
         nextBtn.disabled = Boolean(off);
-        nextBtn.replaceChildren(UI.named(label, [stop.name, nextHouse(stop)?.name]));
+        nextBtn.replaceChildren(UI.units(UI.named(label, [stop.name, nextHouse(stop)?.name])));
       }
 
       function onNext(fn) {
@@ -1208,7 +1208,7 @@
         function say(t) {
           if ('ask' in t) ask.textContent = t.ask || '';
           if ('word' in t) {
-            word.textContent = t.word;
+            word.replaceChildren(UI.units(UI.named(String(t.word ?? ''), [stop.name])));
             word.toggleAttribute('data-long', String(t.word).length > 14);
           }
           if ('line' in t) line.textContent = t.line || '';
