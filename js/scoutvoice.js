@@ -22,6 +22,8 @@
   function session(type) {
     if (root.navigator.audioSession) root.navigator.audioSession.type = type;   // Safari alone has it
   }
+  /** A speaker, Bluetooth above all, is still saying the last word when the sound has ended: Scout must not hear its own "save it" as the answer. */
+  const tail = out => 250 + Math.min(1000, (out.outputLatency || 0) * 1000);
   const call = (service, path, signal, body) => root.fetch(service.base + path, {
     method: 'POST', signal, redirect: 'error', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
     headers: { Authorization: 'Bearer ' + service.key, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body
@@ -42,9 +44,90 @@
     { id: 'mary-full', name: 'Mary, more expressive', kind: 'ElevenLabs' },
     { id: 'mary', name: 'Mary, as she was', kind: 'ElevenLabs, the quick one' }
   ];
-  /** Keep one of them for her, on every device. @returns true once the service has it. */
+  /** Keep one of them for her, on every device. @returns true once the service has it. The sentences kept here were in the other voice. */
   const keep = (service, id) =>
-    call(service, '/voice', AbortSignal.timeout(WAIT), JSON.stringify({ voice: id })).then(got => got.ok, () => false);
+    call(service, '/voice', AbortSignal.timeout(WAIT), JSON.stringify({ voice: id })).then(async got => {
+      if (got.ok) await root.caches?.delete(SHELF).catch(() => {});
+      return got.ok;
+    }, () => false);
+
+  // ── her own sentences, kept on this device ──
+  // A sentence that is the same words every time is made once and kept: it starts at once, costs nothing to say again, and needs no signal.
+  // The page isn't told which voice is hers, so each is made again after a month: a voice changed on another device reaches this one then.
+  const SHELF = 'scout-said', MONTH = 30 * 86400000;    // a name of its own: the page's own store drops every older one that starts with lrf-
+  const nameOf = text => `${root.location.origin}/scout-said/${encodeURIComponent(text)}`;
+  const shelf = async () => (root.caches && root.location.protocol.startsWith('http') ? root.caches.open(SHELF) : null);
+  const fromShelf = async text => (await shelf().catch(() => null))?.match(nameOf(text));
+  const toShelf = async (text, sound) => (await shelf())?.put(nameOf(text), new Response(sound, { headers: { 'x-made': String(Date.now()) } }));
+  async function made(service, text, signal) {
+    const got = await call(service, '/say', signal, JSON.stringify({ text }));
+    if (!got.ok) throw Error();
+    used = Date.now();
+    return got.arrayBuffer();
+  }
+  let recording = false;
+  /** Makes the sentences that are not kept yet, or were made more than a month ago, one after another. The first that can't be made ends it, until it is asked again. */
+  async function record(service, texts) {
+    if (recording) return;
+    recording = true;
+    try {
+      if (!(await shelf())) return;
+      for (const text of texts) {
+        const had = await fromShelf(text);
+        if (had && Date.now() - Number(had.headers.get('x-made')) < MONTH) continue;
+        await toShelf(text, await made(service, text, AbortSignal.timeout(SAMPLE)));
+      }
+    } catch (_) {
+      // no signal, or the day's limit: what is missing is made as it is said
+    } finally {
+      recording = false;
+    }
+  }
+  async function soundOf(service, { text, own }, signal) {
+    const had = own ? null : await fromShelf(text);
+    if (had) return had.arrayBuffer();
+    const sound = await made(service, text, signal);
+    if (!own) toShelf(text, sound.slice(0)).catch(() => {});
+    return sound;
+  }
+  /**
+   * Say several sentences as one reply: parts [{ text, own }], `own` where it holds something of the grower's and is not kept. All are fetched at once, and
+   * said in turn. done(how, rest) as in say(), where `rest` is what was not said, for the device's voice to go on with.
+   */
+  function sayParts(service, parts, done) {
+    const out = wake(), ctl = new AbortController(), sounds = parts.map(part => soundOf(service, part, ctl.signal));
+    let over = false, source = null, at = 0, timer = 0;
+    for (const sound of sounds) sound.catch(() => {});   // one that failed is told when its turn comes
+    const end = how => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      ctl.abort();
+      source?.stop();
+      done(how, parts.slice(at).map(part => part.text));
+    };
+    async function play() {
+      timer = setTimeout(() => end(false), WAIT);
+      const sound = await out.decodeAudioData(await sounds[at]);
+      if (over) return;
+      session('playback');
+      if (out.state !== 'running') await out.resume();
+      if (over) return;
+      clearTimeout(timer);
+      source = out.createBufferSource();
+      source.buffer = sound;
+      source.connect(out.destination);
+      source.onended = () => {
+        source = null;
+        if (over) return;
+        if (++at < parts.length) return play().catch(() => end(false));
+        setTimeout(() => end(true), tail(out));
+      };
+      source.start();
+    }
+    play().catch(() => end(false));
+    return () => end(null);
+  }
 
   /**
    * Say one reply in Scout's voice, or in `service.voice` where it names one as a sample. done(true) when it has been said to its end, done(false) when it could not be started (use the
@@ -76,8 +159,7 @@
       source.connect(out.destination);
       source.onended = () => {
         playing = false;
-        // a speaker, Bluetooth above all, is still saying the last word: Scout must not hear its own "save it" as the answer
-        setTimeout(() => end(true), 250 + Math.min(1000, (out.outputLatency || 0) * 1000));
+        setTimeout(() => end(true), tail(out));
       };
       source.start();
       playing = true;
@@ -270,5 +352,5 @@
     return stop;
   }
 
-  root.LRFScoutVoice = { VOICES, keep, wake, warm, say, hear, canHear };
+  root.LRFScoutVoice = { VOICES, keep, wake, warm, say, sayParts, record, hear, canHear };
 })(window);

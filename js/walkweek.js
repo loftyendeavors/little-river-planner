@@ -564,7 +564,7 @@
     }
     show();
     root.LRFRiverBar?.hearing().then(state => {
-      if (mic.isConnected) mic.hidden = state !== 'ready';
+      if (mic.isConnected) mic.hidden = state !== 'ready' || Boolean(root.LRFWalkVoice?.on());   // Scout is asking, and hears the job herself
     });
     ctx.onCleanup(() => {
       const off = stop;
@@ -656,6 +656,8 @@
   Walk.register('end', { stage: 4, render: endPage });
   Walk.register('walked', { stage: 4, render: walkedPage });
   Walk.kit.chosenWay = chosenWay;
+  /** The ways to steer that the week leaves open, as the page names them. */
+  Walk.kit.waysOf = ctx => (offerOf(ctx)?.ways || []).filter(way => !way.ruledOut).map(({ id, label }) => ({ id, label }));
   /** Whether the house ends with this book: no job of last week to answer, no plan for its week, and nothing on its list. */
   Walk.kit.endsWith = (ctx, book) => !dueOf(ctx).length && !planOf(ctx) && !weekOf(ctx, book).open;
 })(window);

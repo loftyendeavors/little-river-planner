@@ -12,6 +12,8 @@
   const Q = root.LRFEquipment;
   const Thumbs = root.LRFThumbs;
   const P = root.LRFParts;
+  /** Scout asks the same pages out loud (js/walkvoice.js): it is told of each page as it is drawn, and presses that page's own keys. */
+  const Voice = () => root.LRFWalkVoice;
   const { h, num } = UI;
 
   const book = () => F.waterFeedOf(App.state.engine);
@@ -82,6 +84,7 @@
   function has(name) {
     return registry.has(name);
   }
+  const names = () => [...registry.keys()];
 
   const WORDS = ['Spindly', 'Lean', 'Balanced', 'Lush', 'Bullish'];
   const CROP_ORDER = ['tomato', 'cherry', 'cucumber', 'pepper'];
@@ -766,6 +769,7 @@
     let saved;
     let committing = false;
     let plan = App.state.plan;
+    const made = [];   // this walk's own steps, in order: what "scratch that" can take back
     let pageCleanups = [];
     let atHouse = null;
     let drawnAt = 0;
@@ -841,6 +845,7 @@
       w?.destroy();
       uncover();
       root.removeEventListener('resize', recover);
+      Voice()?.left();
       dialog.close();
       dialog.remove();
       if (active?.dialog === dialog) active = null;
@@ -864,8 +869,18 @@
     bar?.addEventListener('click', leaveByBar, true);
     root.addEventListener('resize', recover);
     // One press can't answer two pages: a page that has just come takes no press for 0.3 seconds. Close always works.
+    let spoken = false;
+    /** Presses a key of the page for an answer that was said. It was meant for this page, however new the page is. */
+    function press(el) {
+      spoken = true;
+      try {
+        el.click();
+      } finally {
+        spoken = false;
+      }
+    }
     const early = e => {
-      if (performance.now() - drawnAt >= GUARD_MS || e.target.closest('.np-walk-close')) return;
+      if (spoken || performance.now() - drawnAt >= GUARD_MS || e.target.closest('.np-walk-close')) return;
       e.preventDefault();
       e.stopPropagation();
     };
@@ -879,6 +894,7 @@
     function fail(message) {
       error.textContent = message;
       error.hidden = false;
+      Voice()?.failed();
     }
 
     /** One save and one Undo. The pages passed since the last save go with it. */
@@ -887,10 +903,12 @@
       if (day !== today()) return fail('A new farm day has started. Reopen the walk to record this check.');
       try {
         const next = atHouse ? withPassed(atHouse, make()) : make();
+        const before = App.state.undo.at(-1);
         committing = true;
         if (!App.saveWaterFeed(next, label)) return;
         plan = App.state.plan;
         saved = App.state.undo.at(-1);
+        if (saved !== before) made.push(saved);
         after(next);
       } catch (ex) {
         fail(ex.message);
@@ -969,9 +987,11 @@
       const scoutMark = document.getElementById('priver');
       let crest = null;
       if (scoutMark && !scoutMark.hidden && root.LRFRiverBar && !App.crew) {
-        crest = P.key('', () => root.LRFRiverBar.open(), { look: 'white', label: 'Ask Scout' });
+        const walks = stage != null, on = walks && Voice()?.on();   // on a house's own pages she asks them; on the others she is asked
+        crest = P.key('', () => (walks && Voice()?.press()) || root.LRFRiverBar.open(), { look: 'white', label: !walks ? 'Ask Scout' : on ? 'Stop Scout' : 'Walk with Scout', on: walks ? Boolean(on) : undefined });
         crest.append(document.getElementById('pmark').querySelector('svg').cloneNode(true));
         crest.classList.add('np-walk-crest');
+        crest.dataset.hook = 'walk-crest';
       }
       const shut = tagged(P.key('', close, { icon: 'close', look: 'white', label: 'Close' }), { hook: 'walk-close' });
       shut.classList.add('np-walk-close');
@@ -989,6 +1009,7 @@
       const step = saved && saved === App.state.undo.at(-1) ? saved : null;
       put(h('div.np-walk-page', { dataset: { kind: 'cards' } }, topRow({ name, part, back }),
         h('div.np-walk-cards', step ? h('div.np-walk-undo', h('span', step.label), P.key('Undo', () => App.undo({ forStep: step }), { look: 'quiet', icon: 'undo' })) : null, cards)), 0);
+      Voice()?.page({ kind: 'cards', el: host.lastElementChild, walk: { press } });
     }
 
     /**
@@ -1003,6 +1024,7 @@
           other ? tagged(P.key(UI.own(other.name, 'Walk '), () => goTo(other), { look: 'go', big: true }), { hook: 'walk-other' })
             : tagged(P.key(ASK.out.back, leave, { look: 'go', big: true }), { hook: 'walk-other' }),
           tagged(P.key(UI.own(stop.name, 'Walk ', ' anyway'), goIn, { look: 'white', big: true }), { hook: 'walk-anyway' })));
+      Voice()?.page({ kind: 'out', id: 'out', house: stop.gardenId, el: host.lastElementChild, walk: { press }, words: `${stop.name}: ${low(outWords(held))}`, other: other?.name || '' });
     }
 
     function makeContext(stop, nav) {
@@ -1078,6 +1100,7 @@
       let nextBtn = null;
       let nextHandler = null;
       let draws = 0;
+      let hands = null;
       const session = sessionFor(stop);
       const whole = Boolean(opts.whole);
       atHouse = whole ? stop : null;
@@ -1182,6 +1205,30 @@
         show(entry, -1);
       }
 
+      /** Where the walk stands now, to come back to: the page, how it was reached, and what had been kept by then. */
+      const mark = () => ({ entry: cur, hist: [...hist], made: made.length, passed: new Set(session.passed), reopen: session.reopen, leakAnswers: { ...session.leakAnswers }, doneSeen: session.doneSeen });
+      /** Takes back what was kept since a mark, newest first and only this walk's own, and shows its page again. False where a step can't be taken back any more. */
+      function rewind(to) {
+        committing = true;
+        let back = true;
+        try {
+          while (back && made.length > to.made) {
+            back = App.undo({ forStep: made.at(-1), quiet: true });
+            if (back) made.pop();
+          }
+        } finally {
+          committing = false;
+          plan = App.state.plan;
+          saved = App.state.undo.at(-1);
+        }
+        if (!back) return false;
+        Object.assign(session, { passed: new Set(to.passed), reopen: to.reopen, leakAnswers: { ...to.leakAnswers }, doneSeen: to.doneSeen, leakDraft: null, find: null, naming: null, lab: null });
+        hist.splice(0, hist.length, ...to.hist);
+        atHouse = whole ? stop : null;
+        show(to.entry, -1);
+        return true;
+      }
+
       function parsePageId(id) {
         const sep = id.indexOf(':');
         if (sep < 0) return { name: id, arg: undefined, id };
@@ -1243,6 +1290,7 @@
         clearPageCleanups();
         nextBtn = null;
         nextHandler = null;
+        hands = null;
         if (!cur) return leave();
         const def = registry.get(cur.name);
         if (!def) return next();
@@ -1263,7 +1311,7 @@
         }
         // A page still on its way out can finish a save. It must not write on the next page's key.
         const drawn = ++draws;
-        def.render(makeContext(stop, {
+        const ctx = makeContext(stop, {
           page,
           key: (label, off, own) => drawn === draws && key(label, off, own),
           onNext,
@@ -1282,8 +1330,22 @@
           onLeakSaved: opts.onLeakSaved || null,
           pages: () => pagesOf(stop),
           change: () => (opts.walked ? openWalk(stop, undefined, { whole: true, way: -1 }) : walkHouse(stop, -1)),
-          nextHouse: () => nextHouse(stop)
-        }), cur.arg);
+          nextHouse: () => nextHouse(stop),
+          /** What a spoken answer can't press: a page hands it over as it is drawn, and says when it changed by itself. */
+          hands: x => {
+            hands = x;
+          },
+          moved: () => drawn === draws && Voice()?.moved()
+        });
+        def.render(ctx, cur.arg);
+        if (drawn !== draws || !dialog.open) return;   // it led straight on to another page, which has told of itself
+        const inHouse = pagesOf(stop);
+        Voice()?.page({
+          kind: 'page', ...cur, way, whole, house: stop.gardenId, el: host.lastElementChild, ctx, hands,
+          main: cur.name === 'end' || cur.name === 'walked' || inHouse.some(p => p.id === cur.id), last: inHouse.at(-1)?.id,
+          share: Math.max(0, inHouse.findIndex(p => p.id === cur.id)) / Math.max(1, inHouse.length),
+          walk: { press, mark, rewind, reached: id => hist.some(p => p.id === id), returnTo }
+        });
       }
 
       show(firstId ? parsePageId(firstId) : pagesOf(stop)[0] || null, opts.still ? 0 : opts.way || 1);
@@ -1406,6 +1468,7 @@
             tagged(P.key(card.done ? ASK.lab.card.change : 'Lab result', () => openWalk(card.stop, 'lab:' + card.key, { single: true }), { look: card === first ? 'go' : 'white', big: true }), { hook: 'walk-lab' }))))),
         h('div.np-walk-outside', h('p', h('b', ASK.next.word), h('small', walked ? monday.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : ASK.next.due)),
           tagged(P.key(ASK.next.now, () => housesPage(houses, start), { look: 'white', big: true }), { hook: 'walk-now' }))), 0);
+      Voice()?.page({ kind: 'cards', el: host.lastElementChild, walk: { press } });
     }
 
     function housesPage(houses, back) {
@@ -1437,6 +1500,7 @@
         outside.length ? h('div.np-walk-outside', h('p', h('b', 'Outside'), shut ? h('small', { dataset: { hot: '' } }, `${shut.name}: ${outWords(keptOut(shut.id))}`)
           : h('small', names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', '))),
           tagged(P.key('Look', () => outsidePage(outsideStops(), () => housesPage(houses, back)), { look: 'white', big: true }), { hook: 'walk-outside' })) : null), 0);
+      Voice()?.page({ kind: 'houses', id: 'houses', el: host.lastElementChild, walk: { press } });
     }
 
     function taskRow(task, again) {
@@ -1528,5 +1592,5 @@
     paintStrip, glider, plantBox, stillMotion, lookFromWalk, stemFromWalk, lastWalkLook, isStemDue, pickStemTarget, stemHintOf, signsFor, leakReason, middayReason
   };
 
-  root.LRFWalkView = { open, asks, houses, register, has, kit };
+  root.LRFWalkView = { open, asks, houses, register, has, names, kit };
 })(window);
