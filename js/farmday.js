@@ -1,9 +1,10 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The page of the next seven days' jobs, which the widget on the grower's own iPhone reads (docs/design/iphone-widget/round-2). js/sync.js sends it, where the grower has turned it on.
  *
- *   LRFFarmDay.make({ made, days }) -> { v, made, days: [{ day, out?, jobs: [{ name, n, unit, place, state, since?, crop?, by?, inside? }] }] }
+ *   LRFFarmDay.make({ made, days }) -> { v, made, days: [{ day, out?, jobs: [{ name, n, unit, place, state, since?, due?, crop?, by?, inside? }] }] }
  *       made    when it was written, an ISO time
  *       days    today and the six days after it. n: the amount as Today says it. state: 'todo', 'late' (since: the day it was due) or 'done'.
+ *               due: on a job to do that stays on the list until it is done, the last day before it is late, or '' where it is never late. A pick has none: it goes with its day
  *               crop: which it is of, where its name says a variety. by: the hour it has to be ready, 'HH:MM', where the planner knows one.
  *               inside: whether it is under a roof, where that is known
  *       out     the hour the first delivery still to go is due that day, 'HH:MM'. Never whose, or how many there are
@@ -39,7 +40,7 @@
     if (days.length !== DAYS || !days.every(d => DAY.test(d.day))) throw Error('A page of jobs is of seven days.');
     return { v: VERSION, made, days: days.map(d => ({ day: d.day, ...(HOUR.test(d.out) ? { out: d.out } : {}), jobs: d.jobs.map(job => {
       if (!STATES.includes(job.state) || (job.state === 'late' && !DAY.test(job.since))) throw Error('A job is to do, late since a day, or done.');
-      return { name: words(job.name, MOST.name), n: words(job.n, MOST.n), unit: words(job.unit, MOST.unit), place: words(job.place, MOST.place), state: job.state, ...(job.state === 'late' ? { since: job.since } : {}),
+      return { name: words(job.name, MOST.name), n: words(job.n, MOST.n), unit: words(job.unit, MOST.unit), place: words(job.place, MOST.place), state: job.state, ...(job.state === 'late' ? { since: job.since } : {}), ...(job.state === 'todo' && (job.due === '' || DAY.test(job.due)) ? { due: job.due } : {}),
         ...(job.crop ? { crop: words(job.crop, MOST.crop) } : {}), ...(HOUR.test(job.by) ? { by: job.by } : {}), ...(typeof job.inside === 'boolean' ? { inside: job.inside } : {}) };
     }) })) };
   }
@@ -60,7 +61,7 @@
   function planted(t, state, day) {
     const { LRFToday: Today, LRFSowView: Sow, LRFPestSay: Say } = root, [n, unit] = Today.amountOf(t), field = t.half === 'field', beds = field ? Sow.desk.members(t).map(m => m.r.b).filter(Boolean) : [];
     const out = state === 'done' || !field ? '' : Say.keepOut(beds, day);
-    return { name: Today.nameOf(t), n, unit, place: t.id === 'live' ? 'Live trays' : field ? kept(Today.placeOf(t), out) : root.LRFApp.nurseryWord('Nursery'), state, since: t.due, crop: root.LRFTrays.short(t.line.crop.name), inside: field ? roofed(beds.map(b => b.gardenId)) : t.id !== 'harden' };
+    return { name: Today.nameOf(t), n, unit, place: t.id === 'live' ? 'Live trays' : field ? kept(Today.placeOf(t), out) : root.LRFApp.nurseryWord('Nursery'), state, since: t.due, due: t.due, crop: root.LRFTrays.short(t.line.crop.name), inside: field ? roofed(beds.map(b => b.gardenId)) : t.id !== 'harden' };
   }
   /**
    * What a job of a house or a field is called away from the farm: what Today calls it, a job somebody typed in their own words. Two kinds say how a house
@@ -71,7 +72,7 @@
   /** Such a job, with the hours to keep out of its bed, or of any bed of its garden where it names none. */
   function housed(t, day) {
     const { plan, engine: eng } = root.LRFApp.state, bed = t.bedId && eng.bedOf(t.bedId), id = bed ? bed.gardenId : t.gardenId, beds = bed ? [bed] : id ? [{ gardenId: id }, ...plan.beds.filter(b => b.gardenId === id)] : [];
-    return { name: called(t), place: kept(t.place, t.done ? '' : root.LRFPestSay.keepOut(beds, day)), state: t.done ? 'done' : t.late ? 'late' : 'todo', since: t.due, inside: t.kind === 'season' ? true : roofed(id ? [id] : []) };
+    return { name: called(t), place: kept(t.place, t.done ? '' : root.LRFPestSay.keepOut(beds, day)), state: t.done ? 'done' : t.late ? 'late' : 'todo', since: t.due, due: t.due || '', inside: t.kind === 'season' ? true : roofed(id ? [id] : []) };
   }
   /** The hour of the first delivery of a day that has not left the farm: what is picked for that day has to be ready by then. A request still to be answered is no delivery. */
   const first = of => (of ? of.orders.filter(o => ['reserved', 'final'].includes(o.state) && o.time && !o.dispatchedAt).map(o => o.time.from).sort()[0] : undefined);
@@ -92,7 +93,7 @@
     const days = Array.from({ length: DAYS }, (_, i) => {
       const day = E.d2s(E.addDays(E.s2d(today), i)), at = Sow.desk.on(day), cut = picks(day, told);
       const house = at.house.map(t => housed(t, day));
-      const pests = i ? [] : Say.due().map(x => ({ name: x.name, n: x.amount[0] ? root.LRFUI.num(x.amount[0]) : '', unit: x.amount[0] ? x.amount[1] : '', place: x.place, state: x.since ? 'late' : 'todo', since: x.since, inside: roofed(x.gardens || []) }));
+      const pests = i ? [] : Say.due().map(x => ({ name: x.name, n: x.amount[0] ? root.LRFUI.num(x.amount[0]) : '', unit: x.amount[0] ? x.amount[1] : '', place: x.place, state: x.since ? 'late' : 'todo', since: x.since, due: x.id.startsWith('pest:order:') ? '' : day, inside: roofed(x.gardens || []) }));
       // what can't be begun yet, for a spray, never stands first
       const all = [...at.late.map(t => planted(t, 'late', day)), ...cut.filter(x => !x.waits), ...pests, ...at.own.map(t => planted(t, 'todo', day)), ...house, ...cut.filter(x => x.waits), ...at.done.map(t => planted(t, 'done', day))];
       const order = ['late', 'todo', 'done'];

@@ -161,14 +161,23 @@ with sync_playwright() as p:
     check("the private words are in the plan or the order book, or this shows nothing", all(w in there or w in json.dumps(ask(path="/farm", input={"action": "list"}, harvest=book["harvest"]), ensure_ascii=False) for w in PRIVATE), [w for w in PRIVATE if w not in there])
     check("a price, a chef's name, a note, what was sprayed and how a clock is set are nowhere on it", not [w for w in PRIVATE if w.lower() in text.lower()], [w for w in PRIVATE if w.lower() in text.lower()])
     fields = {k for d in got["days"] for j in d["jobs"] for k in j}
-    check("a job holds nothing but what it is named to hold", fields == {"name", "n", "unit", "place", "state", "since", "crop", "by", "inside"} and {k for d in got["days"] for k in d} == {"day", "out", "jobs"}, fields)
+    check("a job holds nothing but what it is named to hold", fields == {"name", "n", "unit", "place", "state", "since", "due", "crop", "by", "inside"} and {k for d in got["days"] for k in d} == {"day", "out", "jobs"}, fields)
     check("the hour of a day's first agreed delivery is on it, not that of a request, and stands on what is still to be picked for that day", {d["day"]: d["out"] for d in got["days"] if "out" in d} == {TODAY: "15:00", FRIDAY: "13:00"} and all(j.get("by") == (None if j["state"] == "done" or not j["name"].startswith("Pick ") else {TODAY: "15:00", FRIDAY: "13:00"}[day]) for day in DAYS for j in of[day]), [d.get("out") for d in got["days"]])
     SERVICE = """import { isDeepStrictEqual } from 'node:util'; import worker from '%s/worker/lrf-plan-sync.js'; import { fakeBucket } from '%s/tools/fake_r2.mjs';
       const page = await new Response(process.stdin).text(), env = { PLAN: fakeBucket().bucket, SYNC_KEY: 'x' }, ask = (path, method, token, body, more = {}) => worker.fetch(new Request('https://s.example/' + path, { method, body, headers: { origin: 'http://localhost', ...(token ? { authorization: 'Bearer ' + token } : {}), ...more } }), env);
       Date.now = () => Date.parse(JSON.parse(page).made) + 1000; const { token } = await (await ask('login', 'POST', '', '{"key":"x"}')).json(), { etag } = (await (await ask('plan', 'PUT', token, 'PLAN', { 'x-lrf-base': 'none', 'x-lrf-meta': encodeURIComponent('{"savedAt":"2027-07-27"}') })).json()).plan;
-      await ask('farmday', 'POST', token); const put = await ask('farmday/record', 'PUT', token, page, { 'x-lrf-base': etag }); console.log(put.status, isDeepStrictEqual(JSON.parse(page), JSON.parse(await (await env.PLAN.get('farmday/record')).text())), page.length);""".replace("%s", repo.resolve().as_uri())
+      const { key } = await (await ask('farmday', 'POST', token)).json(), put = await ask('farmday/record', 'PUT', token, page, { 'x-lrf-base': etag }); console.log(put.status, isDeepStrictEqual(JSON.parse(page), JSON.parse(await (await env.PLAN.get('farmday/record')).text())), page.length);
+      const told = await (await worker.fetch(new Request('https://s.example/farmday/mcp', { method: 'POST', headers: { authorization: 'Bearer ' + key }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'farm_day', arguments: { day: JSON.parse(page).days[1].day } } }) }), env)).json(); console.log(JSON.stringify(told.result.structuredContent.days[0]));""".replace("%s", repo.resolve().as_uri())
     took = subprocess.run(["node", "--input-type=module", "-e", SERVICE], input=json.dumps(got, ensure_ascii=False, separators=(",", ":")), capture_output=True, text=True, cwd=repo)
     check("the plan's service takes the page as it stands, and keeps all of it", took.stdout.startswith("200 true"), took.stdout + took.stderr[-300:])
+    # the planner stays shut overnight: what Claude is given of the next day, from the page of today, is what the planner itself says once that day has come
+    morning = json.loads(took.stdout.split("\n")[1])
+    page.clock.set_system_time("2027-07-28T10:00:00Z")
+    jobs = js("LRFFarmDay.read().days[0]")["jobs"]; state = {(j["name"], j["place"].split(", keep out")[0]): j["state"] for j in jobs}
+    late, left = [sum(j["state"] in kinds for j in jobs) for kinds in (("late",), ("late", "todo"))]
+    # a sowing never done leaves Today two weeks after its day: one that does so overnight is on Claude's list until the planner is opened
+    gone = js("([a, b]) => { const n = day => LRFTodayMissed.split(LRFSowView.tasks(), day).gone.size; return n(b) - n(a); }", DAYS[:2])
+    check("the next morning, from today's page, the same jobs are late and to do as in the planner by then", js("LRFApp.today()") == DAYS[1] and [morning["late"], morning["left"]] == [late + gone, left + gone] and all(state.get((j["name"], j["place"].split(", keep out")[0])) == j["state"] for j in morning["jobs"]), [js("LRFApp.today()"), gone, morning["late"], late, morning["left"], left, [j for j in morning["jobs"] if state.get((j["name"], j["place"].split(", keep out")[0])) != j["state"]][:6]])
     browser.close()
 node.kill()
 print(json.dumps({"passed": passed, "of": passed + len(failed), "failed": failed, "errors": errors[:4]}, ensure_ascii=False))

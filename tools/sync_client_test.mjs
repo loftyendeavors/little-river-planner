@@ -1160,7 +1160,7 @@ for (const joins of [false, true]) {
     b.host.farmday = { ready: async () => { b.reads += 1; await b.while?.(); if (b.book === null) throw new Error('The orders could not be read.'); b.told = b.book; }, key: () => b.told, page: () => page(b) };
   }
   // a look does not wait for the page of jobs: here it is waited for
-  const go = async (b, why) => { await b.sync.run(why); await new Promise(done => setTimeout(done, 25)); return b.sync.info(); };
+  const go = async (b, why) => { await b.sync.run(why); await b.sync.farmday.ended(); return b.sync.info(); };
   check('whether it is on is not known before the cloud has said so', ja.make().info().day === null, ja.sync.info().day);
   await ja.sync.start();
   plus(ja, 'before-it-is-on'); let i = await go(ja, 'change');
@@ -1206,7 +1206,7 @@ for (const joins of [false, true]) {
   const looked = wj.calls.length;
   ja.timers = []; ja.busy = true; plus(ja, 'then-a-tap'); await go(ja, 'change');
   check('nor one that nobody asked for while the page is in use', puts() === was, puts() - was);
-  const pause = async () => { const due = ja.timers.filter(t => t.ms === Sync.timing.idle); ja.timers = ja.timers.filter(t => !due.includes(t)); due.forEach(t => t.fn()); await new Promise(done => setTimeout(done, 25)); return due.length; };
+  const pause = async () => { const due = ja.timers.filter(t => t.ms === Sync.timing.idle); ja.timers = ja.timers.filter(t => !due.includes(t)); due.forEach(t => t.fn()); await ja.sync.farmday.ended(); return due.length; };
   const once = await pause();
   ja.busy = false;
   check('it goes at the first pause, with no other look at the cloud', once === 1 && await pause() === 1 && await pause() === 0 && (await first()).name === 'then-a-tap' && !wj.calls.slice(looked).some(c => c.startsWith('GET /state')), [once, await first(), wj.calls.slice(looked)]);
@@ -1214,9 +1214,18 @@ for (const joins of [false, true]) {
   ja.told = ja.book = 'Bed 4'; await go(ja, 'poll'); const tapped = puts();
   ja.busy = false; await pause();
   check('so does one whose pause ended while the orders were read', (await first()).place === 'Bed 4' && puts() === tapped + 1, puts() - tapped);
+  // the pause can begin between two askings: a page never goes with orders that were not read for it, and none is left behind
+  const idle = ja.host.idle; let askings = 0; const reads = ja.reads;
+  ja.book = 'Bed 5'; plus(ja, 'as-the-pause-begins'); was = puts(); await ja.sync.run('change'); await ja.sync.farmday.ended(); askings = 0;
+  const calm = puts() - was;
+  ja.book = 'Bed 6'; plus(ja, 'and-again'); ja.timers = []; await ja.sync.push?.(); ja.host.idle = () => (askings += 1) > 1; await go(ja, 'change'); ja.host.idle = idle;
+  while (await pause());
+  check('a page whose pause begins as it is looked at goes once, with the orders read for it', calm === 1 && puts() === was + 2 && ja.reads === reads + 2 && (await first()).place === 'Bed 6' && (await first()).name === 'and-again', [calm, puts() - was, ja.reads - reads, await first()]);
   was = puts();
   const next = await ja.sync.farmday.turnOn();
   check('a new key takes the place of the one before, and a page goes with it', next.key !== got.key && puts() === was + 1, puts() - was);
+  ja.held = true; const lost = (await go(ja, 'poll')).day; ja.held = false;
+  check('a window that has lost the plan to another one no longer says whether it is on', lost === null && (await go(ja, 'poll')).day === true, lost);
   await ja.sync.farmday.turnOff(); was = puts(); plus(ja, 'after-it'); i = await go(ja, 'change');
   check('turned off, the page is gone, none is sent, and nothing of it is left noted', i.day === false && puts() === was && !wj.store.get('farmday/record') && !noteOf(ja).daySent, [i.day, puts() - was]);
   await go(jb, 'poll'); await jb.tick(); plus(jb, 'over-there'); i = await go(jb, 'change');

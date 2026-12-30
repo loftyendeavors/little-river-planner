@@ -2254,8 +2254,8 @@ function farmdayPage(raw, now) {
       if (!isPlain(job) || !FARMDAY.states.includes(job.state)) return null;
       const [name, n, unit, place] = ['name', 'n', 'unit', 'place'].map(field => words(job, field));
       if (!name || n === null || unit === null || place === null || (job.state === 'late' && !(isDay(job.since) && job.since < d.day))) return null;
-      if (('crop' in job && !words(job, 'crop')) || ('by' in job && !isHour(job.by)) || ('inside' in job && typeof job.inside !== 'boolean')) return null;
-      jobs.push({ name, n, unit, place, state: job.state, ...(job.state === 'late' ? { since: job.since } : {}), ...Object.fromEntries(['crop', 'by', 'inside'].filter(field => field in job).map(field => [field, job[field]])) });
+      if (('due' in job && !(job.state === 'todo' && (job.due === '' || isDay(job.due)))) || ('crop' in job && !words(job, 'crop')) || ('by' in job && !isHour(job.by)) || ('inside' in job && typeof job.inside !== 'boolean')) return null;
+      jobs.push({ name, n, unit, place, state: job.state, ...(job.state === 'late' ? { since: job.since } : {}), ...Object.fromEntries(['due', 'crop', 'by', 'inside'].filter(field => field in job).map(field => [field, job[field]])) });
     }
     days.push({ day: d.day, ...('out' in d ? { out: d.out } : {}), jobs });
   }
@@ -2308,19 +2308,20 @@ const FARMDAY_SAYS = 'The farm’s jobs for today and the next six days, as the 
 const FARMDAY_TEXT = { type: 'string' };
 const FARMDAY_TOOL = {
   name: FARMDAY.tool, title: 'The farm’s day',
-  description: 'The farm’s jobs for today and the next six days: each job’s name, amount and unit, place, and whether it is to do, late (and since which day) or done; where known, its crop, the hour it has to be ready (`by`), and whether it is under a roof (`inside`). `out` is the hour the first delivery of a day is due. `made` is when the planner wrote them. It changes nothing.',
+  description: 'The farm’s jobs for today and the next six days: each job’s name, amount and unit, place, and whether it is to do, late (and since which day) or done; where known, the last day before it is late (`due`), its crop, the hour it has to be ready (`by`), and whether it is under a roof (`inside`). `out` is the hour the first delivery of a day is due. `made` is when the planner wrote them. It changes nothing.',
   inputSchema: { type: 'object', properties: { day: { type: 'string', description: 'A day, as 2027-07-27: only it and the day after it, with no done job and at most 30 of those left. Left out, all seven days.' } }, additionalProperties: false },
   outputSchema: { type: 'object', required: ['v', 'made', 'days'], properties: { v: { type: 'integer' }, made: FARMDAY_TEXT, days: { type: 'array', items: { type: 'object', required: ['day', 'jobs'], properties: { day: FARMDAY_TEXT, out: FARMDAY_TEXT, done: { type: 'integer' }, late: { type: 'integer' }, left: { type: 'integer' },
-    jobs: { type: 'array', items: { type: 'object', required: ['name', 'n', 'unit', 'place', 'state'], properties: { name: FARMDAY_TEXT, n: FARMDAY_TEXT, unit: FARMDAY_TEXT, place: FARMDAY_TEXT, state: { type: 'string', enum: FARMDAY.states }, since: FARMDAY_TEXT, crop: FARMDAY_TEXT, by: FARMDAY_TEXT, inside: { type: 'boolean' } } } } } } } } },
+    jobs: { type: 'array', items: { type: 'object', required: ['name', 'n', 'unit', 'place', 'state'], properties: { name: FARMDAY_TEXT, n: FARMDAY_TEXT, unit: FARMDAY_TEXT, place: FARMDAY_TEXT, state: { type: 'string', enum: FARMDAY.states }, since: FARMDAY_TEXT, due: FARMDAY_TEXT, crop: FARMDAY_TEXT, by: FARMDAY_TEXT, inside: { type: 'boolean' } } } } } } } } },
   annotations: { title: 'The farm’s day', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
 };
 /**
  * The page cut to one day and the one after it, for a reader that pays for each word: what is done is counted and not listed, and of a long list
- * the jobs with an hour stay, then the longest late, then the others. A job of an earlier day that is not done is late, as Today has it.
+ * the jobs with an hour stay, then the longest late, then the others. The page may be of a day gone by: what was not done stays, late once its last day has passed, as
+ * Today has it. Only a sowing Today lets go of overnight, two weeks after its day, stays until the planner sends its next page.
  */
-function farmdayShort(page, day) {
-  const open = of => of.jobs.filter(j => j.state !== 'done'), at = page.days.find(d => d.day === day), next = page.days.find(d => d.day > day);
-  const all = [...page.days.filter(d => d.day < day).flatMap(d => open(d).map(j => ({ ...j, state: 'late', since: j.since || d.day }))), ...(at ? open(at) : [])];
+function farmdayShort(page, asked) {
+  const day = asked < page.days[0].day ? page.days[0].day : asked, open = of => of.jobs.filter(j => j.state !== 'done').map(({ due, ...j }) => (due && due < day ? { ...j, state: 'late', since: due } : j)), at = page.days.find(d => d.day === day), next = page.days.find(d => d.day > day);
+  const left = page.days.filter(d => d.day < day).flatMap(d => open({ jobs: d.jobs.filter(j => 'due' in j || j.state === 'late') })), all = [...left, ...(at ? open(at) : [])];
   const late = all.filter(j => j.state === 'late' && !j.by).sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0)), rest = all.filter(j => j.state !== 'late' && !j.by);
   const one = (d, jobs, done, most) => ({ day: d.day, ...(d.out ? { out: d.out } : {}), done, late: jobs.filter(j => j.state === 'late').length, left: jobs.length, jobs: jobs.slice(0, most) });
   return { v: page.v, made: page.made, days: [one(at || { day }, [...all.filter(j => j.by), ...late.slice(0, 8), ...rest, ...late.slice(8)], at ? at.jobs.length - open(at).length : 0, 24), ...(next ? [one(next, open(next), next.jobs.length - open(next).length, 6)] : [])] };

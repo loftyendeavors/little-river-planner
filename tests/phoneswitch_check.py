@@ -66,6 +66,7 @@ with sync_playwright() as pw:
     page.clock.install(time=NOW)
     ctx.route(lambda url: not url.startswith('http://127.0.0.1'), lambda r: r.abort())
     ctx.route(lambda url: url.endswith('/farmday/record'), lambda r: r.continue_() if signal['jobs'] else r.fulfill(status=500, content_type='application/json', headers={'access-control-allow-origin': ORIGIN}, body='{"error":"The page of jobs could not be kept."}'))
+    ctx.route(lambda url: url.startswith(SYNC) and signal.get('down'), lambda r: r.abort())
     js = page.evaluate
     def until(fn, arg=None):
         try:
@@ -112,6 +113,18 @@ with sync_playwright() as pw:
     took = js("() => { const at = performance.now(); for (let i = 0; i < 3; i++) LRFFarmDay.page(); return Math.round((performance.now() - at) / 3); }")
     if os.environ.get('LIVE'):
         print('a page is made in', took, 'ms', file=sys.stderr)
+
+    # opened with no connection, it can't know, and a press on Turn on would end a key that works
+    def again():
+        page.reload()
+        page.wait_for_function("LRFApp.state.ready && ['ready', 'failed'].includes(LRFApp.state.inventoryRead)")
+        js("LRFSowView.openPage('farm')")
+    signal['down'] = True
+    again()
+    check('with no connection it has no line, and does not say that it is off', until("() => LRFApp.syncInfo().status !== 'checking' && !LRFApp.syncInfo().busy") and js(WORD) is None, [js(WORD), js("() => LRFApp.syncInfo().status")])
+    signal['down'] = False
+    again()
+    check('and with one it is on as before', until(f"() => ({WORD})() === 'On'"), js(WORD))
 
     # a job done here, and saved
     jobs = lambda p: p['days'][0]['jobs'] if isinstance(p, dict) else []

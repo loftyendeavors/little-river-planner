@@ -602,11 +602,20 @@
         if (st.day === false && cfg.daySent) keep({ daySent: null });
         return;
       }
-      const may = () => st.day && inStep() && (now || !busy()), as = () => `${cfg.base} ${host.farmday.key()}`;
+      const as = () => `${cfg.base} ${host.farmday.key()}`;
+      // asked once before the orders are read and once after, and never where a page goes: the answer can change between two askings
+      const used = () => {
+        if (now || !busy()) return false;
+        dayWaits = later(() => dayOut(false), timing.idle);
+        return true;
+      };
+      if (used()) return;
       let note = st.dayNote || '';
       try {
-        if (may() && cfg.daySent !== as()) await host.farmday.ready();
-        for (let tries = 0; tries < 2 && may() && cfg.daySent !== as(); tries += 1) {
+        const due = inStep() && cfg.daySent !== as();
+        if (due) await host.farmday.ready();
+        if (due && used()) return;
+        for (let tries = 0; due && tries < 2 && st.day && inStep() && cfg.daySent !== as(); tries += 1) {
           const base = cfg.base, sent = as();
           try {
             await call('PUT', '/farmday/record', { body: host.farmday.page(), headers: { 'x-lrf-base': base } });
@@ -618,7 +627,6 @@
           }
         }
         if (cfg.daySent === as()) note = '';
-        else if (st.day && inStep() && busy()) dayWaits = later(() => dayOut(false), timing.idle);
       } catch (error) {
         if (!error || error.kind !== 'changed') note = (error && error.message) || 'The jobs could not be sent for your iPhone.';
       }
@@ -754,7 +762,7 @@
       cancel(timer); timer = null;
       return solo(async () => {
           const mode = host.mode();
-          if (mode === 'held') { set('held'); return; }
+          if (mode === 'held') { st.day = null; set('held'); return; }   // what is turned on or off in the other window is not heard here
           // a change made here, while in step: straight to the conditional write, which says by itself if the cloud has moved
           if (reason === 'change' && cfg.base && st.status === 'in-step' && mode === 'plan' && !behind && host.key() !== cfg.key) { emit(); await push(cfg.base); st.tries = 0; return; }
           if (st.status === 'off' || st.status === 'signin') st.status = 'checking';
@@ -805,7 +813,7 @@
       catch (error) { if (error.kind === 'locked') st.until = error.detail && error.detail.until; throw error; }
       if (!got || typeof got.token !== 'string') throw problem('server', 'That address did not answer like the plan sync service.');
       const sameHome = cfg.url === at;
-      if (!sameHome) { st.chefOrigin = ''; st.river = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
+      if (!sameHome) { st.day = null; st.chefOrigin = ''; st.river = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
       keep({ url: at, token: got.token, label: String(label == null ? cfg.label || '' : label).trim().slice(0, 40) });
       keep({ holdFirst: options && options.invite && host.mode() === 'plan' ? true : null });
       st.until = null; st.status = 'checking'; st.loads = host.loads();
@@ -876,6 +884,8 @@
     // the page of jobs for the grower's own iPhone: its key is told once, and opens that page and nothing else
     const farmday = {
       look: () => call('GET', '/farmday'),
+      /** Once no page is on its way. */
+      ended: () => dayOut.ended(),
       /** Turned on, or given a new key, which ends the one before. @returns { url, key }, once the first page is there or can't be sent now. */
       async turnOn() {
         const { key } = await call('POST', '/farmday');
