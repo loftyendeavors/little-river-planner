@@ -8,9 +8,9 @@
 
 - Only the amount and the culls are corrected. A harvest on the wrong day or in the wrong bed is taken back and recorded again. #770 had asked for both; they were left out to keep it this simple.
 - Scout always shows the old and the new amount and waits for Save or a spoken yes. Where two harvests fit, she asks which.
-- A harvest corrected on one device and taken back on another stays, as corrected, and that is said. Corrected on both to other amounts, the one saved first stands.
+- A harvest corrected on one device and taken back on another stays, as corrected, and that is said; its planting stays where it was picked. Undo of a correction never brings back a harvest that was taken back since. Corrected on both to other amounts, the one saved first stands.
 - A helper's harvest the grower has corrected can no longer be taken back from the helper's phone.
 - The last polish (`round-5/`): each harvest is its crop's photo with the amount and a pen on it; pressed, it has the window to itself, with one large amount and a key that says what it saves.
-- The page Harvest keeps only Take back until its new beds are in.
+- The page Harvest itself keeps only Take back.
 
 The rule is in `docs/product/field.md`, "A harvest recorded wrong is corrected where it stands", and in `docs/product/scout.md`.

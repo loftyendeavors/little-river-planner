@@ -902,12 +902,18 @@
     if (lrfNext === plan.lrfNext && keep === plan.lrfNextKeep?.keep) return plan;
     return { ...plan, ...(lrfNext !== plan.lrfNext ? { lrfNext } : {}), ...(keep !== plan.lrfNextKeep?.keep ? { lrfNextKeep: { ...plan.lrfNextKeep, keep } } : {}) };
   }
-  /** A new picking on one device anchors the planting when another device edited its place or dates offline. */
+  /**
+   * A picking that only one device still holds anchors the planting when another device edited its place or dates offline: a new one, or
+   * one put right here that the other took back, which stays (joinRecords). The other could move the planting only once it was gone there.
+   */
   function settleHarvests(ctx, start, mine, theirs, plan) {
     const entries = p => listOf(p?.lrfNextKeep?.keep || p?.lrfNext, 'harvestEntries');
-    const baseIds = new Set(entries(start).map(x => x.id)), savedIds = new Set(entries(plan).map(x => x.id));
-    const newPicks = p => new Set(entries(p).filter(x => !baseIds.has(x.id) && savedIds.has(x.id)).map(x => x.plantingId));
-    const m = newPicks(mine), t = newPicks(theirs);
+    const idsIn = p => new Set(entries(p).map(x => x.id)), baseIds = idsIn(start), savedIds = idsIn(plan);
+    const anchors = (p, other) => {
+      const there = idsIn(other);
+      return new Set(entries(p).filter(x => savedIds.has(x.id) && !(baseIds.has(x.id) && there.has(x.id))).map(x => x.plantingId));
+    };
+    const m = anchors(mine, theirs), t = anchors(theirs, mine);
     if (!m.size && !t.size) return plan;
     const plantings = listOf(plan,'plantings').slice();
     for (const id of new Set([...m,...t])) {
@@ -2802,9 +2808,15 @@
    * One record, or one of a plan's collections, joined by the same rules: { value, items }. `place` is where it stands in a plan
    * ("plantings[]", "assumptions", "lrfNext.groups"). The planner's undo uses it to take one step's changes out of a record
    * another device has changed since: the record after the step is the start, the record before it one side, the record now the other.
+   * A harvest that is gone since stays gone: undoing its correction would else put it on record again, at the amount that was wrong.
    */
   function joinOne(place, start, mine, theirs) {
     const report = { items: [], dropped: [] };
+    if (PICKS.test(place) && [start, mine, theirs].every(Array.isArray)) {
+      const after = new Map(start.map(x => [x.id, x])), now = new Set(theirs.map(x => x.id)), gone = mine.filter(x => after.has(x.id) && !now.has(x.id));
+      for (const x of gone) if (!same(x, after.get(x.id))) said({ report }, { kind: 'kept', path: [place, '#' + x.id], id: x.id, removedBy: 'theirs' });
+      mine = mine.filter(x => !gone.includes(x));
+    }
     const ctx = { report, rules: RULES, order: [], sowings: new Map(), timeZone: 'America/New_York' };
     return { value: join(ctx, place, [place], start, mine, theirs), items: report.items };
   }

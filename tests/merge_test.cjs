@@ -1299,6 +1299,15 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
   });
   tryCase('a picking put right on one device and taken back on the other stays, as corrected, and is said', () =>
     eachWay(first(), make => make(FARM, [right('first')]), make => make(FARM, []), (r, say) => same(got(r), [right('first')]) && r.report.items.length === 1 && items(r, 'kept')[0].removedBy === (/ here$/.test(say) ? 'theirs' : 'mine')));
+  tryCase('a picking put right on one device keeps its planting where it was picked, when the other took the picking back and then moved the planting or took it out', () => every([
+    ['moved', plan => setP(plan, X1, { date: '2027-08-08' }), 'move-not-applied'],
+    ['taken out', plan => ({ ...plan, plantings: plan.plantings.filter(p => p.id !== X1) }), 'kept'],
+  ].map(([how, change, said]) => [how, eachWay(first(), make => make(FARM, [right('first')]), make => change(make(FARM, [])), r => same(got(r), [right('first')]) && planting(r.plan, X1)?.date === planting(FARM, X1).date && items(r, said).some(x => x.id === X1))])));
+  tryCase('a correction undone after another device took the harvest back: the harvest stays taken back, the others stay as they are, and one still there is undone', () => {
+    const undone = (after, before, now) => M.joinOne('lrfNext.harvestEntries', after, before, now), other = pick('second', { marketable: 8 }), step = [[right('first'), other], [pick('first'), other]];
+    const gone = undone(...step, [other]), there = undone(...step, [other, right('first', { left: true })]);
+    return [same(gone.value, [other]) && gone.items.length === 1 && same(there.value, [other, pick('first', { left: true })]) && !there.items.length, [gone, there]];
+  });
   tryCase('a picking put right on one device, and on the other taken back and recorded again as it should be, is one picking: counted once, said once', () =>
     eachWay(first(), make => make(FARM, [right('first')]), make => make(FARM, [pick('again', { marketable: 12 })]), r => got(r).length === 1 && total(r) === 12 && r.report.items.length === 1 && twice(r).length === 1 && twice(r)[0].conflict === false));
   tryCase('and recorded again with another amount: both stay, and the grower is asked', () =>
