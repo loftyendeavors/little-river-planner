@@ -287,32 +287,34 @@
   }
   const LAB = / (?:tissue sample|tissue test|took a sample|take a sample|sample taken|sample sent|send a sample|sent a sample|lab sample|lab test|sent to a lab)(?: taken| sent)? /;
   const LESS = / (?=(?:but|except|besides|apart from|other than) )/, LESS_WORD = /^(?:but|except|besides|apart from|other than)/;
-  /** Words that tell more of a bed named after "everywhere", which then still means the house: "everywhere, bed 2 is the worst". */
-  const TELLS = / (?:is|are|has|have|looks|mostly|mainly|especially|even|worst|worse) /;
+  const words = list => new Set(list.split(' '));
+  const BY_BED = words('# in on at of for the and my our this here again too also leaves plants fruit rows row a'), IS_CLEAN = words('is are looks look was thats that one ones its clean clear fine good ok okay');
   /**
    * What "everywhere" and "all over" are said of, { beds, spots }: the bed, the crop or the end of the beds they are said with, or the house, without
-   * what ends the sentence after "but". null where neither was said, and no beds where one more was named beside: how much is there was not said.
+   * what is named after "but". null where neither was said. A sentence that tells more of a bed than that ("everywhere, bed 2 is the worst") has no
+   * beds: it can be meant in several ways, and what is guessed here would be saved for a whole house. It is asked again.
    */
   function widely(t, beds) {
     const said = / (?:everywhere|all over|the whole house) /.exec(t);
     if (!said) return null;
+    if (/ else /.test(t)) return { beds: [] };       // "bed 2 is clean, but everywhere else": the beds named are the ones left out, or have it too
     const read = part => {
-      const named = bedsIn(part, beds), crops = phrases(named?.rest ?? part, CROP_AS), ends = phrases(crops.rest, SPOT_AS), ofCrops = beds.filter(b => b.crops?.some(crop => crops.out.includes(crop))).map(b => b.id);
+      const named = bedsIn(part, beds), crops = phrases(named?.rest ?? part, CROP_AS), ends = phrases(crops.rest, SPOT_AS), ids = named?.ids || [];
+      const ofCrops = beds.filter(b => b.crops?.some(crop => crops.out.includes(crop))).map(b => b.id);
       return {
-        ids: named?.ids.length ? named.ids : ofCrops, spots: SPOTS.filter(s => ends.out.includes(s)),
-        mixed: Boolean(named?.ids.length && ofCrops.some(id => !named.ids.includes(id))) || phrases(ends.rest, MUCH_AS).out.length > 0,
-        only: !ends.rest.split(' ').some(w => w && !['#', 'in', 'on', 'at', 'of', 'for', 'the', 'and'].includes(w))
+        ids: ids.length ? ids : ofCrops, spots: SPOTS.filter(s => ends.out.includes(s)), named: ids.length + crops.out.length + ends.out.length > 0,
+        clear: !(ids.length && ofCrops.length && ids.some(id => !ofCrops.includes(id))), next: / # and (?!#)/.test(named?.rest ?? ''), more: ends.rest.split(' ').filter(w => w && !BY_BED.has(w))
       };
     };
-    const [after, ...less] = t.slice(said.index + said[0].length - 1).split(LESS), next = ` ${after.trim()} `, before = read(t.slice(0, said.index + 1));
-    const aside = said[0] === ' the whole house ' || / house /.test(next) || TELLS.test(next) || (said[0] === ' everywhere ' && /^ beds? /.test(next));
-    const near = aside ? { ids: [], spots: [] } : read(next);
-    if (near.mixed || (near.ids.length && before.ids.some(id => !near.ids.includes(id)))) return { beds: [] };
-    const got = { beds: near.ids.length ? near.ids : !aside && before.ids.length ? before.ids : beds.map(b => b.id), spots: near.spots.length ? near.spots : [...SPOTS] };
-    const but = less.length === 1 && read(less[0].replace(LESS_WORD, '') + ' ');
-    if (!but || !but.only) return got;
-    if (but.ids.length) return but.spots.length ? { beds: [] } : { ...got, beds: got.beds.filter(id => !but.ids.includes(id)) };
-    return { ...got, spots: got.spots.filter(s => !but.spots.includes(s)) };
+    const [after, ...less] = t.slice(said.index + said[0].length - 1).split(LESS), next = ` ${after.trim()} `;
+    const by = read(next), before = read(t.slice(0, said.index + 1)), but = less.length ? read(less.join(' ').replace(LESS_WORD, '') + ' ') : null;
+    const isLoose = by.named && (!by.clear || by.more.length > 0 || (said[0] === ' everywhere ' && /^ beds? /.test(next)));
+    if (isLoose || before.next || (by.ids.length && before.ids.length) || less.length > 1 || (but?.named && (!but.clear || but.more.some(w => !IS_CLEAN.has(w)) || (but.ids.length && but.spots.length)))) return { beds: [] };
+    const of = by.named ? by : before;
+    return {
+      beds: (of.ids.length ? of.ids : beds.map(b => b.id)).filter(id => !but?.ids.includes(id)),
+      spots: (of.spots.length ? of.spots : SPOTS).filter(s => !but?.spots.includes(s))
+    };
   }
   /**
    * Where, and how much of it: { beds, spots, much, sample }, each only where it was said, or null where a bed was named that is not here.
@@ -406,16 +408,18 @@
     return out.length === 1 && !NEG.test(rest) ? only(out[0]) : null;
   };
   /** The rows of plants named: "bed 2 left and bed 3", "row 4", "all but bed 3". q.rows: [{ key, bed, row, of }]. */
-  const DID = / (?:did|done|do|finished|lean|leaned|lower|lowered|lowering|clipped) /, ROW_FILL = new Set('some only just not but except besides both every everything finished lean leaned leaning lower lowered lowering clipped side sides already weve far earlier morning yesterday week monday tuesday wednesday thursday friday saturday sunday'.split(' '));
+  const DID = / (?:did|done|do|finished|lean|leaned|lower|lowered|lowering|clipped) /, ROW_FILL = new Set('some only just not but except besides both every everything finished lean leaned leaning lower lowered lowering clipped side sides actually sorry meant mean already weve far earlier morning yesterday week monday tuesday wednesday thursday friday saturday sunday'.split(' '));
   /** Rows that are not done yet, or half done: "I have bed 3 left to do", "just bed 3 left". None of them is one that was lowered. */
   const TO_DO = / (?:still|to do|to go|to be done|have to|has to|need|needs|remaining|half|part of|some of) /, LEFT_TO_DO = / (?:just|only|theres|there is|is|are|got|have|ive) (?:.* )?(?<!(?:the|on) )left $/;
+  /** "Bed 2 done and bed 3 left": the left row of bed 3, or all of bed 3 still to do. */
+  const LEFT_OR_TO_DO = /^(?!.* (?:left|right) .* left $).* (?:and|but|except|besides) beds? (?:\w+ )+left $/;
   /** "The left side of bed 2" as "bed 2 left". */
   const sidesLast = t => t.replace(/ (left|right)(?: rows?| side)? (?:of|in|on) (?:the )?bed (\w+)(?= )/g, ' bed $2 $1').replace(/ (rows? \w+(?: and \w+)?) (?:of|in|on) (?:the )?bed (\w+)(?= )/g, ' bed $2 $1');
   /** Whether a sentence tells of rows and nothing more. "Bed 4 looks dry" is no row lowered, nor is "it was bed 4", of a problem put down before. */
   function onlyRows(t, q) {
     const did = / (?:did|done|finished|leaned|lowered) /.test(t);
-    if (TO_DO.test(t) || (LEFT_TO_DO.test(t) && !did)) return false;
-    if (q.page === 'lowered' && !did && / (?:in|at) beds? /.test(sidesLast(t))) return false;   // "in bed 4" is where something is
+    if (TO_DO.test(t) || LEFT_TO_DO.test(t) || LEFT_OR_TO_DO.test(t)) return false;
+    if (q.page === 'lowered' && !did && / (?:in|at) beds? /.test(sidesLast(t)) && !/ (?:rows?|left|right) /.test(t)) return false;   // "in bed 4" is where something is
     const named = bedsIn(sidesLast(t), [...new Set(q.rows.map(r => r.bed))].map(label => ({ id: label, label }))), rest = phrases(named?.rest ?? t, CROP_AS).rest;
     return !rest.split(' ').some(w => w && w !== '#' && !(w in NUMBER) && !/^\d+$/.test(w) && !FILL.has(w) && !ROW_FILL.has(w))
       && (q.page === 'lowrows' || DID.test(t) || !(/ (?:it|its|they|theyre|them|that|was|were|has|have|see|need) /.test(t) && !/ (?:just|only) /.test(t)) && !(adding(ADDS_PLACE, t, q) && !(named?.ids.length > 1)));
@@ -427,7 +431,10 @@
       const not = rowsIn(t.slice(but.index + but[0].length - 1), q);
       return not && not.length < q.rows.length ? q.rows.map(r => r.key).filter(key => !not.includes(key)) : null;
     }
-    if (/ (?:all|both|every|everything|the whole house) /.test(t) && !/ beds? | rows? \d/.test(t)) return q.rows.map(r => r.key);
+    if (/ (?:all|both|every|everything|the whole house) /.test(t) && !/ beds? | rows? \d/.test(t)) {
+      const side = / left /.test(t) === / right /.test(t) ? 0 : / left /.test(t) ? 1 : 2;   // "all the left rows"
+      return q.rows.filter(r => !side || r.row === side).map(r => r.key);
+    }
     const beds = [...new Set(q.rows.map(r => r.bed))].map(label => ({ id: label, label })), out = new Set();
     for (const part of t.split(/ (?=beds? )/).map(x => ` ${x.trim()} `)) {
       const named = bedsIn(part, beds);
