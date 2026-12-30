@@ -20,12 +20,12 @@
   const QUICKEST = 2.6;            // whole steps a second: scrolled faster than that, the ground goes by quicker than the feet
   const NARROW = 0.85, WIDE = 1.35;   // width to height: narrower, the picture follows Scout; wider, it shows the whole land
   const LANDS = ['winter', 'spring', 'summer', 'fall', 'winter'];
-  /** From where to where Scout walks in each, across the painting. Each begins where the last one ends, so Scout turns round and never jumps. */
-  const WALKS = [[760, 2080], [2080, 1290], [1290, 1950], [1950, 1400], [1400, 2080]];
+  /** Between where and where Scout walks in each, across the painting, and how far from one stop to the next. */
+  const GROUND = { winter: [760, 2080], spring: [1000, 2080], summer: [1180, 2060], fall: [1000, 2080] }, LEG = 400;
   const WORK = { sow: 'Sow', potup: 'Pot up', harden: 'Harden off', field: 'Plant', move: 'Move out', out: 'Clear' };
-  const VISITS = { osprey: { wait: 0.4, lasts: 13, every: 19 }, bass: { wait: 0.8, lasts: 1.9, every: 7 }, tuna: { wait: 0.8, lasts: 2.6, every: 7 } };   // seconds
-  let win = null, parts = null, paint = null, year = null, nodes = [], turns = [], stale = true;
-  let at = 0, seen = 0, x = 0, face = 1, step = 0, go = 0, clock = 0, last = 0, frame = 0, plays = false, rested = 0, told = -1, weekOf = null, fine = 1, slow = 0, fits = true;
+  const VISITS = { osprey: { wait: 0.4, lasts: 9, every: 15 }, bass: { wait: 0.8, lasts: 1.9, every: 7 }, tuna: { wait: 0.8, lasts: 2.6, every: 7 } };   // seconds
+  let win = null, parts = null, paint = null, year = null, nodes = [], turns = [], stands = [], stale = true;
+  let at = 0, seen = 0, x = 0, face = 1, looks = 1, step = 0, go = 0, clock = 0, last = 0, frame = 0, plays = false, rested = 0, told = -1, weekOf = null, fine = 1, slow = 0, fits = true;
   let guest = { kind: '', time: 0 };
 
   // ── the way: from a place in the scroll to a day, a land and a place on the ground ──
@@ -58,7 +58,7 @@
     const m = moved(v), edges = [0, ...turns.map(t => t + 0.5), nodes.length - 1];
     let k = 0;
     while (k < 4 && m >= edges[k + 1]) k += 1;
-    const share = clamp((m - edges[k]) / (edges[k + 1] - edges[k])), scene = { from: LANDS[k], to: '', wash: 0, land: LANDS[k], x: lerp(...WALKS[k], share), way: Math.sign(WALKS[k][1] - WALKS[k][0]), rain: 0 };
+    const share = clamp((m - edges[k]) / (edges[k + 1] - edges[k])), i = legOf(v), scene = { from: LANDS[k], to: '', wash: 0, land: LANDS[k], x: lerp(stands[i], stands[i + 1], walked(v - i)), rain: 0 };
     const turn = turns.findIndex(t => v > t && v < t + 1);
     if (turn >= 0) Object.assign(scene, { from: LANDS[turn], to: LANDS[turn + 1], wash: smooth((v - turns[turn] - 0.2) / 0.6) });
     scene.rain = k === 0 ? 1 : k === 1 ? 1 - smooth(share * 1.6) : 0;
@@ -80,6 +80,14 @@
     if (!nodes.some(n => n.i > year.turns[4])) nodes.push({ i: year.days - 1, kind: 'month', when: '', title: 'December', say: '' });
     nodes.sort((a, b) => a.i - b.i);
     turns = year.turns.slice(1).map(day => nodes.findLastIndex(n => n.i <= day));
+    // where Scout stands at each stop: on in the same direction, and round again where the ground ends, so that every way is a real walk
+    let way = 1;
+    stands = [GROUND.winter[0]];
+    for (let i = 1; i < nodes.length; i++) {
+      const [low, high] = GROUND[LANDS[turns.filter(t => t < i).length]], from = stands[i - 1];
+      if (from + way * LEG < low || from + way * LEG > high) way = -way;
+      stands.push(clamp(from + way * LEG, low, high));
+    }
   }
 
   // ── the hill of the harvest at the foot, which is also the way to any day ──
@@ -176,7 +184,7 @@
     const real = last ? (now - last) / 1000 : 0, dt = Math.min(0.05, real), calm = still();
     last = now;
     if (plays) {
-      const next = Math.floor(seen + 1e-6), f = seen - next, stands = f < 0.02 && rested < REST;
+      const next = Math.floor(seen + 1e-6), f = seen - next, comes = VISITS[nodes[next].kind], stands = f < 0.02 && rested < (comes ? comes.wait + comes.lasts : REST);   // whoever comes by is seen through
       rested = stands ? rested + dt : f < 0.02 ? rested : 0;
       if (!stands) seen = Math.min(nodes.length - 1, f + dt * PACE >= 1 ? next + 1 : seen + dt * PACE);
       if (seen >= nodes.length - 1) play(false);
@@ -188,8 +196,8 @@
     const narrow = 1 - smooth((parts.canvas.width / parts.canvas.height - NARROW) / (WIDE - NARROW));
     // the feet go as far as the ground does; Scout looks where Scout goes, also when the year is scrolled back
     const gone = Math.abs(by), quick = dt > 0 ? gone / dt : 0;
-    if (gone > 0.4) face = Math.sign(by);
-    else if (Math.abs(at - stop) < 0.05 && go < 0.05) face = scene.way;
+    if (gone > 0.4) looks = Math.sign(by);
+    face = calm ? looks : clamp(face + looks * dt * 9, -1, 1);
     const walks = !calm && quick > 12;
     go = clamp(go + (walks ? dt : -dt) * 5);
     if (!calm && paint) {
@@ -197,7 +205,7 @@
       clock += dt;
     }
     let painted = false;
-    if (paint && !paint.lost()) painted = paint.draw({ ...scene, x, face, step, go, t: clock, dt, tall: narrow, guest: visitor(dt, stop) });
+    if (paint && !paint.lost()) painted = paint.draw({ ...scene, x, face: Math.abs(face) < 0.12 ? 0.12 * looks : face, step, go, t: clock, dt, tall: narrow, guest: visitor(dt, stop) });
     else plain(scene);
     // the first picture is in: now the rest of the year may come
     if (painted && !win.hasAttribute('data-painted')) for (const name of new Set(LANDS)) [name, `${name}-moves`].forEach(paint.ask);
@@ -312,7 +320,9 @@
     parts.road.focus({ preventScroll: true });
     fit();
     seen = at = placeOf(begin);
-    ({ x, way: face } = sceneAt(at));
+    ({ x } = sceneAt(at));
+    const i = legOf(at);
+    looks = face = Math.sign(stands[i + 1] - stands[i]);
     parts.road.scrollTop = seen * room();
     play(false);
     last = 0;

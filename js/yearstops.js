@@ -154,9 +154,10 @@
       if (free(i) && (x.slack || kept.length < MOST)) kept.push({ ...x, i });
     }
     kept.sort((a, b) => a.i - b.i);
-    // spring and fall follow the farm's own frost, but the snow is off the ground by the first day of spring
+    // spring and fall follow the farm's own frost, but the snow is off the ground by the first day of spring; summer begins
+    // with June, when the houses are being picked
     const mid = (i, lo, hi) => Math.min(hi, Math.max(lo, i));
-    const turns = [0, mid(known ? at(frost.last) - 44 : 78, 60, 78), 171, mid(known ? at(frost.first) - 24 : 270, 245, 300), 334];
+    const turns = [0, mid(known ? at(frost.last) - 44 : 78, 60, 78), 151, mid(known ? at(frost.first) - 24 : 270, 245, 300), 334];
     return { year, days, hill, total, stops: kept, turns, date: model.date, index: at, day, week, model };
   }
   return { read, plain, plural, NEARBY, MOST, NEAR };

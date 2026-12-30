@@ -12,7 +12,7 @@
  *   LRFYearPaint.create(canvas)            -> null, or { draw(moment): false until its pictures are in, stride(land, tall), ask(name): fetch it ahead, lost() }
  *     moment { from, to, wash, x, face, step, go, t, dt, tall, rain, guest }
  *       from, to   the names of the lands, wash 0 to 1 between them
- *       x, face    where Scout stands and which way Scout looks, 1 to the right; step: how many steps so far; go: 0 stands, 1 walks
+ *       x, face    where Scout stands and which way Scout looks, 1 to the right, -1 to the left, between them while turning, never 0; step: how many steps so far; go: 0 stands, 1 walks
  *       tall, rain 1 on a window too narrow for the whole land, 0 on a wide one; how hard it rains, 0 to 1
  *       guest      { kind, k }: an osprey, a bass or a tuna, k 0 to 1 through its passage
  */
@@ -142,7 +142,7 @@
       vec2 g = (q - lamp.xy) / lamp.zw; c += exp(-dot(g, g) * 1.2) * glow * (.5 + .5 * sin(t * .8));
       return c;
     }
-    vec4 scout(vec2 p) { vec2 u = (p - box.xy) / box.zw; if (face < 0.) u.x = 1. - u.x; if (u.x < 0. || u.y < 0. || u.x > 1. || u.y > 1.) return vec4(0.); return texture2D(S, vec2(u.x, 1. - u.y) * sheet); }
+    vec4 scout(vec2 p) { vec2 u = (p - box.xy) / box.zw; u.x = .5 + (u.x - .5) / face; if (u.x < 0. || u.y < 0. || u.x > 1. || u.y > 1.) return vec4(0.); return texture2D(S, vec2(u.x, 1. - u.y) * sheet); }
     vec4 visitor(vec2 p) { vec2 z = p - guest.xy; z = vec2(z.x * turn.x + z.y * turn.y, z.y * turn.x - z.x * turn.y); z = z / guest.zw + .5; if (z.x < 0. || z.y < 0. || z.x > 1. || z.y > 1.) return vec4(0.); return texture2D(G, z); }
     void main() {
       vec2 q = (view.xy + v * view.zw) * Z, qB = (viewB.xy + v * viewB.zw) * Z; float wet = 0., on = 0.; vec3 c;
@@ -333,8 +333,8 @@
         const wide = mix(600, 420, narrow), lean = 0.10 * sin(k * TURN * 1.5);
         return { across: mix(-0.2, 1.2, k), y: 500 - 90 * sin(k * PI) + 26 * sin(k * TURN * 2), wide, high: wide * part * (1 + 0.05 * sin(k * TURN * 7)), lean, fade, line: 0 };
       }
-      // out in the bay, ahead of Scout on a wide window and over Scout's head on a narrow one; the tuna in front of the low sun
-      const [middle, line, rise, wide] = kind === 'bass' ? [max(1060, x - mix(640, 130, narrow)), 812, 190, 330] : [mix(1672, clamp(x + 130, 1540, 1800), narrow), 850, 200, 320];
+      // out in the bay, on the side of Scout that has more of it on a wide window, and over Scout's head on a narrow one; the tuna in front of the low sun
+      const [middle, line, rise, wide] = kind === 'bass' ? [mix(x < 1560 ? x + 600 : max(1000, x - 760), x - 130, narrow), 812, 190, 330] : [mix(1672, clamp(x + 130, 1540, 1800), narrow), 850, 200, 320];
       return { x: middle + wide * (k - 0.5) * 1.1, y: line + wide * 0.32 - sin(k * PI) * (rise + wide * 0.32), wide, high: wide * part, lean: mix(-0.75, 0.75, k), fade: 1, line };
     }
     function draw(m) {
