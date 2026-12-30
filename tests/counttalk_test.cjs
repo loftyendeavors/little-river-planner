@@ -54,6 +54,7 @@ const CASES = [
     2025 1/4 = 0.25 2025
     2025, full = 1 2025
     twenty, twenty twenty-five = #20 2025
+    twenty twenty-five three quarters = 0.75 2025
     fifty twenty twenty-five = #50 2025
     half, can’t tell = 0.5 no year`],
   ['a figure that can’t be put down is not rounded to one that can', at('row', 'red'), `
@@ -105,6 +106,9 @@ const CASES = [
     seventy = -
     Red Button, 25 = red #25
     Pink Button, 25 = pink 2025`],
+  ['the other supplier’s packet is another packet', at('year', 'start'), `
+    Mellow Star from Johnny’s, 25 = starj #25
+    Mellow Star from Territorial, 25 = start 2025`],
   ['a bare number is the packet where its size was asked', at('size', 'new'), `
     a thousand = of 1000
     2025 = of 2025
@@ -125,6 +129,10 @@ const CASES = [
     seventy-five = #75
     Cucumber Snack, none = two 0 full
     Red Button, none = red 0`],
+  ['none, said of the open packet or of them all', at('open', 'two'), `
+    empty = 0 all
+    both empty = -
+    none of them = -`],
   ['one of the two she asked between', at('which', '', { of: stars, by: 'supplier' }), `
     Johnny’s = starj
     the second one = start

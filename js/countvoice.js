@@ -110,6 +110,7 @@
     if (!on || !on.ctl || on.held || on.ctl.paused()) return;
     on.ctl.hears(!on.deaf);
     const { q } = on;
+    if (!q && rowOf(on.from) && !rowOf(on.from).counted) return askRow(rowOf(on.from));
     if (!q || q.page === 'end') return Page().list().counted === Page().list().rows.length ? end() : next(on.from);
     const keys = q.row ? [q.row.key] : (q.of || []).map(v => v.key);
     if (keys.some(key => !rowOf(key)) || (q.row && rowOf(q.row.key).counted && !on.named)) return next(on.from);
@@ -150,13 +151,15 @@
   }
   function count(h) {
     const { page, row, of } = on.q, has = v => h.rows.some(r => r.key === v.key), empty = h.full === 0 || h.level === 0;
-    if (h.fix && on.fresh && page !== 'back' && !begun() && !(page === 'full' && !h.named && (empty || h.full != null || h.all))) {
-      if (h.named || !empty) return fix(h);
-      tell(SAID.whose);                               // "no, none": the packet before, or the one she asks about
+    const unopened = page === 'full' && !h.named && (empty || h.full != null || h.all);   // it answers "unopened?"
+    const several = !(empty && !h.full && !h.level) && on.last?.row.packet?.packs > 1;   // and it could be of several packets before
+    if (h.fix && on.fresh && page !== 'back' && !begun() && !(unopened && !several)) {
+      if (h.named || !(empty || unopened)) return fix(h);
+      tell(SAID.whose);                               // "no, none", or "no, one full": the packet before, or the one she asks about
       return askAgain();
     }
     on.fresh = false;
-    const here = h.named && h.sure && row && has(row) && (page === 'year' || MIDWAY.includes(page));   // the packet she asks about, by its name
+    const here = h.named && h.sure && row && has(row) && (page === 'year' ? !says(h) : MIDWAY.includes(page));   // the packet she asks about, by its name
     if (h.named && !here) {
       const carried = page === 'maybe' || page === 'name' || (page === 'which' && h.rows.every(r => of.some(v => v.key === r.key)));
       return place(h.rows, T.joined(page, carried ? on.was : {}, h), h.sure);
@@ -168,6 +171,7 @@
       return askAgain();
     }
     if (page === 'year') return (h.year || h.noYear) && !says(h) ? saveYear(row, h) : miss();
+    if ((page === 'size' || page === 'seeds') && (h.near || h.heavy)) return miss();        // no picture stands for what a full one holds
     one(row, T.joined(page, on.was, h));
   }
   const says = s => ['level', 'full', 'all', 'number', 'grams', 'near', 'heavy'].some(k => s[k] != null);
@@ -193,13 +197,15 @@
       tell(SAID.differs);
       return next(on.from);
     }
-    if (SAID[got.ask]) {                              // it can't be taken as it was said
-      tell(SAID[got.ask]);
-      on.was = { ...(s.year ? { year: s.year } : {}), ...(s.noYear ? { noYear: true } : {}), ...(s.size ? { size: s.size } : {}) };
-      return ask({ page: got.ask === 'grams' ? 'seeds' : 'how', row });
+    if (SAID[got.ask] || got.ask === 'how') {         // it can't be taken as it was said
+      if (SAID[got.ask]) tell(SAID[got.ask]);
+      on.was = Object.fromEntries(['full', 'year', 'noYear', 'size'].filter(k => s[k] != null).map(k => [k, s[k]]));
+      return ask({ page: got.ask === 'grams' && s.full == null ? 'seeds' : howPage(row, s), row });
     }
     ask({ page: got.ask, row, quantity: got.quantity });
   }
+  /** Where the amount is asked once more. Of several packets "none" could be the open one or all of them, so the unopened ones are asked first, and kept. */
+  const howPage = (row, s) => (s.full != null ? 'open' : row.lot && row.packet.packs > 1 ? 'full' : 'how');
   function save(row, s, quantity) {
     const { year, size } = s, noYear = s.noYear && !row.year, name = on.named ? nameOf(row) : '';   // a year on record is not taken off by one that can't be read
     const { got: key } = changed(() => Page().save(row.key, { quantity, size, year, noYear }));
@@ -225,7 +231,10 @@
   }
   /** key: the change stands on the page, and only the browser couldn't keep it. It can be taken back as any other. */
   function failed(key) {
-    if (key) Object.assign(on, { was: {}, named: false, last: on.saves.at(-1), fresh: true, from: key, q: { page: 'row', row: viewOf(rowOf(key)) } });
+    if (key) {
+      Object.assign(on, { was: {}, named: false, last: on.saves.at(-1), fresh: true, from: key, q: { page: 'row', row: viewOf(rowOf(key)) } });
+      on.ctl.card(T.question(asking()));
+    }
     on.told.push(SAID.unsaved);
     say(() => on.ctl.wait());
   }
@@ -250,7 +259,8 @@
     const { page, row, fits, then } = on.q;
     if (page === 'maybe') return place(fits, on.was);
     if (page === 'far') return one(row, { ...on.was, sure: true });
-    if (!takeBack()) return;                          // "back": the last one was the wrong packet
+    const { amount } = on.last;                       // "back": the last one was the wrong packet, and its year may be a step of its own
+    if (!takeBack() || (amount && !takeBack())) return;
     tell(SAID.undone);
     place(then.rows, T.joined('row', {}, then), then.sure);
   }
@@ -259,7 +269,7 @@
     if (page === 'maybe' || page === 'which') return ask({ page: 'name' });
     if (page === 'far') {
       on.was = {};
-      return ask({ page: row.lot && row.packet.packs > 1 ? 'full' : 'how', row });
+      return ask({ page: howPage(row, on.was), row });
     }
     if (page === 'back') return place(then.rows, T.joined('row', {}, then), then.sure);
     if (page === 'end') return notNow();
@@ -270,7 +280,7 @@
   /** "No, half": the last packet once more, with what is said now in the place of what was wrong. */
   function fix(h) {
     const { last } = on;
-    if (h.named && !h.rows.some(v => v.key === last.key)) return ask({ page: 'back', last: last.name, then: h });
+    if (h.named && !h.rows.some(v => v.key === last.key)) return ask({ page: 'back', last: last.dated && !last.amount ? `the year of ${last.name}` : last.name, then: h });
     if (App.state.undo.at(-1) !== last.step) {        // something was pressed since: it is no longer the last one
       tell(SAID.later, 'Use Undo');
       return askAgain();
@@ -328,6 +338,7 @@
   const leave = () => on.ctl.close();
   /** "Not now", to the order sheet: the count goes on where one was only asked how it stands. */
   function notNow() {
+    on.fresh = false;                                 // how it stands was said between the last packet and what comes next
     const { counted, rows } = Page().list();
     if (on.stopped || counted === rows.length || rows.every(r => r.counted || on.skipped.has(r.key))) return leave();
     next(on.from);
@@ -365,7 +376,8 @@
     } else if (held) return;
     const { keys } = changed(() => {});
     if (paused) {
-      if (keys.length) Object.assign(on, { was: {}, named: false, fresh: false });   // a "no" after she goes on is about nothing pressed meanwhile
+      if (keys.length) on.fresh = false;              // a "no" after she goes on is about nothing pressed meanwhile
+      if (keys.includes(on.q?.row?.key)) Object.assign(on, { was: {}, named: false, from: on.q.row.key, q: null });
       return;
     }
     if (on.q?.page === 'size' && !keys.length && Page().size(on.q.row.key)) return turn();
@@ -374,7 +386,7 @@
     if (!keys.length || keys.length > MANY) return back || (on.q?.row && !rowOf(on.q.row.key)) ? turn() : undefined;
     Object.assign(on, { was: {}, named: false, fresh: false, misses: 0, quiet: 0 });
     const r = keys.map(rowOf).find(x => !x.counted);
-    if (r) return askRow(r, true);
+    if (r) return askRow(r);                          // by its name: it may have been counted on another phone
     on.from = keys.at(-1);
     next(on.from);
   }

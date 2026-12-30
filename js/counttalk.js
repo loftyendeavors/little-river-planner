@@ -81,7 +81,7 @@
           const year = n === 19 || n === 20;
           n = n * 100 + next[0];
           k += next[1];
-          if (year && two(i + k)) return '';                    // "twenty twenty twenty five" is 20 of 2025, or 25 of 2020
+          if (year && two(i + k) && !/^(?:quarters?|fourths?|half)$/.test(w[i + k + 1] || '')) return '';      // "twenty twenty twenty five" is 20 of 2025, or 25 of 2020
         } else if (n === 20 && /^(?:oh|o)$/.test(w[i + k] || '') && two(i + k + 1)?.[0] < 10) {
           n = 2000 + two(i + k + 1)[0];
           k += 2;
@@ -193,8 +193,8 @@
     ['left', /^(\d{1,2}) and (?:an? )?(three quarters|half|quarter)\b(?: (?:packets?|full|left))*/, m => ({ full: Number(m[1]), level: LEVEL[m[2]] })],
     ['left', /^(\d{1,2}) (?:(?:is|are) )?(?:full|unopened|sealed|whole|new)(?: (?:1|ones?|packets?))?|^(\d{1,2}) packets?(?: (?:full|unopened|left))?/, m => ({ full: Number(m[1] ?? m[2]) })],
     ['left', new RegExp(`^(?:about )?(?:a )?(three quarters?|three fourths?|half|one half|quarter|one quarter|a? ?fourth)\\b${LEFT}`), m => ({ level: LEVEL[m[1].trim()] })],
-    ['left', new RegExp(`^(?:none left|nothing left|nothing|(?:all |both )?empty|all gone|gone|used up|all used|finished|its out|ran out|run out)\\b`), () => ({ level: 0, all: true })],
-    ['left', /^none\b(?: (?:of it|of them|unopened|at all))?/, m => ({ level: 0, ...(/ (?:of it|of them|at all)$/.test(m[0]) ? { all: true } : {}) })],
+    ['left', new RegExp(`^(?:none left|nothing left|nothing|(?:all |both )?empty|all gone|gone|used up|all used|finished|its out|ran out|run out)\\b`), m => ({ level: 0, all: true, ...(/^(?:all|both) empty/.test(m[0]) ? { them: true } : {}) })],
+    ['left', /^none\b(?: (?:of it|of them|unopened|at all))?/, m => ({ level: 0, ...(/ (?:of it|of them|at all)$/.test(m[0]) ? { all: true } : {}), ...(/ of them$/.test(m[0]) ? { them: true } : {}) })],
     ['left', /^(?:a |the |still )?(?:completely |totally )?(?:full|unopened|sealed|never opened|not opened|whole|brand new)\b(?: (?:1|one|packet))?/, () => ({ level: 1 })],
     ['size', /^(?:its )?(?:a )?(?:full )?(?:packets?|pack) (?:of|is|holds|has) (\d+)\b(?: seeds?)?/, m => ({ size: Number(m[1]) })],
     ['size', /^(\d+) (?:seeds? )?(?:in|to|per) (?:a|the|each) (?:full |whole )?(?:packet|pack|one|1)\b/, m => ({ size: Number(m[1]) })],
@@ -292,7 +292,9 @@
    */
   function tidy(got, q, other) {
     const s = { ...got }, page = other ? '' : q.page, alone = s.level == null && s.full == null && !s.all, bare = s.number != null && !s.seeds && alone;
+    if (page === 'open' && s.them) return null;       // the open one, or every one of them
     delete s.left;
+    delete s.them;
     if (typeof s.year !== 'number') delete s.year;
     if (typeof s.size !== 'number') delete s.size;
     if (s.year != null && (page === 'size' && alone && s.grams == null ? s.number == null && s.size == null : !onPacket(s.year, q.planYear))) {
@@ -379,9 +381,8 @@
       return rows.length && (q.page === 'which' || s.crop) ? { do: 'count', rows, sure: true, named: true, ...s } : null;
     }
     if (best) {
-      const all = q.rows.filter(r => best.hit.of.some(x => x.name === r.name && x.crop === r.crop)), s = tidy(best.rest, q, !q.row || !all.some(r => r.key === q.row.key));
+      const all = q.rows.filter(r => best.hit.of.some(x => x.name === r.name && x.crop === r.crop)), rows = narrowed(all, best.rest), s = tidy(best.rest, q, !q.row || !rows.some(r => r.key === q.row.key));
       if (!s) return null;
-      const rows = narrowed(all, s);
       return rows.length ? { do: 'count', rows, sure: best.hit.sure, named: true, ...s } : null;
     }
     // the amount is clear and stands after the name: only the name is asked again
@@ -503,7 +504,7 @@
   const SAID = {
     miss: 'Sorry, I didn’t get that.', wait: 'I’ll wait. Press me to talk.', time: 'Take your time. Press me to talk.', deaf: 'I can’t hear you here. Press the pictures, and I’ll keep up.',
     undone: 'Taken back.', nothing: 'There’s nothing to take back yet.', later: 'That’s no longer the last change. Use Undo.', stop: 'We’ll stop there.', hand: 'Find that one by hand, and go on with the next.',
-    none: 'Say none if it’s empty, or skip.', whose: 'If one of them is empty, say its name.', near: 'The nearest quarter will do.', heavy: 'I can only take a weight in grams.', weight: 'I don’t know what a full one weighs.',
+    none: 'Say none if it’s empty, or skip.', whose: 'If that’s the last packet, say its name.', near: 'The nearest quarter will do.', heavy: 'I can only take a weight in grams.', weight: 'I don’t know what a full one weighs.',
     grams: 'That one is kept in grams.', differs: 'The one on the list is another size. Find that one by hand.', order: 'The green key opens it.', unsaved: 'I couldn’t save that. Check the page.', okay: 'Okay.', all: 'That’s all of them.'
   };
   const LINES = {
