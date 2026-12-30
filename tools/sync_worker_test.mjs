@@ -1207,6 +1207,10 @@ for (const wildcard of [true, false, 'throws']) {
     siblingOwnerBody.chefOrigin === 'https://lrf-chef-link.test-account.workers.dev' && !Object.hasOwn(siblingMeadowBody, 'chefOrigin'),
     { ownerState: ownerState.chefOrigin, meadowHas: Object.hasOwn(meadowState, 'chefOrigin'), siblingOwner: siblingOwnerBody.chefOrigin, siblingMeadowHas: Object.hasOwn(siblingMeadowBody, 'chefOrigin') });
 
+  const rootState = async OWN_FARM_SAVES_ITSELF => (await worker.fetch(new Request('https://sync.example/state', { headers: { origin: SITE, authorization: 'Bearer ' + ownerTok } }), { ...isoSite.env, OWN_FARM_SAVES_ITSELF })).json();
+  const levels = [ownerState.itself, meadowState.itself, (await rootState('0')).itself, (await rootState('')).itself, (await rootState('1')).itself];
+  check('a farm at its own address saves itself; the one at the root only where its setting is "1"', JSON.stringify(levels) === '[0,1,0,0,1]', levels);
+
   const carrotPlan = {
     settings: { farm: 'Test farm', year: 2027 },
     customers: [{ id: 'hb', name: 'Harbor Bistro', share: 40 }],

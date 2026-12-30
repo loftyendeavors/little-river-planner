@@ -1439,7 +1439,7 @@ window.LRFRiverActions = (() => {
       (A.windowState() ||
         A.state.unreadable ||
         !A.state.ready ||
-        A.joined()?.rows?.some(row => !row.used) ||
+        (!A.syncInfo()?.itself && A.joined()?.rows?.some(row => !row.used)) ||
         A.joined()?.twice ||
         A.syncInfo()?.status === 'conflict')
     )

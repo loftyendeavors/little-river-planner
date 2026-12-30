@@ -919,11 +919,11 @@
       try { await loadAttic(); if (!state.extras && shared.store.backend !== 'memory') await shared.store.loadBlob('attic-new'); await loadExtras(); } catch (error) { return { ok: false, why: `The records kept beside the plan could not be read (${(error && error.message) || 'the browser refused'}), so nothing was joined.` }; }
       const loads = shared.planLoads, loaded = () => (shared.planLoads !== loads ? { ok: false, why: 'A whole plan was loaded here while the two were being joined. Whole plans are not joined.' } : null);
       for (let turn = 0; turn < 4; turn++) {
-        if (loaded()) return loaded();   // the plan open now does not come from the plan the two devices shared
+        if (loaded()) return { ...loaded(), apart: true };   // the plan open now does not come from the plan the two devices shared
         const plan = state.plan, made = await planText(plan);
         if (state.plan !== plan) continue;   // changed while its text was made: join the plan as it stands now
         const r = Merge.joinTexts(startText, made.text, theirsText, { order: SL.DONE_ORDER });
-        if (!r.ok) return { ok: false, why: r.why };
+        if (!r.ok) return { ok: false, apart: true, why: r.why };
         // the cloud's plan says nothing the plan here does not (it was sent again as it was, or with only its sender's own notes changed): there is nothing to take in
         if (r.same && !r.taken.any) return { ok: true, same: true, key: contentKey(plan), taken: r.taken, report: r.report, twice: 0 };
         let core, attic;
@@ -934,7 +934,9 @@
           for (const key of Object.keys(mine)) if (!OWN_KEYS.includes(key)) note[key] = mine[key];   // what this device notes for itself stays its own
           for (const key of OWN_KEYS) if (own[key] != null) note[key] = own[key];
           attic = split.attic; core = tidy({ ...split.core, lrfNext: note });
-        } catch (error) { return { ok: false, why: `The joined plan could not be opened (${(error && error.message) || 'unreadable'}).` }; }
+        } catch (error) { return { ok: false, apart: true, why: `The joined plan could not be opened (${(error && error.message) || 'unreadable'}).` }; }
+        // The first join of a device that was never asked: its plan is kept by name too, and goes to the cloud. Found again by its content when this is tried again.
+        if (o.first && !wholeOf(await snapshot(`Before joining plans from two devices, ${day(new Date())}`, { why: 'first-join:' + contentKey(plan), quiet: true, plan }))) return { ok: false, why: 'The plan here could not be kept first (this browser gives the page no room for earlier versions), so nothing was taken in.' };
         const before = await snapshot(`Before taking in changes from ${o.from || 'another device'}`, { auto: true, join: true, plan });
         if (!before) return { ok: false, why: 'The plan here could not be kept first (this browser gives the page no room for earlier versions), so nothing was taken in.' };
         if (state.plan !== plan) continue;
@@ -963,7 +965,7 @@
         try { await shared.store.saveNow(core); }
         catch (error) { shared.store.save(state.plan); if (!(await putBack())) return lost; return { ok: false, stop: true, why: `The joined plan could not be saved in this browser (${(error && error.message) || 'the browser refused'}), so nothing was taken in.` }; }
         if (state.plan !== plan) { shared.store.save(state.plan); if (!(await putBack())) return lost; continue; }   // changed during the save: what is stored follows the plan open here, and the two are joined again
-        if (loaded() || !idle()) { shared.store.save(state.plan); if (!(await putBack())) return lost; return loaded() || { ok: false, later: true, why: '' }; }   // asked once more before the plan is swapped: nothing is open over a record that is about to change
+        if (loaded() || !idle()) { shared.store.save(state.plan); if (!(await putBack())) return lost; return (loaded() && { ...loaded(), apart: true }) || { ok: false, later: true, why: '' }; }   // asked once more before the plan is swapped: nothing is open over a record that is about to change
         const twiceBefore = bookedTwice(state.engine);
         state.plan = core; if (newAttic) { state.attic = attic; state.extras = since || emptyExtras(); }
         state.redo.length = 0; state.last = null;
@@ -976,9 +978,16 @@
         folderSoon();
         emit('plan');
         if (selGone) emit('sel');
-        return { ok: true, same: r.same, key: contentKey(core), taken: r.taken, report: r.report, twice: Math.max(0, bookedTwice(state.engine) - twiceBefore) };
+        return { ok: true, same: r.same, key: contentKey(core), taken: r.taken, report: r.report, kept: !!o.first, twice: Math.max(0, bookedTwice(state.engine) - twiceBefore) };
       }
       return { ok: false, why: 'The plan here kept changing while the two were being joined. It is tried again at the next look.' };
+    }
+    /** A version of the whole plan, or null: one kept while the records beside the plan were out of reach lacks them. */
+    const wholeOf = record => (record && !isPartialKey(record.key) ? record : null);
+    /** The plan open here, kept whole as a version named for this device, because it can't be joined with the cloud's. @returns its name, or null. */
+    async function setAside() {
+      const plan = state.plan, record = wholeOf(await snapshot(`${syncInfo().label || 'This device'}, not joined, ${day(new Date())}`, { why: 'aside:' + contentKey(plan), quiet: true, plan }));
+      return record && record.name;
     }
     const WORDS = { seedInventory: 'seed on hand', assumptions: 'the assumptions', beds: 'the layout', gardens: 'the layout', map: 'the layout', containers: 'the layout', varieties: 'the crop library', crops: 'the crop library', cropUnits: 'the crop library',
       nursery: 'the nursery', liveTrayPlans: 'tray demand', settings: 'the farm’s settings', customers: 'customers', planningPreferences: 'planning settings', 'own.waiting': 'what waits to be placed', 'own.runs': 'successions', 'own.supplies': 'supplies', 'own.waterFeed': 'water and feed', 'own.harvestEntries': 'harvest records', 'own.houses': 'greenhouse equipment', 'own.sales': 'sales', 'own.saleItems': 'the items sold', 'own.buyerDemand': 'buyer demand', 'own.crew': 'what the crew sent', 'own.kitchenAnswers': 'answers to kitchens' };
@@ -1017,7 +1026,7 @@
         const what = top === 'plantings' ? plantingName(id) : WORDS[top] || 'the plan';
         const key = JSON.stringify([x.kind, path, x.what]);
         if (keep.has(key)) continue; keep.add(key);
-        const pick = top === 'own.harvestEntries' && harvestSaid(x);
+        const pick = top === 'own.harvestEntries' && harvestSaid(x), said = rows.length;
         if (pick) rows.push(pick);
         else if (x.kind === 'same-box') rows.push({ what, where: path.slice(top === 'plantings' ? 2 : 1).filter(s => !String(s).startsWith('#')).join(' · ') || 'the whole record', theirs: short(x.theirs), mine: short(x.mine), item: usable(x) ? x : null });
         else if (x.kind === 'move-not-applied') {
@@ -1042,8 +1051,65 @@
             : 'Recorded on both devices with the same amounts: counted once. If they were two pickings, record the second again.' });
         }
         else if (x.kind === 'sowing-of-removed-planting') rows.push({ what: 'seed on hand', where: 'a sowing', note: 'A planting was sown on one device and then taken out there, and kept on the other: its seed stays used. If both devices recorded that one sowing, count the lot by hand.' });
+        // what tells this row from another, and for a value, what stands in the plan now
+        if (rows.length > said) Object.assign(rows[said], { key }, x.kind === 'same-box' ? { path, keys: x.keys, stands: plain(valueAt(path, x.keys)) } : null);
       }
       return rows;
+    }
+    const plain = v => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
+    /** What the plan open here has at a report's `path`: '#id' finds a record of a list; `keys` are keys of the last record, read together. */
+    function valueAt(path, keys) {
+      const own = path[0] === 'lrfNextKeep', way = own ? path.slice(2) : path;
+      let node = own ? state.plan.lrfNext : state.plan;
+      for (const seg of keys ? way.slice(0, -1) : way) {
+        if (node == null) return undefined;
+        node = Array.isArray(node) ? node.find(x => x && String(x.id) === String(seg).slice(1)) : node[seg];
+      }
+      return keys && node ? Object.fromEntries(keys.filter(k => node[k] !== undefined).map(k => [k, node[k]])) : node;
+    }
+    // On a farm that saves itself, what two devices said differently waits in Loose ends for as long as it takes. It is kept in this browser and not in
+    // the plan: the values set aside are this device's.
+    const APART = 'lrf-next:apart', APART_MOST = 200;
+    const savesItself = () => !!syncInfo().itself;
+    /** A row as the plan stands now: open, or put back; null once the thing has been changed since, when neither value is the question any more. */
+    function rowNow(r) {
+      if (!r.path) return r;
+      const now = plain(valueAt(r.path, r.keys)), same = root.LRFMerge.same;
+      if (same(now, r.stands)) return r;
+      return r.item && same(now, plain(r.item.mine)) ? { ...r, item: null, used: true } : null;
+    }
+    /** What was last taken in, with the rows not settled yet; null when nothing was. */
+    function joined() {
+      const j = state.joined;
+      return j && savesItself() ? { ...j, rows: j.rows.map(rowNow).filter(Boolean) } : j || null;
+    }
+    function keepApart() {
+      if (elsewhere() || !savesItself()) return;
+      const rows = joined().rows.filter(r => !r.used);
+      try {
+        if (rows.length) root.localStorage.setItem(APART, JSON.stringify({ url: syncInfo().url, rows }));
+        else root.localStorage.removeItem(APART);
+      } catch (_) { /* told while the page is open; the plan from before each join is under Earlier versions */ }
+    }
+    function readApart() {
+      try {
+        const kept = JSON.parse(root.localStorage.getItem(APART) || 'null');
+        if (!kept || kept.url !== syncInfo().url || !kept.rows.length) return;
+        state.joined = { from: kept.rows[0].from, at: kept.rows[0].at, line: '', rows: kept.rows, twice: 0 };
+        emit('joined');
+      } catch (_) { /* none that can be read */ }
+    }
+    /** The rows of one taking-in, over those still open from before it: the newest first, and one row a thing. */
+    function addApart(fresh, note) {
+      const rows = fresh.map(r => ({ ...r, from: note.from, at: note.at })), had = savesItself() && state.joined ? joined().rows.filter(r => !r.used && !rows.some(x => x.key === r.key)) : [];
+      state.joined = { ...note, rows: [...rows, ...had].slice(0, APART_MOST) };
+      keepApart();
+      emit('joined');
+    }
+    function doneJoined() {
+      state.joined = null;
+      if (!elsewhere()) try { root.localStorage.removeItem(APART); } catch (_) { /* nothing was kept */ }
+      emit('joined');
     }
     /** Can this device's value be put back by one change? A box, or keys read together, of a planting, a bed, a garden, a variety, a crop, the assumptions, the settings or the nursery. */
     function usable(x) {
@@ -1071,16 +1137,22 @@
         else ops = [{ kind: top === 'assumptions' ? 'assume' : top, before: state.plan[top], after }];
       } catch (error) { return refuse(error.message); }
       const done = commit('Used this device’s value', ops);
-      if (done && state.joined) { state.joined = { ...state.joined, rows: state.joined.rows.map(r => (r.item === x ? { ...r, item: null, used: true } : r)) }; emit('joined'); }
+      if (done && savesItself()) emit('joined');   // told by what the plan says now, so an Undo opens the row again
+      else if (done && state.joined) { state.joined = { ...state.joined, rows: state.joined.rows.map(r => (r.item === x ? { ...r, item: null, used: true } : r)) }; emit('joined'); }
       return done;
     }
     /** js/sync.js says changes were taken in: said once in a toast, and kept for the Cloud sync window while anything in it could not be kept as left. */
     function sayTaken(info) {
       const who = info.from || 'another device', line = takenLine(info.taken), rows = differed(info.report), twice = info.twice || 0;
-      state.joined = { from: who, at: Date.now(), line, rows, twice };
-      const tail = `${rows.length ? ` ${UI.num(rows.length)} thing${rows.length === 1 ? ' was' : 's were'} changed on both devices: see what differed.` : ''}${twice ? ` ${UI.num(twice)} more to settle: ground is booked twice.` : ''}`;
+      addApart(rows, { from: who, at: Date.now(), line, twice });
+      const tail = `${rows.length ? ` ${UI.num(rows.length)} thing${rows.length === 1 ? ' was' : 's were'} changed on both devices: see ${savesItself() ? 'Loose ends' : 'what differed'}.` : ''}${twice ? ` ${UI.num(twice)} more to settle: ground is booked twice.` : ''}`;
       if (line || rows.length || twice) toast(`Taken in from ${who}${line ? `: ${line}` : ''}.${tail}`);
-      emit('joined');
+    }
+    /** js/sync.js says the plan here could not be joined: the cloud's is open, and this device's is kept as a version of that name. */
+    function sayAside(info) {
+      const who = info.from || 'another device';
+      addApart([{ key: 'aside:' + info.name, what: 'This device’s whole plan', where: 'kept as an earlier version', note: `The two could not be joined, so the plan from ${who} is open. This device’s own is “${info.name}”.`, version: true }], { from: who, at: Date.now(), line: '', twice: 0 });
+      toast(`The plan from ${who} is open here. This device’s changes could not be joined with it, so they are kept as an earlier version: see Loose ends.`);
     }
     /** Whether the plan open here is as far on as it can be known to be: with a cloud, once it has been looked at since the week began, or can't be; not while the plan folder holds another. */
     function upToDate() {
@@ -1135,7 +1207,7 @@
       if (!Sync || sync || (root.LRFPutAway && root.LRFPutAway.on)) return;   // a practice copy is never synced (js/putaway.js)
       let lastJoin = null;
       sync = Sync.create({
-        idle, join: async (start, theirs, o) => { lastJoin = await joinPlans(start, theirs, o); return lastJoin; }, taken: info => sayTaken({ ...info, twice: lastJoin && lastJoin.twice }),
+        idle, join: async (start, theirs, o) => { lastJoin = await joinPlans(start, theirs, o); return lastJoin; }, taken: info => sayTaken({ ...info, twice: lastJoin && lastJoin.twice }), aside: setAside, asided: sayAside,
         mode: () => (state.unreadable || elsewhere() ? 'held' : isSample() ? 'sample' : 'plan'),   // a window that only shows the plan sends and opens nothing by itself
         stored: () => (shared.store.backend === 'device' ? { n: shared.store.count, ok: !shared.store.pending } : null), readOnly: () => !!elsewhere(),
         key: () => contentKey(), keyBefore: () => contentKey(state.plan, true),
@@ -1153,6 +1225,7 @@
         farmday: root.LRFFarmDay
       });
       sync.on(info => { if (statusNow) showStatus(statusNow); emit('sync'); if (info.status === 'in-step') flushSnapshots(); });
+      readApart();
       // the photos are counted into what is sent: wait until the ones kept here have been read
       Promise.resolve(photosReady).catch(() => {}).then(() => sync.start());
     }
@@ -1324,6 +1397,8 @@
       downloadSnapshot,
       bookedTwice,
       useMine,
+      joined,
+      doneJoined,
       startSync,
       syncInfo,
       roomNote,

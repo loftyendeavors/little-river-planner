@@ -26,7 +26,7 @@ Scout's AI and voice also need a Workers AI binding named `RIVER_AI`, and Scout'
 
 **This farm's own service** is put up from `main` through Cloudflare's connection to this repository, with the settings in `lrf-plan-sync.wrangler.jsonc`.
 
-**A space for another grower (optional).** Add a secret named `SYNC_FARMS`: a JSON object of short names (lowercase letters, digits and `-`, 2 to 32 characters) and their passphrases, such as `{"friend-farm":"a-separate-passphrase"}`. That grower uses the address `https://<your-worker>/f/friend-farm` and their own passphrase. Their plan, photos, snapshots and sign-ins are kept apart, under `farms/friend-farm/` in the bucket.
+**A space for another grower (optional).** Add a secret named `SYNC_FARMS`: a JSON object of short names (lowercase letters, digits and `-`, 2 to 32 characters) and their passphrases, such as `{"friend-farm":"a-separate-passphrase"}`. That grower uses the address `https://<your-worker>/f/friend-farm` and their own passphrase. Their plan, photos, snapshots and sign-ins are kept apart, under `farms/friend-farm/` in the bucket. Their devices join their changes by themselves. The farm at the Worker's own address does so once the variable `OWN_FARM_SAVES_ITSELF` is `1`; until then each device asks, or follows its own setting.
 
 ## Order import: secrets and deployment
 

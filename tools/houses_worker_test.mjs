@@ -192,6 +192,7 @@ const set = JSON.parse(file.replace(/^\s*\/\/.*$/gm, ''));
 check('the deploy file keeps the plan\'s bucket, the greenhouse link that only reads and the one that takes a change, and the minute\'s read',
   set.name === 'lrf-plan-sync' && set.main === 'lrf-plan-sync.js' && JSON.stringify(set.r2_buckets) === '[{"binding":"PLAN","bucket_name":"lrf-plan"}]'
   && JSON.stringify(set.services) === '[{"binding":"ORDERS","service":"lrf-orders"},{"binding":"MESSAGES","service":"lrf-messages"},{"binding":"HOUSES","service":"houses-headgrower","entrypoint":"PlannerReads"},{"binding":"HOUSES_SEND","service":"houses-headgrower","entrypoint":"PlannerChanges"}]' && JSON.stringify(set.triggers) === '{"crons":["* * * * *"]}', set);
-check('and declares no variable, so a deploy changes none set in the dashboard', set.keep_vars === true && !('vars' in set), set);
+check('and declares the one variable that is not set in the dashboard, so a deploy changes none that is: the farm at the root asks before anything is joined',
+  set.keep_vars === true && JSON.stringify(set.vars) === '{"OWN_FARM_SAVES_ITSELF":"0"}', set);
 check('and keeps traces off: a trace would record the Hydrawise key, which goes in an address', set.observability.traces.enabled === false, set.observability);
 finished = true;
