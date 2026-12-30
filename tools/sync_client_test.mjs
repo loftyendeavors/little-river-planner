@@ -1194,7 +1194,8 @@ for (const joins of [false, true]) {
   await ja.sync.run('change'); was = puts();
   ja.busy = true; ja.told = ja.book = 'Bed 4'; await ja.sync.run('poll');
   check('nor one that nobody asked for while the page is in use', puts() === was, puts() - was);
-  ja.busy = false; const next = await ja.sync.farmday.turnOn();
+  ja.busy = false; await ja.sync.run('poll'); was = puts();
+  const next = await ja.sync.farmday.turnOn();
   check('a new key takes the place of the one before, and a page goes with it', next.key !== got.key && puts() === was + 1, puts() - was);
   await ja.sync.farmday.turnOff(); was = puts(); plus(ja, 'after-it'); i = await ja.sync.run('change');
   check('turned off, the page is gone, none is sent, and nothing of it is left noted', i.day === false && puts() === was && !wj.store.get('farmday/record') && !noteOf(ja).daySent, [i.day, puts() - was]);
