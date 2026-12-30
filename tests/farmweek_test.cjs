@@ -1971,6 +1971,31 @@ const hourly = (day, { wet = 0.1, fell, passed, rainToday = 0, hour = 6 } = {}) 
   return { madeAt: new Date(from).toISOString(), cols: ['t', 'tempF', 'dewF', 'skyPct', 'popPct', 'rainIn'], hours, ...(fell ? { fell } : {}), ...(passed ? { passed } : {}) };
 };
 const hourlyOpts = (weather, day) => ({ ...onDay(null), ...FW.weekOpts(bare, day, { climate: null, weather, earlierDays: [], now: Date.parse(weather.madeAt) + 1800000 }) });
+t('the hourly forecast holds later vents through the day it is read on, whose first hours it no longer has (#1375)', () => {
+  const walked = [JUN28, '2027-06-21'].reduce((b, d) => here(HA, d).reduce((acc, o) => K.plant(acc, HA, d, {
+    plantingId: o.plantingId, varietyId: o.varietyId, headScale: F.moveCropOf(bare, o) === 'tomato' ? 1 : 0, at: at(d) }), b), { zones: {} });
+  const eng = engOf(walked);
+  /** The week's highest is 80° but for one afternoon, at 2 pm. */
+  const way = (hot, day, hour = 8) => {
+    const weather = hourly(day, { hour });
+    if (hot) weather.hours.find(r => Date.parse(r[0]) === farmHour(hot, 14))[1] = 91;
+    const opts = FW.weekOpts(eng, day, { climate: null, weather, earlierDays: [], now: Date.parse(weather.madeAt) + 1800000 });
+    return FW.farmWeek(eng, day, opts).weeks[HA].move.ways.find(w => w.id === 'days').ruledOut;
+  };
+  assert.deepStrictEqual([way(null, JUN28), way('2027-07-03', JUN28), way(JUN28, JUN28)], ['', '91° is forecast on Saturday.', '91° is forecast today.']);
+  assert.strictEqual(way('2027-07-05', '2027-07-01'), '', 'Thursday’s forecast reaches past the next walk, which judges its own days');
+});
+t('a house given its move keeps it when the heat that ruled out later vents has passed; a week not yet answered offers them again (#1375)', () => {
+  const WED = '2027-06-30';
+  const book = [JUN28, '2027-06-21'].reduce((b, d) => here(HA, d).reduce((acc, o) => K.plant(acc, HA, d, {
+    plantingId: o.plantingId, varietyId: o.varietyId, headScale: F.moveCropOf(bare, o) === 'tomato' ? 1 : 0, at: at(d) }), b), { zones: {} });
+  const days = (from, high) => ({ forecast: { days: W26.filter(d => d >= from).map(date => ({ date, light: 'mixed', highF: date === W26[1] ? high : 79 })) } });
+  const firstOf = (b, d, high) => FW.farmWeek(engOf(b), d, days(d, high)).weeks[HA];
+  const monday = firstOf(book, JUN28, 91);
+  assert.strictEqual(monday.move.first.id, 'drier');
+  const given = A.intendWeek(book, HA, JUN28, { ...monday, at: at(JUN28, '14:00') });
+  assert.deepStrictEqual([firstOf(given, WED).move.first.id, firstOf(book, WED).move.first.id], ['drier', 'days']);
+});
 t('rain in the hourly forecast sizes an outside zone’s week and says so; when Thursday ends with none, Friday asks once for every zone that counted on it (#1429)', () => {
   const mondays = hourlyOpts(hourly(JUN28), JUN28), dry = hourlyOpts(hourly(JUN28, { wet: 0 }), JUN28);
   assert.strictEqual(mondays.forecast.days.find(d => d.date === W26[3]).rainIn, 0.6);

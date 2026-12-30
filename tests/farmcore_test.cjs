@@ -1753,7 +1753,7 @@ t('what a kept move did: the next walk judges a quick one and the second a slow 
   assert.deepStrictEqual(judge('more', [['2027-06-07', 1], ['2027-06-14', 1], [JUN21, 1]]), [false, true]);
   assert.deepStrictEqual(judge('days', [['2027-06-07', 1], ['2027-06-14', 1]], { now: [] }), [false, false], 'those plants are gone');
 });
-t('houseMove and weekPlan never use outdoor forecast highF/high/days to rule out climate ways; only houseAir sets the house high', () => {
+t('an outdoor forecast never stands for the house\'s own high: a figure with no day rules nothing out, and sooner vents are never held for heat', () => {
   const prevBull = walkFor(eng, A, JUN21, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
   const currBull = walkFor(eng, A, JUN28, { tomato: { headScale: 1 }, cherry: { headScale: 0 } });
 
@@ -1787,7 +1787,7 @@ t('houseMove and weekPlan never use outdoor forecast highF/high/days to rule out
   assert.ok(!mHighOnly.rests.includes('houseAir'));
   assert.ok(!mHighOnly.rests.includes('forecast'));
 
-  // Outdoor forecast.days keeps brightDay for Drier beds lands.days, but its daily highF never fires hotHouseReason
+  // Heat forecast by day holds later vents by its own reason, and is never said of the house
   const hotDaysForecast = {
     days: [
       { date: JUN28, light: 'mixed', highF: 90 },
@@ -1802,8 +1802,8 @@ t('houseMove and weekPlan never use outdoor forecast highF/high/days to rule out
     checkins: [prevBull],
     forecast: hotDaysForecast
   });
-  assert.strictEqual(mDaysOnly.ways[0].ruledOut, '');
-  assert.strictEqual(mDaysOnly.first.id, 'days');
+  assert.strictEqual(mDaysOnly.ways[0].ruledOut, '92° is forecast on Thursday.');
+  assert.strictEqual(mDaysOnly.first.id, 'drier');
   assert.deepStrictEqual(mDaysOnly.ways.find(w => w.id === 'drier').lands.days, [JUL01]);
   assert.ok(mDaysOnly.rests.includes('forecast'));
   assert.ok(!mDaysOnly.rests.includes('houseAir'));
@@ -1817,7 +1817,7 @@ t('houseMove and weekPlan never use outdoor forecast highF/high/days to rule out
     date: JUN28,
     checkin: currLean,
     checkins: [prevLean],
-    forecast: { sun: 0.8, highF: 90 }
+    forecast: { sun: 0.8, highF: 90, days: [{ date: JUL01, light: 'bright', highF: 92 }] }
   });
   assert.ok(mBrightHotOutdoor.ways.find(w => w.id === 'cooler').ruledOut.length > 0);
   assert.strictEqual(mBrightHotOutdoor.ways.find(w => w.id === 'close').ruledOut, '');
@@ -1832,7 +1832,7 @@ t('houseMove and weekPlan never use outdoor forecast highF/high/days to rule out
   });
   assert.strictEqual(mDullHotOutdoor.first.id, 'cooler');
 
-  // Lean cucumber: outdoor forecast highF never rules out Warmer days (wide)
+  // Lean cucumber: a high with no day to it never rules out Warmer days (wide)
   const mCukeOutdoor = F.houseMove({
     engine: eng,
     gardenId: B,
@@ -1859,6 +1859,45 @@ t('houseMove and weekPlan never use outdoor forecast highF/high/days to rule out
     assert.ok(mHouseHot.rests.includes('houseAir'));
     assert.ok(mHouseHot.rests.includes('forecast'));
   }
+});
+
+/* A house is never cooler by day than the air outside, so vents that open later cannot steer it while the days ahead reach its limit. */
+const tomatoWalks = (look, dates) => dates.map(d => walkFor(eng, A, d, { tomato: { headScale: look, headMm: look > 0 ? 13 : undefined }, cherry: { headScale: 0 } }));
+const heatMove = (highs, more = {}) => {
+  const [last, now] = tomatoWalks(1, [JUN21, JUN28]);
+  return F.houseMove({ engine: eng, gardenId: A, date: JUN28, checkin: now, checkins: [last], houseAir: { highF: 82 },
+    ...(highs ? { forecast: { sun: 0.5, days: Object.entries(highs).map(([date, highF]) => ({ date, light: 'mixed', highF })) } } : {}), ...more });
+};
+const laterVents = m => [m.first.id, m.ways.find(w => w.id === 'days').ruledOut];
+t('later vents wait while the days ahead are forecast to reach the house’s limit, and the reason names the hottest day (#1375)', () => {
+  assert.deepStrictEqual(laterVents(heatMove({ '2027-06-29': 86, '2027-07-03': 91 })), ['drier', '91° is forecast on Saturday.']);
+  assert.deepStrictEqual(laterVents(heatMove({ '2027-06-29': 74, '2027-07-03': 79 })), ['days', '']);
+  assert.deepStrictEqual(laterVents(heatMove(null)), ['days', '']);
+  assert.deepStrictEqual(laterVents(heatMove({ [JUN28]: 85 })), ['drier', '85° is forecast today.'], 'the limit itself counts, and so does today');
+  assert.ok(heatMove({ '2027-07-03': 91 }).rests.includes('forecast'));
+});
+t('only the heat still ahead of the next Monday walk holds later vents (#1375)', () => {
+  assert.deepStrictEqual(laterVents(heatMove({ '2027-07-04': 84, '2027-07-05': 91 })), ['days', ''], 'the next walk judges its own Monday');
+  assert.deepStrictEqual(laterVents(heatMove({ '2027-06-29': 91, [JUL01]: 79 }, { asOf: '2027-06-30' })), ['days', ''], 'Tuesday’s heat is over by Wednesday');
+  const given = { id: 'drier', crop: 'tomato', dir: 1 };
+  assert.strictEqual(heatMove({ '2027-06-29': 91, [JUL01]: 79 }, { asOf: '2027-06-30', given }).first.id, 'drier', 'a house given its one move keeps it for the week');
+  assert.strictEqual(heatMove({ '2027-06-29': 91, [JUL01]: 79 }, { asOf: '2027-06-30', given, soilFeel: 'dry' }).first.id, 'days', 'and only while that move is open');
+});
+t('heat ahead holds every way that warms a house by day, at the limit of its own crop (#1375)', () => {
+  const looks = { cucumber: { headScale: -1 }, pepper: { headScale: 0 } };
+  const cuke = highF => F.houseMove({ engine: eng, gardenId: B, date: JUN28, checkin: walkFor(eng, B, JUN28, looks), checkins: [walkFor(eng, B, JUN21, looks)], forecast: { days: [{ date: '2027-07-03', highF }] } })
+    .ways.find(w => w.id === 'wide').ruledOut;
+  assert.deepStrictEqual([cuke(84), cuke(85)], ['', '85° is forecast on Saturday.']);
+  const [faster] = F.MOVE_LEVERS.slow;
+  assert.strictEqual(faster.off({ heat: { date: '2027-07-03', highF: 91, today: false } }), '91° is forecast on Saturday.');
+});
+t('a second walk in a hot spell never counts a bright day as skipped when only the newest forecast says the move began before it (#1375)', () => {
+  const WED = '2027-06-30', [last, mon, wed] = tomatoWalks(1, [JUN21, JUN28, WED]);
+  const second = (light, more = {}) => F.houseMove({ ...more, engine: eng, gardenId: A, date: WED, asOf: WED, checkin: wed, checkins: [last], sameWeek: [mon], houseAir: { highF: 82 },
+    forecast: { days: [{ date: JUN28, light: 'mixed', highF: 78 }, { date: '2027-06-29', light, highF: 80 }, { date: WED, light: 'mixed', highF: 80 }, { date: JUL01, light: 'bright', highF: 84 }, { date: '2027-07-03', light: 'mixed', highF: 91 }] } }).first;
+  assert.deepStrictEqual([second('bright').id, second('bright').lands.days, second('bright').lands.earlierUnknown], ['drier', [], true]);
+  assert.deepStrictEqual(second('bright', { given: { id: 'drier', crop: 'tomato', dir: 1 } }).lands.days, ['2027-06-29'], 'the week’s record says it began on Monday');
+  assert.deepStrictEqual([second('dull').id, second('dull').lands.days], ['drier', [JUL01]], 'no bright day has gone by, so there is nothing to ask');
 });
 
 // #866. Two valves on one injector on the made-up farm. A fill is 20 gal,

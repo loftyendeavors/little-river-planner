@@ -3028,6 +3028,16 @@
     return '';
   }
 
+  /* A house is never cooler by day than the air outside, so on a day forecast to reach the crop's limit it cannot be steered
+     by opening the vents later. It holds only the ways that warm the days: sooner vents do no harm in heat. */
+  function heatAheadReason(c) {
+    if (!c.heat) {
+      return '';
+    }
+    const on = c.heat.today ? 'today' : `on ${asDate(c.heat.date).toLocaleDateString('en-US', { weekday: 'long' })}`;
+    return `${Math.round(c.heat.highF)}° is forecast ${on}.`;
+  }
+
   function settlingReason(c) {
     return c.settling ? 'Young plants are still settling in.' : '';
   }
@@ -3096,7 +3106,7 @@
         why: 'A wider gap between day and night pushes a tomato to fruit.',
         slow: false,
         scope: 'air',
-        off: c => settlingReason(c) || hotHouseReason(c)
+        off: c => settlingReason(c) || hotHouseReason(c) || heatAheadReason(c)
       },
       {
         id: 'drier',
@@ -3330,7 +3340,7 @@
         why: 'A thin tip can mean day and night are too close.',
         slow: false,
         scope: 'air',
-        off: c => settlingReason(c) || hotHouseReason(c)
+        off: c => settlingReason(c) || hotHouseReason(c) || heatAheadReason(c)
       }
     ],
     /* The plants' own speed. Never beside a balance move, and only with every crop read Balanced (#1011). */
@@ -3344,7 +3354,7 @@
         why: 'New clusters come slower than these plants’ own normal.',
         slow: false,
         scope: 'air',
-        off: c => settlingReason(c) || hotHouseReason(c)
+        off: c => settlingReason(c) || hotHouseReason(c) || heatAheadReason(c)
       }
     ],
     fast: [
@@ -3682,7 +3692,7 @@
   /* One move a house a week, with the reason each other way is out, where each way lands, shared-valve crops,
      and which of the 14 engine inputs decided it (#701). Pure function; no screen, no saving.
      kind: 'move' acts; 'watch' (a crop is off and waits for a second sign, or the slider and the stems disagree), 'stuck' (every
-     way is out) and 'none' change nothing. input.sameWeek: this week's earlier walks. input.pastMoves: the moves kept in earlier weeks (judgeMoves).
+     way is out) and 'none' change nothing. input.sameWeek: this week's earlier walks. input.pastMoves: the moves kept in earlier weeks (judgeMoves); given: the one kept for this week, if any.
      checkin.picks.way: the way chosen on the walk, the week's move while it is open; dropped: that choice where it no longer is, with why.
      Where it is NO_MOVE the house has no move for the rest of the week, whichever crop would have led: kind 'none', and declined is the move
      as it would have been, so that the walk can still offer its ways. */
@@ -3882,7 +3892,7 @@
       restsSet.add('dripFlow');
     }
 
-    // House air and weather forecast: only the house's own reading sets inside high; outdoor forecast supplies light and the next bright day.
+    // House air and weather forecast: only the house's own reading sets inside high; outdoor forecast supplies light, the next bright day and the heat ahead.
     const houseAir = input.houseAir || input.week || null;
     const forecast = input.forecast || null;
     const ceiling = dayCeilingOf(a.crop);
@@ -3893,6 +3903,13 @@
     const forecastDays = Array.isArray(forecast && forecast.days)
       ? [...forecast.days].filter(d => d && typeof d.date === 'string' && d.date >= input.date && d.date <= weekDays[6]).sort((x, y) => x.date.localeCompare(y.date))
       : [];
+    // the hottest day from today to the next Monday walk, where it reaches the limit; that walk judges its own days
+    const today = input.asOf || input.date;
+    const nextWalk = addDays(today, 7 - (asDate(today).getDay() + 6) % 7);
+    const heat = ((forecast && (forecast.highs || forecast.days)) || [])
+      .filter(d => d && validIsoDay(d.date) && d.date >= today && d.date < nextWalk && finite(d.highF) && finite(ceiling) && d.highF >= ceiling)
+      .map(d => ({ date: d.date, highF: d.highF, today: d.date === today }))
+      .sort((x, y) => y.highF - x.highF || x.date.localeCompare(y.date))[0] || null;
     const airSilent = Boolean(houseAir && houseAir.silent);
     const rawHigh = houseAir && finite(houseAir.highF)
       ? houseAir.highF
@@ -3926,7 +3943,7 @@
     if (highSource === 'houseAir' || lightSource === 'houseAir') {
       restsSet.add('houseAir');
     }
-    if (lightSource === 'forecast' || forecastDays.length > 0) {
+    if (lightSource === 'forecast' || forecastDays.length > 0 || heat) {
       restsSet.add('forecast');
     }
 
@@ -4094,6 +4111,7 @@
       where: a.where,
       high,
       ceiling,
+      heat,
       light,
       soilState,
       soilSource,
@@ -4200,7 +4218,10 @@
     });
 
     const wanted = chosen && chosen.crop === a.crop ? ways.find(w => w.id === chosen.id) : null;
-    const first = wanted && !wanted.ruledOut ? wanted : ways.find(w => !w.ruledOut) || null;
+    // the move the house was given this week stands while it is open: heat that has passed since does not bring a second one before the next walk
+    const { given } = input;
+    const standing = given && given.crop === a.crop && given.dir === a.dir ? ways.find(w => w.id === given.id) : null;
+    const first = [wanted, standing, ...ways].find(w => w && !w.ruledOut) || null;
     // the week's move starts on the first walk of the week that offered that same move: a second reading neither starts three days over nor skips a second bright day, and a move cleared mid-week is never given days already past
     const needsBegun = Boolean(first && ((first.lever === 'water' && first.id === 'drier') || (first.lever === 'climate' && first.step && first.step.days)));
     if (needsBegun) {
@@ -4391,8 +4412,11 @@
             .filter(d => d && typeof d.date === 'string' && d.date >= begun && d.date <= weekDays[6] && (d.light === 'bright' || (finite(d.sun) && d.sun >= 2 / 3)))
             .sort((x, y) => x.date.localeCompare(y.date))[0] || null)
           : null;
-        if (!earlierCovered) {
-          first.how = `Earlier days of the week are not in this forecast: check whether a bright day was already skipped before skipping another, ${a.where}.`;
+        // what was forecast earlier in the week is not kept, so where only the heat ahead made this the move, the record alone can say it began before today
+        const heldByHeat = first !== wanted && ways.slice(0, ways.indexOf(first)).some(w => w.ruledOut && w.ruledOut === heatAheadReason(ctx));
+        const unsureBegun = heldByHeat && brightDayObj && brightDayObj.date < coverUntil && first !== standing;
+        if (!earlierCovered || unsureBegun) {
+          first.how = `${earlierCovered ? 'The heat ahead may be new in the forecast' : 'Earlier days of the week are not in this forecast'}: check whether a bright day was already skipped before skipping another, ${a.where}.`;
           first.lands = { where: 'water', zoneId: primaryZone ? primaryZone.id : null, days: [], earlierUnknown: true };
         } else {
           first.lands = { where: 'water', zoneId: primaryZone ? primaryZone.id : null, days: brightDayObj ? [brightDayObj.date] : [] };
@@ -4415,8 +4439,8 @@
   }
 
   /* ---------- The week's plan for one house ----------
-     input: engine, gardenId, date (the walk's), links, checkin, checkins, history, state, forecast { sun, highF, dewRisk }, events,
-     pastMoves (the moves kept in earlier weeks, [{ date, id, crop, dir }]), limits ({ night, day } °F), overrides, levers, soil, feedWeek, evidence ({ sme, tissue, probe, calibration, problem,
+     input: engine, gardenId, date (the walk's), links, checkin, checkins, history, state, forecast { sun, highF, dewRisk, days, highs }, events,
+     pastMoves (the moves kept in earlier weeks, [{ date, id, crop, dir }]), given (this week's own), limits ({ night, day } °F), overrides, levers, soil, feedWeek, evidence ({ sme, tissue, probe, calibration, problem,
      ranges }), labOverdue (from main's waterfeed.labReportStatus; false once any test has been taken after `date`), labSince (the day
      of a lab test with a salts figure taken after `date`, where the week is asked for later than its walk: no sample is asked for
      again, and no figure of the week changes), leafCount, lastAnswers, workDone, referenceMinutes, waterEC.

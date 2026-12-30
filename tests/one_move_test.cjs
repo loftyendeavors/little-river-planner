@@ -550,6 +550,18 @@ t('#1012 joined-up example 1 through farmWeek + weekOpts with all readings on: W
   sayTheSame(book, HA, JUN28, w, got.valves[HA], { id: 'drier', crop: 'tomato', dir: 1, water: ['a-all'] });
 });
 
+t('#1375 joined-up: 91° forecast on Saturday holds later vents, and every part names Drier beds', () => {
+  const book = walk(walk(bookOf(ZONES.shared), HA, JUN21, { tomato: LUSH, cherry: EVEN }), HA, JUN28, { tomato: LUSH, cherry: EVEN });
+  const weather = {
+    madeAt: at(JUN28, '11:00'),
+    days: Array.from({ length: 7 }, (_, i) => E.d2s(E.addDays(E.s2d(JUN28), i))).map((date, i) => ({ date, light: date === BRIGHT ? 'bright' : 'mixed', sun: SUN, highF: i === 5 ? 91 : 79 }))
+  };
+  const eng = engOf(book), got = FW.farmWeek(eng, JUN28, FW.weekOpts(eng, JUN28, { climate: null, weather, now: Date.parse(at(JUN28, '13:00')) }));
+  const w = got.weeks[HA];
+  assert.strictEqual(reason(w, 'days'), '91° is forecast on Saturday.');
+  sayTheSame(book, HA, JUN28, w, got.valves[HA], { id: 'drier', crop: 'tomato', dir: 1, water: ['a-all'] });
+});
+
 t('#1012 House B begun: a move blocked on Monday and cleared on Thursday starts Thursday, never past days', () => {
   const thursday = '2027-06-24';
   const base = { ...plan, plantings: plan.plantings.filter(p => p.bedId !== 'house-b-3') };

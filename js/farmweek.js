@@ -1030,7 +1030,9 @@
     const flatRanges = isRow(opts.tissueRanges) && Object.values(opts.tissueRanges).some(Array.isArray) ? opts.tissueRanges : null;
     const gardenRanges = isRow(opts.tissueRanges) && isRow(opts.tissueRanges[gardenId]) ? opts.tissueRanges[gardenId] : null;
     const tissueRanges = leafInfo.tissues.length ? (gardenRanges || flatRanges || opts.ranges) : undefined;
-    const pastMoves = K.movesGiven(book, gardenId, kept.season).filter(m => m.week < kept.week);   // the whole season's: a move that failed weeks ago is still out
+    const moves = K.movesGiven(book, gardenId, kept.season);
+    const given = moves.find(m => m.week === kept.week) || null;
+    const pastMoves = moves.filter(m => m.week < kept.week);   // the whole season's: a move that failed weeks ago is still out
     const lab = W.houseLabSummary(seen, gardenId, eng.plan, { asOf: day });
     const since = labsSince(ctx, gardenId, day);
     // any test since settles an overdue one; only a salts figure, and not one of ground still unplanted, settles an unchecked probe
@@ -1072,7 +1074,7 @@
     const lastWord = new Map(said.sort((a, b) => a.date.localeCompare(b.date)).map(({ job }) => [job.id + ':' + (F.profileKeyOfMoveCrop(job.crop) || job.crop), job]));
     const lastAnswers = [...lastWord.values()];
     const week = F.weekPlan({ engine: eng, gardenId, date: day, links, checkin: walkCheckin, checkins: kept.past.map(w => checkin(eng, w)),
-      state, pastMoves, sameWeek: kept.sameWeek.map((w, i) => checkinWith(eng, book, w, kept.sameWeek.slice(0, i + 1))), asOf: date, forecast: opts.forecast, houseAir: houseAirInfo.air, soil, soilMeter: meterInfo.map, ...(soilMetersByDay ? { soilMetersByDay } : {}), waterEC: waterEC === null ? undefined : waterEC, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers, workDone,
+      state, pastMoves, given, sameWeek: kept.sameWeek.map((w, i) => checkinWith(eng, book, w, kept.sameWeek.slice(0, i + 1))), asOf: date, forecast: opts.forecast, houseAir: houseAirInfo.air, soil, soilMeter: meterInfo.map, ...(soilMetersByDay ? { soilMetersByDay } : {}), waterEC: waterEC === null ? undefined : waterEC, labOverdue: lab.checkDue && !since.length, labSince: saltsSince ? saltsSince.date : null, lastAnswers, workDone,
       evidence: { sme, tissue: leafInfo.tissue, ...(leafInfo.tissues.length ? { tissues: leafInfo.tissues } : {}), ...(leafInfo.saps.length ? { saps: leafInfo.saps } : {}), ranges: tissueRanges, probe: probe ? probe.ec : undefined, calibration } });
     const missing = { walk: !walked, forecast: !opts.forecast, lab: !lab.reports.some(r => finite(r.solubleSalts)), probe: !probe, 'probe-check': probe && !calibration, valves: !zones.length, 'held-now': !finite(current.night) || !finite(current.day), 'house-air': !houseAirInfo.known, 'soil-meter': !meterInfo.known, 'past-water': !hasPastWater, 'leaf-test': !leafInfo.any, 'water-ec': waterEC === null };
     return { week, season: kept.season, current, valves: linesFor(week, current), notKnown: Object.keys(missing).filter(k => missing[k]).concat(NO_PLACE) };
@@ -2577,6 +2579,7 @@
   /**
    * Build the week's forecast for farmWeek from Climate's weather snapshot, keeping the week's earlier days
    * (Monday through Sunday) so Drier beds never skips a second bright day when re-read mid-week (#1012, PR #1190).
+   * highs: the hottest hour known of each of those days, today's from the hours still to come where its earlier ones are gone.
    * Returns null when weather is missing, stale (> 12 h issued or > 6 h received), or has no upcoming days.
    */
   function weekForecast(weather, day, opts = {}) {
@@ -2767,6 +2770,10 @@
       dayMap.set(got.date, { ...dayMap.get(got.date), date: got.date, rainIn: round(got.in, 3), rainFrom: got.from === 'gauge' ? 'gauge' : 'estimate' });
     }
     const rainToday = rainOn(day);
+    // the hottest hour known of each day: the day the table is read on has no full day's figures, and its afternoon may still be ahead
+    const hottest = weekDays
+      .map(d => ({ date: d, highF: dayMap.get(d)?.highF ?? Math.max(...(byDay.get(d) || []).map(r => r.tempF).filter(t => finite(t) && t >= -80 && t <= 140)) }))
+      .filter(d => finite(d.highF));
     const days = [...dayMap.values()].sort((a, b) => a.date.localeCompare(b.date));
     const coming = days.filter(d => d.date >= day);
     if (!coming.length) {
@@ -2793,6 +2800,7 @@
       ...(highF !== null ? { highF } : {}),
       ...(dewRisk !== undefined ? { dewRisk } : {}),
       ...(rainToday.hours ? { rainToday } : {}),
+      ...(hottest.length ? { highs: hottest } : {}),
       days
     };
   }
