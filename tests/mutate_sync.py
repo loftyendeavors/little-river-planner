@@ -33,7 +33,9 @@ def alone(cmd, timeout, env=None, cwd=None):
 NODE = [
   ('water records: a device that is behind may write them', 'worker/lrf-plan-sync.js', "  if (!plan || plan.etag !== request.headers.get('x-lrf-base')) {\n    return json(412", '  if (!plan) {\n    return json(412', 'client'),
   ('water records: another farm\'s are counted and read', 'worker/lrf-plan-sync.js', 'SELECT kind, taken_back, left_at, body FROM water_records WHERE farm = ? AND', 'SELECT kind, taken_back, left_at, body FROM water_records WHERE farm >= ? AND', 'client'),
-  ('water records: one taken back is not marked', 'worker/lrf-plan-sync.js', 'm.cancelled.includes(own)) ? 1 : 0', 'm.cancelled.includes(own)) ? 0 : 0', 'client'),
+  ('water records: one taken back is not marked', 'worker/lrf-plan-sync.js', 'back: m.takenBack === true ? 1 : 0', 'back: 0', 'client'),
+  ('water records: a clock\'s run is judged by its own marks alone', 'js/waterfeed.js', "if (kind === 'soil-day' ? m.voided : !counted.has(r.id)) m.takenBack", "if (m.voided || book.cancelled?.[r.job]) m.takenBack", 'client'),
+  ('water records: a page is not told that a copy failed', 'js/sync.js', "      st.historyNote = note;\n      emit();", "      st.historyNote = note;", 'client'),
   ('water records: the marks are left out of what is compared', 'js/waterfeed.js', 'canonical({ kind, r, m })', 'canonical({ kind, r, m: {} })', 'client'),
   ('water records: spreadings go too', 'js/waterfeed.js', "(r.kind === 'run' || r.kind === 'refill')", 'r.kind', 'client'),
   ('water records: soil meters\' days are left out', 'js/waterfeed.js', "if (r) add(r, 'soil-day', String(r.date));", '', 'client'),

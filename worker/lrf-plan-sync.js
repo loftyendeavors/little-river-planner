@@ -1746,7 +1746,7 @@ function bookRow(text) {
   if (!m || typeof r.id !== 'string' || !r.id || r.id.length > BOOK.id || !(sent.kind === 'soil-day' || (['run', 'refill'].includes(sent.kind) && r.kind === sent.kind))) {
     return null;
   }
-  const at = String(sent.kind === 'soil-day' ? r.date : r.at), own = m.review === 'separate' ? r.id : r.job;
+  const at = String(sent.kind === 'soil-day' ? r.date : r.at);
   return {
     id: r.id,
     kind: sent.kind,
@@ -1754,7 +1754,7 @@ function bookRow(text) {
     at: at.slice(0, 40),
     garden: String(r.gardenId || ''),
     zone: String(r.zoneId || ''),
-    back: m.voided === true || (Array.isArray(m.cancelled) && m.cancelled.includes(own)) ? 1 : 0,
+    back: m.takenBack === true ? 1 : 0,
     body: text,
     sum: bookSum(text)
   };

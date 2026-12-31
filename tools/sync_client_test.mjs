@@ -1806,7 +1806,7 @@ for (const joins of [false, true]) {
 
   // taken back on the other device the next morning
   write(ja, { ...bookOf(ja), voids: { w1: true }, cancelled: { [typed('w1').job]: true } }); await go(ja);
-  check('a watering taken back stays in the database, marked, and is no second record', rows().length === 3 && row('w1').taken_back === 1 && same(JSON.parse(row('w1').body).m, { cancelled: [typed('w1').job], voided: true }), row('w1'));
+  check('a watering taken back stays in the database, marked, and is no second record', rows().length === 3 && row('w1').taken_back === 1 && same(JSON.parse(row('w1').body).m, { cancelled: [typed('w1').job], takenBack: true, voided: true }), row('w1'));
   // the phone takes that in and puts the watering back before its own copy of the news was ever sent
   await jb.sync.run('poll');
   write(jb, { ...bookOf(jb), voids: {}, cancelled: {} }); await go(jb);
@@ -1836,12 +1836,20 @@ for (const joins of [false, true]) {
   add(jb, 'reports', typed('w-phone', '2026-07-09T21:00:00.000Z')); await go(jb);
   check('back in the plan, it is there again', rows().length === 5 && row('w-phone').left_at === null, row('w-phone'));
 
+  // one clock's run added on both devices: the laptop took its own back, and on the phone it joined a typed watering of the same time
+  const RUN = '2026-07-14T13:00:00.000Z', clock = id => ({ ...typed(id, RUN), job: 'clock-run' });
+  write(jb, { ...bookOf(jb), reports: { ...bookOf(jb).reports, w7: typed('w7', '2026-07-14T13:02:00.000Z'), 'hw:laptop': clock('hw:laptop'), 'hw:phone': clock('hw:phone') }, voids: { 'hw:laptop': true }, cancelled: { 'clock-run': true } });
+  await go(jb);
+  const counts = Water.groups(bookOf(jb), 'run').flatMap(g => g.reports.map(r => r.id)).filter(id => row(id).at.startsWith('2026-07-14')).sort();
+  check('a clock\'s run that joined a typed watering is marked as Water counts it', same(counts, ['hw:phone', 'w7']) && row('hw:phone').taken_back === 0 && row('w7').taken_back === 0 && row('hw:laptop').taken_back === 1, [counts, row('hw:phone').taken_back, row('hw:laptop').taken_back]);
+
   // the database fails, or has no table yet: the plan is saved as ever, and what was missed goes later
+  let shown = ''; jb.sync.on(now => { shown = now.historyNote; });
   for (const mode of ['fail', 'full', 'returnFailure']) {
     d1.setMode(mode); add(jb, 'reports', typed('w-' + mode, '2026-07-10T13:00:00.000Z')); i = await go(jb);
     const saved = (await wj.text('plan')).includes('"w-' + mode + '"');
-    d1.setMode('ok'); const missed = !row('w-' + mode); const later = await go(jb, 'poll');
-    check(`a database that answers "${mode}" stops no saving, and the watering goes at the next look`, i.status === 'in-step' && saved && missed && !!i.historyNote && !!row('w-' + mode) && later.historyNote === '', [i.status, saved, missed, i.historyNote, later.historyNote]);
+    d1.setMode('ok'); const missed = !row('w-' + mode), told = !!shown; const later = await go(jb, 'poll');
+    check(`a database that answers "${mode}" stops no saving, and the watering goes at the next look`, i.status === 'in-step' && saved && missed && !!i.historyNote && !!row('w-' + mode) && later.historyNote === '' && told && shown === '', [i.status, saved, missed, i.historyNote, later.historyNote, told, shown]);
   }
   wj.env.HISTORY = fakeD1({ migrate: 1 }).db; add(jb, 'reports', typed('w-table', '2026-07-11T13:00:00.000Z')); i = await go(jb);
   check('nor does a database whose table is not there yet', i.status === 'in-step' && (await wj.text('plan')).includes('"w-table"') && !!i.historyNote, i);

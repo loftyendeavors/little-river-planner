@@ -1837,7 +1837,7 @@
    * Spreads, deliveries, counts and lab tests are not among them: every year's sums need those, so they stay in the plan.
    */
   function historyRows(book) {
-    const said = new Map(), rows = [];
+    const said = new Map(), rows = [], counted = new Set(['run', 'refill'].flatMap(kind => groups(book || {}, kind, { untimed: true }).flatMap(g => g.reports.map(r => r.id))));
     for (const [group, id] of Object.entries(book?.accepted || {})) {
       said.set(id, [...(said.get(id) || []), group]);
     }
@@ -1848,6 +1848,8 @@
       if (cancelled.length) m.cancelled = cancelled;
       if (book.review?.[r.id]) m.review = book.review[r.id];
       if (said.has(r.id)) m.accepted = said.get(r.id).sort();
+      // whether it still counts can turn on a typed watering that a clock's run has joined, so the whole book says it and not its own marks
+      if (kind === 'soil-day' ? m.voided : !counted.has(r.id)) m.takenBack = true;
       const text = JSON.stringify(canonical({ kind, r, m }));
       rows.push({ id: r.id, month: /^\d{4}-\d{2}/.test(at) ? at.slice(0, 7) : 'none', sum: textSum(text), text });
     };

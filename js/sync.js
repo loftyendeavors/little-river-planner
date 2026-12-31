@@ -747,6 +747,7 @@
      */
     async function sendHistory() {
       if (!host.waterings || !st.history || !inStep() || cfg.historySent === cfg.base) return;
+      let note = '';
       const base = cfg.base, same = () => inStep() && cfg.base === base, put = body => call('PUT', '/history/records', { body: JSON.stringify(body), headers: { 'content-type': 'application/json', 'x-lrf-base': base } });
       try {
         const rows = host.waterings(), here = new Set(rows.map(r => r.id)), mine = new Map();
@@ -787,11 +788,15 @@
         }
         if (!same()) return;
         keep({ historySent: base });   // also when some would not go: they are tried again with the next plan, not at every look
-        st.historyNote = months.length ? 'Some water records could not be copied to the farm’s history. They are still in the plan.' : '';
+        if (months.length) note = 'Some were refused.';
       } catch (error) {
         // the cloud moved on meanwhile: the next look sends that plan's
-        if (!error || error.kind !== 'changed') st.historyNote = (error && error.message) || 'The water records could not be copied to the farm’s history.';
+        if (error && error.kind === 'changed') return;
+        note = (error && error.message) || 'No answer.';
       }
+      if (note === st.historyNote) return;
+      st.historyNote = note;
+      emit();
     }
     /** Beside the looks and sends of the grower's own plan, which never wait for it. One at a time: what changes meanwhile goes after it. `ended`: when none is on its way. */
     function beside(send) {

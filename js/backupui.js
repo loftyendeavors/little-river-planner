@@ -270,6 +270,7 @@
         h('div.np-seg', { id: 'syncJoin', role: 'group', 'aria-label': 'When two devices change the plan', dataset: { hook: 'sync-join' } }, way('syncJoinOn', true, 'Join both'), way('syncJoinOff', false, 'Ask me'))),
       j ? h('div.np-sync-row', { id: 'syncTaken' }, h('span', h('b', 'Last taken in'), h('small', `From ${j.from}, ${when(new Date(j.at).toISOString())}`)), j.rows.length ? Parts.key(`See what differed (${UI.num(j.rows.length)})`, openDiffered, { look: 'pale' }) : null) : null,
       c.photoNote ? h('p', { id: 'syncPhotoNote' }, `The photos could not be synced this time (${c.photoNote}). The plan itself is not affected.`) : null,
+      c.historyNote ? h('p', { id: 'syncHistoryNote' }, `The water records could not be copied to the farm’s history this time (${c.historyNote.replace(/\.$/, '')}). They are still in the plan.`) : null,
       d.status,
       h('footer',
         h('span', h('b', 'Synced through'), h('small', { id: 'syncHost' }, c.url.replace(/^https?:\/\//, ''))),
