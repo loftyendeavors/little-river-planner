@@ -10,7 +10,9 @@ const Mails=({w}:{w:Where})=><div className={'wMail'+(w.emails.length>1?' many':
 const Place=({w}:{w:Where})=><p><span className="wBit">{w.business}, {w.address.street},</span> <span className="wBit">{w.address.town}, {w.address.state} {w.address.zip}</span></p>
 
 function Form({bills,fresh,other}:{bills:Bills,fresh:boolean,other:React.ReactNode}){
-  const {draft,step,busy,error,card}=bills.get() as any
+  const {draft,step:asked,busy,error,card}=bills.get() as any
+  // Two short steps while nothing is on file. Once another ask stands beside it, the whole of it is shown at once.
+  const step=fresh?asked:0
   const w:Where=draft||blank(card.name)
   const type=(more:Partial<Where>)=>bills.type({...w,...more})
   const field=(name:string,label:string,more:any={})=><label className={'wf-'+name}><small>{label}</small><input value={(w.address as any)[name]}

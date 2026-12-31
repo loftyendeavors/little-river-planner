@@ -79,7 +79,8 @@ export function makeBills({ask,payer=false}) {
       return () => told.delete(f);
     },
     edit:() => put({form:true,step:0,draft:start(at.card),error:''}),
-    type:draft => put({draft,error:''}),
+    // Typing opens the form for good: another person's ask changes the card's face, and what was typed has to stay on the page.
+    type:draft => put({draft,form:true,error:''}),
     cancel:() => put({form:false,step:0,draft:null,error:''}),
     // A kitchen with nothing on file is asked for the email first, then the address.
     next:() => {

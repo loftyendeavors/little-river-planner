@@ -919,6 +919,18 @@ test('a kitchen with nothing on file keeps what it typed when the service drops 
   assert.equal(await b.link(),'k');
   assert.equal(b.get().linked,true);
 });
+test('with nothing on file, what was typed stays in the form when someone else’s ask came in first',async()=>{
+  const replies = [{status:200,body:billCard({now:null})},{status:409,body:{error:'A change is already waiting. Look again.'}},
+    {status:200,body:billCard({now:null,want:{...old,emails:['sam@dune.example']},asked:7})},{status:200,body:billCard({now:null,want:fresh,asked:8})}], sent = [];
+  const b = where.makeBills({ask:async input=>{ sent.push(input); return replies.shift(); }});
+  await b.read();
+  b.type(fresh);
+  await b.send();
+  assert.match(b.get().error,/sam@dune\.example/);
+  assert.deepEqual([b.get().form,b.get().draft],[true,fresh]);
+  await b.send();
+  assert.deepEqual([sent.at(-1).at,b.get().form,b.get().card.want],[7,false,fresh]);
+});
 test('someone else’s ask that came in meanwhile is named, and only a second press replaces it',async()=>{
   const sent = [], replies = [{status:200,body:billCard()},{status:409,body:{error:'A change is already waiting. Look again.'}},
     {status:200,body:billCard({want:{...old,emails:['sam@dune.example']},asked:7})},{status:200,body:billCard({want:fresh,asked:8})}];
