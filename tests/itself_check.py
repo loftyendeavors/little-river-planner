@@ -287,6 +287,8 @@ with sync_playwright() as pw:
         check('the record a device made is undone there: one stands, and nothing is asked', A.evaluate(GOT, s) == B.evaluate(GOT, s) == [5, 5, 5, 5] and A.evaluate(QUESTION) == B.evaluate(QUESTION) == 0, [A.evaluate(GOT, s), B.evaluate(GOT, s)])
         twice('2027-09-04'); A.evaluate("LRFApp.undo()"); settled(A, 'in-step'); look(B)
         check('and undone on the device whose record counted, the other device\'s counts in its place', A.evaluate(GOT, s) == B.evaluate(GOT, s) == [5, 5, 5, 5, 5] and A.evaluate(QUESTION) == B.evaluate(QUESTION) == 0, [A.evaluate(GOT, s), B.evaluate(GOT, s)])
+        A.evaluate("LRFApp.redo()"); again = [A.evaluate(GOT, s), A.evaluate(QUESTION)]; A.evaluate("LRFApp.undo()"); settled(A, 'in-step'); look(B)
+        check('Redo puts it back in that place, with the question, and not beside it', again == [[5, 5, 5, 5, 5], 1] and A.evaluate(GOT, s) == B.evaluate(GOT, s) == [5, 5, 5, 5, 5], [again, A.evaluate(GOT, s)])
         A.evaluate("LRFApp.takeBackHarvest(...LRFApp.harvestEntries().map(x => x.id))"); settled(A, 'in-step'); look(B)
         check('all of them taken back, none comes back', A.evaluate(GOT, s) == B.evaluate(GOT, s) == [], [A.evaluate(GOT, s), B.evaluate(GOT, s)])
         twice('2027-09-05'); IDS = "() => [LRFApp.harvestEntries().map(x => x.id), LRFApp.askedTwice().map(x => x.id)]"; before = A.evaluate(IDS)

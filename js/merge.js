@@ -842,9 +842,33 @@
   const groundAgrees = (a, b) => !partOf(a) || !partOf(b) || sameGround(a, b);
   const groundApart = (a, b) => { const A = partOf(a), B = partOf(b); return !!A && !!B && !A.some(x => B.some(y => x.row === y.row && x.from < y.to && y.from < x.to)); };
   const samePick = (a, b) => pickKey(a) === pickKey(b) && groundAgrees(a, b) && pickAmounts(a).every((v, i) => near(v, pickAmounts(b)[i]));
+  /**
+   * The pickings of the start that one side took back, wherever each side had them: in the list, or beside it. Taking back the one that counts
+   * moves another into the list, so in the list alone that one would look like a harvest recorded since. One that the other side changed
+   * meanwhile, or said was a harvest of its own, is not among them. Each argument is a plan's own records.
+   */
+  function picksTakenBack(s, m, t) {
+    const beside = own => (isObj(own) && isObj(own.pickedTwice) ? own.pickedTwice : {}), all = own => new Map([...Object.entries(beside(own)).filter(([, x]) => x.answer !== 'both').map(([id, x]) => [id, x.pick]), ...listOf(own, 'harvestEntries').map(x => [x.id, x])]);
+    const [S, M, T] = [s, m, t].map(all), both = own => id => (beside(own)[id] || {}).answer === 'both';
+    return new Set([...S.keys()].filter(id => M.has(id) !== T.has(id) && same(S.get(id), M.get(id) || T.get(id)) && !(!both(s)(id) && (both(m)(id) || both(t)(id)))));
+  }
   function settlePickings(ctx, start, mine, theirs, plan) {
     const keepOf = p => (isObj(p) && isObj(p.lrfNextKeep) ? p.lrfNextKeep.keep : null), ids = list => new Set(list.map(x => x.id));
     const clean = (own, s, m, t, path) => {
+      const back = picksTakenBack(s, m, t);
+      if (back.size && isObj(own)) {
+        own = { ...own };
+        if (Array.isArray(own.harvestEntries)) own.harvestEntries = own.harvestEntries.filter(x => !(isObj(x) && back.has(x.id)));
+        if (isObj(own.pickedTwice)) own.pickedTwice = Object.fromEntries(Object.entries(own.pickedTwice).filter(([id]) => !back.has(id)));
+      }
+      // an answer given on one device, while on the other the record it stands behind changed: behind the one that is still there
+      if (isObj(own) && isObj(own.pickedTwice)) {
+        const there = new Set([...listOf(own, 'harvestEntries').map(x => x.id), ...Object.keys(own.pickedTwice)]);
+        for (const [id, x] of Object.entries(own.pickedTwice)) {
+          const now = there.has(x.kept) ? null : [m, t].map(side => (((side || {}).pickedTwice || {})[id] || {}).kept).find(kept => there.has(kept));
+          if (now) own = { ...own, pickedTwice: { ...own.pickedTwice, [id]: { ...x, kept: now } } };
+        }
+      }
       own = recording().settleTwice(own);   // first, so that a picking already kept beside the list isn't paired again
       if (!isObj(own) || !Array.isArray(own.harvestEntries)) return own;
       const S = ids(listOf(s, 'harvestEntries')), M = ids(listOf(m, 'harvestEntries')), T = ids(listOf(t, 'harvestEntries'));
@@ -1776,7 +1800,10 @@
     // a picking kept beside the list is in the joined plan while it is there as the side has it; two that both sides recorded since the start are never one without that
     const besideAt = (plan, path) => { let node = plan; for (const key of path.slice(0, -1)) node = isObj(node) ? node[key] : undefined; return isObj(node) && isObj(node.pickedTwice) ? node.pickedTwice : {}; };
     const keptBeside = (path, rec) => { const x = path[path.length - 1] === 'harvestEntries' ? besideAt(plan, path)[rec.id] : null; return isObj(x) && x.answer !== 'both' && same(x.pick, rec); };
+    const ownAt = (plan, path) => { let node = plan; for (const key of path.slice(0, -1)) node = isObj(node) ? node[key] : undefined; return node; };
+    const takenBack = (path, id) => path[path.length - 1] === 'harvestEntries' && picksTakenBack(...[start, mine, theirs].map(side => ownAt(side, path))).has(id);
     const pickDropped = (path, rec, after) => {
+      if (takenBack(path, rec.id)) return true;
       const beside = keptBeside(path, rec), asked = [mine, theirs].some(side => besideAt(side, path)[rec.id]);   // kept beside the list by an earlier join
       return beside && asked ? true : pickedOnce(path, rec, after) && (beside || [rec.id, pickOf.get(path.join('.') + '|' + rec.id)].some(id => listAt(start, path).has(id)));
     };
@@ -1864,7 +1891,7 @@
       if (why) return why;
     }
     for (const path of [['lrfNext', 'harvestEntries'], ['lrfNextKeep', 'keep', 'harvestEntries']]) for (const side of [mine, theirs]) for (const [id, x] of Object.entries(besideAt(side, path))) {
-      if (!besideAt(start, path)[id] && !besideAt(plan, path)[id]) return `A picking kept until the grower says what it was is not in the joined plan (${id}).`;
+      if (!besideAt(start, path)[id] && !besideAt(plan, path)[id] && !listAt(plan, path).has(id) && !takenBack(path, id)) return `A picking kept until the grower says what it was is not in the joined plan (${id}).`;
     }
     const lost = walkLost(start, mine, theirs, plan);
     if (lost) return `A farm walk's record one side added or changed is not in the joined plan (${lost}).`;
@@ -2758,7 +2785,10 @@
     const at = [p => p.lrfNext, p => p.lrfNextKeep?.keep], put = [(p, v) => ({ ...p, lrfNext: v }), (p, v) => ({ ...p, lrfNextKeep: { ...p.lrfNextKeep, keep: v } })];
     return UNSAID.reduce((said, key) => at.reduce((plan, of, i) => {
       const was = of(start)?.[key], own = of(plan);
-      return was !== undefined && (own === undefined || (isObj(own) && own[key] === undefined)) ? put[i](plan, { ...own, [key]: was }) : plan;
+      if (was === undefined || (own !== undefined && (!isObj(own) || own[key] !== undefined))) return plan;
+      const said = { ...own, [key]: was };
+      // it may have taken back a harvest that others are kept beside, without knowing of them
+      return put[i](plan, key === 'pickedTwice' && own ? recording().settleTwice(said, { from: of(start).harvestEntries, to: own.harvestEntries }) : said);
     }, said), side);
   }
   /** What of a plan is the planner's own, as it is open or as it is saved. */

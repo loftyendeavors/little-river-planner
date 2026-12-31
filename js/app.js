@@ -382,6 +382,11 @@
     UI.syncToast();
     const twiceWas = state.joined ? save.bookedTwice(state.engine) : 0;   // counted only once another device's changes are in: before that a step cannot undo into taken ground
     const back = settledAfter(way.ops.length ? keepPicks(withOps(state.plan, way.ops, 'undo')) : state.plan, step.ops, 'undo');
+    // where another device's record of the same harvest took the place of the one undone, a Redo puts this one back in it, and not beside it
+    if (way.ops === step.ops && state.redo.at(-1) === step) {
+      const own = p => p.lrfNext || {}, moved = besideHarvests(withOps(state.plan, way.ops, 'undo'), step.ops, 'undo');
+      if (moved) state.redo[state.redo.length - 1] = { ...step, ops: [...step.ops.filter(op => !(op.kind === 'own' && ['harvestEntries', 'pickedTwice'].includes(op.key))), ...['harvestEntries', 'pickedTwice'].map(key => ({ kind: 'own', key, before: own(back)[key] ?? null, after: own(state.plan)[key] ?? null }))] };
+    }
     if (way.ops.length || back !== state.plan) adopt(back);
     clearGoneSelection();
     const more = state.joined ? Math.max(0, save.bookedTwice(state.engine) - twiceWas) : 0;

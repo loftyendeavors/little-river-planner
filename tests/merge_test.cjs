@@ -1277,6 +1277,23 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const rs = [less, M.merge(three, less, setP(three, X2, { note: 'n' })).plan, M.merge(three, setP(three, X2, { note: 'n' }), older).plan], both = rs.map(p => p && say(p, asked(p)[0], 'both'));
     return [rs.every(p => p && sum(p) === 10 && asked(p).length === 1) && both.every(p => p && sum(p) === 20), rs.map(p => p && ownOf(p))];
   });
+  tryCase('said to be one and then taken back on a planner that knows no question: none comes back', () => {
+    const joined = say(M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan, 'a', 'one'), older = { ...joined, lrfNext: { ...joined.lrfNext, harvestEntries: [] } };
+    delete older.lrfNext.pickedTwice;
+    const rs = [M.merge(joined, older, setP(joined, X2, { note: 'n' })), M.merge(joined, setP(joined, X2, { note: 'n' }), older)];
+    return [rs.every(r => ok(r) && sum(r.plan) === 0 && !asked(r.plan).length), rs.map(r => [r.why, r.plan && ownOf(r.plan)])];
+  });
+  tryCase('both taken back on one device and one of them on the other: none comes back; one the other changed meanwhile stays', () => {
+    const joined = M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan, one = took(joined, 'b'), none = took(one, 'a'), more = { ...one, lrfNext: { ...one.lrfNext, harvestEntries: [pick('a', { marketable: 12 })] } };
+    const rs = [M.merge(joined, none, one), M.merge(joined, one, none)], kept = [M.merge(joined, none, more), M.merge(joined, more, none)];
+    return [rs.every(r => ok(r) && sum(r.plan) === 0) && kept.every(r => ok(r) && sum(r.plan) === 12), [...rs, ...kept].map(r => [r.why, r.plan && ownOf(r.plan)])];
+  });
+  tryCase('of three alike, with the first gone the others stand behind the one that counts', () => {
+    const three = M.merge(S0, with_(S0, [pick('c')]), M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan).plan, less = took(three, 'b'), left = ownOf(less).harvestEntries[0].id, other = asked(less)[0];
+    const answered = M.merge(three, less, say(three, other, 'one')), again = M.merge(three, say(three, other, 'one'), less), none = took(say(less, other, 'one'), left);
+    const second = M.merge(three, less, { ...three, lrfNext: { ...three.lrfNext, harvestEntries: [...three.lrfNext.harvestEntries, pick('d')] } }), then = second.ok && M.merge(second.plan, second.plan, setP(second.plan, X2, { note: 'n' }));
+    return [ok(answered) && ok(again) && sum(answered.plan) === 10 && sum(again.plan) === 10 && !asked(answered.plan).length && sum(none) === 0 && ok(second) && ok(then) && sum(second.plan) === 10 && same(ownOf(then.plan).harvestEntries, ownOf(second.plan).harvestEntries), [answered, again, second, then].map(r => [r.why, r.plan && ownOf(r.plan)]).concat([ownOf(none)])];
+  });
   tryCase('two devices that each kept their own record beside the other\'s: one counts and one is asked, the same on both', () => {
     const one = with_(S0, [pick('b')]), two = with_(S0, [pick('a')]);
     one.lrfNext = { ...one.lrfNext, pickedTwice: { a: { kept: 'b', pick: pick('a') } } }; two.lrfNext = { ...two.lrfNext, pickedTwice: { b: { kept: 'a', pick: pick('b') } } };
@@ -1322,11 +1339,11 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     return [ok(r) && M.verify(S0, m, t, r.plan, r.report) === '' && whys.every(Boolean), whys];
   });
   // the steps of one device (js/app.js), by the same rule
-  tryCase('one device: taking back the one that counts leaves the other; undoing one\'s own record takes back that one alone; undoing a taking back is as before', () => {
-    const own = { harvestEntries: [pick('b')], pickedTwice: { a: { kept: 'b', pick: pick('a') } } }, idsOf = o => (o.harvestEntries || []).map(x => x.id).join(), set = list => ({ ...own, harvestEntries: list });
-    const took = R.settleTwice(set([]), { from: [pick('b')], to: [] }), undone = R.settleTwice({ ...took, harvestEntries: [pick('b')] }, { from: [pick('a')], to: [pick('b')] });
-    const mineGone = R.settleTwice(own, { from: [pick('a')], to: [] }), then = R.settleTwice({ ...took, harvestEntries: [] }, { from: [pick('a')], to: [] });
-    return [idsOf(took) === 'a' && idsOf(undone) === 'b' && !!undone.pickedTwice.a && idsOf(mineGone) === 'b' && !mineGone.pickedTwice.a && idsOf(then) === '' && !then.pickedTwice.a && R.settleTwice(own) === own, [took, undone, mineGone, then]];
+  tryCase('one device: taking back the one that counts leaves the other, a harvest like any; undoing one\'s own record takes back that one alone', () => {
+    const own = { harvestEntries: [pick('b')], pickedTwice: { a: { kept: 'b', pick: pick('a') } } }, idsOf = o => (o.harvestEntries || []).map(x => x.id).join(), held = o => Object.keys(o.pickedTwice).join();
+    const less = R.settleTwice({ ...own, harvestEntries: [] }, { from: [pick('b')], to: [] }), mineGone = R.settleTwice(own, { from: [pick('a')], to: [] }), one = { ...own, pickedTwice: { a: { ...own.pickedTwice.a, answer: 'one' } } };
+    const undone = R.settleTwice({ ...one, harvestEntries: [] }, { from: [pick('b')], to: [], undo: true });
+    return [[less, undone].every(o => idsOf(o) === 'a' && held(o) === '') && idsOf(mineGone) === 'b' && held(mineGone) === '' && R.settleTwice(own) === own, [less, mineGone, undone]];
   });
   // the rows a picking came from: they tell two pickings apart, and are never counted
   const rows = (id, part, change = {}) => pick(id, { part, ...change }), R13 = [1, 2, 3].map(row => ({ row, from: 0, to: 40 })), R4 = [{ row: 4, from: 0, to: 40 }], R12 = R13.slice(0, 2);
