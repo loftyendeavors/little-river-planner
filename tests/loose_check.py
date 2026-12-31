@@ -429,7 +429,7 @@ with sync_playwright() as pw:
     moved = js("""const g = LRFRails.cleanup(S.engine).groups[0], e = g.early[0], k = document.querySelector('#looseList .np-key[data-look=go]'), key = A.contentKey();
       const ok = A.commit('Out later, by the check', [{ before: e.p, after: { ...e.p, turnover: S.engine.turnoverFor(e.p) + 1 } }], { unchecked: true }), at = A.contentKey(); if (k) k.click(); return { ok, at, changed: key !== at }""")
     wait(700); settled(); late = ground_now()
-    check("where the bed is clear a day later than the key said when it was drawn, the press changes nothing, and the card then says the new day", moved["ok"] and moved["changed"] and late["key"] == moved["at"] and not any(r["given"] for r in late["rows"]) and late["rows"][0]["keys"][0][0] != verbs[0], [moved, late])
+    check("where the bed is clear a day later than the key said when it was drawn, the press changes nothing, and the card then says the new day", moved["ok"] and moved["changed"] and late["key"] == moved["at"] and not any(r["given"] for r in late["rows"]) and (late["rows"][0]["keys"] or [["", None]])[0][0] not in ("", verbs[0]), [moved, late])
     shut(); js("A.undo({ quiet: true })"); settled()
     open_list(); press('#looseList [data-show="ground"]', 900)
     check("the words of the row open the bed's card with every way to settle it, and change nothing", js("return LRFCard.walking() && document.querySelectorAll('[data-hook=card-settle-mend]').length > 1") and js("return A.contentKey()") == one["key"])
@@ -446,7 +446,7 @@ with sync_playwright() as pw:
       const tried = (edits, look = () => ask()) => { const n = S.undo.length; if (!A.commit('Tried by the check', edits, { unchecked: true })) return 'refused'; const out = look(); while (S.undo.length > n) A.undo({ quiet: true }); return out; };
       const { late, r, early, bed } = g(), one = early[0].p, o = g().options.find(x => x.id === 'later'), last = E.d2s(r.last), clear = E.d2s(o.date);
       const next = { ...late, id: 'the-next-crop', date: E.d2s(E.addDays(E.s2d(E.d2s(S.engine.occupancyThrough(late, r))), 1)) };
-      return { as: ask(), listed: has('later'), past: ask(`${A.planYear() + 1}-01-01`), recorded: tried([{ before: late, after: { ...late, done: { field: late.date } } }]),
+      return { as: ask(), listed: has('later'), past: ask(`${A.planYear() + 1}-01-01`), recorded: [{ done: { field: late.date } }, { workflow: { seedUse: [{ quantity: 1 }] } }].map(x => tried([{ before: late, after: { ...late, ...x } }])),
         fewer: tried([{ before: late, after: { ...late, harvestEnd: last } }], () => [has('later'), ask()]),
         pushes: tried([{ before: null, after: next }], () => [g().options.find(x => x.id === 'later').also.length, ask()]),
         sameTime: tried([{ before: late, after: { ...late, date: one.date } }], () => { const x = LRFPanels.settleItems().filter(y => [late.id, one.id].includes(y.planting)); return [x.length, x.some(y => !!y.answerOf())]; }),
@@ -458,7 +458,7 @@ with sync_playwright() as pw:
           }
           return said; })() };""")
     check("no answer where the sowing day is past, where anything is recorded on it, where it would be picked for fewer days, where another planting would have to move too, where both were booked for the same time, or where frost takes it: the key then opens the bed's card",
-          no["as"] is True and no["listed"] and no["past"] is False and no["recorded"] is False and no["fewer"] == [True, False] and no["pushes"][0] > 0 and no["pushes"][1] is False and no["sameTime"] == [1, False] and [False, True] in no["frost"] and [True, False] in no["frost"] and [True, True] not in no["frost"], no)
+          no["as"] is True and no["listed"] and no["past"] is False and no["recorded"] == [False, False] and no["fewer"] == [True, False] and no["pushes"][0] > 0 and no["pushes"][1] is False and no["sameTime"] == [1, False] and [False, True] in no["frost"] and [True, False] in no["frost"] and [True, True] not in no["frost"], no)
     js("while (S.undo.length > arg) A.undo({ quiet: true })", base); wait(900); settled()
     check("all of that undone too, the plan is what it was", js("return A.contentKey()") == key1)
 
