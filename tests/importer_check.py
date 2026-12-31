@@ -143,5 +143,28 @@ with sync_playwright() as pw:
     close_all(); js("delete A.linkService;")
     end = js("return { key: A.contentKey(), n: S.plan.varieties.length, undo: S.undo.length }")
     check("after all of it the plan and the varieties are as they were found", end == start, [start, end])
+
+    # ── a crop the farm hasn't got, named while its variety is saved ──
+    cloud(2); stage["mode"] = "ok"
+    def name_crop(text):
+        open_importer(); press_read(KALE); page.locator("#sdSave").wait_for()
+        page.locator('dialog[open] select[name="cropId"]').select_option("__new_crop__"); page.fill('dialog[open] input[name="newCropName"]', text)
+        page.locator('dialog[open] select[name="basis"]').select_option("transplant")
+    fields = lambda: js("return ['newCropFamily', 'newCropMethod', 'newCropMaterial', 'newCropDays'].filter(n => seen(dlg().querySelector(`[name=${n}]`)))")
+    crop_line = lambda: page.locator("dialog[open] .sd-plan").inner_text()
+    def save_new():
+        k = js("return A.contentKey()"); page.click("#sdSave"); page.wait_for_function("k => LRFApp.contentKey() !== k", arg=k)
+        return js("const v = S.plan.varieties[S.plan.varieties.length - 1], c = S.engine.crop(v.cropId); return { variety: v.name, id: c.id, days: c.dtm, price: c.price ?? null, listed: S.plan.settings.cropTypeList.added.includes(c.id) }")
+    def undo(): js("A.undo()"); page.wait_for_function("k => LRFApp.contentKey() === k", arg=start["key"]); close_all()
+    name_crop("Okra"); asked, line = fields(), crop_line(); page.screenshot(path=str(shots / f"common-{WIDTH}.png"))
+    check("a common crop is asked nothing more, and its days are said", asked == [] and "56 days after setting out" in line, [asked, line])
+    got = save_new(); check("it is saved with its published figures under its own name, with no price, and on the list", got == {"variety": "Zz Importer Test Kale", "id": "okra", "days": 56, "price": None, "listed": True}, got); undo()
+    name_crop("tarragon"); asked = fields(); page.click("#sdSave"); wait(400)
+    check("one that nobody publishes days for asks for them, and is not saved without", asked == ["newCropDays"] and show().get("review") and js("return A.contentKey()") == start["key"], asked); page.screenshot(path=str(shots / f"days-{WIDTH}.png"))
+    page.fill('dialog[open] input[name="newCropDays"]', "60"); got = save_new(); check("with the grower's days it is", (got["id"], got["days"]) == ("tarragon", 60), got); undo()
+    name_crop("potatoes"); page.click("#sdSave"); wait(400)
+    check("a crop the planner has is not made a second time under its plural", js("return A.contentKey()") == start["key"] and "Choose it from the list" in show().get("status", ""), show().get("status")); close_all()
+    name_crop("Zz crop"); asked = fields(); check("a crop of the grower's own is asked how it is planted", asked == ["newCropFamily", "newCropMethod", "newCropMaterial"] and "60 days" in crop_line(), [asked, crop_line()])
+    got = save_new(); check("and is saved as before", got["days"] == 60 and got["listed"], got); undo()
     check("the page raised no error", not errors, errors[:3])
     finish()

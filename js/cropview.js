@@ -2153,19 +2153,17 @@
     const fresh = name => put({ fresh: root.LRFSeedLib.newCrop({ name, family: '', method: 'TP', material: 'seed' }, 'c_' + App.uid()) }, name, 'set its figures here; it is not planted yet');
     const take = x => {
       if (x.common && !x.days) askDays(x);
-      else put(x, x.name, x.common ? `with published figures; ${toSet(x)}` : 'it is not planted yet');
+      else put(x, x.name, x.common ? `with published figures; ${Add.toSet(x.id, 'here')}` : 'it is not planted yet');
     };
-    // with no weeks of picking the engine counts one day, and frees the bed after it
-    const toSet = x => (root.LRFCommonCrops.gaps(x.id).includes('hw') ? 'set its price and its harvest period here, or it counts as picked on one day' : 'set its price here');
     const record = x => (x.common ? root.LRFCommonCrops.record(x.id) : eng.crop(x.id));
     const how = x => `${HOW[D.howOf(record(x))].toLowerCase()}${x.common ? `, ${x.days ? `picked after ${num(x.days)} days` : 'days not known'}` : ''}`;
     function askDays(x) {
-      const c = record(x), from = c.plantingMaterial ? 'planting' : c.method === 'TP' ? 'setting out' : 'sowing';
+      const from = Add.counted(record(x));
       const box = h('input', { type: 'number', id: 'cdAddDays', min: 1, step: 1, inputmode: 'numeric', required: true, 'aria-describedby': 'cdAddWhy' });
       const go = e => {
         e.preventDefault();
         const days = Add.daysOf(+box.value);
-        if (days) put({ ...x, days }, x.name, `with your days; ${toSet(x)}`);
+        if (days) put({ ...x, days }, x.name, `with your days; ${Add.toSet(x.id, 'here')}`);
         else box.focus();
       };
       const back = () => {
