@@ -32,7 +32,7 @@ function book(says, { weeks = WEEKS, until = OVER, not = [], key = KEY } = {}) {
   for (let on = '2027-04-05'; on <= until; on = plus(on, 7)) {
     if (not.includes(on)) continue;
     const row = {};
-    weeks.forEach((week, i) => { const ahead = Math.round((E.s2d(week) - E.s2d(on)) / 604800000), n = ahead >= 0 && ahead < 8 ? says(ahead, i) : 0; if (n) row[ahead] = n; });
+    weeks.forEach((week, i) => { const ahead = Math.round((E.s2d(week) - E.s2d(on)) / 604800000), n = ahead >= 0 && ahead < 8 ? says(ahead, i, on) : 0; if (n) row[ahead] = n; });
     forecasts[on] = { at: on + 'T12:00:00.000Z', day: on, rows: Object.keys(row).length ? { [key]: row } : {} };
   }
   return { forecasts };
@@ -62,14 +62,25 @@ const fresh = read(issue, picks([16, 16]), { today: '2027-07-26' });
 check('two weeks over, both written down, are too few to go by as well', !fresh.rows.length && fresh.few[0].told === 2 && fresh.few[0].missing === 0, fresh);
 const long = farm(both('2027-05-18', { hw: 42 })), many = [...WEEKS, plus(WEEKS[3], 7), plus(WEEKS[3], 14)], sixth = L.read(F.build(long, { year: 2027, use: 'commercial' }), long, book(() => 16.8, { weeks: many, until: '2027-08-23' }), { entries: picks([16, 16, 16]), today: '2027-08-23' });
 check('three weeks written down of six due are less than two thirds: nothing is advised', !sixth.rows.length && sixth.few[0].told === 3 && sixth.few[0].missing === 3, sixth);
-const fails = (on, entries, from) => { const e = farm(both('2027-05-18', { failed: { on } })), m = F.build(e, { year: 2027, use: 'commercial' }); return L.read(m, e, book((ahead, i) => (i >= from && ahead < 2 ? 0 : 25.2)), { entries, today: OVER }); };
-const lost = fails('2027-07-24', picks([25, 25]), 2), z = lost.rows[0], whole = fails('2027-07-05', [], 0);
-check('beds that failed on July 24 still leave two weeks short: 2 of 4 were good two weeks before and earlier', !!z && z.weeks[3].state === 'told' && z.weeks[3].picked === 0 && z.held.join() === '4,2,2,2,2,2,2' && z.kind === 'later', lost);
-check('beds that failed before their first picking are gone from the Forecast, and are looked back on all the same: none of 4 good', !F.build(farm(both('2027-05-18', { failed: { on: '2027-07-05' } })), { year: 2027, use: 'commercial' }).rows.length && whole.rows.length === 1 && whole.rows[0].name === 'Bush beans' && whole.rows[0].held.join() === '4,0,0,0,0,0,0', whole);
+// each Monday's record was made before what happened later that week
+const fails = (on, entries) => { const e = farm(both('2027-05-18', { failed: { on } })), m = F.build(e, { year: 2027, use: 'commercial' }); return L.read(m, e, book((ahead, i, made) => (made > on ? 0 : 25.2)), { entries, today: OVER }); };
+const lost = fails('2027-07-24', picks([25, 25])), z = lost.rows[0], whole = fails('2027-07-08', []);
+check('beds that failed on July 24 still leave two weeks short: that is no wrong yield', !!z && z.weeks[3].state === 'told' && z.weeks[3].picked === 0 && z.held.join() === '3,2,2,2,2,2,2' && z.kind === 'later', lost);
+check('beds that failed before their first picking are gone from the Forecast, and are looked back on all the same: none of 4 good two weeks before, and no wrong yield', !F.build(farm(both('2027-05-18', { failed: { on: '2027-07-08' } })), { year: 2027, use: 'commercial' }).rows.length && whole.rows.length === 1 && whole.rows[0].name === 'Bush beans' && whole.rows[0].held.join() === '3,2,1,0,0,0,0' && whole.rows[0].kind === 'later', whole);
 const taken = L.read(F.build(farm([]), { year: 2027, use: 'commercial' }), farm([]), book(() => 25.2), { entries: [], today: OVER });
 check('a crop taken out of the plan altogether is not looked back on', !taken.rows.length && !taken.few.length, taken);
 const none = read(book(ahead => (ahead >= 3 ? 25.2 : 0)), []).rows[0];
 check('nothing left to pick by the week itself, and nothing written down: nothing was picked', !!none && none.told === 4 && none.held[6] === 0 && none.held[0] === 4, none);
+
+const blind = read(book(() => 0), picks([20, 20, 20, 20])).rows[0], quick = read(book(ahead => (ahead >= 5 ? 0 : 25.2)), picks([25, 25, 25, 25])).rows[0];
+check('20 lb a week the Forecast never said anything of is no crop to promise', !!blind && blind.kind === 'later' && blind.good === 0 && blind.unseen[0] === 4, blind);
+check('a crop first planned four weeks before its picking can be promised four weeks ahead, not seven', quick.kind === 'later' && quick.good === 4 && quick.unseen[4] === 4, quick);
+const worn = read(book(() => 25.2), picks([25, 25, 12, 10])).rows[0], cleared = read(book(ahead => (ahead ? 25.2 : 0)), picks([21])).rows[0];
+check('two good weeks, then half: beds that gave out, no wrong yield, though the season is 28% under', worn.off.every(n => n < -0.15) && worn.kind === 'later', worn);
+check('beds cleared after one light week, by hand and not marked failed: no wrong yield either', cleared.told === 4 && cleared.kind === 'later', cleared);
+const closed = (() => { const e = farm(both('2027-05-18')), plan = JSON.parse(JSON.stringify(e.plan)); plan.gardens[0].type = 'tunnel'; plan.settings.features = { greenhouses: false, greenhousesOff: '2027-08-04' }; return E.create(plan, Lib); })();
+const Off = at('features.js'), shut = L.read(model, closed, book((ahead, i, made) => (made > '2027-08-04' ? 0 : 25.2)), { entries: picks([25, 25, 25]), today: OVER });
+check('a part switched off on August 4: that week and those after it are not held against the Forecast, and three good weeks stand', Off.offFrom(closed.plan, Off.partOf(closed, closed.bedOf('b1'))) === '2027-08-04' && shut.rows.length === 1 && shut.rows[0].told === 3 && shut.rows[0].missing === 0 && shut.rows[0].kind === 'good', shut);
 
 const missed = read(book(() => 25.2, { not: ['2027-06-21'] }), picks([25, 25, 25, 25])).rows[0];
 check('a Monday week the planner was not opened in says nothing of the weeks after it: those distances have a week less', missed.n.join() === '4,4,3,3,3,3,4' && missed.weeks[0].said[2] === null && missed.kind === 'good', missed);

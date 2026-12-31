@@ -31,7 +31,8 @@
   function why(x) {
     if (x.kind === 'yield') return `${gap(x) < 0 ? 'Under' : 'Over'} at every distance, even one week before. So it’s the yield, not the season.`;
     if (x.kind === 'good') return `${x.held[LEADS - 1]} of ${of(x.n[LEADS - 1], 'week')} came in as forecast, even seven weeks before.`;
-    return `${upper(ahead(x.good + 1))} before, ${x.n[x.good] - x.held[x.good]} of ${of(x.n[x.good], 'week')} came in short.`;
+    const k = x.good, blind = x.unseen[k], low = x.n[k] - x.held[k] - blind, all = of(x.n[k], 'week');
+    return `${upper(ahead(k + 1))} before, ${low ? `${low} of ${all} came in short` : `${blind} of ${all} ${blind === 1 ? 'was' : 'were'} not forecast`}${low && blind ? `, and ${blind} more ${blind === 1 ? 'was' : 'were'} not forecast` : ''}.`;
   }
   const short = x => (x.kind === 'yield' ? `${pct(gap(x))} ${less(x)}` : x.good ? of(x.good, 'week') : 'Not ahead');
 
@@ -44,7 +45,7 @@
     return h('section.np-lb-list', { 'aria-label': 'Every crop' },
       h('h2.np-lb-ans', { 'data-own': true }, good === all ? `You can promise ${all === 1 ? 'your one crop' : `all ${num(all)} crops`} seven weeks ahead.` : good ? `You can promise ${num(good)} of ${num(all)} crops seven weeks ahead.` : 'No crop can be promised seven weeks ahead.'),
       GROUPS.map(([kind, words]) => [words, led.rows.filter(r => r.kind === kind)]).filter(g => g[1].length).map(([words, rows]) => [h('h3', words), h('div', rows.map(line))]),
-      h('p.np-lb-foot', `A week is good when you picked at least ${pct(Look.GOOD)} of its forecast.${led.few.length ? ` ${of(led.few.length, 'crop')} ${led.few.length === 1 ? 'has' : 'have'} too little written down to say.` : ''}`));
+      h('p.np-lb-foot', `A week is good when you picked at least ${pct(Look.GOOD)} of its forecast.${led.few.length ? ` ${of(led.few.length, 'crop')} ${led.few.length === 1 ? 'has' : 'have'} too few weeks to say.` : ''}`));
   }
 
   // ── one crop ──
@@ -143,7 +144,8 @@
   function yieldKey(x) {
     const led = root.LRFYieldAsk.asking(), next = App.planYear() + 1;
     if (led && led.asked.some(a => a.row.key === x.key)) return h('div.np-lb-keys', P.key('Use my own yield', () => root.LRFHarvestView.askYields(), { look: 'go', hook: 'lb-yield' }), h('p', `For the plan of ${next}. ${App.planYear()} stays as it was forecast.`));
-    return App.today() < `${App.planYear()}-12-01` ? h('div.np-lb-keys', h('p', `From December 1 the planner asks whether ${next} should use your own yield.`)) : null;
+    if (x.group === 'micro' || x.key.split('|')[2]) return null;   // yields the question leaves out
+    return App.today() < `${App.planYear()}-12-01` ? h('div.np-lb-keys', h('p', `From December 1 the planner goes through the yields that were off, for the plan of ${next}.`)) : null;
   }
   function crop(led, x, phone) {
     if (!x.weeks.some(w => w.key === state.week)) state.week = telling(x);
@@ -164,7 +166,7 @@
     const from = led.from, few = led.few.length, late = !!from && from.day <= App.today(), since = Log.read(bookOf())[0].week;
     const card = (row, title, ...said) => h('section.np-lb-early', { dataset: { hook: 'lb-early' } }, row ? photo(row, 320) : null, h('div', h('h2.np-lb-ans', { 'data-own': true }, title), said));
     const rule = h('p.np-lb-mut', 'A crop needs three weeks of picking, written down, before this page advises anything.');
-    if (late) return card(from.row, 'No crop has enough written down yet.', h('p', few ? `${of(few, 'crop')} ${few === 1 ? 'was' : 'were'} due for picking, but too few of the weeks have a harvest written down.` : 'Write down what you pick, and it is set beside its forecast here.'), rule);
+    if (late) return card(from.row, 'No crop has enough weeks to compare yet.', h('p', few ? `${of(few, 'crop')} ${few === 1 ? 'has' : 'have'} too few weeks to compare. A week counts when its harvest is written down and its forecast was kept in the weeks before.` : 'Write down what you pick, and it is set beside its forecast here.'), rule);
     if (from) return card(from.row, `Look back from ${day(from.day)}.`, h('p', `${nameOf(from.row)} ${/s$/.test(nameOf(from.row)) ? 'are' : 'is'} the first crop to compare, picked from the week of ${day(from.week)}. What the Forecast says of each week has been kept since ${day(since)}, once a week.`), rule);
     return card(null, `Nothing to look back on in ${App.planYear()}.`, h('p', `What the Forecast says of each week has been kept since ${day(since)}. No crop of this plan has three weeks of picking that were forecast seven weeks before.`), rule);
   }

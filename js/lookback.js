@@ -13,6 +13,7 @@
   const F = node ? require('./forecast.js') : root.LRFForecast;
   const Log = node ? require('./forecastlog.js') : root.LRFForecastLog;
   const Picked = node ? require('./picked.js') : root.LRFPicked;
+  const Features = node ? require('./features.js') : root.LRFFeatures;
   const { OFF, LEAST, STEADY } = Picked;
   const LEADS = Log.WEEKS - 1;   // a record holds its own week and those after it
   const GOOD = 1 - OFF;          // a week is good from this share of its forecast on
@@ -36,11 +37,12 @@
   }
   /** The rows to look back on: the Forecast's, and one of a crop whose plantings all failed, which the Forecast no longer has. */
   function rowsOf(model, eng, records) {
-    const rows = model.rows.map(({ key, cropId, name, unit, group, color, plantings }) => ({ key, cropId, name, unit, group, color, split: plantings.some(x => Picked.packedTwoWays(eng, x)) }));
-    const known = new Set(rows.map(r => r.key)), lost = new Set((eng.plan.plantings || []).filter(failed).map(p => p.cropId));
+    const lost = new Set((eng.plan.plantings || []).filter(failed).map(p => p.cropId));
+    const rows = model.rows.map(({ key, cropId, name, unit, group, color, plantings }) => ({ key, cropId, name, unit, group, color, split: plantings.some(x => Picked.packedTwoWays(eng, x)), lost: lost.has(cropId) }));
+    const known = new Set(rows.map(r => r.key));
     for (const key of new Set(records.flatMap(rec => Object.keys(rec.rows)))) {
       const [cropId, unit, thing] = key.split('|'), crop = eng.crop(cropId);
-      if (!known.has(key) && !thing && crop && lost.has(cropId)) rows.push({ key, cropId, name: crop.name, unit, group: F.groupOf(crop, unit, (eng.plan.lrfNext || {}).groups), color: eng.cropColor(crop), split: false });
+      if (!known.has(key) && !thing && crop && lost.has(cropId)) rows.push({ key, cropId, name: crop.name, unit, group: F.groupOf(crop, unit, (eng.plan.lrfNext || {}).groups), color: eng.cropColor(crop), split: false, lost: true });
     }
     return rows;
   }
@@ -52,15 +54,20 @@
   function judge(row, weeks) {
     const told = weeks.filter(w => w.state === 'told'), missing = weeks.filter(w => w.state === 'unwritten').length;
     const at = Array.from({ length: LEADS }, (_, k) => told.filter(w => w.said[k] !== null)), n = at.map(l => l.length);
-    const held = at.map((l, k) => l.filter(w => w.picked >= GOOD * w.said[k] - EPS).length);
-    const off = at.map((l, k) => against(total(l, w => w.picked), total(l, w => w.said[k])));
+    // a week the Forecast said nothing of, and something was picked in, was not foreseen: that is no promise that could have been made
+    const unseen = at.map((l, k) => l.filter(w => w.said[k] < LEAST && w.picked >= LEAST).length);
+    const held = at.map((l, k) => l.filter(w => w.picked >= GOOD * w.said[k] - EPS && !(w.said[k] < LEAST && w.picked >= LEAST)).length);
+    // a yield shows in what a bed gave: a week with nothing picked is one of beds that were gone
+    const gave = at.map(l => l.filter(w => w.picked > 0));
+    const off = gave.map((l, k) => against(total(l, w => w.picked), total(l, w => w.said[k])));
     let good = 0;
     while (good < LEADS && held[good] >= MOST * n[good] - EPS) good++;
     const enough = n.every(x => x >= STEADY) && told.length >= HEARD * (told.length + missing) - EPS;
-    // off to the same side however early it is asked: nothing the season did, but the yield the plan is made with. Of a crop packed two ways
-    // neither line says what the bed gave
-    const wrong = !row.split && (off.every(x => x !== null && x <= -OFF + EPS) || off.every(x => x !== null && x >= OFF - EPS));
-    return { ...row, weeks, told: told.length, missing, n, held, off, good, kind: !enough ? 'few' : wrong ? 'yield' : good < LEADS ? 'later' : 'good' };
+    // off to the same side however early it is asked, in the season and in most of its weeks: nothing the season did, but the yield the plan is
+    // made with. A few bad weeks after good ones are beds that gave out. Of a crop packed two ways neither line says what the bed gave
+    const side = way => off.every((x, k) => x !== null && gave[k].length >= STEADY && way * x >= OFF - EPS && 2 * gave[k].filter(w => way * (w.picked - w.said[k]) >= OFF * w.said[k] - EPS).length > gave[k].length);
+    const wrong = !row.split && !row.lost && (side(-1) || side(1));
+    return { ...row, weeks, told: told.length, missing, n, held, unseen, off, good, kind: !enough ? 'few' : wrong ? 'yield' : good < LEADS ? 'later' : 'good' };
   }
 
   /**
@@ -76,11 +83,14 @@
     const sold = byWeek(sales.filter(x => inYear(x) && !x.gone && !x.held && x.product), x => x.product, x => x.amount);
     // the year's first and last weeks belong to two years, and a forecast's row to one
     const mondays = F.periods(model, 'week').map(c => c.key).filter(key => key >= start && shift(key, 1) <= today && E.d2s(E.addDays(E.s2d(key), 6)) <= end);
-    const amountIn = (rows, key, ahead) => (rows ? Number((rows[key] || {})[ahead]) || 0 : null), said = (key, week, ahead) => amountIn(saidIn.get(shift(week, -ahead)), key, ahead);
+    const amountIn = (rows, key, ahead) => (rows ? Number((rows[key] || {})[ahead]) || 0 : null), stands = (day, made, week) => !day || made > day || shift(week, 1) <= day;
+    const said = (key, week, ahead, day) => (stands(day, shift(week, -ahead), week) ? amountIn(saidIn.get(shift(week, -ahead)), key, ahead) : null);
+    // a part of the farm switched off was a choice: what was said before that day of the weeks after it is no forecast that failed
+    const leftOn = cropId => (eng.plan.plantings || []).filter(p => p.cropId === cropId && p.bedId).map(p => Features.offFrom(eng.plan, Features.partOf(eng, eng.bedOf(p.bedId)))).filter(Boolean).sort()[0];
     const all = rowsOf(model, eng, records).map(row => {
-      const got = picked.get(row.key) || new Map(), sales = sold.get(row.key) || new Map();
+      const got = picked.get(row.key) || new Map(), sales = sold.get(row.key) || new Map(), day = leftOn(row.cropId);
       const weeks = mondays.map(key => {
-        const ahead = Array.from({ length: LEADS }, (_, k) => said(row.key, key, k + 1)), own = said(row.key, key, 0), amount = got.get(key) || 0;
+        const ahead = Array.from({ length: LEADS }, (_, k) => said(row.key, key, k + 1, day)), own = said(row.key, key, 0, day), amount = got.get(key) || 0;
         const known = got.has(key) || own === 0, some = Math.max(amount, own || 0, ...ahead) >= LEAST, any = ahead.some(x => x !== null);
         return { key, said: ahead, picked: amount, sold: sales.get(key) || 0, state: !some || !any ? 'none' : known ? 'told' : 'unwritten' };
       });
@@ -97,7 +107,7 @@
    */
   function opens(model, records) {
     if (!records.length) return null;
-    const first = shift(records[0].week, LEADS), end = `${model.year}-12-31`, weeks = F.periods(model, 'week').filter(c => c.key >= first && E.d2s(E.addDays(c.start, 6)) <= end);
+    const first = shift(records[0].week, LEADS), end = `${model.year}-12-31`, weeks = F.periods(model, 'week').filter(c => c.key >= first && c.key >= `${model.year}-01-01` && E.d2s(E.addDays(c.start, 6)) <= end);
     let best = null;
     for (const row of model.rows) {
       const due = weeks.filter(c => F.sum(row.picked, c.i0, c.i1) >= LEAST).slice(0, STEADY);
