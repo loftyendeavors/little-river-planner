@@ -34,6 +34,13 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **Anyone can add a job,** and records what they pick.
 - **Every record says who and when.** Only that person or the owner takes it back.
 
+**The sheets a crew works from on paper say what the plan says, and nothing private** (#755).
+
+- **What can't be done yet stands apart, under On hold:** the place, the amount and the day the bed is free, with no box to tick. It is on the sheet whether or not a note is shared. Printed again once the bed is free, it is a job like the others.
+- **A bed is cleared before it is planted.** A tower out and in again on one day is two lines, first the variety that comes out, then what goes in, each with a box of its own, in the order the towers stand.
+- **A note is the grower's own until it is shared,** with **Include on crew sheets** beside it, which is off for every note. Shared, it is on the printed sheets and on helpers' phones. A note that is written over is private again.
+- **A sowing says its rows and their length, "5 rows × 50 ft",** on the job and on the sheet.
+
 ## Recording a harvest
 
 **The pages under Harvest stand in the order Harvest sheet, Inventory, Orders, Kitchens, Invoices** (Dec 31, 2026): what to pick, what is in store, who gets it, what they ask for, what they owe. The Forecast stands under Plan, where it is read. On the Forecast a week's dollars are said at a touch of the chart, and no row of figures repeats the chart.

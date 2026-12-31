@@ -526,7 +526,14 @@
     const place = h('select.np-input', { 'aria-label': 'Which bed to show on the Map' }, places.map(x => h('option', { value: x.id }, x.name)));
     const note = h('input.np-input', { type: 'text', id: 'nuNote', maxLength: 400, placeholder: 'Add a note', value: says.note, 'aria-label': `Note for ${t.line.name}` });
     note.addEventListener('change', () => Desk().note(t.key, note.value));
-    note.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') note.blur(); });
+    note.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') note.blur();
+      if (e.key !== 'Tab' || e.shiftKey || !note.value.trim()) return;
+      e.preventDefault();
+      note.blur();   // the note is kept as its box is left, and the panel drawn afresh: the switch is the one drawn then
+      document.getElementById('tkShare').focus();
+    });
     let go = null, used = null;
     if (over) go = andUndo([t.key], phone);
     else {
@@ -552,7 +559,7 @@
         seed && (!seed.entered || seed.have < seed.need) ? P.key('Count seed', () => countSeed(t), k) : null,
         seed && seed.have < seed.need && !begun(t) && t.line.variety && root.LRFSwap.choices(App.state.engine, t.line.variety.id).length ? P.key('Could stand in', () => root.LRFSwap.open(t.line.variety.id, render), k) : null,
         back ? P.key('The whole tray', back, k) : null),
-      over ? null : note, phone || !places.length ? null : h('div.np-to-map', places.length > 1 ? place : null, P.key('Show on the Map', () => Desk().toMap(t.key, places.length > 1 ? place.value : places[0].id), { look: 'quiet' }))]];
+      over ? null : [note, Desk().shareEl(t, note)], phone || !places.length ? null : h('div.np-to-map', places.length > 1 ? place : null, P.key('Show on the Map', () => Desk().toMap(t.key, places.length > 1 ? place.value : places[0].id), { look: 'quiet' }))]];
   }
   /**
    * What is still to sow takes: the trays, the mix and the seed, as Tasks' "Trays to fill" and Supplies count them. For Get ready and for

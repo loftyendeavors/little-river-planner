@@ -489,7 +489,7 @@
       read();
       used = h('label.np-used', h('b', `Seed used${amount.unit === 'g' ? ', grams' : ''}`), box, words);
     }
-    return [door, season, pick, note, used, isOut ? null : act('Skip this job', { act: 'skip', hook: 'tasks-skip' })];
+    return [door, season, pick, note, Desk().shareEl(t, note), used, isOut ? null : act('Skip this job', { act: 'skip', hook: 'tasks-skip' })];
   }
   const saidHow = t => Desk().handling(t).filter(Boolean).join(', ').replace(/(\d)–(\d)/g, '$1 to $2').replace(/ · /g, ', ');
   const partsOf = t => ({ name: nameOf(t), tile: big => P.tile(thumb(t.line), big) });
@@ -508,7 +508,7 @@
       pics ? h('div.np-card-trays', pics, h('p', saidHow(t))) : beds.length ? bedsEl(t, beds, go) : h('p', [saidHow(t), next].filter(Boolean).join(', ')),
       beds.length ? null : [PutOff.bed(t), factsOf(t, m)],
       marks.map((x, i) => h('p', { 'data-look': i === 0 && says.flag ? (says.full ? 'amb' : 'hot') : /short|no seed/i.test(x) ? 'hot' : null }, cap(x))), load ? load.where.map(x => h('p.np-mut', x)) : null,
-      says.note && m.more !== t.key ? h('p', `“${says.note}”`) : null,
+      says.note && m.more !== t.key ? h('p', `“${says.note}”`, Desk().shared(t).includes(says.note) ? h('small.np-mut', 'On the crew’s sheets') : null) : null,
       m.said && m.said.key === t.key ? h('p.np-hot', { role: 'status', dataset: { hook: 'tasks-said' } }, h('b', m.said.word), ` ${m.said.text}`) : null,
       short ? h('div.np-two', l.variety && !l.begun && root.LRFSwap.choices(App.state.engine, l.variety.id).length ? act('Could stand in', { act: 'short-swap', variety: l.variety.id, hook: 'tasks-seed-short-swap' }) : null,
         act('Look at the seed', { act: 'short-stock', variety: l.variety ? l.variety.id : '', query: l.name, hook: 'tasks-seed-short-stock' })) : null,

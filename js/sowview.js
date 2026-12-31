@@ -272,13 +272,32 @@
       String(a.p.id).localeCompare(String(b.p.id))
     );
   }
+  /** The rows a sowing makes in a bed and how long each is: { rows, ft, beds } where every bed takes the same, null where they differ or nothing is measured. */
+  function rowsBy(members) {
+    const beds = new Map();
+    for (const { p, r } of members) {
+      const at = App.state.engine.footprint(p, r);
+      if (!at) return null;
+      const parts = beds.get(r.b.id) || [], beside = parts.find(x => Math.abs(x.a0 - at.a0) < 0.05 && Math.abs(x.a1 - at.a1) < 0.05);
+      if (beside) beside.rows += r.rows;   // in rows of their own on the same stretch
+      else parts.push({ a0: at.a0, a1: at.a1, rows: r.rows });
+      beds.set(r.b.id, parts);
+    }
+    const each = [...beds.values()].map(parts => {
+      parts.sort((a, b) => a.a0 - b.a0);
+      const even = parts.every((x, i) => x.rows === parts[0].rows && (!i || x.a0 > parts[i - 1].a1 - 0.05));
+      return even ? { rows: parts[0].rows, ft: parts.reduce((n, x) => n + x.a1 - x.a0, 0) } : null;
+    });
+    return each[0] && each.every(x => x && x.rows === each[0].rows && Math.abs(x.ft - each[0].ft) < 0.05) ? { ...each[0], beds: each.length } : null;
+  }
+  const rowsWords = x => `${plural(x.rows, 'row')} × ${num(x.ft, 1)} ft`;
   /** How the sowing is done: rows of a tray, a number of trays, or rows in the ground. */
   function howText(line) {
     const shown = shownMembers(line);
     if (line.kind === 'live') { const how = App.state.engine.liveSow(line.crop), g = !how.set ? '' : how.how === 'cells' ? ` · ${num(how.cells)} cells, ${num(how.perCell, 1)} seed${how.perCell === 1 ? '' : 's'} a cell` : ` · ${num(how.grams, 1)} g a tray`; return `${plural(line.trays, 'tray')}${g}`; }
     if (line.kind === 'direct') {
-      const rowFt = shown.reduce((n, m) => n + (m.r.ct ? 0 : m.r.rows * m.r.physicalLength), 0), crates = root.LRFCrateJob.together(App.state.engine, shown);
-      return [rowFt ? `${num(rowFt)} row-ft` : '', crates && App.shows().crates ? plural(crates, 'container') : ''].filter(Boolean).join(' · ') || plural(shown.reduce((n, m) => n + m.r.plants, 0), 'plant');
+      const rowFt = shown.reduce((n, m) => n + (m.r.ct ? 0 : m.r.rows * m.r.physicalLength), 0), alike = rowsBy(shown.filter(m => !m.r.ct)), crates = root.LRFCrateJob.together(App.state.engine, shown);
+      return [alike ? `${rowsWords(alike)}${alike.beds > 1 ? ` in each of ${num(alike.beds)} beds` : ''}` : rowFt ? `${num(rowFt)} row-ft` : '', crates && App.shows().crates ? plural(crates, 'container') : ''].filter(Boolean).join(' · ') || plural(shown.reduce((n, m) => n + m.r.plants, 0), 'plant');
     }
     const b = line.batch;
     if (!b) return `${num(shown.reduce((n, m) => n + m.r.cells, 0))} cells`;
@@ -475,10 +494,35 @@
   /** The plantings a task stands for, with the kind of job each one records. */
   const membersOf = t => t.line.members.map(m => ({ p: m.p, kind: t.sow ? m.s.kind : t.line.kind }));
   const shownOf = t => shownMembers(t.line).map(m => ({ p: m.p, r: m.r, kind: t.sow ? m.s.kind : t.line.kind }));
+  /** The notes the crew reads on those of its plantings that are still to do, each once. */
+  const sharedOn = t => [...new Set(t.line.open.map(m => (App.crew ? Week.toldOf : Week.sharedOf)(m.p, t.sow ? m.s.kind : t.line.kind)).filter(Boolean))];
+  /** A job's note. Where its plantings hold different ones, what the crew reads comes first: it is never left unseen here. */
   const noteOf = t => {
     const m = shownOf(t).find(x => Week.noteOf(x.p, x.kind));
-    return m ? Week.noteOf(m.p, m.kind) : '';
+    return sharedOn(t)[0] || (m ? Week.noteOf(m.p, m.kind) : '');
   };
+  /** Beside a job's note: the switch that puts it on the crew's sheets. It is there once something is written, and off again as soon as other words are. */
+  function shareEl(t, input) {
+    const typed = () => input.value.trim(), shared = () => { const now = byKey(t.key); return !!now && !!typed() && sharedOn(now).includes(typed()); };
+    const key = root.LRFParts.toggle('Include on crew sheets', () => {
+      const on = !shared();
+      kept(() => {
+        App.noteWork(t.items(), typed());
+        App.noteWork(t.items(), typed(), on);
+      });
+      read();
+    }), el = h('div.np-note-share', { dataset: { hook: 'note-share' } }, h('p', 'Include on crew sheets', h('small', 'On paper and on helpers’ phones')), key);
+    function read() {
+      el.hidden = !typed();
+      key.setAttribute('aria-checked', String(shared()));
+    }
+    key.id = 'tkShare';
+    key.addEventListener('pointerdown', e => e.preventDefault());   // the box is not left by this press, so nothing is drawn afresh under it
+    input.addEventListener('input', read);
+    input.addEventListener('change', () => setTimeout(read));
+    read();
+    return el;
+  }
   function partNote(t) {
     const l = t.line;
     if (l.begun && l.state === 'open') return `${num(Math.round(l.part))} of ${amountText(l.amount, l.unit)} sown`;
@@ -647,22 +691,18 @@
   const withReviewStock = (actions, summary) => (summary && summary.hasUntracked && summary.affected && summary.affected.length
     ? [...actions, { label: 'Review stock', run: () => reviewStock(summary.affected) }] : actions);
   /** The day the ground a planting goes into is free, when another planting still holds it on the day it goes in: '' where none does, 'never' where that one stays all season. */
-  function bedFreeOn(t) {
-    if (t.id !== 'plant' && t.id !== 'direct') return '';
-    const eng = App.state.engine;
-    let until = null, stays = false;
-    for (const m of t.line.open) {
-      for (const o of eng.conflicts(m.p, m.r)) {
-        if (o.rest || !o.p || !(o.from <= m.r.field) || !(o.through >= m.r.field)) continue;   // one going in the same day holds it too
-        if (o.through === Infinity) stays = true; else if (!until || o.through > until) until = o.through;
-      }
+  function groundFree(p, r) {
+    let until = null;
+    for (const o of App.state.engine.conflicts(p, r)) {
+      if (o.rest || !o.p || !(o.from <= r.field) || !(o.through >= r.field)) continue;   // one going in the same day holds it too
+      if (o.through === Infinity) return 'never';
+      if (!until || o.through > until) until = o.through;
     }
-    return stays ? 'never' : until ? E.d2s(E.addDays(until, 1)) : '';
+    return until ? E.d2s(E.addDays(until, 1)) : '';
   }
-  function bedText(t) {
-    const free = bedFreeOn(t);
-    return free === 'never' ? 'Bed not free: what is in it stays all season' : free ? `Bed not free until ${shortDay(free)}` : '';
-  }
+  const bedFreeOn = t => (t.id === 'plant' || t.id === 'direct' ? t.line.open.map(m => groundFree(m.p, m.r)).sort().pop() || '' : '');   // 'never' comes after every day
+  const freeWords = free => (free === 'never' ? 'Bed not free: what is in it stays all season' : free ? `Bed not free until ${shortDay(free)}` : '');
+  const bedText = t => freeWords(bedFreeOn(t));
   /** Early/late planting-date flag for open sowing and planting tasks, kept brief so it stays on one line on a phone. */
   function seasonFlag(t) {
     if (t.id !== 'plant' && t.id !== 'direct' && t.id !== 'plugs' && t.id !== 'rockwool') return null;
@@ -772,6 +812,7 @@
     const l = t.line, open = isOpen(t), late = open && t.due < now ? diff(now, t.due) : 0, shown = open && ui.open === t.key;
     const isOut = t.id === 'out';
     const labelWho = isOut ? outPlace(l) : l.name;
+    const note = shown ? h('input.tk-note', { type: 'text', placeholder: 'Add a note', maxLength: 400, value: noteOf(t), 'aria-label': `Note for ${t.title}, ${labelWho}`, dataset: { note: t.key } }) : null;
     const baseFlag = flagText(t, stock);
     const sf = !baseFlag && open ? seasonFlag(t) : null;
     const flag = baseFlag || (sf ? sf.text : '');
@@ -788,7 +829,7 @@
         ui.said && ui.said.key === t.key ? h('p.tk-said', { role: 'status', dataset: { hook: 'tasks-said' } }, h('i', { 'aria-hidden': 'true' }), h('b', ui.said.word), ` ${ui.said.text}`) : null),
       h('div.tk-drawer', h('div', shown ? h('div.tk-inner',
         ((!t.sow && carried(l)) || { where: [] }).where.map(text => h('p.tk-stand', text)),
-        h('input.tk-note', { type: 'text', placeholder: 'Add a note', maxLength: 400, value: noteOf(t), 'aria-label': `Note for ${t.title}, ${labelWho}`, dataset: { note: t.key } }),
+        note, shareEl(t, note),
         h('div.tk-acts', h('button.tk-soft', { type: 'button', dataset: { act: 'delay', hook: 'tasks-delay' } }, isOut ? 'Keep picking longer…' : 'Delay…'),
           isOut ? null : h('button.tk-link', { type: 'button', dataset: { act: 'skip' } }, 'Skip this task'),
           mapWrap(t, h('button.tk-link.map', { type: 'button', dataset: { act: 'map' } }, 'Show on the map')))) : null)));
@@ -1530,6 +1571,15 @@
     waitToCollapse(fold);
   }
   let noting = false;
+  /** Something of a card kept, with the card left as it stands. */
+  function kept(run) {
+    noting = carded() && !onNursery();
+    try {
+      run();
+    } finally {
+      noting = false;
+    }
+  }
   function refresh() {
     // Recording emits a plan update synchronously. Cosmetic refreshes can wait too. A later engine change, such as Undo,
     // needs to show the new list at once.
@@ -2213,7 +2263,7 @@
   }
   const onTask = (key, run) => { const t = byKey(key); if (t && isOpen(t)) run(t); };
   const desk = { nursery, days: nurseryDays, says: saysOf, seed: seedOf, goesTo, outIfToday, record, putOff, setKey, takeBack: takeBackLast, lastPress: keys => [...new Set(lastRecorded(keys.map(byKey).filter(recorded)).map(r => r.t))], rowsToStop, seedsTo,
-    skip: key => onTask(key, skipTask), note: (key, text) => onTask(key, t => App.noteWork(t.items(), text)),
+    skip: key => onTask(key, skipTask), note: (key, text) => onTask(key, t => App.noteWork(t.items(), text)), shared: sharedOn, shareEl,
     /** The seed one sowing takes, as the record will read it: { planned, unit, stockUnit, says(typed) → { ok, value, why, words } }. */
     amount: key => { const t = byKey(key), rs = rowStock(t); return { planned: rs.estimate, unit: rs.unit, stockUnit: rs.stockUnit, can: !!(rs.key && rs.stockUnit), says: typed => { const r = SL.typedAmount(rs, typed); return { ...r, words: r.ok ? root.LRFPanels.onHandSays(rs, r.value) : r.why }; } }; },
     // what Today draws its jobs from (js/today.js)
@@ -2505,9 +2555,7 @@
     const t = key ? byKey(key) : null;
     if (!t || !isOpen(t)) return;
     // The press that leaves the note is on another control of the card: a card drawn afresh under it would lose that press.
-    noting = carded() && !onNursery();
-    App.noteWork(t.items(), e.target.value);
-    noting = false;
+    kept(() => App.noteWork(t.items(), e.target.value));
   }
   function onKey(e) {
     if (App.state.view !== 'sow' && !onNursery()) return;
@@ -2530,7 +2578,8 @@
       const { note } = e.target.dataset;
       e.preventDefault();
       e.target.blur();
-      const next = carded() ? cardOf() && cardOf().querySelector('[data-seed-adjust-input], [data-plants-input], [data-act="skip"]') : rowOf(note) && rowOf(note).querySelector('.tk-soft');
+      const card = carded() ? cardOf() : rowOf(note), share = card && card.querySelector('.np-note-share:not([hidden]) button');
+      const next = share || (carded() ? cardOf() && cardOf().querySelector('[data-seed-adjust-input], [data-plants-input], [data-act="skip"]') : rowOf(note) && rowOf(note).querySelector('.tk-soft'));
       if (next) next.focus();
       return;
     }
@@ -2734,7 +2783,7 @@
     show(now, T.monday(now));
     for (const el of [$('tkRows'), $('swWrap').parentElement]) if (el) el.scrollTop = 0;
   }
-  root.LRFSowView = { riverFlag: flagText, areaOf, point, wayBack, init, render, figures, jobs, seen, sowingEngine, tasks, setScope, open, place, samePlanYear, desk, fillFigures, handling, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
+  root.LRFSowView = { riverFlag: flagText, areaOf, point, wayBack, init, render, figures, jobs, seen, sowingEngine, tasks, setScope, open, place, samePlanYear, desk, groundFree, freeWords, rowsBy, rowsWords, fillFigures, handling, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
     show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open || root.LRFTodayDone.on() || null, done: ui.done, record: ui.done || (!!ui.day && ui.day < App.today()), pop: ui.pop ? ui.pop.mode : null }),
     standing: () => standing(App.today()), openTask, fitPhone, leavePhone, toPhone, openPage, harvestForm, openWater: () => openPage('water'), get dirty() { return dirty; } };
 })(window);

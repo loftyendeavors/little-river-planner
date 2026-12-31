@@ -7,7 +7,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, T = root.LRFTrays, Paper = root.LRFPaper;
-  const { h, s, num } = UI, { box } = Paper, Tasks = () => root.LRFSowView, Field = () => root.LRFFieldSheet;
+  const { h, s, num } = UI, { box, notes, noteEl } = Paper, Tasks = () => root.LRFSowView, Field = () => root.LRFFieldSheet;
   const TONES = ['#dedede', '#8c8c8c', '#4a4a4a', '#bababa'];   // the varieties of one tray, by turns; white is empty
   const plural = (n, one) => `${num(n)} ${n === 1 ? one : `${one}s`}`;
   const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
@@ -30,7 +30,11 @@
   const crops = list => group(list, crop).map(of => crop(of[0]));
 
   // ── the nursery ──
-  const line = (did, words) => h('p.np-pr-do', { dataset: { hook: 'week-line' } }, box(), h('span', h('b', did), ` ${words}`));
+  const line = (did, words, said = []) => h('p.np-pr-do', { dataset: { hook: 'week-line' } }, box(), h('span', h('b', did), ` ${words}`, noteEl(said)));
+  /** What waits for its bed has no box: it is not to be ticked as done. */
+  const waits = (words, said = []) => h('p.np-pr-do', { dataset: { hook: 'week-held' } }, h('i'), h('span', h('b', 'On hold'), ` ${words}`, noteEl(said)));
+  /** The notes shared on what is still to do of some jobs, a note that is not for all of them with its variety. */
+  const notesOf = list => notes(list.flatMap(t => t.items().map(i => ({ ...i, who: t.line.variety ? `${t.line.name} ${crop(t)}` : crop(t) }))));
   /** The trays or sheets of several jobs, each once however many varieties stand in it; pots where no sowing filled a tray. */
   function carried(list) {
     const ids = { tray: new Set(), sheet: new Set() };
@@ -51,10 +55,10 @@
   }
   function nursery(list) {
     const of = (...ids) => list.filter(t => ids.includes(t.id)), sown = of('plugs', 'rockwool'), live = of('live'), harden = of('harden');
-    return [sown.length ? line('Sow', inTrays(sown)) : null,
-      live.length ? line('Live trays', live.map(t => `${t.line.name.toLowerCase()} ${num(Math.ceil(t.line.trays - 1e-9))}`).join(', ')) : null,
-      ...group(of('potup'), crop).map(x => line('Pot up', `${crop(x[0])}, ${plural(x.reduce((n, t) => n + t.line.pots, 0), 'pot')}`)),
-      harden.length ? line('Harden off', `${crops(harden).join(', ')}: ${carried(harden)}`) : null].filter(Boolean);
+    return [sown.length ? line('Sow', inTrays(sown), notesOf(sown)) : null,
+      live.length ? line('Live trays', live.map(t => `${t.line.name.toLowerCase()} ${num(Math.ceil(t.line.trays - 1e-9))}`).join(', '), notesOf(live)) : null,
+      ...group(of('potup'), crop).map(x => line('Pot up', `${crop(x[0])}, ${plural(x.reduce((n, t) => n + t.line.pots, 0), 'pot')}`, notesOf(x))),
+      harden.length ? line('Harden off', `${crops(harden).join(', ')}: ${carried(harden)}`, notesOf(harden)) : null].filter(Boolean);
   }
   /** A tray to fill, 10 by 20 inches as it is, its cells under it. */
   function tray(t) {
@@ -70,35 +74,44 @@
     const run = names.length > 2 && names.every((n, i) => /^\d+$/.test(n) && (!i || +n === +names[i - 1] + 1));
     return `${garden.name}${/\d$/.test(garden.name) ? ':' : ''} ${run ? `${names[0]} to ${names[names.length - 1]}` : names.join(', ')}`;
   };
-  /** How much of a crop goes in: feet of bed for what is sown there, else plants, or what it is stocked as. */
+  /** How much of a crop goes in: the rows sown in a bed and their length, or feet of bed where beds differ; else plants, or what it is stocked as. */
   function amount(jobs) {
     const [j] = jobs, sum = of => jobs.reduce((n, x) => n + (of(x) || 0), 0);
     if (j.did !== 'Sow') return `${num(Math.ceil(sum(x => x.n) - 1e-9))}${j.unit === 'plants' ? '' : ` ${j.unit}`}`;
-    return j.r.ct ? plural(sum(x => x.r.len), 'container') : `${num(sum(x => x.r.physicalLength))} ft`;
+    if (j.r.ct) return plural(sum(x => x.r.len), 'container');
+    const size = Tasks().rowsBy(jobs);
+    return size ? `${Tasks().rowsWords(size)}${size.beds > 1 ? ' each' : ''}` : `${num(sum(x => x.r.physicalLength))} ft`;
   }
-  /** What goes in is said crop by crop with its beds; towers, and crates carried out, garden by garden, as many crops stand in each. */
-  function field(jobs) {
+  /** What comes out stands before what goes in. A crop is said once with its beds; towers, and crates carried out, garden by garden, as many crops stand in each. */
+  function field(every, iso) {
+    const jobs = Field().free(iso, every), held = Field().held(iso, every);
     const name = j => Field().cropWords(j.r.c), names = of => group(of, name).map(x => name(x[0])).join(', '), byGarden = of => group(of, j => j.garden.id);
     const did = (what, tower) => jobs.filter(j => j.did === what && !!j.r.tw === !!tower);
     const each = what => group(did(what), j => [name(j), j.garden.id, j.unit].join('|'));
-    return [...each('Plant').map(of => line('Plant', `${name(of[0])}, ${amount(of)} in ${inBeds(of)}`)), ...each('Sow').map(of => line('Sow', `${name(of[0])}, ${amount(of)} in ${inBeds(of)}`)),
-      ...byGarden(did('Move out')).map(of => line('Move out', `${names(of)}: ${inBeds(of)}`)), ...each('Pull out').map(of => line('Pull out', `${name(of[0])}, ${inBeds(of)}`)),
-      ...byGarden(did('Pull out', true)).map(of => line('Pull out', `${inBeds(of)}: ${names(of)}`)),
-      ...byGarden(did('Plant', true)).map(of => line('Plant', `${inBeds(of)}: ${group(of, name).map(x => `${name(x[0])} ${num(new Set(x.map(j => j.bed.id)).size)}`).join(', ')}`))];
+    const said = of => notes(of.map(j => ({ id: j.p.id, kind: j.kind, who: inBeds([j]) }))), into = of => `${name(of[0])}, ${amount(of)} in ${inBeds(of)}`;
+    return [...each('Pull out').map(of => line('Pull out', `${name(of[0])}, ${inBeds(of)}`, said(of))), ...byGarden(did('Pull out', true)).map(of => line('Pull out', `${inBeds(of)}: ${names(of)}`, said(of))),
+      ...byGarden(did('Move out')).map(of => line('Move out', `${names(of)}: ${inBeds(of)}`, said(of))),
+      ...each('Plant').map(of => line('Plant', into(of), said(of))), ...each('Sow').map(of => line('Sow', into(of), said(of))),
+      ...byGarden(did('Plant', true)).map(of => line('Plant', `${inBeds(of)}: ${group(of, name).map(x => `${name(x[0])} ${num(new Set(x.map(j => j.bed.id)).size)}`).join(', ')}`, said(of))),
+      ...group(held, l => [l.did, l.crop, l.garden.id, l.unit, l.free].join('|')).map(of => {
+        const all = of.flatMap(l => l.jobs);
+        return waits(`${of[0].did.toLowerCase()} ${into(all)}. ${Tasks().freeWords(of[0].free)}`, said(all));
+      })];
   }
 
   // ── the page ──
   const row = (when, words, left, right) => h('div.np-pr-day', { dataset: { hook: 'week-row', day: when || 'late' } }, h('p', h('b', { 'data-word': !when }, when ? String(E.s2d(when).getDate()) : 'Late'), h('span', words)), h('div', left), h('div', right));
   function dayRow(iso, tasks, jobs) {
     const off = new Set(missed().map(t => t.key)), trays = root.LRFTrayMapView.dayTrays(iso).filter(t => t.parts.some(p => (p.state === 'open' || p.state === 'part') && !off.has(p.key)));
-    return row(iso, UI.DAYS[E.s2d(iso).getDay()], [trays.length ? h('div.np-pr-fill', trays.map(tray)) : null, nursery(tasks.filter(t => t.due === iso && t.half === 'nursery'))], field(jobs.get(iso) || []));
+    return row(iso, UI.DAYS[E.s2d(iso).getDay()], [trays.length ? h('div.np-pr-fill', trays.map(tray)) : null, nursery(tasks.filter(t => t.due === iso && t.half === 'nursery'))], field(jobs.get(iso) || [], iso));
   }
   /** What an earlier week left, a line a job: its beds and trays are on Tasks, where it is recorded or put off. */
   function lateRow(late) {
     const VERBS = [['Sow', 'plugs', 'rockwool'], ['Live trays', 'live'], ['Pot up', 'potup'], ['Harden off', 'harden'], ['Sow', 'direct'], ['Plant', 'plant'], ['Move out', 'move'], ['Pull out', 'out']];
-    const said = half => VERBS.map(([did, ...ids]) => [did, late.filter(t => t.half === half && ids.includes(t.id))]).filter(([, of]) => of.length).map(([did, of]) => line(did, crops(of).join(', ')));
+    const held = late.filter(t => Tasks().desk.freeOn(t) > App.today());
+    const said = half => VERBS.map(([did, ...ids]) => [did, late.filter(t => t.half === half && ids.includes(t.id) && !held.includes(t))]).filter(([, of]) => of.length).map(([did, of]) => line(did, crops(of).join(', '), notesOf(of)));
     const n = missed().length, them = n === 1 ? 'it' : 'them';
-    return row(null, 'to do', [said('nursery'), n ? h('p', { dataset: { hook: 'week-missed' } }, `${plural(n, 'sowing')} over two weeks late ${n === 1 ? 'is' : 'are'} not listed here. Drop or move ${them} on Today.`) : null], said('field'));
+    return row(null, 'to do', [said('nursery'), n ? h('p', { dataset: { hook: 'week-missed' } }, `${plural(n, 'sowing')} over two weeks late ${n === 1 ? 'is' : 'are'} not listed here. Drop or move ${them} on Today.`) : null], [said('field'), held.map(t => waits(`${t.sow ? 'sow' : 'plant'} ${crop(t)}, ${Tasks().desk.place(t)}. ${Tasks().freeWords(Tasks().desk.freeOn(t))}`, notesOf([t])))]);
   }
   const title = week => {
     const from = E.s2d(week), to = E.s2d(T.add(week, 6)), long = x => x.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });

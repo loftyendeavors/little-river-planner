@@ -198,7 +198,7 @@
     return rem.planned;
   }
 
-  // ── what the Tasks page keeps on a planting: tasks: { skip: { kind: day }, delay: { kind: { from, to, own? } }, note: { kind: text } } ──
+  // ── what the Tasks page keeps on a planting: tasks: { skip: { kind: day }, delay: { kind: { from, to, own? } }, note: { kind: text }, share: { kind: the note, as it was shared } } ──
   const part = (p, name) => objectOr(objectOr(p && p.tasks, {})[name], {});
   const isDay = x => typeof x === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(x) && validDate(s2d(x));
   /** The day a job was skipped on, or null. */
@@ -207,6 +207,12 @@
   /** Where a job was put off from and to: { from, to, own? }, or null. */
   const delayOf = (p, kind) => { const x = objectOr(part(p, 'delay')[kind], null); return x && isDay(x.from) && isDay(x.to) ? x : null; };
   const noteOf = (p, kind) => { const x = part(p, 'note')[kind]; return typeof x === 'string' ? x : ''; };
+  /**
+   * The note the crew may read, or ''. What was shared is kept word for word beside the note, and counts only while the two are the same: a note
+   * written over it here, on another device or by an older planner stays private until it is shared itself.
+   */
+  const toldOf = (p, kind) => { const x = part(p, 'share')[kind]; return typeof x === 'string' ? x : ''; };
+  const sharedOf = (p, kind) => { const x = noteOf(p, kind); return x === toldOf(p, kind) ? x : ''; };
   /** The planting with one thing kept for one of its jobs, or with it cleared when the value is empty. */
   function withTask(p, name, kind, value) {
     const tasks = { ...objectOr(p.tasks, {}) }, group = { ...objectOr(tasks[name], {}) };
@@ -216,6 +222,10 @@
     if (Object.keys(tasks).length) out.tasks = tasks; else delete out.tasks;
     return out;
   }
+  /** The planting with a note on one of its jobs, or none; other words than the ones there are nobody's to read yet. */
+  const withNote = (p, kind, text) => (noteOf(p, kind) === text ? p : withTask(withTask(p, 'note', kind, text), 'share', kind, null));
+  /** The planting with that job's note shared with the crew, or kept from them. */
+  const share = (p, kind, on) => withTask(p, 'share', kind, on ? noteOf(p, kind) : null);
 
   /** Earliest recorded pull-out date (done.flip) on another planting sharing p's stand in the same bed, or null. */
   function mateClearDate(engine, p) {
@@ -1038,5 +1048,5 @@
     return out;
   }
 
-  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, nameInSentence, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, canCount, withCount, recount, presses, takeBack, delay, delayAll, makeRoom, canWait, effects, pastPotUp, pastText, skip, fail, skipOf, delayOf, noteOf, withTask, startedOn, pickDays, lastPick, lines, leftIn };
+  return { ORDER, NAME, DID, PUSHES, MOVES, SECTIONS, KIND_OF, monday, cropName, pullOutTitle, placeText, nameInSentence, leftInPrompt, nextHere, pullOutPlanned, steps, step, lastRecord, pushed, pushFor, record, canCount, withCount, recount, presses, takeBack, delay, delayAll, makeRoom, canWait, effects, pastPotUp, pastText, skip, fail, skipOf, delayOf, noteOf, toldOf, sharedOf, withTask, withNote, share, startedOn, pickDays, lastPick, lines, leftIn };
 });

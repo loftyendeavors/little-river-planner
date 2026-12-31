@@ -10,7 +10,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, TM = root.LRFTrayMap, T = root.LRFTrays;
-  const { h, s, num } = UI, { box, heading, sign } = root.LRFPaper;
+  const { h, s, num } = UI, { box, heading, sign, notes, noteEl } = root.LRFPaper;
   const Week = () => root.LRFNurseryWeek, Desk = () => root.LRFSowView.desk;
   const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + 's'}`;
   const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
@@ -26,6 +26,8 @@
     }
     return [...found].sort();
   }
+  /** The notes shared on what is still to do of some jobs, a note that is not for all of them with its variety. */
+  const notesOf = list => notes(list.filter(t => Week().says.isOpen(t)).flatMap(t => t.items().map(i => ({ ...i, who: t.line.name }))));
   /** One tray of a group: its name, what kind it is, and each band of rows on it with its variety's figures, or empty. */
   function trayOf(g, x, stock, seeds) {
     const W = Week().says, { t } = x, word = W.wordOf(g), many = g.trays.length > 1, crops = t.crops.map(c => T.short(c));
@@ -41,7 +43,7 @@
         crop: crops.length > 1 ? T.short(p.crop) : '', seeds: W.partSeeds(p, job), skipped: p.partial && p.skippedAmount > 0 ? `${num(share(p.skippedAmount))} skipped` : '',
         figure: Desk().amountText(share(p.partial && p.state === 'open' ? p.openAmount : p.amount), p.unit).replace(/ seeds?$/, ''),
         runs: [p.before ? `carries on from ${word} ${num(x.at - 1)}` : '', (x.end || p).after ? `goes on in ${word} ${num(x.at + (x.more || 1))}` : ''].filter(Boolean),
-        hand: W.isOpen(job) && seed ? W.shortSays(seed, stock) : '' });
+        notes: p.before ? [] : notesOf([job]), hand: W.isOpen(job) && seed ? W.shortSays(seed, stock) : '' });
       next = p.to + 1;
     });
     empty(t.rows);
@@ -124,7 +126,7 @@
   function wordsLarge(b, x, tight) {
     const seeds = [b.seeds, b.skipped, b.each && !b.part.partial ? `${b.each} a cell` : ''].filter(Boolean).join(', '), alikes = x.more ? `${num(x.more)} alike, ${allSeeds(x)} in all` : '';
     const lines = [seeds, [b.rows, b.crop].filter(Boolean).join(', '), stateSays(b), ...b.runs.map(cap)].filter(Boolean);
-    return [tick(b), nameOf(b), tight ? h('span', lines.join(', ')) : lines.map(w => h('span', w)), x.more ? [smallTrays(x.more), h('span', alikes)] : null];
+    return [tick(b), nameOf(b), tight ? h('span', lines.join(', ')) : lines.map(w => h('span', w)), noteEl(b.notes, 'span'), x.more ? [smallTrays(x.more), h('span', alikes)] : null];
   }
   /** The seed of trays all alike together: of a sowing recorded in part, what is left. */
   const allSeeds = x => {
@@ -139,7 +141,7 @@
   /** On the one page: rows, seeds a cell and seeds in columns, the rest in small under the name. */
   function wordsSmall(b, x) {
     const state = [b.crop, stateSays(b), b.part.partial && b.state === 'open' ? b.seeds : '', b.skipped, b.hand, ...b.runs].filter(Boolean).join(', ');
-    return [tick(b), nameOf(b), h('span', b.from === b.to ? num(b.from) : `${num(b.from)}–${num(b.to)}`), h('span', b.each), h('b', b.figure), state ? h('small', cap(state)) : null, x.more ? h('small', smallTrays(x.more), `${num(x.more)} alike, ${allSeeds(x)} in all`) : null];
+    return [tick(b), nameOf(b), h('span', b.from === b.to ? num(b.from) : `${num(b.from)}–${num(b.to)}`), h('span', b.each), h('b', b.figure), state ? h('small', cap(state)) : null, noteEl(b.notes), x.more ? h('small', smallTrays(x.more), `${num(x.more)} alike, ${allSeeds(x)} in all`) : null];
   }
   function trayBlock(x, big) {
     const drawn = drawTray(x, big), named = x.named || x.bands, tight = named.filter(b => b.part).length > 6;
@@ -190,12 +192,14 @@
       for (let i = 0; i < g.jobs.length; i += 4) {
         paper.add(h('div.np-sheet-live', { 'data-big': big }, g.jobs.slice(i, i + 4).map(t => {
           const n = Math.ceil(t.line.trays - 1e-9), each = Week().says.seedsACell(t.line), amount = lineSeeds(t.line);
-          return h('div', { dataset: { hook: 'nursery-sheet-live', trays: String(n), line: t.key } }, word(t) === 'sown' ? box(true) : null, smallTrays(n), h('p', h('b', t.line.name), h('span', plural(n, 'tray')), amount ? h('span', `${amount}${each ? `, ${num(each, 1)} a cell` : ''}`) : null, to.length > 1 ? h('span', `for ${Desk().goesTo(t)[0]}`) : null, word(t) ? h('span', word(t)) : null));
+          return h('div', { dataset: { hook: 'nursery-sheet-live', trays: String(n), line: t.key } }, word(t) === 'sown' ? box(true) : null, smallTrays(n), h('p', h('b', t.line.name), h('span', plural(n, 'tray')), amount ? h('span', `${amount}${each ? `, ${num(each, 1)} a cell` : ''}`) : null, to.length > 1 ? h('span', `for ${Desk().goesTo(t)[0]}`) : null, word(t) ? h('span', word(t)) : null, noteEl(notesOf([t]), 'span')));
         })));
       }
     }
   }
-  const row = (t, name, small, where, amount, open) => h('div.np-sheet-row', { dataset: t ? { line: t.key } : {} }, t && t.state === 'skipped' ? h('i') : box(!open), h('span', h('b', name), small ? ` ${small}` : ''), h('span', where), h('span', amount));
+  /** free: the day its bed is free, for a job that waits for it: that is said and there is no box, as it is not to be ticked as done. */
+  const row = (t, name, small, where, amount, open, { of = [t], free } = {}) => h('div.np-sheet-row', { dataset: { line: t.key }, 'data-held': free ? '' : null }, t.state === 'skipped' || free ? h('i') : box(!open), h('span', h('b', name), small ? ` ${small}` : ''), h('span', where),
+    noteEl([free ? `On hold. ${root.LRFSowView.freeWords(free)}` : '', ...notesOf(of)].filter(Boolean)), h('span', amount));
   /** Pots, and trays whose rows can't be told: listed, not drawn. */
   function addPots(paper, d) {
     for (const g of d.pots) {
@@ -203,12 +207,22 @@
       for (const t of g.jobs) paper.add(row(t, t.line.name, t.line.variety ? T.short(t.line.crop.name) : '', Week().says.whereOf(g, t).join(', '), [lineSeeds(t.line), t.state === 'skipped' ? 'skipped' : ''].filter(Boolean).join(', '), d.isOpen(t)), { under: g.title });
     }
   }
+  /** A job to plant out in parts: what can go out on the sheet's day, and what waits for its bed, each with the day that is `free`. */
+  function byBed(t, iso) {
+    const now = App.today(), last = iso > now ? iso : now, parts = new Map();
+    for (const m of t.line.open) {
+      const until = root.LRFSowView.groundFree(m.p, m.r), free = until > last ? until : '';
+      parts.set(free, [...(parts.get(free) || []), m]);
+    }
+    if (!Week().says.isOpen(t) || parts.size < 2) return [{ t, free: Week().says.isOpen(t) ? [...parts.keys()][0] || '' : '' }];
+    return [...parts].sort().map(([free, open]) => ({ free, t: { ...t, items: () => open.map(m => ({ id: m.p.id, kind: t.line.kind })), line: { ...t.line, open, members: open, plants: open.reduce((n, m) => n + m.r.plants, 0), containers: root.LRFCrateJob.together(App.state.engine, open) } } }));
+  }
   /** What leaves the benches: potted up, hardened off, planted out. Several varieties for the towers are one line, as one walk with one stack of sheets. */
   function addLeaving(paper, d) {
     const rows = [], done = t => !d.isOpen(t), crop = t => (t.line.variety ? T.short(t.line.crop.name) : '');
     for (const g of d.leaves) for (const t of g.jobs) if (t.state !== 'skipped') rows.push(row(t, t.line.name, crop(t), g.kind === 'potup' ? 'pot up' : 'harden off', Desk().handling(t).filter(Boolean).join(', '), !done(t)));
-    const out = d.out.filter(t => t.state !== 'skipped'), towers = new Map();
-    for (const t of out) {
+    const out = d.out.filter(t => t.state !== 'skipped').flatMap(t => byBed(t, d.day)), towers = new Map(), held = out.filter(x => x.free);
+    for (const { t } of out.filter(x => !x.free)) {
       const inTower = t.line.members.every(m => m.r.tw), key = inTower ? `${t.line.garden ? t.line.garden.id : ''}|${done(t)}` : t.key;
       towers.set(key, [...(towers.get(key) || []), t]);
     }
@@ -216,8 +230,9 @@
       const [t] = list, where = `to ${list.length > 1 ? T.short(t.line.garden.name) : Desk().goesTo(t)[0]}`;
       if (list.length === 1) { rows.push(row(t, t.line.name, crop(t), where, Desk().handling(t)[0], !done(t))); continue; }
       const beds = new Set(list.flatMap(x => x.line.members.map(m => m.r.b.id))).size, crops = [...new Set(list.map(x => T.short(x.line.crop.name)))], stand = TM.standing(root.LRFSowView.figures().list, list.flatMap(x => x.line.members.map(m => m.p.id)));
-      rows.push(row(t, crops.join(', '), '', `${where}, ${plural(beds, 'tower')}`, stand.all ? plural(new Set(stand.sowings.flatMap(x => x.trays.map(y => y.id))).size, 'sheet') : plural(Math.ceil(list.reduce((n, x) => n + x.line.plants, 0) - 1e-9), 'plant'), !done(t)));
+      rows.push(row(t, crops.join(', '), '', `${where}, ${plural(beds, 'tower')}`, stand.all ? plural(new Set(stand.sowings.flatMap(x => x.trays.map(y => y.id))).size, 'sheet') : plural(Math.ceil(list.reduce((n, x) => n + x.line.plants, 0) - 1e-9), 'plant'), !done(t), { of: list }));
     }
+    for (const { t, free } of held) rows.push(row(t, t.line.name, crop(t), `to ${Desk().goesTo(t)[0]}`, Desk().handling(t)[0], true, { free }));
     if (rows.length) paper.add(heading('Off the benches'));
     for (const r of rows) paper.add(r, { under: 'Off the benches' });
   }

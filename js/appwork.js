@@ -1137,12 +1137,23 @@
       if (!ops.length) return null;
       return commit(on ? `${ops.length} task${ops.length === 1 ? '' : 's'} skipped` : `${ops.length} task${ops.length === 1 ? '' : 's'} back on the list`, ops, { unchecked: true }) ? { n: ops.length } : null;
     }
-    /** A note kept for jobs that are not done yet: items [{ id, kind }]. */
-    function noteWork(items, text) {
+    /** A note kept for jobs that are not done yet: items [{ id, kind }]. `share`: the note as it stands put on the crew's sheets and phones, or taken off them. */
+    function noteWork(items, text, share) {
+      if (share !== undefined) return shareNote(items, text, share);
       const note = String(text || '').trim().slice(0, 400), ops = [];
-      for (const item of items || []) { const p = state.engine.planting(item.id); if (p && Week.noteOf(p, item.kind) !== note) ops.push({ before: p, after: Week.withTask(p, 'note', item.kind, note) }); }
+      for (const item of items || []) { const p = state.engine.planting(item.id); if (p && Week.noteOf(p, item.kind) !== note) ops.push({ before: p, after: Week.withNote(p, item.kind, note) }); }
       if (!ops.length) return null;
       return commit(note ? 'A note on a task' : 'A task’s note cleared', ops, { unchecked: true }) ? { n: ops.length } : null;
+    }
+    /** Another note among those jobs is not the one that was read, so it is never shared with it; taken off, all of them are. */
+    function shareNote(items, text, on) {
+      const ops = [];
+      for (const item of items || []) {
+        const p = state.engine.planting(item.id), after = p && (!on || (text && Week.noteOf(p, item.kind) === text)) ? Week.share(p, item.kind, on) : p;
+        if (p && JSON.stringify(after.tasks) !== JSON.stringify(p.tasks)) ops.push({ before: p, after });
+      }
+      if (!ops.length) return null;
+      return commit(on ? 'A note shared with the crew' : 'A note kept from the crew', ops, { unchecked: true }) ? { n: ops.length } : null;
     }
     // ── a planting that failed: its bed is free from that day, nothing more is picked, and it stays on record (js/engine.js failedOn) ──
     /** The days a planting can be marked failed on: from the day it was started (its sowing, or its day in the ground) to today. Null when it has not started. */
