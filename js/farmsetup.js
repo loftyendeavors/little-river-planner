@@ -36,7 +36,7 @@
 
   // el: the page over the planner. step: 'where' | 'is' | 'garden' | 'gardens'. then: what waits until the ground is let go
   // base: the plan's steps when the setup opened, which its Undo leaves alone. asking: the plan is not started yet
-  let el = null, step = '', parts = {}, photo = null, then = null, base = 0, asking = false, busy = false, turn = 0, stopEar = null, hears = false;
+  let el = null, step = '', parts = {}, photo = null, then = null, base = 0, asking = false, busy = false, turn = 0, stopEar = null, hears = false, savedLine = '';
   // what has been answered. own: a frost the grower set, which no weather station changes
   let told = null;
   const fresh = farm => ({ farm: farm || '', named: !!farm, year: root.LRFPlanIO.seasonYear(), last: '', first: '', own: { last: false, first: false }, place: null, town: '', townAt: null, street: '', exact: true, station: null, reading: false, moving: false });
@@ -424,7 +424,7 @@
       const next = then;
       go('gardens');
       then = next;   // kept on the way to another page: on to it, once the ground is let go
-      if (Parts.onPhone()) UI.toast(`${garden.name} is saved.`, { label: 'Undo', run: App.undo });   // a computer has Undo in the bar
+      if (Parts.onPhone()) UI.toast(savedLine = `${garden.name} is saved.`, { label: 'Undo', run: App.undo });   // a computer has Undo in the bar
     }
   };
   /** What comes next once the ground is let go: asked first where a garden is half made. */
@@ -474,7 +474,9 @@
       then = null;
       after();
     });
-    if (next === 'garden') UI.hideToast(true);   // "Field 1 is saved" would lie over the next garden's keys
+    // "Field 1 is saved" would lie over the next garden's keys; a message that the plan could not be saved stays.
+    if (next === 'garden' && savedLine && $('toast').textContent.startsWith(savedLine)) UI.hideToast(true);
+    savedLine = '';
     draw();
     if (next === 'gardens' && !phone) root.LRFMap.fitSpaces(App.state.plan.beds.map(b => b.id), true, 0.28);   // in the page as it is drawn now
     if (next === 'is') {
