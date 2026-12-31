@@ -277,12 +277,11 @@ body:not(.phone):has(> .np-map:not([hidden])) > .np-quiet { display: none; }
 .phone .np-subs-row { left: 0; right: 0; max-width: none; padding: 0 var(--np-space-8); }
 .phone .np-subs button { flex: 1 0 auto; flex-direction: row; gap: var(--np-space-4); height: 48px; padding: var(--np-space-4) var(--np-space-8) 0; }
 .phone .np-subs button::before { inset: 8px 2px 4px; }
-@media (max-width: 429px) {   /* all five of the Nursery's in sight, on this phone and on the two smaller sizes */
+@media (max-width: 429px) {   /* all five of the Nursery's in sight */
   .phone .np-subs-row { padding: 0 2px; }
-  .phone .np-subs button { padding-inline: 6px; }
+  .phone .np-subs button { padding-inline: var(--np-space-4); }
 }
 @media (max-width: 389px) { .phone .np-subs button { font-size: var(--np-type-13); } }
-@media (max-width: 343px) { .phone .np-subs button { padding-inline: var(--np-space-4); } }
 @media (prefers-reduced-motion: no-preference) {
   .np-bar[data-grows]::before { animation: np-grow var(--speed-move) var(--ease) both; }
   .phone > .np-foot[data-grows]::before { animation: np-rise var(--speed-move) var(--ease) both; }
