@@ -68,7 +68,7 @@ All three houses have no data for Jun 9–11 2026. HeadGrower logs only the cont
 - `damp_nights_2026.csv` and `damp_night_count.cjs` (added Dec 21, 2026, for #349): each night of Apr 1 – Nov 30 2026 against four candidate damp-night lines, judged by `js/diseaseweather.js` as it stands, and the script that makes it.
   - `h85`, `h90`: hours at or above 85% and 90%. `wetEff`: estimated wet-leaf hours. `f85`, `f90`, `fWet`, `fLeaf`: 1 when that line fired (4 h at 85%; 4 h at 90%; 5 estimated wet hours at 55–77 °F, the gray mold rule; 8 h at 85% two nights running at 50–90 °F, the leaf mold rule).
   - The night runs from sunset to two hours after sunrise. Tomato rules are used in both houses, with the double-poly leaf-cooling figures.
-  - House B's nights of Jul 6, Jul 7, Sep 12 and Sep 13 fire nothing because the rules read 99% all night as a stuck sensor. House A read 95–99% on the wettest of them, so it was probably real.
+  - House B's nights of Jul 6, Jul 7, Sep 12 and Sep 13 fire nothing because the rules read 99% all night as a stuck sensor. House A read 95–99% on the wettest of them, so it was probably real. The planner now counts a steady 99% as wet (#1018); the csv is the count made before that.
 - `log.md`: every calculation in order (the full notebook and the PNG charts are in the zip handed over in the claude.ai chat, not in the repository).
 
 ## Methods and constants
@@ -76,7 +76,7 @@ All three houses have no data for Jun 9–11 2026. HeadGrower logs only the cont
 - **Heating signature:** Heat 1 hours per day regressed on (set point − outside mean). A 0.34 h/°F (r² 0.61), B 0.27, Glass 0.21 (r² 0.69).
 - **Light target** (starting value from the farm's steering notes): 24-h mean °C = 18 + 0.2 × (MJ − 5), clipped to 18–24 °C. The 5 MJ anchor is an assumption.
 - **Disease rules:**
-  - Leaf mould: ≥ 85% RH for 4 h at 50–90 °F (University of Minnesota).
+  - Leaf mould: ≥ 85% RH for 4 h at 50–90 °F. The humidity and the temperatures are the [University of Minnesota's](https://extension.umn.edu/disease-management/tomato-leaf-mold); its page gives no number of hours. The 4 hours are Orisha's (#349). The planner's own line, picked from the counts above, is 8 h at 85% five nights running (`docs/product/houses.md`).
   - Grey mould: 8 wet hours at 55–75 °F (UMass). "Wet" means RH ≥ 95%.
 - **Gas:** 2.0 therms per heater hour × $1.977 per therm.
 - **Sunrise and sunset:** NOAA approximation for 41.63 N, 70.39 W.

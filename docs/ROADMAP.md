@@ -76,7 +76,6 @@ The plants settle for a week and most moves need two walks, so the first real mo
 |---|---|---|---|
 | the owner | Mark each meter full and at its refill point; bucket tests; cherry's own valve | the owner's hands | planting week |
 | #480 | The greenhouse service follows the approved week, after a week on watch (the controls test is done, Dec 22) | T3 | Apr 30 |
-| **#1018** | One damp-night rule. The count is done (#1010); the owner picks the line, then one evening line | T3 | the owner's pick, then Apr 30 |
 | **#1017** | House equipment warnings from the engine, which knows the backup heater and what is planted | T3 | Apr 30 |
 | #897, #479 | Did it work? | T2 | after about six walks |
 
