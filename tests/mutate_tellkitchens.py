@@ -10,6 +10,16 @@ mode = sys.argv[5] if len(sys.argv) > 5 else "node"
 words = [w.lower() for w in sys.argv[6:]]
 TK = "js/tellkitchens.js"
 NODE = [
+ ("a week with nothing left is said to have less", TK, "nothingLeft ? null : ", ""),
+ ("the weeks that come up short end a week early", TK, "const to = E.d2s(E.addDays(E.s2d(week), 6))", "const to = week"),
+ ("the full amount is promised with a later week short", TK, "after.every(x => x.enough)", "true"),
+ ("the stand's weeks are named to a kitchen", TK, "short && counted.length", "short"),
+ ("weeks apart are one stretch", TK, "E.addDays(E.s2d(open.to), 1)) === week", "E.addDays(E.s2d(open.to), 1)) <= week"),
+ ("every kitchen is told it asked for the short weeks", TK, "x.counted.length === told.size", "true"),
+ ("a week that is not short is named", TK, "if (short && counted.length) lean.push(", "if (counted.length) lean.push("),
+ ("a full amount is promised after the last order", TK, "after.length > 0 && ", ""),
+ ("days gone by are named as short", TK, "from: week > today ? week : today", "from: week"),
+ ("the most that is left is said for the least", TK, "left = Math.min(...lean", "left = Math.max(...lean"),
  ("an order counts for nothing", TK, "k.ordered.set(x.week, (k.ordered.get(x.week) || 0) + +x.amount)", "0"),
  ("two orders for a week count as the last", TK, "(k.ordered.get(x.week) || 0) + +x.amount", "+x.amount"),
  ("another crop's order counts", TK, "!x || x.product !== row.key || !(+x.amount > 0)", "!x || !(+x.amount > 0)"),
