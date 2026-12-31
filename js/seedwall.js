@@ -206,12 +206,17 @@
     const rows = toDo(binOf(ui.bin)).filter(r => ui.sealed.has(r.key));
     if (!rows.length || save(`${rows.length} sealed packet${rows.length === 1 ? '' : 's'} counted`, rows, r => ({ quantity: full(r) }), binOf(ui.bin).name)) next();
   }
+  /** Photos no lot of the bin is left for are let go, and said, so that they can be added again. */
+  function dropRest() {
+    if (ui.queue.length) UI.toast(`${ui.queue.length} photo${ui.queue.length === 1 ? '' : 's'} left over, not counted.`);
+    ui.queue = [];
+  }
   /** The next lot of the bin, without a press. While photos wait, a lot that can be counted from one comes first. */
   function next() {
     const bin = binOf(ui.bin), from = bin.lots.findIndex(r => r.key === ui.lot), rest = [...bin.lots.slice(from + 1), ...bin.lots.slice(0, from + 1)].filter(r => !counted(r) && !(ui.left.get(bin.id) || new Set()).has(r.key)), after = (ui.queue.length && rest.find(byEye)) || rest[0];
     if (after) showLot(after.key, true);
     else {
-      ui.queue = [];
+      dropRest();
       ui.lot = '';
       ui.shot = null;
       ui.page = wide.matches ? 'wall' : 'done';
@@ -305,8 +310,7 @@
   function finish() {
     const bin = binOf(ui.bin);
     if (!ui.left.has(bin.id)) ui.left.set(bin.id, new Set());
-    if (ui.queue.length) UI.toast(`${ui.queue.length} photo${ui.queue.length === 1 ? '' : 's'} left over, not counted.`);
-    ui.queue = [];
+    dropRest();
     ui.lot = '';
     ui.shot = null;
     ui.page = unseen(bin).length ? 'gone' : 'done';

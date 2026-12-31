@@ -211,6 +211,10 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as folder:
             page.evaluate("LRFSeedWall.open()"); photos(page, ["first.png"], '#wallPage .np-key:text-is("Add photos")'); shot(page, "first-1-bins")
             empty = page.locator(f'#wallPage button[data-bin="{crop}"]')
             check("a phone shows a bin with nothing in it when it asks which bin the photos are of", empty.count() == 1, page.locator("#wallPage").inner_text()[:300])
+            last = page.locator("#wallPage button[data-bin]").last
+            if last.count(): last.evaluate("b => b.scrollIntoView()"); page.wait_for_timeout(100)
+            at = last.bounding_box() if last.count() else None; shot(page, "first-1-last")
+            check("the last bin can be scrolled to on a phone", at and at["y"] >= 0 and at["y"] + at["height"] <= 844, at)
             if empty.count(): empty.click()
         try: page.wait_for_selector('#wallPage .np-key:has-text("Add")', timeout=8000)
         except Exception: pass

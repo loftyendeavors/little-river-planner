@@ -65,7 +65,7 @@
 .phone .np-short { padding: var(--np-space-16) var(--np-space-16) var(--np-space-24); overflow: auto; scrollbar-width: none; }
 .phone .np-short > * { flex: none; }
 .phone .np-sw-card { padding: var(--np-space-16); }
-.phone .np-sw-body { overflow: visible; }
+.phone .np-short .np-sw-body { overflow: visible; }
 .phone .np-sw-scene { justify-content: flex-start; }
 .phone .np-sw-months { grid-template-columns: none; gap: var(--np-space-12); }
 .phone .np-sw-months > div { gap: var(--np-space-4); }
