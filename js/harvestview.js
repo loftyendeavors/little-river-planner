@@ -21,7 +21,7 @@
   let dirty = true, grain = 'week', group = 'all', query = '', series = 'days';   // series: what there is to sell ('days'), or what is picked ('picked')
   // measure: amounts, or dollars (what there is to sell, at each crop's own price). fit: the whole season's weeks fitted to the screen.
   let measure = 'amounts', fit = true;
-  let page = 'sell', before = null;   // 'sell': what there is to sell; 'picked': what was picked against its forecast; 'asked': what restaurants have asked for. before: how To sell was shown when it was left
+  let page = 'sell', before = null;   // 'sell': what there is to sell; 'picked': what was picked against its forecast; 'asked': what restaurants have asked for; 'back': how good it was (js/lookbackpage.js). before: how To sell was shown when it was left
   // the order of the crops under each heading: by revenue for the season, highest first or lowest first, or by name (the forecast's own
   // order). Revenue in Amounts too: pounds, bunches and heads cannot be ranked against each other, revenue can
   let order = 'high';
@@ -96,6 +96,7 @@
   // the season's end asks about the yields (js/yieldask.js): the Forecast opens on it until another side is chosen or it is answered
   let turned = false;
   const askYields = () => root.LRFYieldAsk.asking(), onYields = () => (page === 'yields' || !turned) && !!askYields();
+  const onBack = () => page === 'back' && root.LRFLookBackPage.has();
   async function readKitchens() {
     if (kitchens.busy || !chefReady() || !root.LRFChefLinks || Date.now() - kitchens.at < 300000) return;
     kitchens.busy = true;
@@ -1136,7 +1137,7 @@
     return [
       P.phoneHead('Forecast', { note: h('span', { title: GROSS, dataset: { hook: 'fc-worth' } }, ask ? `${money(sold)} asked of ${whole}` : `${whole} projected`) }),
       P.phoneSides('harvest'),
-      canAsk() || canPick() ? h('div.np-fc-sides', sides()) : null,
+      sidesRow(),
       ask && kitchens.trouble ? h('p', { role: 'status' }, kitchens.trouble) : null,
       ask && left.short.length ? h('section.np-fc-shorts', { dataset: { hook: 'fc-shorts' } }, h('h2', 'Weeks short'), left.short.map(shortLine)) : null,
       !ask && short.length ? h('section.np-fc-shorts', { dataset: { hook: 'fc-shorts' } }, h('h2', 'Weeks to fill'), short.map(gapLine)) : null,
@@ -1449,6 +1450,11 @@
       h('section.np-fc-every', { dataset: { hook: 'fc-every' } }, h('h2', 'Every crop'), h('ul', pickedRows().map(x => h('li', { dataset: { hook: 'fc-crop-line', crop: x.row.cropId } },
         root.LRFThumbs.el({ cropId: x.row.cropId, color: x.row.color, label: x.row.name, size: 32 }), h('span', h('b', UI.cropName(x.row.name)), h('small', x.off == null ? `${F.amount(x.left, x.row.unit, x.row.group)} to come` : `${num(F.shown(x.picked), 1)} of ${F.amount(x.forecast, x.row.unit, x.row.group)}`)), offMark(x)))))];
   }
+  /** The top of Look back on a phone: the page's own, or, where one crop is open, the way back to them all. */
+  function backPhone() {
+    const Back = root.LRFLookBackPage;
+    return Back.opened() ? P.phoneHead('All crops', { back: () => { Back.close(); render(); } }) : [P.phoneHead('Forecast'), P.phoneSides('harvest'), sidesRow()];
+  }
   /** A crop the planner sorted wrongly is moved by hand, and stays moved. */
   function moveCrop(row, to) {
     const groups = { ...((App.state.plan.lrfNext || {}).groups || {}) };
@@ -1463,6 +1469,7 @@
       h('p', b('When it lands'), ' follows each crop’s harvest pattern:', h('br'), 'Gradually: a week’s picking, every week of its harvest window.', h('br'), 'Clear: all of it on the day it is ready.', h('br'), 'On demand: spread evenly over its harvest window.'),
       h('p', 'Each crop is in the unit it is sold in. A live tray counts whole on the Monday it is due.'),
       canPick() ? h('p', b('Picked'), ' compares only weeks that are over and have a harvest of the crop recorded. Record what is for sale, on the bed it came from: what the house eats is in neither figure.') : null,
+      onBack() ? h('p', b('Look back'), ` sets each week’s picking beside what was forecast one to seven weeks before. A week is good from ${Math.round(root.LRFLookBack.GOOD * 100)}% of its forecast on. A crop can be promised as far ahead as at least ${Math.round(root.LRFLookBack.MOST * 100)}% of its weeks were good, at that distance and each nearer one.`) : null,
       h('p', b('Know this.'), ' Days to harvest are the same in every month, so an early or late planting is forecast as if it were midsummer. Read the ends of the season as optimistic.'),
       h('p', 'Change a figure on Crops. Click a figure to see its plantings.'),
       marked ? h('p', { id: 'hvOwnNote' }, `${num(marked)} planting${marked === 1 ? ' is' : 's are'} marked for personal use. ${marked === 1 ? 'It is' : 'They are'} picked and counted like any other, ${m.use === 'commercial' ? 'and left out of this page while it shows Commercial' : m.use === 'personal' ? 'and this page shows only those' : 'so the quantities here include them'}; revenue, and “Send a list”, count only what is grown to sell.`) : null);
@@ -1515,14 +1522,16 @@
     turned = true;
     if (page === 'sell') before = { fit, grain };
     page = value;
+    root.LRFLookBackPage.close();
     if (value !== 'sell') { fit = true; grain = 'week'; } else if (before) ({ fit, grain } = before);
     render();
   }
   /** To sell, and each of the others where there is something to show in it. Null where To sell is all there is. */
   function sides() {
-    const all = [['sell', 'To sell'], canPick() ? ['picked', 'Picked'] : null, canAsk() ? ['asked', 'Asked'] : null, askYields() ? ['yields', 'Your yields'] : null].filter(Boolean);
-    return all.length > 1 ? P.segment('What to show', all, onYields() ? 'yields' : onAsked() ? 'asked' : onPicked() ? 'picked' : 'sell', turnTo) : null;
+    const all = [['sell', 'To sell'], canPick() ? ['picked', 'Picked'] : null, canAsk() ? ['asked', 'Asked'] : null, askYields() ? ['yields', 'Your yields'] : null, root.LRFLookBackPage.has() ? ['back', 'Look back'] : null].filter(Boolean);
+    return all.length > 1 ? P.segment('What to show', all, onYields() ? 'yields' : onAsked() ? 'asked' : onPicked() ? 'picked' : onBack() ? 'back' : 'sell', turnTo) : null;
   }
+  const sidesRow = () => { const el = sides(); return el && h('div.np-fc-sides', el); };
   /** Where what was asked is read and agreed to: Kitchens, with how many of their plans are still to be agreed to; the saved orders where there are no chef links. */
   function kitchensKey() {
     const linked = !!root.LRFKitchensPage && chefShown(), n = asked().unread.length, key = P.key(linked ? 'Kitchens' : 'Buyer demand', linked ? () => root.LRFKitchensPage.open() : () => openBuyerDemand(), { look: 'white' });
@@ -1547,7 +1556,7 @@
     const send = P.key('Send a list', () => share(), { look: 'pale' }), tabs = P.pagesOf('harvest');
     send.id = 'hvShareBtn';
     const el = P.head([h('span', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, titleOf(App.state.date)), tabs.length > 1 ? null : h('small', 'Forecast')], { name: 'Harvest', tabs, view: 'harvest', open: view => root.LRFSowView.openPage(view),
-      keys: [onYields() ? null : onAsked() ? kitchensKey() : onPicked() ? null : WIDE.matches ? h('div.np-fc-show', { id: 'hvShow' }, show) : menuOf('show', showKey, show, '.np-fc-show'), helpBtn, menuOf('more', moreKey, more), sides(), send] });
+      keys: [onYields() ? null : onAsked() ? kitchensKey() : onPicked() || onBack() ? null : WIDE.matches ? h('div.np-fc-show', { id: 'hvShow' }, show) : menuOf('show', showKey, show, '.np-fc-show'), helpBtn, menuOf('more', moreKey, more), sides(), send] });
     el.append(lead(m, marked));
     return el;
   }
@@ -1556,7 +1565,7 @@
     if (!App.state.ready || App.state.view !== 'harvest') { dirty = true; return; }
     dirty = false; drawnFor = dayKey(); drawnSync = syncKey(); drawnGaps = gapsNow().rows;
     shutRow();
-    const marked = model().personal, own = onYields() ? askYields() : null, ask = !own && onAsked(), pick = !own && onPicked(), m = ask || pick ? model('commercial') : shownModel(), host = $('hvWrap'), was = $('hvScroll'), keepTop = was ? was.scrollTop : 0, keepLeft = was ? was.scrollLeft : null, wk = thisWeek(m);
+    const marked = model().personal, own = onYields() ? askYields() : null, ask = !own && onAsked(), pick = !own && onPicked(), looked = !own && onBack(), m = ask || pick || looked ? model('commercial') : shownModel(), host = $('hvWrap'), was = $('hvScroll'), keepTop = was ? was.scrollTop : 0, keepLeft = was ? was.scrollLeft : null, wk = thisWeek(m);
     const needle = query.trim().toLowerCase();
     const rows = m.rows.filter(r => r.total > 0 && (group === 'all' || r.group === group) && (!needle || r.name.toLowerCase().includes(needle) || UI.cropName(r.name).toLowerCase().includes(needle) || r.varieties.some(v => v.name.toLowerCase().includes(needle))));
     if (ask) readKitchens();
@@ -1566,7 +1575,7 @@
     // the page is also drawn with nothing pressed, once the days to sow by are worked out: the focus stays on the key it was on
     const on = host.contains(document.activeElement) ? document.activeElement : null, held = on?.id || '', line = on?.matches('.np-fc-crop') ? on.closest('tr') : null;
     host.toggleAttribute('data-phone', phone);
-    UI.add(clear(host), own ? [phone ? [P.phoneHead('Forecast', { note: `${money(own.worth)} projected` }), P.phoneSides('harvest'), h('div.np-fc-sides', sides())] : drawHead(m, marked, wk), root.LRFYieldAsk.page(own)] : phone ? (pick ? pickedPhone() : any ? phonePage(model('commercial')) : [P.phoneHead('Forecast'), P.phoneSides('harvest'), none()]) : [drawHead(m, marked, wk),
+    UI.add(clear(host), own ? [phone ? [P.phoneHead('Forecast', { note: `${money(own.worth)} projected` }), P.phoneSides('harvest'), sidesRow()] : drawHead(m, marked, wk), root.LRFYieldAsk.page(own)] : looked ? [phone ? backPhone() : drawHead(m, marked, wk), root.LRFLookBackPage.page(m, countedEntries(), phone, render)] : phone ? (pick ? pickedPhone() : any ? phonePage(model('commercial')) : [P.phoneHead('Forecast'), P.phoneSides('harvest'), none()]) : [drawHead(m, marked, wk),
       ask ? askedTable(m, cols) : pick ? pickedTable(m, cols) : !any ? none()
         : !rows.length ? nothing('No crop matches.', 'Show every crop', () => { query = ''; group = 'all'; render(); }) : table(m, cols, rows, fig)]);
     const back = held && ($(held) || (held.startsWith('hvCard') && $('hvScroll')));   // a card that is gone leaves the keyboard on the table beside it

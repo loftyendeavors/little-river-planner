@@ -1,6 +1,6 @@
 # How good was the forecast?, round 2: bars (Dec 30, 2026)
 
-Waits for an answer. Round 1 was sent back on December 29, 2026, 11:20 pm, "Rethink this": "Shouldn't this be with a bar graph? It can be stylized and attractive". Of its three forms the one picked was "The season as hills, one crop at a time". So the goal and the form stay, one crop's season at a time, and the drawing starts over as bars.
+Kept on December 30, 2026 ("Keep it in bars"), and built without its two keys (`docs/decisions/2026-12-30-look-back-at-the-forecast.md`). Round 1 was sent back on December 29, 2026, 11:20 pm, "Rethink this": "Shouldn't this be with a bar graph? It can be stylized and attractive". Of its three forms the one picked was "The season as hills, one crop at a time". So the goal and the form stay, one crop's season at a time, and the drawing starts over as bars.
 
 **Why bars are right here.** A picking belongs to one week, and nothing lies between two of them. A hill draws a slope where there is none. A bar also shows both amounts as one thing: how full it is.
 
