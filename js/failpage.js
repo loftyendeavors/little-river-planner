@@ -30,7 +30,7 @@
     const sells = App.feature('restaurants'), lost = sells ? Tell.counting(was, now, id, { today }) : { who: [] };
     if (!out.list.length && !lost.who.length) return false;
     const r = was.calc(was.planting(id));
-    show({ id, p, crop: eng.crop(p.cropId), done, leave, out, lost, was: { first: r.first, last: r.last, weeks: Math.max(1, Math.round((E.dayDiff(r.last, new Date(Math.max(r.first, E.s2d(p.failed.on)))) + 1) / 7)), total: root.LRFBedChoices.seasonTotal(was, was.planting(id), r) }, pick: out.list.length ? 0 : -1, all: out.list.length <= FIRST, typed: new Map(),
+    show({ id, p, crop: eng.crop(p.cropId), done, leave, out, lost, was: { first: r.first, last: r.last, weeks: Math.max(1, Math.round((E.dayDiff(r.last, new Date(Math.max(r.first, E.s2d(p.failed.on)))) + 1) / 7)), total: root.LRFBedChoices.seasonTotal(was, was.planting(id), r) }, pick: out.list.length ? 0 : -1, all: out.list.length <= FIRST, typed: new Map(), heard: new Map(),
       count: sells ? x => Tell.counting(was, E.create({ ...now.plan, plantings: [...now.plan.plantings, x.p] }, root.LRFLibrary), id, { today, sure: x.total ? now : null }) : null, counted: new Map([[null, lost]]), who: lost.who.map(k => ({ ...k })), steps: [...(out.list.length ? ['bed'] : []), ...(lost.who.length ? ['kitchens'] : [])], at: 0 });
     return true;
   }
@@ -44,12 +44,14 @@
   const choice = () => st.out.list && st.out.list[st.pick] || null;
   /** Under a roof the other beds of a crop often go on being picked: then the kitchens hear only the weeks they come up short. */
   const onlyLess = () => (st.out.house ? st.lost.short : null);
-  /** The same crop in the bed again gives some of what was promised, so who comes up short, and when, is counted with it in the plan. One told already stays told. */
+  /** The same crop in the bed again gives some of what was promised, so who comes up short, and when, is counted with it in the plan. One told already
+   *  stays on the list, and has to hear again where the words are no longer the ones it was told. */
   function recount() {
-    const x = choice(), same = x && st.count && x.crop.id === st.crop.id ? x : null, told = st.who.filter(k => k.told);
+    const x = choice(), same = x && st.count && x.crop.id === st.crop.id ? x : null, heard = [...st.heard.values()];
     if (!st.counted.has(same)) st.counted.set(same, st.count(same));
     st.lost = st.counted.get(same);
-    st.who = [...st.lost.who.map(k => ({ ...k, ...(told.some(t => t.id === k.id) ? { told: told.find(t => t.id === k.id).told } : {}) })), ...told.filter(t => !st.lost.who.some(k => k.id === t.id))];
+    const own = ownWords(), short = new Set(st.lost.who.map(k => k.id));
+    st.who = [...st.lost.who.map(k => ({ ...k, ...(st.heard.has(k.id) && st.heard.get(k.id).own === own ? { told: st.heard.get(k.id).told } : {}) })), ...heard.filter(k => !short.has(k.id))];
     st.steps = ['bed', ...(st.who.length ? ['kitchens'] : [])];
   }
   /** What was typed is kept by the words it was typed over: another choice that says something else has words of its own, and the first has the grower's back. */
@@ -243,6 +245,7 @@
     if (!st) return;
     if (st.later && !k.told) App.toldKitchen(st.id, k.id, App.today(), wordsNow());
     k.told = App.today();
+    if (!st.later) st.heard.set(k.id, { ...k, own: ownWords() });
     [...box.querySelectorAll('[data-kitchen]')].find(li => li.dataset.kitchen === k.id).replaceWith(kitchen(k));
     box.querySelector(`[data-kitchen="${CSS.escape(k.id)}"] .np-key`).focus();
     box.querySelector('footer > :last-child').replaceWith(finishKey());
