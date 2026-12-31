@@ -8,12 +8,16 @@
  *                                  'part' only a part of the bed is free; 'late' it goes in, too late to be picked; 'taken' the ground is
  *                                  held, and can be shared; 'trade' a planting that is moved would change places with the one there; 'worse'
  *                                  a planting that is moved or copied, or one it trades with, would be out of season there, and is not where
- *                                  it stands, or is less so; 'no' it cannot stand there that day. day: also a date, for a planting that keeps its own
+ *                                  it stands, or is less so; 'no' it cannot stand there that day. day: also a date, for a planting that keeps its own.
+ *                                  gone: of a new crop, the day its trays were to be sown, where that is before today. Only a grower who has the
+ *                                  plants can set it out, so no list offers it and no first day is one of these
  *   ask.all(payload, day)          every bed's answer: a map by id
  *   ask.offered(payload, day)      { beds: the answers a crop is offered, the best first, each with `tier` (1 to 4), `why` and `words`, all }
- *   ask.firstDay(payload, day)     the first day from it on that a bed takes the crop whole, else the first of the year; null: none does
+ *   ask.firstDay(payload, day)     the first day from it on that a bed takes the crop whole and it can still be sown for, the weeks its plants are
+ *                                  raised counted from today; else the first such day of the year, not before today; null: none does
  *   ask.crops(day, bed)            every crop on the grower's list with its varieties: { crop, name, kinds, whole, first, sown }: how many beds take it
  *                                  that day (or whether that one bed does), the day of its first pick, and the day it is sown
+ *   ask.answer(payload, day, bed)  { whole, first, sown, field, gone }: the same for one crop; gone: a bed would take it, but its seed was due before today
  *
  * payload is App.preview's: { cropId, varietyId }, { waitingId } or { plantingId }. A day is counted from January 1 of the plan's year.
  *
@@ -25,7 +29,7 @@
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Ahead = root.LRFSuccession;
   const PART = 4;
 
-  function read(eng, lay, say) {
+  function read(eng, lay, say, today) {
     const beds = lay.gardens.filter(g => g.kind !== 'crates').flatMap(g => g.beds), last = say.days - 1, clampDay = d => Math.max(0, Math.min(last, d));
     const field = b => eng.envOf(b.bed) === 'field', used = new Map();
     for (const p of eng.plan.plantings) used.set(p.cropId, (used.get(p.cropId) || 0) + 1);
@@ -61,6 +65,8 @@
       if (res.state === 'split') out.how = 'taken';
       else if (res.state === 'swap') out.how = 'trade';
       else if (r && !res.shiftedFrom && (res.state === 'ok' || res.state === 'partial')) out.how = !payload.plantingId && !payload.waitingId && (late(b, r) || Ahead.seasonTrouble(eng, res.p, r)) ? 'late' : res.state === 'ok' ? 'whole' : 'part';
+      const due = !payload.plantingId && !payload.waitingId && Ahead.seedGone(r, today);
+      if (due) out.gone = due;
       if (payload.plantingId && ['whole', 'part', 'trade'].includes(out.how) && (res.ops || [{ before: eng.planting(payload.plantingId), after: res.p }]).some(o => worse(o.before, o.after))) out.how = 'worse';
       return out;
     }
@@ -84,7 +90,9 @@
       return rows ? [`${ft}, ${rows}`, rows] : [ft];
     }
     function offered(payload, day) {
-      const crop = cropOf(payload), answers = all(payload, day), whole = [...answers.values()].filter(a => a.how === 'whole'), soil = a => eng.isSoilBed(lay.bed(a.id).bed), cap = a => eng.capOf(lay.bed(a.id).bed);
+      const crop = cropOf(payload), answers = all(payload, day), room = [...answers.values()].filter(a => ['whole', 'part'].includes(a.how)), timely = room.some(a => !a.gone);
+      // plants are raised for fewer days for a tower than for a bed: where some ground can still be sown for, the rest is not offered beside it
+      const open = timely ? room.filter(a => !a.gone) : room, whole = open.filter(a => a.how === 'whole'), soil = a => eng.isSoilBed(lay.bed(a.id).bed), cap = a => eng.capOf(lay.bed(a.id).bed);
       const habit = usual(crop.id), length = whole.some(a => soil(a) && cap(a) === habit) ? habit : 0;
       const list = whole.map(a => {
         const L = cap(a), was = soil(a) ? say.stood(a.id, day) : null, kin = !!was && was.some(x => (eng.crop(x.cropId) || {}).family === crop.family), other = soil(a) && length && L !== length;
@@ -95,7 +103,7 @@
       list.forEach((a, i) => {
         a.tier = a.kin ? 3 : i ? 2 : 1;
       });
-      const parts = [...answers.values()].filter(a => a.how === 'part').map(a => ({ ...a, tier: PART, words: part(a), why: part(a)[0] }));
+      const parts = open.filter(a => a.how === 'part').map(a => ({ ...a, tier: PART, words: part(a), why: part(a)[0] }));
       return { beds: [...list, ...parts], whole: list, all: answers };
     }
 
@@ -112,16 +120,24 @@
       const crop = cropOf(payload);
       let best = null;
       for (const b of suited(crop)) for (const d of daysOf(b.id, day)) {
-        const sound = eng.firstSoundDate(crop, b.bed, say.dateOf[clampDay(d)]), at = sound ? say.dayOf(sound) : -1;
+        const sound = eng.firstSoundDate(crop, b.bed, say.dateOf[clampDay(d)]);
+        let at = sound ? say.dayOf(sound) : -1;
         if (at < day || at > last || (best != null && at >= best)) continue;
-        if (bed(payload, b.id, at).how === 'whole') best = at;
+        let a = bed(payload, b.id, at);
+        if (a.gone) {   // as many days later as its sowing is late
+          at += E.dayDiff(today, a.gone);
+          if (at > last || (best != null && at >= best)) continue;
+          a = bed(payload, b.id, at);
+        }
+        if (a.how === 'whole' && !a.gone) best = at;
       }
       return best;
     }
-    const firstDay = (payload, day) => firstFrom(payload, day) ?? (day ? firstFrom(payload, 0) : null);
+    /** Looked for again from the year's start; from today or a day still to come, from today. */
+    const firstDay = (payload, day) => firstFrom(payload, day) ?? (day ? firstFrom(payload, say.dateOf[day] >= today ? Math.max(0, say.dayOf(today)) : 0) : null);
 
     // ── the grower's crops ──
-    /** Where a crop has no season on a day, it has none in any bed of that kind: asked once for each kind. */
+    /** Where a crop has no season on a day, or its seed was due before today, that holds for every bed of that kind: asked once for each kind. */
     function wholeFor(payload, day, only) {
       const crop = cropOf(payload), shut = new Set(), out = [];
       for (const b of suited(crop)) {
@@ -129,7 +145,7 @@
         if ((only && b.id !== only) || shut.has(kind) || say.cropsOn(b.id, day).length) continue;
         const a = bed(payload, b.id, day);
         if (a.how === 'whole') out.push(a);
-        else if (a.res.shiftedFrom || a.how === 'late') shut.add(kind);
+        if (a.gone || a.res.shiftedFrom || a.how === 'late') shut.add(kind);
       }
       return out;
     }
@@ -143,8 +159,8 @@
     function answer(payload, day, only) {
       const key = [payload.cropId, payload.varietyId || '', day, only || ''].join();
       if (!seen.has(key)) {
-        const list = wholeFor(payload, day, only), first = list.length ? list.reduce((a, z) => (z.first < a.first ? z : a)) : null, r = first && first.res.r;
-        seen.set(key, { whole: list.length, first: first ? first.first || null : null, sown: r ? r.sow || r.field : null, field: r ? r.field : null });
+        const all = wholeFor(payload, day, only), list = all.filter(a => !a.gone), first = list.length ? list.reduce((a, z) => (z.first < a.first ? z : a)) : null, r = first && first.res.r;
+        seen.set(key, { whole: list.length, first: first ? first.first || null : null, sown: r ? r.sow || r.field : null, field: r ? r.field : null, gone: !list.length && all.length > 0 });
       }
       return seen.get(key);
     }
@@ -157,7 +173,8 @@
 
   let kept = null;
   function of(eng, lay, say) {
-    if (!kept || kept.eng !== eng || kept.lay !== lay || kept.say !== say) kept = { eng, lay, say, reader: read(eng, lay, say) };
+    const today = App.today();
+    if (!kept || kept.eng !== eng || kept.lay !== lay || kept.say !== say || kept.today !== today) kept = { eng, lay, say, today, reader: read(eng, lay, say, E.s2d(today)) };
     return kept.reader;
   }
   root.LRFMapAnswer = { of, PART };

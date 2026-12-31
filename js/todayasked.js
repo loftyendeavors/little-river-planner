@@ -15,13 +15,16 @@
   };
 
   let bed = null;   // the bed of a planting-out job, and the figure over it
-  /** ts: its jobs. title; n and of: "2 trays" "of 128 cells"; where; late: "2 days late"; bed: what LRFBedRow.show takes, for one planting to set out. */
-  function block(ts, { title, n, of, where, late, bed: planting }) {
-    const pics = root.LRFScoutPics.of(ts), figure = h('b', n);
+  /**
+   * ts: its jobs. title; n and of: "2 trays" "of 128 cells"; where; late: "2 days late"; bed: what LRFBedRow.show takes, for one planting to set out.
+   * A picking is no job of the day's list (js/scoutpick.js): there ts are its keys, and it brings its pictures, `pics`, and what stands under its words, `more`.
+   */
+  function block(ts, { title, n, of, where, late, bed: planting, pics = root.LRFScoutPics.of(ts), more }) {
+    const figure = h('b', n);
     bed = planting ? { ...root.LRFBedRow.show(planting), figure, planned: planting.planned } : null;
     if (bed) stand(root.LRFScoutGuide.heardCount());
-    return h('section.np-asked', { 'aria-label': 'The job Scout asks about', 'data-one': pics.childElementCount === 1, dataset: { hook: 'today-asked', jobs: JSON.stringify(ts.map(t => t.key)) } },
-      pics, late ? h('span.np-late-tag', late) : null, h('div', h('h3', { 'data-own': true }, title), n ? h('p', figure, of ? ` ${of}` : '') : null, where ? h('p', where) : null, bed && bed.el));
+    return h('section.np-asked', { 'aria-label': 'The job Scout asks about', 'data-one': pics.childElementCount === 1, dataset: { hook: 'today-asked', jobs: JSON.stringify(ts.map(t => t.key || t)) } },
+      pics, late ? h('span.np-late-tag', late) : null, h('div', h('h3', { 'data-own': true }, title), n ? h('p', figure, of ? ` ${of}` : '') : null, where ? h('p', where) : null, bed && bed.el, more));
   }
   /** The bed as Scout heard it, "only 40 went in", before it is saved; null: as planned. */
   function stand(count) {

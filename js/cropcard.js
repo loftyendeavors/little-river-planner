@@ -557,8 +557,8 @@
   function triedIn(o, fits) {
     const { O } = root.LRFAhead.state, e = K.eng(), crop = O.key === o.id && O.pick && e.crop(O.pick.cropId);
     if (!crop) return null;
-    const { varietyId, date, ft } = O.pick, fit = fits.find(t => t.crop.id === crop.id);
-    return { covered: fit ? fit.covered : null, ...root.LRFSuccession.tryCrop(e, o, crop, { varietyId: varietyId || undefined, date: date || undefined, ft: ft || undefined }), crop };
+    const fit = fits.find(t => t.crop.id === crop.id);
+    return { covered: fit ? fit.covered : null, ...root.LRFAhead.tryPick(e, o, crop), crop };
   }
   /** Under the crop picked: its variety, day and length, or a weekly target to size it to, in the form the side panel has. */
   function fitForm(o) {
@@ -602,7 +602,7 @@
       if (x) UI.add(lie, [K.cell('Rows', num(x.r.rows)), K.cell('Between rows', K.inch(x.r.rowSp)), K.cell('In-row', K.inch(x.r.inRow)), K.cell('Plants', num(x.r.plants))]);
       clear(warns);
       const no = q === chosen && tried && !tried.ok && C.open !== 'form' ? tried.why : '';   // the open form says it itself
-      for (const [hook, text] of [['opening-why', no], ['opening-frost', q && q.t.frost], ['opening-summer', q && q.t.summer]]) if (text) warns.append(h('p', { dataset: { hook } }, UI.plainDays(text)));
+      for (const [hook, text] of [['opening-why', no], ['opening-gone', q && root.LRFAhead.seedGone(q.t)], ['opening-frost', q && q.t.frost], ['opening-summer', q && q.t.summer]]) if (text) warns.append(h('p', { dataset: { hook } }, UI.plainDays(text)));
       addRow.hidden = !chosen || K.readOnly();
       if (foot) foot.hidden = !!chosen;
       if (chosen) {

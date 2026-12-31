@@ -87,6 +87,10 @@
 .np-asked[data-leaving] { position: fixed; z-index: 5; margin: 0; pointer-events: none; }
 .np-asked-tick { position: absolute; top: 50%; left: 50%; display: grid; place-items: center; width: 76px; height: 76px; margin: -38px; border: 3px solid #fff; border-radius: var(--np-corner-round); background: var(--np-g4); color: #fff; animation: np-asked-tick var(--speed-move) var(--ease); }
 .np-asked-tick .np-icon { width: 40px; height: 40px; stroke-width: 3; }
+.np-asked-bar { display: flex; flex-wrap: wrap; margin-top: var(--np-space-12); border-radius: var(--np-corner-8); background: var(--np-sheet); font: 400 var(--np-type-15)/32px var(--np-face); overflow: hidden; }
+.np-asked-bar > b { flex: 0 0 var(--np-share); min-width: max-content; padding: 0 var(--np-space-12); background: var(--np-g4); color: #fff; font-weight: 600; }
+.np-asked-bar > span { flex: 1 0 auto; padding: 0 var(--np-space-12); color: var(--np-ink); }
+.phone .np-asked-bar { background: var(--np-g1); }
 @keyframes np-asked-tick { from { transform: scale(0.6); opacity: 0; } }
 /* one job is large, so the rest of the list stands lighter */
 .np-work[data-asking] .np-do :is(.np-do-name, .np-do-n) b { font-weight: 400; }

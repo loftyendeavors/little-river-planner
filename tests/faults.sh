@@ -65,6 +65,7 @@ yearedge
 bought
 towers
 countvoice
+scoutpick
 seedcard
 seedorders
 packetread
@@ -134,6 +135,7 @@ first-planting
 removal
 bedyear
 bedchoices
+commoncrops
 cropsowings
 tellkitchens
 gardenset
@@ -212,6 +214,7 @@ script() {
     towers) SCRIPT=$T/mutate_towers.py; ARGS="$APP $F $T $PLAN" ;;   # #1322: a tower's ports and a crate's squares (node)
     seedcount) SCRIPT=$T/mutate_seedcount.py; ARGS="$APP $F $T $PLAN" ;;   # counting the seed (#1261): its rules (node)
     countvoice) SCRIPT=$T/mutate_countvoice.py; ARGS="$APP $F $T" ;;   # counting the seed by voice (#1262): what a sentence means (node), what is written down (page)
+    scoutpick) SCRIPT=$T/mutate_scoutpick.py; ARGS="$APP $F $T" ;;   # a picking said to Scout (#1256): what an answer means (node), what is asked and written down (page)
     seedcard) SCRIPT=$T/mutate_seedcard.py; ARGS="$APP $F $T" ;;   # a variety's card on Seeds (page)
     seedorders) SCRIPT=$T/mutate_seedorders.py; ARGS="$APP $F $T $PLAN" ;;   # Orders on Seed: what an order and a delivery write (node), packets poured into one (pour), the page (page)
     packetread) SCRIPT=$T/mutate_packetread.py; ARGS="$APP $F $T" ;;   # new packets by their labels (#1384): which lot a packet is and what is saved (node)
@@ -270,6 +273,7 @@ script() {
     first-planting) SCRIPT=$T/mutate_first_planting.py; ARGS="$APP $F $T $PLAN" ;;
     bedyear) SCRIPT=$T/mutate_bedyear.py; ARGS="$APP $F $T $PLAN" ;;   # #1388: what stands in a bed, what follows, whether its ground is open (node)
     bedchoices) SCRIPT=$T/mutate_bedchoices.py; ARGS="$APP $F $T $PLAN" ;;   # #1721: what can still go in a bed after its planting failed (node)
+    commoncrops) SCRIPT=$T/mutate_commoncrops.py; ARGS="$APP $F $T" ;;   # #1383: the common crops' growing figures: how one is chosen from its sources, and that a gap stays one (node)
     cropsowings) SCRIPT=$T/mutate_cropsowings.py; ARGS="$APP $F $T $PLAN" ;;   # #1305: what fills the weeks a crop runs out, and a sowing moved or taken out (node)
     tellkitchens) SCRIPT=$T/mutate_tellkitchens.py; ARGS="$APP $F $T $PLAN" ;;   # #1721: which kitchens are told that a planting failed, and in what words (node)
     gardenset) SCRIPT=$T/mutate_gardenset.py; ARGS="$APP $F $T $PLAN" ;;   # #1415: a garden's settings: what is written and what a change moves (node), what waits and what is saved on its card (page)
