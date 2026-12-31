@@ -596,7 +596,11 @@
         }
       }
       // Two rows are one buyer when they come to the same account, or to none and the same name
-      const accountFor = f => F.accountOf(customers, f.saved && F.buyerKey(f.saved.buyer) === F.buyerKey(f.buyer.value) ? f.saved.buyerId : '', f.buyer.value);
+      const accountFor = f => {
+        const name = f.buyer.value.trim(), was = f.saved && F.buyerKey(f.saved.buyer) === F.buyerKey(name) ? f.saved.buyerId : '';
+        // Turned to a name that another account spells just so, the row is that account's; any other spelling leaves it with the one it was saved for.
+        return F.accountOf(customers, name !== String(f.saved?.buyer || '').trim() && customers.some(c => String(c.name || '').trim() === name) ? '' : was, name);
+      };
       const buyerOf = f => accountFor(f)?.id || 'name/' + F.buyerKey(f.buyer.value);
       const twice = () => {
         const met = new Map();
@@ -641,14 +645,14 @@
         });
         const pair = h('div.su-pair', h('label.fld', 'Buyer', buyer), h('label.fld', 'Quantity (' + row.unit + ')', amount));
         const twiceSays = h('span'), combine = h('button.btn.small', { type: 'button', dataset: { hook: 'fc-demand-combine' }, onclick: () => {
-            const { amount: into } = field.first;
-            into.value = String(Math.round((into.valueAsNumber + amount.valueAsNumber) * 1e6) / 1e6);
-            field.removed = true;
-            item.remove();
-            into.dispatchEvent(new Event('input', { bubbles: true }));
-            askTwice();
-            into.focus();
-          } }, 'Combine quantities');
+          const { amount: into } = field.first;
+          into.value = String(Math.round((into.valueAsNumber + amount.valueAsNumber) * 1e6) / 1e6);
+          field.removed = true;
+          item.remove();
+          into.dispatchEvent(new Event('input', { bubbles: true }));
+          askTwice();
+          into.focus();
+        } }, 'Combine quantities');
         const twiceNote = h('div.hv-demand-note', { hidden: true, dataset: { hook: 'fc-demand-twice' } }, twiceSays, combine,
           h('button.btn.small', { type: 'button', dataset: { hook: 'fc-demand-edit' }, onclick: () => { field.offer(null); amount.focus(); amount.select(); } }, 'Edit'));
         const field = { buyer, amount, combine, saved, removed: false, sync: () => {}, first: null, offer: first => {

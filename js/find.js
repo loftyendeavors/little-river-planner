@@ -476,8 +476,8 @@
   function selectBuyerDemand(buyer) {
     const raw = App.state.plan.lrfNext && App.state.plan.lrfNext.buyerDemand;
     const entries = Array.isArray(raw) ? raw : [];
-    const key = nameKey(buyer.name);
-    const mine = entries.filter(x => (buyer.id && x.buyerId === buyer.id) || nameKey(x.buyer) === key);
+    const key = nameKey(buyer.name), account = x => root.LRFForecast.accountOf(App.state.plan.customers, x.buyerId, x.buyer);
+    const mine = entries.filter(x => (account(x) ? account(x).id === buyer.id : x.buyerId === buyer.id || nameKey(x.buyer) === key));
     if (!mine.length) return;
     const dlg = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
     if (!dlg) return;

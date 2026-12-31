@@ -1317,6 +1317,16 @@ with sync_playwright() as pw:
             js("for (const d of document.querySelectorAll('dialog[open]')) { d.close(); d.remove(); } return 1;")
             check("#741: Edit on the second row, set to 0, leaves the first row's 20; two rows saved before both stay, and opening their week offers to settle them",
                   edited == [[bd_sub["custId"], bd_sub["custName"], 20]] and old == [2, 1], {"edited": edited, "old": old})
+            # two accounts a space apart: a saved row turned to the other's own spelling is the other's
+            js("""const before = S.plan.lrfNext.buyerDemand, near = { id: 'c-near', name: arg.custName.replace(' ', '  '), kind: 'wholesale', share: 0, prices: {} };
+              A.commit('One row', [{ kind: 'own', key: 'buyerDemand', before, after: before.filter(x => x.id !== 'old-row') }]);
+              A.commit('An account a space apart', [{ kind: 'customer', before: null, after: near }]); return 1;""", bd_sub)
+            open_bd(bd_sub["key"], bd_sub["otherWeek"])
+            bd_dlg().get_by_label("Buyer", exact=True).first.fill(bd_sub["custName"].replace(" ", "  "), timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+            turned = there()
+            js("A.commit('Without it', [{ kind: 'customer', before: S.plan.customers.find(c => c.id === 'c-near'), after: null }]); return 1;")
+            check("#741: a saved row turned to the spelling of another account goes to that account", turned == [["c-near", bd_sub["custName"].replace(" ", "  "), 20]], turned)
         except Exception as exc:
             check("#769: buyer demand checks completed without dialog error", False, str(exc))
         finally:
