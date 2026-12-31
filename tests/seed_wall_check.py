@@ -8,7 +8,7 @@ import base64, functools, http.server, json, os, sys, tempfile, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import more
+from pages import seeds_on_phone
 
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
@@ -68,7 +68,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as folder:
     page, crop = start(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
     for i, (name, seeds, print_) in enumerate([("a.png", 0, True), ("b.png", 47, False), ("c.png", 31, False)]):
         at = Path(folder) / name; at.write_bytes(base64.b64decode(page.evaluate(DRAW, [seeds, print_]))); os.utime(at, (1_760_000_000 + i * 60,) * 2)
-    more(page, "more-seed"); page.click('#sdPhone .np-key:text-is("Count seed")'); page.click('#countPage .np-key:text-is("By photo")')
+    seeds_on_phone(page); page.click('#sdPhone .np-key:text-is("Count seed")'); page.click('#countPage .np-key:text-is("By photo")')
     page.wait_for_selector(f'#wallPage [data-bin="{crop}"]'); shot(page, "phone-1-wall")
     photos(page, ["c.png", "a.png", "b.png"], '#wallPage .np-key:text-is("Add photos")')
     page.click(f'#wallPage [data-bin="{crop}"]'); shot(page, "phone-2-sealed")

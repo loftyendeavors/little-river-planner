@@ -60,7 +60,7 @@ has to read a color.
 **A window over the page** (`LRFParts.sheet`) is 560 wide, or the phone's width less 16 at each side. Its name stands over one gray line, and the cross at the right is its one way out, with Escape: no Done beside it. Both stay in sight while a long list scrolls. A key in it does something to the plan or the device. The window that asks a question before a change keeps Cancel and its main key.
 
 **The bar.** One line, 56 high, the same over every page. First the Map, with its sign and in green letters: the place to come back to from every job. Then seven words:
-Today, Plan, Nursery, Houses, Field, Harvest, Crops. The word you are on is solid green. Houses opens on Climate, with Water and Equipment beside it; Field opens on Water, with Fields before it and Equipment after. Water and Equipment are one page
+Today, Plan, Nursery, Houses, Field, Harvest, Crops: the way a crop goes, and last its figures. Each page stands with the work it is used in: the Forecast under Plan, Seeds under Nursery. Harvest runs Harvest sheet, Inventory, Orders, Kitchens, Invoices. The word you are on is solid green. Houses opens on Climate, with Water and Equipment beside it; Field opens on Water, with Fields before it and Equipment after. Water and Equipment are one page
 each for the whole farm, so they stand under both words, and on Water the zones of the word pressed come first. A farm with no house has no Houses. **The drawer** (`js/drawer.js`): the pages of the open word stand in one row that opens under it, 40 high, from the
 word's left edge, or as far right as they fit. The bar and its drawer are one white shape. The page on screen is a pale green pill under the solid green of its word, and it slides from page to page.
 The drawer stays open while its word is open: a page is one press away and is never looked for elsewhere, in the bar or beside a title. Only the Map, one page, has none. Today's day, rest of the farm
@@ -116,11 +116,11 @@ What is pressed is at least 48 by 48; keys side by side at 56 for the last step.
   own tabs, words with a line (`phoneTabs`); the other pages of its place are in the drawer. Nothing else stands over a page. Undo and Redo are under More.
 - **Trays and houses are known by a picture**: a job to sow and a crop in the Nursery carry the tray in the shares of its varieties (`trayPic`); a house its own shape and the color of its
   crop (`houseOf`).
-- **The bar stands at the foot**, 64 high, the same under every page: Today, Map, Houses, Field, Harvest, More; a sign over a word, the place you are in on pale green. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
+- **The bar stands at the foot**, 64 high, the same under every page: Today, Map, Nursery, Houses, Field, Harvest, More; a sign over a word, the place you are in on pale green. Under 344 wide seven keys would be too narrow to press, and the Nursery stands under More. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
   review on Harvest, Loose ends on More.
-- **The drawer** stands over the places, 48 high, in the same white bar: the pages of Houses, Field and Harvest. Today and the Map are one page and have none, and what is under More goes back to More. While a crop is picked the drawer is shut: its keys stand at the foot, and Back is the way out. The foot holds
+- **The drawer** stands over the places, 48 high, in the same white bar: the pages of Nursery, Houses, Field and Harvest. Today and the Map are one page and have none, and what is under More goes back to More. While a crop is picked the drawer is shut: its keys stand at the foot, and Back is the way out. The foot holds
   these two rows and no third: a page's own keys (Needs a yes, Tonight, Walk; Tanks, Clocks, Meters; the answers on Fields; a house's Air, Water, Crops) stand under its head.
-- **More** holds Undo and Redo with what they would change, the Nursery, the Timeline, Crops, Find, Loose ends, Seed library, the farm's page and the full planner, one line each with what it
+- **More** holds Undo and Redo with what they would change, the Timeline, Successions, the Forecast, Crops, Find, Loose ends, the farm's page and the full planner, one line each with what it
   says now. Scout is the key at its top, as on every page. In the full planner "Phone", at the left of the bar over the page, comes back.
 - **Trouble with saving** stands on a line of its own over the bar, on every page, in whole words, and is pressed there. While all is well there is no line.
 
@@ -453,7 +453,7 @@ chart, Nov 20).
 
 ## Crops
 
-The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new look. Three pages under one word: **Every crop**, **Crop figures** and Seed library.
+The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new look. Two pages under one word: **Every crop** and **Crop figures**.
 
 - **Every crop is one line of the list**: its photo, price, what is ready this week, what the season gives, the season as a bar on the months, and
   its revenue as a bar and a figure. The season bar is strongest in the crop's best weeks. A press opens the crop beside the list; the list then keeps the name,

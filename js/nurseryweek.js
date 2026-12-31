@@ -788,9 +788,9 @@
     }
     return [P.phoneHead('Nursery', { note: noteOf(m), keys: [at(P.key('Week', () => { open = null; if (m.day) Desk().show(null, m.week); else goDay(m.week === T.monday(m.now) ? m.now : m.week); }, { look: 'white', on: !m.day }), 'nuWeek'),
       h('div.np-trio', at(P.key('', () => step(m, -1), { icon: 'left', look: 'white', label: `Back one ${m.day ? 'day' : 'week'}` }), 'nuBack'), at(P.key('', () => step(m, 1), { icon: 'right', look: 'white', label: `Forward one ${m.day ? 'day' : 'week'}` }), 'nuOn'))] }),
+    h('div.np-topkeys', at(P.key([m.day ? day(d(m.day)) : shortWeek(m.week), P.icon('down')], () => Desk().calendar('nuDate'), { look: 'white', big: true }), 'nuDate'), m.open.some(t => t.sow) ? at(P.key('Get ready', () => show({ what: 'ready' }), { look: 'white', big: true }), 'nuReady') : null, moreKey(true, true)),
     daysEl(m), linesOver(m), days, m.groups.length ? null : empty(m), m.groups.some(g => !g.late) ? null : nextEl(m),
-    m.finished.length ? h('section.np-group.np-done-card', h('h3', m.day ? 'Done' : 'Done this week', h('small', amountsDone(m))), m.finished.map(g => doneEl(g, m))) : null,
-    h('div.np-hands', at(P.key([m.day ? day(d(m.day)) : shortWeek(m.week), P.icon('down')], () => Desk().calendar('nuDate'), { look: 'white', big: true }), 'nuDate'), m.open.some(t => t.sow) ? at(P.key('Get ready', () => show({ what: 'ready' }), { look: 'white', big: true }), 'nuReady') : null, moreKey(true, true))];
+    m.finished.length ? h('section.np-group.np-done-card', h('h3', m.day ? 'Done' : 'Done this week', h('small', amountsDone(m))), m.finished.map(g => doneEl(g, m))) : null];
   }
   const amountsDone = m => plural(m.finished.length, 'job');
 

@@ -537,12 +537,11 @@
       soon = setTimeout(draw, 120);
     });
   }
-  /** Which of a word's pages it opens. Field: Water, since what the crops need this week comes before the look of the ground. Harvest: the sheet while something is left to pick, else Orders while a crate is to be packed or sent today, else the Forecast. */
+  /** Which of a word's pages it opens. Field: Water, since what the crops need this week comes before the look of the ground. Harvest: the sheet while something is left to pick, else Orders while a crate is to be packed or sent today and the sheet again where neither waits. */
   function opensOn(pages) {
     if (pages.includes('fields') && pages.includes('water')) return 'water';
     if (!pages.includes('pick') || !App.state.ready) return pages[0];
-    if (App.crew) return 'pick';
-    return read().left.length ? 'pick' : pages.includes('orders') && Orders.today() ? 'orders' : 'harvest';
+    return !App.crew && pages.includes('orders') && !read().left.length && Orders.today() ? 'orders' : 'pick';
   }
   root.LRFDrawer.during('pick', () => ui.screen === 'crop' && !!m?.at);
   root.LRFHarvestPage = { init, draw, opensOn, setDay, print, sheetOf, deliveries, where: x => (x.garden === null ? where(x) : `${nameOfGarden(x.garden)} ${H.numbers(x.plantings.map(p => p.bed))}`.trim()), freshOrders, line: () => (m ? m.at : null),

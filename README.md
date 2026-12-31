@@ -35,7 +35,7 @@ It works on a computer and on a phone, which has a layout of its own.
 - **Pests.** What was looked at, sprayed and released, bed by bed: until when to keep out, when picking may begin, when to hang the next sachets and when to order them.
 - **Crew.** A helper gets a link and uses their own phone for the jobs, the Map, what to pick and the farm walk, without seeing prices, orders or customers' names.
 - **When a planting fails** in a field bed, the planner shows what can still finish there and drafts the words for each kitchen that was counting on it.
-- **Seed library.** Varieties, stock and orders. It says what is short and the cheapest pack sizes that cover it, counts packets by picture or by voice, and reads a variety's details from a supplier's page.
+- **Seeds.** Varieties, stock and orders. It says what is short and the cheapest pack sizes that cover it, counts packets by picture or by voice, and reads a variety's details from a supplier's page.
 - **Scout,** the assistant. Ask by voice or typing: "What's in House A bed 2?" or "I picked 8 lb of tomatoes." Every change is shown for a yes before it is saved.
 
 ![The Nursery's week: each tray to fill, its variety, its seed and where it goes](docs/images/nursery.webp)

@@ -159,7 +159,7 @@
     const { unit, onHand, onOrder, next: sowing } = row, order = onOrder ? `You have ${amount(onOrder, unit)} on order.` : '';
     const have = onHand ? `You have ${amount(onHand, unit)} of ${name}` : `You have no ${name} seed on hand`;
     if (!sowing) return join(asked && onHand ? 'Yes.' : '', `${have}, and no sowing is waiting for it.`, order);
-    if (sowing.unknown) return join(`${have}, but I can’t tell what the next sowing needs. Take a look in Seed library.`, order);
+    if (sowing.unknown) return join(`${have}, but I can’t tell what the next sowing needs. Take a look in Seeds.`, order);
     const needs = `the sowing ${sowing.day < today ? 'that was due ' : ''}${when(sowing.day, today)} needs ${unit === 'g' ? amount(sowing.need, unit) : n0(sowing.need)}`;
     if (sowing.short > 0) return join(asked ? 'Not quite.' : '', `${have}, and ${needs}, so you’re ${unit === 'g' ? amount(sowing.short, unit) : n0(sowing.short)} short.`, order);
     return join(asked ? 'Yes, you have enough.' : '', `${have}, and ${needs}${asked ? '' : ', so you’re covered'}.`, order);
@@ -169,8 +169,8 @@
     const { status, variety, summary, choices } = reply;
     if (status === 'stock') return summary.length ? join(...summary.map(row => seed(variety, row, today))) : seed(variety, null, today);
     if (status === 'variety') return choices.length ? `Which one do you mean: ${choices.slice(0, 4).map(c => c.name).join(', ').replace(/, ([^,]+)$/, ' or $1')}?` : 'I don’t have that variety. Check the name and try me again.';
-    if (status === 'check_lots') return `Something’s off in the lot records${variety ? ` for ${variety}` : ''}. Take a look in Seed library.`;
-    if (status === 'material') return `${variety || 'That one'} isn’t grown from seed in the plan. Take a look in Seed library.`;
+    if (status === 'check_lots') return `Something’s off in the lot records${variety ? ` for ${variety}` : ''}. Take a look in Seeds.`;
+    if (status === 'material') return `${variety || 'That one'} isn’t grown from seed in the plan. Take a look in Seeds.`;
     return 'I can’t get to the seed counts right now.';
   }
   /** What a bed holds. crops: [{ name, plants, first, last }]. */

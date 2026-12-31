@@ -787,8 +787,8 @@ b.np-seeds { font-size: var(--np-type-16); }
 .phone[data-nursery-full][data-view="trays"] > .np-foot { display: none; }
 .np-nursery[data-phone] { padding: var(--np-space-16) var(--np-space-16) 0; }
 .np-nursery[data-phone]:not(:has(> .np-full)) { display: flex; flex-direction: column; gap: var(--np-space-12); min-height: calc(100dvh - var(--np-foot)); }
-.np-nursery[data-phone] > .np-hands { margin-top: auto; }
-.np-hands:has(> :nth-child(3)) > .np-key { min-width: 0; padding-inline: var(--np-space-8); white-space: normal; text-wrap: balance; }
+.np-nursery[data-phone] > .np-topkeys { margin: 0; }
+.np-nursery > .np-topkeys:has(> :nth-child(3)) > .np-key { min-width: 0; padding-inline: var(--np-space-8); white-space: normal; text-wrap: balance; }
 .np-nursery[data-phone] > h2 { margin: var(--np-space-8) var(--np-space-4) 0; font: 600 var(--np-type-16)/20px var(--np-face); }
 /* the seven days: the day and its number. What a day holds is in its name for a reader; late is told by its color */
 [data-phone] .np-week { gap: var(--np-space-8); }
@@ -828,7 +828,6 @@ button.np-kind { display: flex; align-items: center; gap: var(--np-space-12); wi
 [data-phone] .np-done-keys { max-width: 100%; margin-left: auto; }
 [data-phone] .np-stack { display: none; }
 [data-phone] .np-next { border: 0; border-radius: var(--np-corner-18); background: var(--np-sheet); }
-.np-hands { position: sticky; bottom: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--np-space-8); padding: var(--np-space-8) 0 var(--np-space-12); background: linear-gradient(transparent, var(--np-sage) 12px); }
 .np-full { display: flex; flex-direction: column; min-height: calc(100dvh - 8px); }
 .np-full-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--np-space-12); align-content: start; margin-top: var(--np-space-8); }
 .np-full:not([data-what="tray"], [data-what^="more"]) > .np-full-body { padding: var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); }

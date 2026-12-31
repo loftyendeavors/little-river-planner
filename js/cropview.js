@@ -1221,7 +1221,7 @@
       phone ? [ui.table ? one('Every crop', 'Season and revenue', () => goTo('assume'), 'cd-all') : one('Crop figures', 'Prices, yields and days, down one column', () => goTo('one'), 'cd-table'), checkKey(), confirmKey()] : null, put,
       phone ? null : one('Find a crop or variety', 'In this list', findPress, 'cd-finding'), one('Add a crop', 'One the planner knows, or a name of your own', () => adder(''), 'cd-add'),
       one('Every crop’s defaults', 'What a crop follows until it has a figure of its own', () => open('farm'), 'cd-every'),
-      G.FIELDS.filter(field => G.stopped(App.state.plan, field)).map(field => one(`Suggest ${kindName(field)} again`, 'Scout was told to stop', () => act(() => App.revise(`Scout suggests ${kindName(field)} again`, G.askOps(App.state.plan, field, true), { still: true })), `cd-gap-again-${field}`)), phone ? one('Seed library', 'Varieties, seed stock and orders', () => goTo('seeds'), 'cd-to-seed') : null, h('div.np-cr-about', 'How this page works', help())));
+      G.FIELDS.filter(field => G.stopped(App.state.plan, field)).map(field => one(`Suggest ${kindName(field)} again`, 'Scout was told to stop', () => act(() => App.revise(`Scout suggests ${kindName(field)} again`, G.askOps(App.state.plan, field, true), { still: true })), `cd-gap-again-${field}`)), phone ? one('Seeds', 'Varieties, seed stock and orders', () => goTo('seeds'), 'cd-to-seed') : null, h('div.np-cr-about', 'How this page works', help())));
   }
   function drawHead(host) {
     const all = crops(), S = seasonOf(), phone = PHONE.matches, own = onPhone();
@@ -1659,7 +1659,7 @@
     if (D.raised(m.c)) R.push(rec('Seeds per cell', 'spc', +v.spc > 0 ? +v.spc : null, +m.c.spc > 0 ? +m.c.spc : 1, { min: 0.1, max: 50 }));
     if (['tp', 'pot', 'ds'].includes(m.how)) R.push(rec('Germination', 'germ', +v.germ > 0 ? +v.germ : null, D.cropFig(eng, m.c, 'germ', farm.germ).value, { min: 0.1, max: 100, unit: '%' }));
     const basis = eng.STARTS.includes(v.catalogMaturityBasis) ? `Its days are kept as counted from ${FROM[v.catalogMaturityBasis]}. ` : '';
-    return h('div.np-cr-vm', R, h('p', basis, h('button.np-cr-link', { type: 'button', dataset: { hook: 'cd-to-seeds' }, onclick: () => { root.LRFSeeds.showFound({ varietyId: v.id }); goView('seeds'); } }, 'Open in Seed library')));
+    return h('div.np-cr-vm', R, h('p', basis, h('button.np-cr-link', { type: 'button', dataset: { hook: 'cd-to-seeds' }, onclick: () => { root.LRFSeeds.showFound({ varietyId: v.id }); goView('seeds'); } }, 'Open in Seeds')));
   }
   function varieties(m) {
     if (m.hc.micro) return null;
@@ -1691,7 +1691,7 @@
     const subhead = cols.length > 1 ? h('div.np-cr-vh', { 'aria-hidden': 'true' }, colHead(), rows.length > 1 ? colHead('.np-cr-vh-2') : null) : null;
     const attrs = { dataset: { places: String(cols.length) }, style: { '--cols': String(cols.length) } };
     if (!all.length) {
-      return h('section.np-cr-g.np-cr-vs', attrs, h('h3', 'Varieties', varying.length ? h('small', 'growing days') : null), varying.length ? subhead : null, unnamed, h('p', 'None yet. Varieties are added in ', h('button.np-cr-link', { type: 'button', onclick: () => goView('seeds') }, 'Seed library'), '.'));
+      return h('section.np-cr-g.np-cr-vs', attrs, h('h3', 'Varieties', varying.length ? h('small', 'growing days') : null), varying.length ? subhead : null, unnamed, h('p', 'None yet. Varieties are added in ', h('button.np-cr-link', { type: 'button', onclick: () => goView('seeds') }, 'Seeds'), '.'));
     }
     return h('section.np-cr-g.np-cr-vs', attrs, h('h3', 'Varieties', h('small', 'growing days')), subhead, h('div.np-cr-vl', rows), rest ? h('button.np-key.np-cr-more', { type: 'button', 'data-look': 'quiet', dataset: { key: 'more' }, onclick: () => { ui.every = true; schedule(); } }, `${num(rest)} more, growing days`) : null);
   }

@@ -212,7 +212,7 @@ window.LRFScoutReads = (() => {
       const live = kept(A.seenEngine()).map(x => x.name);
       return { gap: 'No single variety has that name.', near: r.choices.length ? r.choices.slice(0, 5).map(c => c.name) : nearest(rest, name, live) };
     }
-    if (r.status !== 'stock') return { gap: 'The seed count can’t be read. Check it in Seed library.' };
+    if (r.status !== 'stock') return { gap: 'The seed count can’t be read. Check it in Seeds.' };
     if (!r.summary.length) return { variety: r.variety, gap: 'No seed stock is recorded for this variety.' };
     return {
       variety: r.variety,

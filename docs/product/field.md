@@ -36,7 +36,7 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 ## Recording a harvest
 
-**The pages under Harvest stand in the order Forecast, Harvest sheet, Orders:** what is coming, what to pick, who gets it. They stand in the drawer under Harvest ([Around the pages](shell.md)). On the Forecast a week's dollars are said at a touch of the chart, and no row of figures repeats the chart.
+**The pages under Harvest stand in the order Harvest sheet, Inventory, Orders, Kitchens, Invoices** (Dec 31, 2026): what to pick, what is in store, who gets it, what they ask for, what they owe. The Forecast stands under Plan, where it is read. On the Forecast a week's dollars are said at a touch of the chart, and no row of figures repeats the chart.
 
 **The pounds are what counts.** Yield, Forecast, the restaurants' weeks and Inventory read the amounts recorded, and nothing else on a harvest moves them. A harvest can also say which rows it was picked from and how many feet along them; that only tells the next picker where the last one stopped.
 

@@ -77,7 +77,7 @@ with sync_playwright() as p:
     page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.engine && window.LRFKitchensPage")
     check("a farm with no chef links has no Kitchens page", page.evaluate("document.querySelector('[data-view-btn=kitchens]').hidden"))
     page.evaluate(JOIN, [INBOX, PAGES, [[k, v[0]] for k, v in LISTS.items()]])
-    if PHONE: page.evaluate("LRFSowView.openPage('harvest')")
+    if PHONE: page.evaluate("LRFSowView.openPage('pick')")
     press_page(page, "kitchens")
     page.wait_for_selector('[data-hook="kt-ask"]')
     js = page.evaluate

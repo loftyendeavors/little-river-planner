@@ -88,12 +88,14 @@
       <div class="np-pages" role="group" aria-label="Plan">
         <button type="button" class="np-tab" data-view-btn="timeline" data-hook="view-tab" aria-pressed="false" title="The plan through the season: when each crop goes in and comes out">Timeline</button>
         <button type="button" class="np-tab" data-view-btn="sowings" data-hook="view-tab" aria-pressed="false" title="The crops that run out before the season ends, and the sowings that would fill those weeks">Successions</button>
+        <button type="button" class="np-tab" data-view-btn="harvest" data-hook="view-tab" aria-pressed="false" title="What the plan gives and earns, week by week, and over the season">Forecast</button>
       </div>
     </div>
     <div class="np-word" data-word="nursery">
       <button type="button" class="np-tab" data-word-btn="nursery" data-hook="word">Nursery</button>
       <div class="np-pages" role="group" aria-label="Nursery">
         <button type="button" class="np-tab" data-view-btn="trays" data-hook="view-tab" aria-pressed="false" title="The week’s nursery jobs, trays and benches; live trays, supplies and the benches’ set-up">Nursery</button>
+        <button type="button" class="np-tab" data-view-btn="seeds" data-hook="view-tab" aria-pressed="false" title="Varieties, seed stock and orders">Seeds</button>
       </div>
     </div>
     <div class="np-word" data-word="houses">
@@ -115,7 +117,6 @@
     <div class="np-word" data-word="harvest">
       <button type="button" class="np-tab" data-word-btn="harvest" data-hook="word">Harvest</button>
       <div class="np-pages" role="group" aria-label="Harvest">
-        <button type="button" class="np-tab" data-view-btn="harvest" data-hook="view-tab" aria-pressed="false" title="What the plan gives and earns, week by week, and over the season">Forecast</button>
         <button type="button" class="np-tab" data-view-btn="pick" data-phone="Pick" data-hook="view-tab" aria-pressed="false" title="What to pick, garden after garden, and what was picked">Harvest sheet</button>
         <button type="button" class="np-tab" data-view-btn="orders" data-hook="view-tab" aria-pressed="false" hidden title="Review restaurant requests, pick, pack and check invoices">Orders</button>
         <button type="button" class="np-tab" data-view-btn="kitchens" data-hook="view-tab" aria-pressed="false" hidden title="What each kitchen asks for this season, and your answers">Kitchens</button>
@@ -125,7 +126,6 @@
       <button type="button" class="np-tab" data-word-btn="crops" data-hook="word">Crops</button>
       <div class="np-pages" role="group" aria-label="Crops">
         <button type="button" class="np-tab" data-view-btn="assume" data-hook="view-tab" aria-pressed="false" title="Every figure a crop rests on: price, days, yield, trays and bed">Every crop</button>
-        <button type="button" class="np-tab" data-view-btn="seeds" data-hook="view-tab" aria-pressed="false" title="Varieties, seed stock and orders">Seed library</button>
       </div>
     </div>
   </nav>
@@ -334,6 +334,7 @@
 <nav class="np-foot" id="phoneBar" aria-label="Places" data-hook="phone-bar">
   <button type="button" data-place="today" data-sign="today" data-hook="place">Today</button>
   <button type="button" data-place="map" data-sign="map" data-hook="place">Map</button>
+  <button type="button" data-place="nursery" data-sign="nursery" data-hook="place">Nursery</button>
   <button type="button" data-place="houses" data-sign="houses" data-hook="place">Houses</button>
   <button type="button" data-place="field" data-sign="field" data-hook="place">Field</button>
   <button type="button" data-place="harvest" data-sign="harvest" data-hook="place">Harvest</button>

@@ -7,7 +7,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import more
+from pages import seeds_on_phone
 
 SHOTS = Path(sys.argv[2]) if len(sys.argv) > 2 else None
 if SHOTS: SHOTS.mkdir(parents=True, exist_ok=True)
@@ -47,7 +47,7 @@ with sync_playwright() as p:
         f = page.evaluate(FRAME)
         check(at + "keys are 44 high or more, letters 13 px or more, and nothing runs off the side", not any(f.values()), f)
     def open_count(page):
-        more(page, "more-seed"); page.click('#sdPhone .np-key:text-is("Count seed")'); page.wait_for_selector("#countPage .np-row")
+        seeds_on_phone(page); page.click('#sdPhone .np-key:text-is("Count seed")'); page.wait_for_selector("#countPage .np-row")
     cell = lambda key, name: f'[data-row="{key}"] [data-cell="{name}"]'
 
     # ── a phone, by thumb alone ──

@@ -153,6 +153,12 @@ def more(page, hook):
     page.click(f'#morePage [data-hook="{hook}"]')
 
 
+def seeds_on_phone(page):
+    """On a phone: Nursery, in the bar at the foot, then Seeds in the drawer over it."""
+    page.click('#phoneBar [data-place="nursery"]')
+    page.click('#pageDrawer [data-page="seeds"]')
+
+
 def full_planner(page):
     """On a phone, to the whole planner. Anywhere else it is there already."""
     if on_phone(page):
