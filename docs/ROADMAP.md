@@ -127,7 +127,6 @@ Part of "Done when" on every issue above.
 - **How many beds of each crop next year** (#1762), from what sold, what was asked for and the hours it took: October and November 2027, after a whole recorded season. It needs the QuickBooks items remade (#348) before the first 2027 invoice. Its drawing is kept (Dec 29, 2026).
 - **Next year's plan started from this year's beds** (#1763), with this year kept to look back on. Not drawn: a drawing by September 2027, in the planner by November.
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
-- Fertility as a question on the Map, beside Water and Health, once it has soil tests, feedings and each field crop's nitrogen need. Its drawing is kept (Dec 29, 2026, `docs/design/map-water-health/round-9/`).
 
 ## Rules of this page
 
