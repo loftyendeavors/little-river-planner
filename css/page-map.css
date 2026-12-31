@@ -382,6 +382,10 @@ body:not(.phone) .np-drawer:has(.np-bed-card, .np-adjust) { width: 428px; }
 .phone .np-bed-pen > .np-cr-no { width: 48px; padding-right: var(--np-space-8); }
 .phone .np-bed-pen > .np-cr-no > i { width: 32px; height: 32px; }
 .np-bed-card .np-bed-days .gc-cell b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+@media (max-width: 359px) {   /* four dates in a row, each whole */
+  .np-bed-days { gap: var(--np-space-8); }
+  .np-bed-card .np-bed-days .gc-cell b { font-size: var(--np-type-16); }
+}
 .np-bed-card .gc-cell:is(.diff, .warn) b { color: var(--np-hot-ink); }
 .np-bed-card .gc-cell.typing { width: 88px; }
 .np-bed-card .gc-plate:has(> .gc-year) { margin-top: var(--np-space-16); padding: 0; border-radius: 0; background: none; overflow: visible; }

@@ -69,7 +69,7 @@
     },
   };
   function pic(kind, state, size) {
-    const w = size || 72, s = sv('svg', { viewBox: '0 0 80 60', width: w, height: w * 0.75, 'aria-hidden': 'true', class: 'cl-art' });
+    const w = size || 72, s = sv('svg', { viewBox: '0 0 80 60', width: w, height: w * 0.75, 'aria-hidden': 'true', class: 'cl-art', ...(state && state.open === null ? { opacity: 0.4 } : {}) });   // not read: faint, as in the picture of the house
     (DRAW[kind] || DRAW.exhaust)(s, state || {});
     return s;
   }
@@ -96,9 +96,18 @@
     const each = (h, t, fields) => t.keys.forEach(k => SET.edit(h, k, fields));
     const spNow = h => (h.now && h.now.setF !== null ? h.now.setF : SET.value(h, 'prog1').daysp);
 
+    /** How far a house's vents were read to be open, in percent; null where that is not known. */
+    const openNow = h => (h.now ? h.now.ventPct : null);
+    /** When a vent's position was last in a reading: "last read Wed 5 pm", or '' where the days in hand hold none. */
+    function ventRead(h) {
+      const at = Object.values(K.S.days[h.id] || {}).flatMap(d => d.points.filter(p => p.ventPct !== null).map(p => K.pointMs(d.date, p.t))), last = Math.max(...at);
+      if (!at.length) return '';
+      const d = new Date(last);
+      return `last read ${d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString([], { weekday: 'short' }) + ' '}${hourText(d).replace(' ', '\u00a0')}`;
+    }
     /** How a thing stands, in the fewest plain words. `look`: run, on, auto, off (left off), kept (off on purpose), stray (a run that did not switch off again) */
     function standing(h, t) {
-      const set = now(h), r = runOf(h, t), vent = t.kind === 'vent', hand = SET.look(h) && t.keys.find(k => ['ON', 'MAN'].includes(set[k].mode)), going = vent ? h.now && h.now.ventPct > 0 : (h.outputs || {})[t.id], cold = t.kind === 'heat';
+      const set = now(h), r = runOf(h, t), vent = t.kind === 'vent', hand = SET.look(h) && t.keys.find(k => ['ON', 'MAN'].includes(set[k].mode)), going = vent ? openNow(h) > 0 : (h.outputs || {})[t.id], cold = t.kind === 'heat';
       if (r) return { look: 'run', word: vent ? `${set[t.keys[0]].man}% open` : t.as === 'louvers' ? 'Open' : 'Running', more: 'by hand', r };
       if (hand) return { look: 'on', word: vent ? `${set[hand].man}% open` : t.as === 'louvers' ? 'Open' : 'On', more: 'by hand, in HeadGrower' };
       if (SET.look(h) && HC.isOff(t, set)) return { look: 'kept', word: vent || t.as === 'louvers' ? 'Closed' : 'Not running', more: 'until it is set to Auto' };
@@ -109,6 +118,7 @@
       }
       if ((SET.settings(h).strayed || {})[t.keys[0]]) return { look: 'stray', word: 'In Auto', more: 'should be off' };
       const from = `${vent || t.as === 'louvers' ? 'Opens' : 'Starts'} ${cold ? 'under' : 'over'} ${HC.startsAt(t, set, spNow(h))}°`;
+      if (vent && openNow(h) === null) return { look: 'auto', word: 'Not known', more: [from.toLowerCase(), ventRead(h)].filter(Boolean).join(', ') };
       return going ? { look: 'on', word: vent ? Math.round(h.now.ventPct) + '% open' : t.as === 'louvers' ? 'Open' : 'On now', more: from.toLowerCase() } : { look: 'auto', word: t.as === 'louvers' || vent ? 'Closed' : 'Standing by', more: from.toLowerCase() };
     }
     /** A change, said in a few words for its chip. One change of both vents is said once. */
@@ -215,7 +225,7 @@
       d.dataset.hook = 'climate-unit';
       d.dataset.id = t.id;
       const head = d.appendChild(el('header'));
-      head.appendChild(pic(t.as === 'heater' && view.gear(h).boiler && !view.gear(h).heater ? 'boiler' : t.as, { on: going, open: vent ? (st.look === 'run' ? now(h).vent3.man : h.now ? h.now.ventPct : 0) : going ? 60 : 0 }, 72));
+      head.appendChild(pic(t.as === 'heater' && view.gear(h).boiler && !view.gear(h).heater ? 'boiler' : t.as, { on: going, open: vent ? (st.look === 'run' ? now(h).vent3.man : openNow(h) ?? (HC.isOff(t, now(h)) ? 0 : null)) : going ? 60 : 0 }, 72));
       const x = head.appendChild(el('div'));
       x.append(el('b', 'cl-unit-n', t.name), el('span', 'cl-unit-s', st.word), el('small', null, st.more));
       if (SET.look(h)) {
@@ -765,13 +775,28 @@
         i.dataset.at = 'fader' + q.p;
         i.style.setProperty('--at', q.open + '%');
         i.setAttribute('aria-label', `How far the vents open at ${q.at} degrees`);
+        // a slider in hand keeps the page from being drawn again under it (js/housepage.js); a drag that ends where it began changes nothing, so its end is heard too
+        const ends = ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'blur'], letGo = e => {
+          if (e && e.type === 'blur' && e.target !== root) return;   // the keyboard's place moving on the page is no end of a drag
+          delete i.dataset.held;
+          for (const event of ends) root.removeEventListener(event, letGo, true);
+        };
+        const hold = () => {
+          i.dataset.held = '';
+          for (const event of ends) root.addEventListener(event, letGo, true);
+        };
+        i.addEventListener('pointerdown', hold);
         i.addEventListener('input', () => {
+          hold();
           const f = HC.openFields(SET.all(h).vent3, q.p, +i.value);
           i.value = f[q.p];
           i.style.setProperty('--at', f[q.p] + '%');
           c.querySelector('b').textContent = f[q.p] + '%';
         });
-        i.addEventListener('change', () => each(view.houseOf(h.id), t, HC.openFields(SET.all(h).vent3, q.p, +i.value)));
+        i.addEventListener('change', () => {
+          letGo();
+          each(view.houseOf(h.id), t, HC.openFields(SET.all(h).vent3, q.p, +i.value));
+        });
         c.append(el('b', null, q.open + '%'), i, el('span', null, `${q.at}°`));
       }
     }

@@ -424,6 +424,7 @@
       if (!fresh(x)) return '';
       const said = `It’s ${deg(x.now.tempF)} now`, here = inForce(x, parts).rows.find(r => r.look === row.look && r.look !== 'alarm' && r.things.some(t => row.things.some(q => q.id === t.id)));
       if (!here || here.at === here.was || phone()) return said;
+      if (x.now.ventPct === null && here.things.some(t => t.kind === 'vent')) return said;   // not read: they may stand open
       const calls = v => (here.look === 'heat' ? x.now.tempF < v : x.now.tempF > v), will = calls(here.at), on = here.things.some(t => running(x, t)), plural = many(subject(here)[0]);
       if (on !== calls(here.was) && on !== will) return said;   // something else holds it as it is: rain, wind, or the time the controller waits
       const does = here.opens ? { stay: ['stay shut', 'stay open'], turn: ['shut', 'open'] } : { stay: ['stay off', 'stay on'], turn: ['go off', 'come on'] }, [verb, ...rest] = does[on === will ? 'stay' : 'turn'][Number(will)].split(' ');

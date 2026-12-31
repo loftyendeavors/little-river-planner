@@ -794,6 +794,11 @@ b.np-seeds { font-size: var(--np-type-16); }
 .np-nursery[data-phone]:not(:has(> .np-full)) { display: flex; flex-direction: column; gap: var(--np-space-12); min-height: calc(100dvh - var(--np-foot)); }
 .np-nursery[data-phone] > .np-topkeys { margin: 0; }
 .np-nursery > .np-topkeys:has(> :nth-child(3)) > .np-key { min-width: 0; padding-inline: var(--np-space-8); white-space: normal; text-wrap: balance; }
+@media (max-width: 359px) {   /* a week of two months, "Sep 27 To Oct 3", stands whole beside the other keys */
+  .np-nursery[data-phone] > .np-topkeys { grid-auto-columns: minmax(min-content, 1fr); }
+  .np-nursery[data-phone] > .np-topkeys > .np-key { gap: var(--np-space-4); padding-inline: var(--np-space-8); }
+  .np-nursery[data-phone] > .np-topkeys > #nuDate { white-space: nowrap; }
+}
 .np-nursery[data-phone] > h2 { margin: var(--np-space-8) var(--np-space-4) 0; font: 600 var(--np-type-16)/20px var(--np-face); }
 /* the seven days: the day and its number. What a day holds is in its name for a reader; late is told by its color */
 [data-phone] .np-week { gap: var(--np-space-8); }
