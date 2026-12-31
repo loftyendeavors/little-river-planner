@@ -129,6 +129,7 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **"Only part" opens the bed that ends first.** The amount in the box follows the rows and the feet marked there, and can be typed over.
 - **Record harvest on Today opens the sheet** (Dec 28, 2026), and on a day gone by the window "Record a harvest", because the sheet records only today.
 - **A picking is recorded on the day it is made.** The sheet for a later delivery can be read and printed, and it can be picked for on any day of that week. Another day, or culls, goes through the one window "Record a harvest".
+- **Several harvests from one garden are recorded one after another** (#745). A garden named in the search of "Record a harvest" lists its own plantings first, those ready that day at the top. After a harvest is saved, its message offers Undo and, when something else in that garden is ready that day, "Another in House B": the window opens again on that day and garden, and which planting it is is asked, never taken for granted.
 - **A crop's card has a Record harvest key** (#1213), under the bed's figures, from the first planned picking until the planting's removal is recorded. It opens that window on that planting, for today, with the amount left to write. A crop marked failed has none.
 
 **The gardens are listed in the order the grower walks them,** an order of the farm's own that is set by the grower. A garden it doesn't name comes after it, in the farm's own order. When two devices have changed it, one order stands whole; the two are never mixed.

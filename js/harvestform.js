@@ -3,8 +3,9 @@
  * listed. It also shows what a day has recorded, takes an entry back, and puts one right (#770). Every page opens this one
  * window (Today, Orders, Find, the harvest sheet, a crop's card).
  *
- *   LRFHarvestForm.open({ date, planting, product, amount, week, saved })
+ *   LRFHarvestForm.open({ date, planting, garden, product, amount, week, saved })
  *      planting: the id of the one it opens on; another can still be chosen
+ *      garden: the id of the one the last harvest came from: its plantings are listed, and which one is asked, not taken for granted
  *      product: { cropId, unit, thing }: only plantings that give it are offered. amount: written in the box to begin with. saved(): after a save
  *      week: the Monday of the orders it is for. They are filled from what is picked in that week and grown for sale, so no other day or planting is
  *      offered, and which of several plantings it came from is asked rather than taken for granted.
@@ -118,7 +119,7 @@
       h('label.np-hv-culls', boxes[1], h('small', [unit, 'culls'].filter(Boolean).join(' '))), save, why, takeBack);
   }
 
-  function open({ date: from, planting: first, product: wanted, amount: given, week, saved } = {}) {
+  function open({ date: from, planting: first, garden, product: wanted, amount: given, week, saved } = {}) {
     const eng = App.state.engine, today = App.today(), end = week ? E.d2s(E.addDays(E.s2d(week), 6)) : '', newest = () => (end && end < App.today() ? end : App.today());
     const date = h('input', { type: 'date', value: from && from <= today ? from : newest() < today ? '' : today, min: week || null, max: newest(), 'aria-label': 'Harvest date' });
     const search = h('input', { type: 'search', placeholder: 'Crop, variety, or bed', 'aria-label': 'Find planting' });
@@ -134,6 +135,8 @@
     dialog.classList.add('pick-sheet');
     const gives = (p, x) => x.unit === wanted.unit && (x.thing || '') === (wanted.thing || '');
     const plantings = plantingsOf(eng, (p, own) => !(week && own) && (!wanted || (p.cropId === wanted.cropId && App.harvestProducts(p).some(x => gives(p, x)))));
+    const gardenName = garden && (eng.plan.gardens.find(g => g.id === garden) || {}).name;
+    if (gardenName) search.value = gardenName;
     // `shown`: the planting and product last on screen; quantities typed for one never go to another (#742)
     let products = [], shown = null;
     function quantities() {
@@ -151,7 +154,7 @@
       date.max = newest();   // a form left open over midnight takes the new day
       const early = item && date.value ? App.pickRefusal(place.value, date.value) : '';
       status.textContent = !marketable.validity.valid || !culls.validity.valid ? (counted ? 'Enter whole, nonnegative quantities.' : 'Enter nonnegative quantities.') : !date.validity.valid ? (week ? 'Choose a day of the week it was ordered for, on or before today.' : 'Choose a date on or before today.') : week && !date.value ? 'Choose the day it was picked.'
-        : week && !item ? (plantings.length ? 'Choose the planting it came from.' : 'Nothing on the plan is grown for sale that gives it.') : early || (dropped ? 'Quantities cleared: they were typed for another planting or unit.' : '');
+        : (week || garden) && !item ? (plantings.length ? 'Choose the planting it came from.' : 'Nothing on the plan is grown for sale that gives it.') : early || (dropped ? 'Quantities cleared: they were typed for another planting or unit.' : '');
       save.disabled = !item || !!early || !date.value || !date.validity.valid || !marketable.validity.valid || !culls.validity.valid || !((marketable.valueAsNumber || 0) + (culls.valueAsNumber || 0) > 0);
     }
     function units() {
@@ -164,12 +167,14 @@
     }
     function list() {
       const old = place.value || (shown && shown.id) || first, q = search.value.trim().toLowerCase(), ready = r => readyOn(r, date.value);
-      const choices = plantings.filter(x => x.label.toLowerCase().includes(q)).sort((a, b) => Number(ready(b.r)) - Number(ready(a.r)) || a.sort.localeCompare(b.sort));
-      const ripe = choices.filter(x => ready(x.r)), only = ripe.length ? ripe : choices, ask = !!week && only.length > 1;
+      // a garden or bed named whole stands before one that only has those letters in it: "House B" is not "Greenhouse benches"
+      const spot = x => ` ${App.bedLabel(x.r.b).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `, named = x => !!q && spot(x).includes(` ${q.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `);
+      const choices = plantings.filter(x => x.label.toLowerCase().includes(q) || named(x)).map(x => ({ ...x, named: named(x) })).sort((a, b) => Number(b.named) - Number(a.named) || Number(ready(b.r)) - Number(ready(a.r)) || a.sort.localeCompare(b.sort));
+      const ripe = choices.filter(x => ready(x.r)), only = ripe.length ? ripe : choices, ask = (!!week && only.length > 1) || (!!garden && !old && choices.length > 1);
       clear(place);
       if (ask) place.append(h('option', { value: '' }, 'Choose a planting'));
       for (const x of choices) place.append(h('option', { value: x.p.id }, (ready(x.r) ? 'Ready · ' : '') + x.label));
-      if (choices.some(x => x.p.id === old)) place.value = old;
+      if (choices.some(x => x.p.id === old && x.named === choices[0].named)) place.value = old;
       units();
     }
     function entries(at = {}) {
@@ -190,7 +195,8 @@
       const item = products[product.selectedIndex];
       if (!item || !App.recordHarvest({ id, plantingId: place.value, date: date.value, thing: item.thing, unit: item.unit, marketable: marketable.valueAsNumber || 0, culls: culls.valueAsNumber || 0 })) return;
       close();
-      UI.toast(`Harvest recorded · ${item.name}`, { label: 'Undo', run: App.undo });
+      const here = eng.gardenOf(eng.bedOf(eng.planting(place.value)?.bedId)), on = date.value, more = !week && here && plantings.some(x => x.p.id !== place.value && x.r.g.id === here.id && readyOn(x.r, on));
+      UI.toast(`Harvest recorded · ${item.name}`, [{ label: 'Undo', run: App.undo }, more && { label: `Another in ${here.name}`, run: () => open({ date: on, garden: here.id, saved }) }]);
       if (saved) saved();
     }
     search.oninput = list;

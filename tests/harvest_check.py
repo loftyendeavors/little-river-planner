@@ -176,6 +176,15 @@ def run(page):
     check("what was put right is there after the page is loaded again", of_day() == held == [["second", 8, 2], ["again", 5, 1]] and week() == 13, [held, of_day()])
     fresh()
 
+    # one harvest after another from one garden: its name finds its own plantings first, and the next is asked for, not taken for granted
+    js("day => LRFHarvestForm.open({ date: day })", JUNE); window.get_by_label("Find planting").fill("House B")
+    place, HERE = window.locator("select").first, "ids => { const e = LRFApp.state.engine; return ids.map(id => e.gardenOf(e.bedOf(e.planting(id).bedId)).name === 'House B'); }"
+    here = js(HERE, [x for x in place.locator("option").evaluate_all("all => all.map(x => x.value)") if x])
+    check("a garden searched for by name has its own plantings first, and one of them chosen", here[0] and here == sorted(here, reverse=True) and js(HERE, [place.input_value()]) == [True], here)
+    place.select_option(BASIL); window.get_by_label("Marketable quantity").fill("4"); hook("pick-save").last.click(); page.get_by_role("button", name="Another in House B").click()
+    check("Another in House B opens on the same day with its plantings, and none is chosen", [window.get_by_label("Harvest date").input_value(), place.input_value(), hook("pick-save").last.is_enabled()] == [JUNE, "", False] and js(HERE, [place.locator("option").nth(1).get_attribute("value")]) == [True])
+    window.get_by_role("button", name="Close").click(); js("LRFApp.undo()"); fresh()
+
     # a later day: what will be ready, and nothing to record yet
     js("LRFHarvestPage.setDay('2027-08-17')")
     if PHONE: page.locator("#pickWrap [data-line]").first.click()
