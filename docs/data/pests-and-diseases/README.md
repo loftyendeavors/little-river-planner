@@ -7,7 +7,7 @@ Gathered December 22, 2026, for Little River Farm in Osterville: heated poly hou
 | `crops_in_plan_2026-12-22.csv` | The 602 plantings in the 2027 plan, as 39 crops, each with its threats, main ones first |
 | `his_record.csv` | His own list, December 22, 2026: how big each problem is here. It sets the order; dates are still missing |
 | `threats.csv` | 52 threats: how big he says it is, where on the farm, when, what weather, where to look, what is missing, how far to trust it |
-| `figures.csv` | 77 lines of figures and gaps, each with its source, a second look and a grade |
+| `figures.csv` | 79 lines of figures and gaps, each with its source, a second look and a grade |
 | `reports_ma_2026.csv` | 41 dated reports from the 27 issues of UMass Vegetable Notes in 2026 |
 | `degree_days_hyannis.csv` | The dates 13 heat sums were reached at Hyannis airport in 2021, 2022, 2023, 2024 and 2026 |
 | `walk_codes.csv` | Which of the 52 the walk can already name, by its code in `js/cropguide.js`. A photo or a find joins to a threat here |
@@ -57,7 +57,8 @@ Fifteen threats say **No rule yet** where a weather line would go. That is not "
 | 2 | 1.6, 8 at most | 91% |
 | 1 | 1.1, 5 at most | 94% |
 
-- **Corn borer's first flight feeds on corn and leaves peppers alone** (UMass). Peppers are for the second, so the rules name no pepper bed before it.
+- **Corn borer's first flight harms corn alone** (UMass: it "affects only corn and not pepper"). Peppers, beans and potatoes are for the second, so the rules name no bed of theirs before it.
+- **Seedcorn maggot:** the rules name beans, peas and corn, and onions for the first flight only, when they are seedlings. UMass also names early seedlings of spinach, brassicas, tomatoes and cucurbits; those are not named, or nearly every bed would be.
 - **Allium leafminer's 350 is in Celsius.** Penn State's paper and Cornell both give 350 over 1 °C from January 1, and Penn State warns against adding it up in Fahrenheit. Rutgers uses 250 over 39 °F instead.
 - **Sources disagree on seedcorn maggot.** Wisconsin has first flies at 200 over 39 °F, UMass the peak at 360 over 40 °F. Flies are about before the peak.
 

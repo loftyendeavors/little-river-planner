@@ -26,28 +26,33 @@
     borer: { name: 'UMass: European corn borer', url: UMASS + 'european-corn-borer' },
     miner: { name: 'Cornell: allium leafminer', url: 'https://cals.cornell.edu/integrated-pest-management/outreach-education/fact-sheets/allium-leafminer' }
   };
-  const family = (...names) => c => names.includes(c.family), called = words => c => words.test(c.name || ''), either = (...tests) => c => tests.some(t => t(c));
-  const CORN = called(/\bcorn\b(?! salad)/i), PEPPER = c => c.family === 'Solanaceae' && /pepper|jalape|shishito|habaner|poblano/i.test(c.name || '');
+  /* A crop's family is typed by hand and may be left empty; then its name says. One of another family is another crop, whatever it is called. */
+  const kin = (family, words) => c => (typed => (typed ? typed.startsWith(family) : words.test(c.name || '')))(String(c.family || '').trim().toLowerCase());
+  const called = words => c => words.test(c.name || ''), either = (...tests) => c => tests.some(t => t(c));
+  const LEGUME = kin('legum', /\b(beans?|peas?|edamame)\b/i), ALLIUM = kin('allium', /\b(onions?|shallots?|leeks?|garlic|scallions?|chives?|ramps?)\b/i);
+  const BRASSICA = kin('brassic', /\b(cabbages?|kales?|collards?|broccoli|broccolini|cauliflowers?|brussels|kohlrabis?|radish(es)?|daikons?|turnips?|rutabagas?|arugula|mustards?|mizuna|tatsoi|komatsuna|(bok|pak) cho[iy]|stock)\b/i);
+  const NIGHTSHADE = kin('solan', /./), HOT = called(/\b(peppers?|shishitos?|habaneros?|poblanos?)\b|\bjalape/i), CORN = called(/\bcorn\b(?! salad)/i);
+  const PEPPER = c => NIGHTSHADE(c) && HOT(c);
   /* sums: degree days °F from January 1 over baseF. on: the crops it feeds on; a flight that feeds on others says so itself. */
   const INSECTS = [
     { id: 'seedcorn-maggot', name: 'Seedcorn maggot', baseF: 40, source: 'peaks', second: 'UC IPM: half are out at 342 over 39 °F',
-      // the crops UMass calls "often attacked"; seedlings of many others are too, now and then
-      on: either(family('Legume'), CORN),
-      sums: [['peak-1', 'First flight peaks', 360], ['peak-2', 'Second flight peaks', 1080], ['peak-3', 'Third flight peaks', 1800]] },
+      // it feeds on seed and young seedlings: of corn, beans and peas most, and early on of onions too (UMass)
+      on: either(LEGUME, CORN),
+      sums: [['peak-1', 'First flight peaks', 360, either(LEGUME, CORN, ALLIUM)], ['peak-2', 'Second flight peaks', 1080], ['peak-3', 'Third flight peaks', 1800]] },
     { id: 'cabbage-maggot', name: 'Cabbage maggot', baseF: 40, source: 'peaks', second: 'UC IPM: the first flies at 300 over 43 °F',
-      on: family('Brassica'),
+      on: BRASSICA,
       sums: [['peak-1', 'First flight peaks', 452], ['peak-2', 'Second flight peaks', 1261], ['peak-3', 'Third flight peaks', 2176], ['peak-4', 'Fourth flight peaks', 3014]] },
     { id: 'onion-maggot', name: 'Onion maggot', baseF: 40, source: 'peaks', second: 'Wisconsin: 680, 1,950 and 3,230 over 40 °F',
-      on: family('Allium'),
+      on: ALLIUM,
       sums: [['peak-1', 'First flight peaks', 735], ['peak-2', 'Second flight peaks', 1752], ['peak-3', 'Third flight peaks', 2975]] },
     { id: 'corn-borer', name: 'European corn borer', baseF: 50, source: 'borer', second: 'Wisconsin: the first moths at 375 over 50 °F',
-      // the first flight's young feed on corn and leave peppers alone (UMass)
+      // the first flight's young harm corn alone, by UMass; the second's peppers, beans and potatoes too
       on: either(CORN, PEPPER, called(/\bbeans?\b/i), called(/(?<!sweet )\bpotato(es)?\b/i)),
       sums: [['flight-1', 'First flight starts', 374, CORN], ['peak-1', 'First flight peaks', 631, CORN], ['flight-2', 'Second flight starts', 1400], ['hatch-2', 'Second flight’s eggs hatch', 1550]] },
     { id: 'allium-leafminer', name: 'Allium leafminer', baseF: 33.8, source: 'miner', second: 'Penn State: 350 in Celsius over 1 °C, the same figure',
       // UMass asked for any sign of it east of Worcester County in May 2026
       unknownHere: true,
-      on: family('Allium'),
+      on: ALLIUM,
       sums: [['flight-1', 'Spring flight starts', 630]] }
   ].map(x => ({ ...x, source: SOURCES[x.source], events: x.sums.map(([id, name, sum, on]) => ({ id, name, sum, on: on || x.on })) }));
 
@@ -72,6 +77,11 @@
   const HOURS = 22;        // a day with fewer of its hours read may have missed its high or its low
   const LAST = '10-01';    // the past seasons' days end here, and every flight above comes before it
 
+  /** A day that is none would be counted from for ever, so it is refused. */
+  function yearOf(today) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(today) || E.d2s(E.s2d(today)) !== today) throw Error(`insectheat needs a day, not "${today}".`);
+    return today.slice(0, 4);
+  }
   const plus = (day, n) => E.d2s(E.addDays(E.s2d(day), n));
   const between = (v, low, high) => typeof v === 'number' && v >= low && v <= high;
   const heatOf = (middle, baseF) => Math.max(0, middle - baseF);
@@ -118,7 +128,7 @@
   function heat({ today, days }, baseF) {
     const have = known(days);
     let sum = 0, total = 0, missing = 0;
-    for (let day = `${today.slice(0, 4)}-01-01`; day < today; day = plus(day, 1)) {
+    for (let day = `${yearOf(today)}-01-01`; day < today; day = plus(day, 1)) {
       if (have.has(day)) sum += heatOf(have.get(day), baseF);
       else missing++;
       total++;
@@ -132,7 +142,7 @@
     let sum = 0, next = 0;
     for (let day = `${year}-01-01`; day < end && next < sums.length; day = plus(day, 1)) {
       let middle = have.get(day);
-      if (middle === undefined && season) middle = season.days.get(day.slice(5)) ?? season.days.get('02-28');   // February 29 in a season that had none
+      if (middle === undefined && season) middle = season.days.get(day.slice(5)) ?? (day.endsWith('02-29') ? season.days.get('02-28') : undefined);
       if (middle === undefined) break;
       sum += heatOf(middle, baseF);
       while (next < sums.length && sum >= sums[next]) out[next++] = day;
@@ -142,18 +152,19 @@
 
   /**
    * Every flight of the season `today` falls in, by date. from, likely and to are the earliest, the middle and the latest day, null where the days
-   * known don't reach it and no past season is there to go on. by: 'read' (it is past), 'forecast' (within the days forecast) or 'usual' (past
-   * seasons say the rest). missing: the days before today that nobody read.
+   * known don't reach it and no past season is there to go on: without one, the count stops at the first day not known. by: 'read' (it is past, and
+   * every day up to it was read), 'forecast' (some of those days are forecast) or 'usual' (past seasons lent some of them). missing: the days before
+   * today that nobody read.
    */
   function due({ today, days, past }) {
-    const year = today.slice(0, 4), have = known(days), seasons = (past || []).filter(s => s.year !== +year), lines = [];
-    let sure = today;   // the first day from today on that is neither read nor forecast
+    const year = yearOf(today), have = known(days), seasons = (past || []).filter(s => s.year !== +year), lines = [];
+    let sure = `${year}-01-01`;   // the first day of the year that is neither read nor forecast
     while (have.has(sure)) sure = plus(sure, 1);
     for (const insect of INSECTS) {
       const sums = insect.events.map(e => e.sum), ways = (seasons.length ? seasons : [null]).map(s => reached(year, have, s, insect.baseF, sums)), { missing } = heat({ today, days }, insect.baseF);
       insect.events.forEach((event, i) => {
         const dates = ways.map(w => w[i]).sort(), all = dates[0] !== '', to = all ? dates.at(-1) : null;
-        lines.push({ insect, event, from: all ? dates[0] : null, likely: all ? dates[(dates.length - 1) >> 1] : null, to, by: !all ? null : to < today ? 'read' : to < sure ? 'forecast' : 'usual', missing });
+        lines.push({ insect, event, from: all ? dates[0] : null, likely: all ? dates[(dates.length - 1) >> 1] : null, to, by: !all ? null : to >= sure ? 'usual' : to < today ? 'read' : 'forecast', missing });
       });
     }
     return lines.sort((a, b) => (a.likely || '9').localeCompare(b.likely || '9'));
@@ -161,7 +172,7 @@
 
   /**
    * The plantings a line of due() is about: of a crop the insect feeds on, in the ground on any day from `from` to `to`. Towers and trays are
-   * left out. covered: it stands in a house or a tunnel, where the insect must first get in.
+   * left out. covered: it stands in a house or a tunnel on all those days, where the insect must first get in; so do crates not yet moved out.
    */
   function bedsAt(eng, { event, from, to }) {
     if (!from) return [];
@@ -169,7 +180,7 @@
     for (const p of eng.plan.plantings) {
       const r = eng.calc(p), bed = eng.bedOf(p.bedId);
       if (!r || !bed || r.tw || r.rack || eng.neverInGround(p, r) || !event.on(r.c)) continue;
-      if (eng.occupancyFrom(p, r) <= last && eng.standsThrough(p, r) >= first) out.push({ plantingId: p.id, bedId: bed.id, crop: r.c.name, covered: ['heated', 'tunnel'].includes(eng.envOf(bed)) });
+      if (eng.occupancyFrom(p, r) <= last && eng.standsThrough(p, r) >= first) out.push({ plantingId: p.id, bedId: bed.id, crop: r.c.name, covered: ['heated', 'tunnel'].includes(eng.envOf(bed)) || (!!r.out && r.out > last) });
     }
     return out;
   }

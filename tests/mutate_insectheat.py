@@ -14,11 +14,11 @@ FAULTS = [
  ("190 °F is a reading", L, "between(d.hiF, -40, 120)", "between(d.hiF, -40, 200)", "a high under its low"),
  ("a day not read adds nothing", L, "if (middle === undefined && season)", "if (middle === undefined && season && day > '2027-02-28')", "ten days not read"),
  ("the forecast is left out", L, "let middle = have.get(day);", "let middle = day < '2027-01-30' ? have.get(day) : undefined;", "reached on the last day forecast"),
- ("a date from past seasons is called the forecast", L, "to < sure ? 'forecast' : 'usual'", "'forecast'", "past the forecast"),
+ ("a date from past seasons is called the forecast", L, "to >= sure ? 'usual' : to < today", "to < today", "past the forecast"),
  ("a day missing from the forecast is not noticed", L, "while (have.has(sure)) sure = plus(sure, 1);", "for (const d of have.keys()) if (d >= sure) sure = plus(d, 1);", "a day missing from the forecast"),
  ("the later of two middles", L, "(dates.length - 1) >> 1", "dates.length >> 1", "of two middles"),
  ("a season is forecast from itself", L, ".filter(s => s.year !== +year)", "", "never forecast from itself"),
- ("February 29 stops the season", L, " ?? season.days.get('02-28')", "", "February 29"),
+ ("February 29 stops the season", L, " ?? (day.endsWith('02-29') ? season.days.get('02-28') : undefined)", "", "February 29"),
  ("the sum starts a day late", L, "for (let day = `${year}-01-01`; day < end", "for (let day = `${year}-01-02`; day < end", "10 degree days a day"),
  ("a forecast stands over what was read", L, ".filter(y => y.ms > last)", "", "after the last hour read"),
  ("half a day is a day", L, "const HOURS = 22;", "const HOURS = 11;", "after the last hour read"),
@@ -32,6 +32,14 @@ FAULTS = [
  ("a house is not marked", L, "covered: ['heated', 'tunnel']", "covered: ['tunnel']", "kale in the ground"),
  ("a planting that comes later counts", L, "eng.occupancyFrom(p, r) <= last && ", "", "kale in the ground"),
  ("the last day is left out", L, "eng.occupancyFrom(p, r) <= last", "eng.occupancyFrom(p, r) < last", "goes in on the last day"),
+ ("days lent before today are called read", L, "let sure = `${year}-01-01`;", "let sure = today;", "ten days not read"),
+ ("a day that is none is counted from", L, " || E.d2s(E.s2d(today)) !== today", "", "a day that is none"),
+ ("a family typed in small letters is another", L, ".trim().toLowerCase()", "", "a crop the grower added"),
+ ("an empty family is no family", L, "words.test(c.name || '')))(String", "false))(String", "a crop the grower added"),
+ ("crates in the nursery stand outside", L, " || (!!r.out && r.out > last)", "", "crates in the nursery"),
+ ("crates moved out half way are covered", L, "r.out > last", "r.out > first", "crates in the nursery"),
+ ("the fourth flight's sum is mistyped", L, "'Fourth flight peaks', 3014", "'Fourth flight peaks', 3041", "the 15 sums"),
+ ("a day needs 23 hours", L, "const HOURS = 22;", "const HOURS = 23;", "22 hours of a day"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)
 faults = [f for f in FAULTS if not words or any(w in f[0].lower() for w in words)]

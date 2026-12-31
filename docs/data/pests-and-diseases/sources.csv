@@ -1,9 +1,9 @@
 id,source,address,how_read_dec_22_2026,note
 um-notes,"UMass Vegetable Notes 2026, 38:1 to 38:27",https://www.umass.edu/agriculture-food-environment/vegetable/newsletters/vegetable-notes/vegetable-notes-2026-vol-381,page read,every issue of 2026; dated reports
-um-crm,UMass: cabbage root maggot,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/cabbage-root-maggot,page read,
-um-om,UMass: onion maggot,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/onion-maggot,page read,
-um-scm,UMass: seedcorn maggot,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/seedcorn-maggot,page read,
-um-alm,UMass: allium leafminer,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/allium-leafminer,page read,
+um-crm,UMass: cabbage root maggot,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/cabbage-root-maggot,"page read, again Dec 31",
+um-om,UMass: onion maggot,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/onion-maggot,"page read, again Dec 31",
+um-scm,UMass: seedcorn maggot,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/seedcorn-maggot,"page read, again Dec 31",
+um-alm,UMass: allium leafminer,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/allium-leafminer,"page read, again Dec 31",
 um-fb,UMass: brassica flea beetles,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/brassica-flea-beetles,page read,
 um-sfb,UMass: solanaceous flea beetles,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/solanaceous-flea-beetles,page read,
 um-scb,UMass: striped cucumber beetle,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/striped-cucumber-beetle,page read,
@@ -25,7 +25,7 @@ um-aph-gh,UMass: aphids on greenhouse crops,https://www.umass.edu/agriculture-fo
 um-wf,UMass: whiteflies on greenhouse crops,https://www.umass.edu/agriculture-food-environment/greenhouse-floriculture/fact-sheets/whiteflies-on-greenhouse-crops,page read,
 um-tpb,"UMass: tarnished plant bug, field cut flowers",https://www.umass.edu/agriculture-food-environment/greenhouse-floriculture/fact-sheets/tarnished-plant-bug-field-grown-cut-flowers,page read,
 um-swd,UMass: spotted wing drosophila in raspberry,https://www.umass.edu/agriculture-food-environment/fruit/fact-sheets/raspberry-ipm-spotted-wing-drosophila-swd,page read,
-um-ecb,UMass: European corn borer,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/european-corn-borer,page read,
+um-ecb,UMass: European corn borer,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/european-corn-borer,"page read, again Dec 31",
 um-pm,UMass: pepper maggot,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/pepper-maggot,page read,
 um-hw,UMass: tomato hornworm,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/tomato-hornworm,page read,
 um-trm,UMass: tomato russet mite,https://www.umass.edu/agriculture-food-environment/vegetable/fact-sheets/tomato-russet-mite,page read,

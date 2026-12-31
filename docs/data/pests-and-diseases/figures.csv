@@ -1,12 +1,12 @@
 threat,part,what,figure,unit,source,second_look,do_they_agree,grade
-seedcorn-maggot,arrival,first peak flight,360,"degree days, base 40 °F from Jan 1",um-notes,"ucipm-scm: 50% emergence at 342, base 39 °F",agree,A
-seedcorn-maggot,arrival,second and third peaks,1080 and 1800,"degree days, base 40 °F",um-notes,,one source,B
+seedcorn-maggot,arrival,first peak flight,360,"degree days, base 40 °F from Jan 1",um-notes;um-scm,"ucipm-scm: 50% emergence at 342, base 39 °F",agree,A
+seedcorn-maggot,arrival,second and third peaks,1080 and 1800,"degree days, base 40 °F",um-notes;um-scm,,one source,B
 seedcorn-maggot,what next,eggs hatch,2 to 4 days at 60 °F soil; 7 to 9 at 41 to 45 °F,days,um-scm,,one source,B
-cabbage-maggot,arrival,first peak flight,452,"degree days, base 40 °F from Jan 1",um-notes,"newa-crm: base 40 °F; ucipm-crm: first flies at 300, base 43 °F",agree on method,A
-cabbage-maggot,arrival,later peaks,"1261, 2176, 3014","degree days, base 40 °F",um-notes,,one source,B
+cabbage-maggot,arrival,first peak flight,452,"degree days, base 40 °F from Jan 1",um-notes;um-scm,"newa-crm: base 40 °F; ucipm-crm: first flies at 300, base 43 °F",agree on method,A
+cabbage-maggot,arrival,later peaks,"1261, 2176, 3014","degree days, base 40 °F",um-notes;um-scm,,one source,B
 cabbage-maggot,what lowers it,eggs die,soil over 95 °F in the top 2 to 3 in.,°F,um-crm,,one source,B
-onion-maggot,arrival,first peak flight,735,"degree days, base 40 °F from Jan 1",um-notes,"uw-dd: 680, base 40 °F",agree within 8%,A
-onion-maggot,arrival,later peaks,1752 and 2975,"degree days, base 40 °F",um-notes,uw-dd: 1950 and 3230,agree within 11%,A
+onion-maggot,arrival,first peak flight,735,"degree days, base 40 °F from Jan 1",um-notes;um-scm,"uw-dd: 680, base 40 °F",agree within 8%,A
+onion-maggot,arrival,later peaks,1752 and 2975,"degree days, base 40 °F",um-notes;um-scm,uw-dd: 1950 and 3230,agree within 11%,A
 allium-leafminer,arrival,spring flight starts,350,"degree days Celsius, base 1 °C (630 in °F days, base 33.8 °F) from Jan 1",um-alm,"cornell-alm and psu-alm: 350, base 1 °C",agree,A
 corn-borer,arrival,"flight starts, eggs, peak","374, 450, 631","degree days, base 50 °F",um-ecb,uw-dd: first moths at 375,agree,A
 corn-borer,arrival,"second flight starts, egg hatch",1400 and 1550,"degree days, base 50 °F",um-ecb,"um-notes: trap counts up Aug 6, 2026",agree,A
