@@ -438,7 +438,7 @@
   function list() {
     const all = [...gardens()].sort((a, b) => a.order - b.order), phone = Parts.onPhone(), behind = root.LRFMapBack.photo();
     return h('div.np-setup-card', h('div.np-setup-body', h('h1', all.length === 1 ? [h('span', { 'data-own': true }, all[0].name), ' is laid out'] : 'Your gardens'),
-      h('div.np-setup-rows', all.map(g => h('div.np-setup-row', { dataset: { hook: 'setup-garden' } }, h('span', { 'data-own': true }, g.name), h('small', sizeOf(g))))), key('Another garden', () => go('garden'), { icon: 'plus', hook: 'setup-another' }),
+      h('div.np-setup-rows', all.map(g => h('div.np-setup-row', { dataset: { hook: 'setup-garden' } }, h('span', { 'data-own': true }, g.name), h('small', sizeOf(g))))), phone && all.length === 1 ? h('small', 'To move it on the ground, use Edit Layout on a computer.') : null, key('Another garden', () => go('garden'), { icon: 'plus', hook: 'setup-another' }),
       phone ? null : key('Change the layout', toLayout, { look: 'quiet', icon: 'ruler', hook: 'setup-layout' }),
       phone ? null : key(behind ? 'Your photo is behind the Map' : 'Put your own photo behind the Map', () => root.LRFMapBack.add(draw), { look: 'quiet', icon: behind ? 'check' : 'photo', hook: 'setup-behind' })),   // a phone's Map shows no photo
     h('footer', phone ? null : key('Back', () => leave(() => go('is')), { hook: 'setup-back' }), key('Choose your crops', () => leave(() => go('crops')), { look: 'go', hook: 'setup-crops' })));
