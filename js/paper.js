@@ -16,6 +16,16 @@
   const heading = (words, small, end) => h('div.np-sheet-head', h('h2', words), small ? h('span', small) : null, end ? h('span.np-sheet-end', end) : null);
   const sign = who => h('div.np-sheet-sign', [who, 'Date', 'Time'].map((w, i) => [h('span', w), h('i', { 'data-wide': !i })]));
 
+  /**
+   * What the grower shared with the crew on the jobs of one line, each note once and marked as the grower's words. items: [{ id, kind, who }]; who: the
+   * job's bed or variety, said before a note that is not for all of the line.
+   */
+  function notes(items) {
+    const { engine } = App.state, all = items.map(x => ({ who: x.who, text: root.LRFWeek.sharedOf(engine.planting(x.id), x.kind) })), texts = [...new Set(all.map(x => x.text))], one = new Set(all.map(x => x.who)).size === 1;
+    return texts.filter(Boolean).map(text => `${one || texts.length === 1 ? '' : `${[...new Set(all.filter(x => x.text === text).map(x => x.who))].join(', ')}: `}“${text}”`);
+  }
+  const noteEl = (words, tag = 'small') => (words.length ? h(`${tag}.np-pr-note`, { dataset: { hook: 'sheet-note' } }, words.map(w => h('span', w))) : null);
+
   /** One report: its pages, all of one form, each filled until the next block would not fit. name: what the sheet is, over the day. title(iso): what stands in place of the day, for a sheet of more than one. */
   class Paper {
     constructor(host, { hook, form, name, title }) {
@@ -53,17 +63,17 @@
       this.body.append(...with_);
     }
     /**
-     * The lines of a list, laid out a page at a time, as each measuring costs a layout. A heading (.np-sheet-head) never ends a page. settle(els): what has
+     * The lines of a list, laid out a page at a time, as each measuring costs a layout. A heading (.np-sheet-head) never ends a page, nor does a line with data-next, whose step the next line follows. settle(els): what has
      * to be measured first. under(headed): the blocks said again at the head of the next page; headed: it goes on with a heading of its own.
      */
     lines(els, { settle, under } = {}) {
       const { body } = this;
       body.append(...els);
       if (settle) settle(els);
-      const end = body.getBoundingClientRect().bottom + 0.5, heads = el => el.classList.contains('np-sheet-head');
+      const end = body.getBoundingClientRect().bottom + 0.5, heads = el => el.classList.contains('np-sheet-head'), leads = el => heads(el) || el.hasAttribute('data-next');
       let n = els.findIndex(el => el.getBoundingClientRect().bottom > end);
       if (n < 0) return;
-      while (n > 0 && heads(els[n - 1])) n--;
+      while (n > 0 && leads(els[n - 1])) n--;
       if (!n && this.led === body) n = 1;   // a line higher than a page: a new page would not have more room
       const rest = els.slice(n);
       for (const el of rest) el.remove();
@@ -118,5 +128,5 @@
     }
     setTimeout(done, 1500);
   }
-  root.LRFPaper = { Paper, box, heading, sign, lay, prepare, print };
+  root.LRFPaper = { Paper, box, heading, sign, notes, noteEl, lay, prepare, print };
 })(window);

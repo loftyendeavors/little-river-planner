@@ -586,6 +586,15 @@ tryCase('a job put off is taken whole, whatever the job: a from, a to and its ow
   const d = r.ok && planting(r.plan, X1).tasks.delay, o = other.ok && planting(other.plan, X1).tasks.delay;
   return [ok(r) && same(d.sow, { from: '2027-06-01', to: '2027-06-05', own: '2027-06-01' }) && items(r, 'same-box').length === 1 && ok(other) && o.sow.to === '2027-06-05' && o.field.to === '2027-07-04' && !other.report.items.length, [d, o]];
 });
+tryCase('a note shared with the crew is never joined to words that were not shared: written over on another device, or by a planner that knows only the note, it is private', () => {
+  const at = (plan, change) => putPlanting(plan, change(planting(plan, X1))), read = r => [ok(r) && W.noteOf(planting(r.plan, X1), 'field'), ok(r) && W.sharedOf(planting(r.plan, X1), 'field')];
+  const bare = at(FARM, p => W.withNote(p, 'field', 'Use the blue trays')), shared = at(bare, p => W.share(p, 'field', true)), older = plan => at(plan, p => W.withTask(p, 'note', 'field', 'Pay the crew late'));
+  const both = ways => ways.map(([s, m, t]) => read(M.merge(s, m, t))), changed = both([[bare, shared, older(bare)], [bare, older(bare), shared], [shared, shared, older(shared)], [shared, older(shared), shared]]);
+  const [here, there] = both([[bare, shared, bare], [bare, bare, shared]]), other = M.merge(bare, shared, at(bare, p => W.withNote(p, 'harden', 'Not yet')));
+  const back = IO.unpack(JSON.parse(JSON.stringify(IO.pack(shared))));
+  return [changed.every(([note, crew]) => note && (!crew || crew === note) && crew !== 'Pay the crew late') && same(here, there) && here[1] === 'Use the blue trays' && read(other)[1] === 'Use the blue trays' && W.sharedOf(planting(other.plan, X1), 'harden') === ''
+    && W.sharedOf(planting(back, X1), 'field') === 'Use the blue trays' && !planting(at(shared, p => W.withNote(p, 'field', '')), X1).tasks?.share, [changed, here, there, read(other)]];
+});
 tryCase('keys of one record that are read together are one value: a nursery space\'s from and to, while its name is still joined beside them', () => {
   const SPACE = (FARM.nursery && FARM.nursery.spaces || [])[0];
   if (!SPACE) return [false, 'the farm has no nursery space'];

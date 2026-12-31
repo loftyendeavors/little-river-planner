@@ -1490,6 +1490,8 @@
     'plantings[].tasks.delay.*.to': 'text',
     'plantings[].tasks.note': 'map',
     'plantings[].tasks.note.*': 'text',
+    'plantings[].tasks.share': 'map',
+    'plantings[].tasks.share.*': 'text',   // the note as it was shared with the crew: it counts only while the note says the same (js/week.js sharedOf)
     'plantings[].tasks.skip': 'map',
     'plantings[].tasks.skip.*': 'text',
     'plantings[].timingMode': 'text recording',
