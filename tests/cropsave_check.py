@@ -6,11 +6,12 @@ import functools, http.server, json, os, shutil, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import go, save_crops
+from pages import save_crops
 
 app = Path(sys.argv[1])
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 results = []
+NURSERY = '.np-word:has([data-view-btn="trays"]) > [data-word-btn]'   # another word of the bar: its first page opens at once, unless something waits here
 
 
 def check(name, ok, detail=''):
@@ -354,11 +355,11 @@ def main():
         page.click(f'#cdList [data-crop="{lettuce}"] .np-cr-name')
         c.press('cd-leave-stay')
         check('another crop pressed asks first, and Stay stays with the figure waiting', c.js("() => LRFCropView.state.cur") == kale and c.js(WAITS) == [price])
-        go(page, 'seeds')
+        page.click(NURSERY)
         c.press('cd-leave-stay')
         check('so does another page', c.js("() => LRFApp.state.view") == 'assume' and c.js(WAITS) == [price])
         check('and closing the window', c.js("() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }))"))
-        go(page, 'seeds')
+        page.click(NURSERY)
         page.click('[data-hook="cd-leave-go"]')
         page.wait_for_function("LRFApp.state.view !== 'assume'")
         c.open(kale)

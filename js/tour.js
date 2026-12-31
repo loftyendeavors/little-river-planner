@@ -75,7 +75,7 @@
       { say: Say.waterWeek, at: () => one('main .np-ww-lead .np-key') }] },
     { id: 'seed', name: 'Seed', icon: 'packet', view: 'seeds', stops: [
       { say: Say.seedRow, at: () => one('main .np-sp-row') || one('#sdScroll .np-sd-r:not(.np-sd-hd)') },
-      { say: Say.seedCount, at: () => saying('main #sdCount', /./) || saying('.np-sp-foot .np-key', /^Count seed$/) },
+      { say: Say.seedCount, at: () => saying('main #sdCount', /./) || saying('.np-sp-tools .np-key', /^Count seed$/) },
       { say: Say.seedShort, at: () => saying('#sdFilters button', /^Short/) || saying('.np-seedphone .np-tabs button', /^To order/), press: true }] }];
   const pages = () => PAGES.filter(p => tabOn(p.view));
 

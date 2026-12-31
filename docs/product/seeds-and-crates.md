@@ -4,9 +4,9 @@
 
 *Part of [what the planner is](../PRODUCT.md), whose first two sections come first.*
 
-## Crops, and its three pages
+## Crops, and its two pages
 
-- **Every crop** is for prices, what a season gives and what it earns; a press on a crop's season bar opens that crop on Forecast, where the weeks are. **Crop figures** is one figure of every crop, down a column. **Seed library** is the seed on hand, on order and short. Each page has that one name everywhere: the menus, Scout and the other pages (Dec 28, 2026).
+- **Every crop** is for prices, what a season gives and what it earns; a press on a crop's season bar opens that crop on Forecast, where the weeks are. **Crop figures** is one figure of every crop, down a column. **Seeds**, under Nursery, is the seed on hand, on order and short; a farm without the Nursery has it under Crops. Each page has that one name everywhere: the menus, Scout and the other pages (Dec 28, 2026).
 
 ## Seed packets and lots
 

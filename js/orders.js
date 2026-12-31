@@ -285,12 +285,12 @@
         keys:bills ? [on.toSend ? root.LRFUI.h('span.np-or-tosend',on.toSend) : null,on.books ? P.key('QuickBooks',()=>source.show('qb'),{look:'white'}) : null] : [stock ? record() : days()]}));
     }
     app.on('phone',head);
-    // Inventory and Invoices are two sides of Orders, and stand after it among the pages of Harvest.
+    // Inventory and Invoices are two sides of Orders, and stand around it among the pages of Harvest: what is picked is stored, ordered and billed.
     root.LRFDrawer.own('harvest',({tabs,view})=>{
       const at = tabs.findIndex(([id])=>id==='orders'), on = source?.where?.() || {tab:'orders'};
       if (at<0) return null;
       const aged = on.aged && view==='orders' && on.tab!=='stock' ? ['Inventory ',root.LRFUI.h('b.np-or-aged',on.aged+' getting old')] : 'Inventory';
-      return {tabs:[...tabs.slice(0,at+1),['stock',aged],['bills','Invoices'],...tabs.slice(at+1)],view:view==='orders' ? on.tab : view,
+      return {tabs:[...tabs.slice(0,at),['stock',aged],...tabs.slice(at),['bills','Invoices']],view:view==='orders' ? on.tab : view,
         open:id=>!['stock','bills','orders'].includes(id) ? root.LRFSowView.openPage(id) : app.state.view==='orders' && source?.show ? source.show(id) : root.LRFOrders.open(app,id)};
     });
     let checking = false;

@@ -239,7 +239,7 @@
         sheet.loose.length ? h('section.np-sp-card', h('header', h('h2', 'No variety chosen')), sheet.loose.map(l => h('div.np-sp-line', page.tileOf({ v: null, crop: l.crop }), h('span.np-sp-who', h('b', cropName(l.crop)), h('small', saidOf({ ...l, short: l.amount })))))) : null,
         h('section.np-sp-card', addOne(sheet)), h('div.np-sp-notes', notes.map(n => h('p', n)))],
       way: () => (ways.length ? ways.map((g, i) => phoneOrderOf(g, i === ways.findIndex(x => x.waiting))) : h('section.np-sp-card', h('p.np-sp-none', 'Nothing is on the way. What you mark as ordered waits here until it comes.'))),
-      foot: () => (sheet.lines ? h('footer.np-sp-foot', h('p', h('b', SL.money(sheet.cost)), h('small', sheet.unpriced ? `${num(sheet.lines - sheet.unpriced)} of ${num(sheet.lines)} have a price` : plural(sheet.lines, 'line'))), page.key('Share the list', share, { look: 'white', big: true }, { hook: 'orders-share', key: 'orders-share' })) : null) };
+      foot: () => (sheet.lines ? h('div.np-sp-tools', h('p', h('b', SL.money(sheet.cost)), h('small', sheet.unpriced ? `${num(sheet.lines - sheet.unpriced)} of ${num(sheet.lines)} have a price` : plural(sheet.lines, 'line'))), page.key('Share the list', share, { look: 'white', big: true }, { hook: 'orders-share', key: 'orders-share' })) : null) };
   }
 
   /** Draw it. use: { m, host, key, tileOf, figure, thingOf, longDay, isSoon }: the plan's figures, and Seed's own words and keys. */

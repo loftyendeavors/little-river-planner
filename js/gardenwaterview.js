@@ -23,6 +23,8 @@
     Object.assign(at, { id, show, entry, all: false, more: false, goals: null, card: show === 'write' ? fresh(id, zoneId, day) : null, day, zone: show === 'zone' || station ? root.LRFZoneView.fresh(id, { zoneId, station }) : null, meter: show === 'meters' ? root.LRFSoilMeterView.fresh(id, { meter }) : null, shelf: show === 'shelf' ? root.LRFFertShelfView.fresh(shelf) : null, tests: show === 'tests' ? root.LRFTestsView.fresh(tests) : null, leave, from: show, to: station ? 'zone' : 'write' });
   }
   const isOpen = () => !!at.show;
+  /** A page behind the garden's own, such as writing down a watering or setting up a zone: what is typed there is kept by its key, and Back is the way out. */
+  const working = () => isOpen() && !['got', 'pick'].includes(at.show);
   function shut() {
     at.show = '';
     at.card = at.goals = at.zone = at.meter = at.shelf = at.tests = null;
@@ -608,5 +610,5 @@
     held();
     return true;
   }
-  root.LRFGardenWaterView = { open, isOpen, shut, render };
+  root.LRFGardenWaterView = { open, isOpen, working, shut, render };
 })(window);

@@ -1,18 +1,20 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The phone's own frame (#1302): the bar at the foot with Today, Map, Houses, Field, Harvest and More, the page More, and the line over the bar where
+/* The phone's own frame (#1302): the bar at the foot with Today, Map, Nursery, Houses, Field, Harvest and More, the page More, and the line over the bar where
  * trouble with saving stands on every page. Which pages a phone has is PLACES.
  * js/sowview.js decides when the planner is on a phone and which page is on screen there; css/parts.css draws all of it.
  */
 (function (root) {
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
-  const PLACES = { today: ['sow'], map: ['map'], houses: ['climate', 'water', 'equipment', 'pests'], field: ['fields', 'water', 'equipment', 'pests'], harvest: ['harvest', 'pick', 'orders', 'kitchens'] }, UNDER_MORE = ['trays', 'timeline', 'sowings', 'assume', 'seeds', 'farm'];
+  const PLACES = { today: ['sow'], map: ['map'], nursery: ['trays', 'seeds'], houses: ['climate', 'water', 'equipment', 'pests'], field: ['fields', 'water', 'equipment', 'pests'], harvest: ['pick', 'orders', 'kitchens'] }, UNDER_MORE = ['timeline', 'sowings', 'harvest', 'assume', 'farm'];
+  const NARROW = root.matchMedia('(max-width: 343px)');   // seven keys would be under 48 wide there: the Nursery stands under More
   const onPhone = () => document.body.classList.contains('phone');
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
-  const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden && (!Parts.SHARED.includes(view) || root.LRFWaterView.wordsNow().includes(place)) && (view !== 'pests' || Parts.wordOf(view) === place));   // Pests stands under one of the two
+  const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden && (!Parts.SHARED.includes(view) || root.LRFWaterView.wordsNow().includes(place)) && (!['pests', 'seeds'].includes(view) || Parts.wordOf(view) === place));   // Pests stands under one of the two, and Seeds under Crops where the Nursery is left out
   const isAt = place => (place === 'map' && ['towers', 'crates', 'short'].includes(App.state.view)) || pagesOf(place).includes(App.state.view) && (!Parts.SHARED.includes(App.state.view) || Parts.wordOf(App.state.view) === place);
   const keys = () => $('phoneBar').querySelectorAll(':scope > [data-place]');   // the drawer stands in the bar with them
+  const underMore = () => UNDER_MORE.includes(App.state.view) || (App.state.view === 'seeds' && Parts.wordOf('seeds') !== 'nursery') || (NARROW.matches && isAt('nursery'));
   const isOpen = () => !$('morePage').hidden;
   let doors = {};
 
@@ -23,8 +25,8 @@
     for (const key of keys()) {
       const place = key.dataset.place, pages = place === 'more' ? null : pagesOf(place);
       const waits = pages ? pages.map(view => tab(view).dataset.pending).find(Boolean) : ends.hidden ? '' : ends.querySelector('b').textContent;
-      key.hidden = !!pages && !pages.length;   // its part of the farm is off: the bar closes up
-      if (pages ? !more && isAt(place) : more || UNDER_MORE.includes(App.state.view)) key.setAttribute('aria-current', 'page');
+      key.hidden = !!pages && !pages.length || (place === 'nursery' && NARROW.matches);   // its part of the farm is off: the bar closes up
+      if (pages ? !more && isAt(place) : more || underMore()) key.setAttribute('aria-current', 'page');
       else key.removeAttribute('aria-current');
       if (waits) key.dataset.pending = waits;
       else delete key.dataset.pending;
@@ -58,10 +60,11 @@
       nursery: door('Nursery', Parts.trayPic([{ color: 'var(--np-fruit-9)', share: 0.34 }, { color: 'var(--np-fruit-1)', share: 0.33 }, { color: 'var(--np-fruit-10)', share: 0.33 }]), () => root.LRFSowView.openPage('trays'), { hook: 'more-nursery' }),
       timeline: door('Timeline', Parts.icon('season'), () => root.LRFSowView.openPage('timeline'), { hook: 'more-timeline' }),
       sowings: door('Successions', Parts.icon('turn'), () => root.LRFSowView.openPage('sowings'), { hook: 'more-sowings' }),
+      forecast: door('Forecast', Parts.icon('harvest'), () => root.LRFSowView.openPage('harvest'), { hook: 'more-forecast' }),
       crops: door('Crops', Parts.icon('packet'), () => root.LRFSowView.openPage('assume'), { hook: 'more-crops' }),
       year: door('A Season with Scout', Parts.icon('spark'), () => root.LRFYearWalk.open(), { hook: 'more-year' }),
       ends: door('Loose ends', Parts.icon('ends'), () => root.LRFPanels.openLoose(doors.ends.el), { hook: 'more-loose' }),
-      seed: door('Seed library', Parts.icon('packet'), () => root.LRFSowView.openPage('seeds'), { hook: 'more-seed' }),
+      seed: door('Seeds', Parts.icon('packet'), () => root.LRFSowView.openPage('seeds'), { hook: 'more-seed' }),
       farm: door('Your farm', Parts.icon('save'), () => root.LRFFarmPage.open(), { hook: 'more-farm' }),
       full: door('Full planner', Parts.icon('full'), () => root.LRFSowView.leavePhone(), { hook: 'full-planner' }),
     };
@@ -70,6 +73,7 @@
     doors.seed.note.textContent = 'What to order, and what came';
     doors.full.el.id = 'wkFull';
     doors.full.el.title = 'The whole planner. It is made for a computer screen: on a phone its tables do not fit.';
+    doors.forecast.note.textContent = 'What the plan gives and earns, week by week';
     doors.timeline.note.textContent = 'Each bed through the season';
     doors.sowings.note.textContent = 'Which crops run out, and what to sow';
     doors.year.note.textContent = 'Walk through the year on your plan';
@@ -83,7 +87,8 @@
     // what can wait is worked out only while nothing needs the grower, as for the button in the bar over the page (js/panels.js, drawSettle)
     const ends = $('settleBadge'), n = ends.hidden ? '' : ends.querySelector('b').textContent, k = n || !App.state.ready ? 0 : root.LRFPanels.looseEnds().length;
     const jobs = App.state.ready ? root.LRFSowView.tasks().filter(t => t.half === 'nursery' && (t.state === 'open' || t.state === 'part') && t.due === App.today()).length : 0;
-    doors.nursery.el.hidden = tab('trays').hidden;
+    doors.nursery.el.hidden = tab('trays').hidden || !NARROW.matches;
+    doors.seed.el.hidden = Parts.wordOf('seeds') === 'nursery';
     for (const way of ['undo', 'redo']) {
       const last = App.state[way].at(-1);
       doors[way].el.hidden = !last;
@@ -126,6 +131,7 @@
       draw();
     });
     App.on('plan', draw);
+    NARROW.addEventListener('change', draw);
     const watch = new MutationObserver(draw);
     watch.observe($('settleBadge'), { childList: true, attributeFilter: ['hidden'] });
     watch.observe($('dataBtn'), { attributeFilter: ['data-newer'] });

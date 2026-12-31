@@ -118,8 +118,7 @@
     else if (tab === 'supplies') root.LRFSupplyPage.draw(host);
     else add(host, Bench.setup());
     if (had && !week && $(had)) $(had).focus({ preventScroll: true });
-    const top = phone && !host.querySelector('.np-full') && host.querySelector('.np-top');
-    if (top) top.after(root.LRFParts.phoneTabs('Nursery pages', TABS.filter(t => PHONE.includes(t[0])), tab, setTab));
+    if (phone) root.LRFDrawer.draw();   // a job's window, with its own keys at the foot, shuts it
     drawn = tab;
     scroller.scrollTop = keep;
     if (!week && focus && (focus[0] || focus[2])) {
@@ -132,6 +131,8 @@
   /** Its tab stands while Nursery is one of the farm's parts (js/features.js); the page is left when it is switched off. */
   function follow() {
     const yes = App.feature('nursery');
+    const seeds = document.querySelector('[data-view-btn="seeds"]'), under = document.querySelector(`.np-words [data-word="${yes ? 'nursery' : 'crops'}"] .np-pages`);
+    if (seeds.parentElement !== under) under.append(seeds);   // a farm without the Nursery still has its seed
     document.querySelector('[data-view-btn="trays"]').hidden = !yes;
     if (yes) return;
     clear($('trWrap'));
@@ -140,7 +141,16 @@
   }
 
   function init() {
-    root.LRFDrawer.own('nursery', () => ({ tabs: TABS.filter(t => t[0] !== 'setup'), view: tab === 'setup' ? 'benches' : tab, open: setTab }));
+    root.LRFDrawer.own('nursery', ({ tabs, view }) => ({
+      tabs: tabs.flatMap(t => (t[0] === 'trays' ? TABS.filter(x => x[0] !== 'setup' && (!document.body.classList.contains('phone') || PHONE.includes(x[0]))) : [t])),
+      view: view !== 'trays' ? view : tab === 'setup' ? 'benches' : tab,
+      open: id => {
+        if (id === 'seeds') return view === 'seeds' ? root.LRFSeedPage.leaveOrders() : root.LRFSowView.openPage('seeds');
+        if (App.state.view !== 'trays') root.LRFSowView.openPage('trays');
+        if (App.state.view === 'trays') setTab(id);   // the page being left may ask first
+      }
+    }), { phone: true });
+    root.LRFDrawer.during('trays', () => !!$('trWrap').querySelector('.np-full'));
     // on This week the list draws the page (js/sowview.js)
     const own = () => {
       if (App.state.view !== 'trays') document.body.toggleAttribute('data-nursery-full', false);

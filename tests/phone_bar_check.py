@@ -50,24 +50,25 @@ with sync_playwright() as p:
             return frame()
         at = f"{width} wide: "
         page.evaluate("() => { LRFApp.setFeature('climate', true); LRFApp.setFeature('water', true); }")
+        places = ["Today", "Map", *([] if width < 344 else ["Nursery"]), "Houses", "Field"]   # on the narrowest phones seven keys are under 48 wide: the Nursery stands under More
         first = frame()
         waits = first["places"][-1].replace("More", "").strip()
         page.evaluate(ORDERS)
         full = frame()
         check(at + "a phone opens on Today, and the bar has a place for what the farm has, with what waits counted",
-              first["on"] == ["Today"] and first["places"][:5] == ["Today", "Map", "Houses", "Field", "Harvest"] and len(first["places"]) == 6 and waits.isdigit() and full["places"] == ["Today", "Map", "Houses", "Field", "Harvest 3", f"More {waits}"], [first, full])
+              first["on"] == ["Today"] and first["places"][:-1] == [*places, "Harvest"] and waits.isdigit() and full["places"] == [*places, "Harvest 3", f"More {waits}"], [first, full])
         seen = {"today": full, "map": press("map"), "houses": press("houses")}
         page.click('#pageDrawer [data-page="water"]'); seen["water"] = frame()
         seen["field"] = press("field"); page.click('#pageDrawer [data-page="equipment"] >> visible=true'); seen["equipment"] = frame()
         seen["harvest"] = press("harvest"); page.click('#pageDrawer [data-page="orders"]'); seen["orders"] = frame(); seen["more"] = press("more")
-        check(at + "each place opens its page in one press, Houses has Climate, Water, Equipment and Pests beside each other and Field opens on Water with Fields before it, and Harvest opens on the Forecast with the harvest sheet and Orders beside it while nothing is to be picked or packed today",
-              [seen[k]["view"] for k in ("map", "houses", "water", "field", "equipment", "harvest", "orders")] == ["map", "climate", "water", "water", "equipment", "harvest", "orders"] and [seen[k]["on"] for k in ("map", "houses", "water", "field", "equipment", "harvest", "orders", "more")] == [["Map"], ["Houses"], ["Houses"], ["Field"], ["Field"], ["Harvest"], ["Harvest"], ["More"]]
-              and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water", "Equipment", "Pests"] and seen["field"]["pages"] == seen["equipment"]["pages"] == ["Fields", "Water", "Equipment"] and seen["harvest"]["pages"] == seen["orders"]["pages"] == ["Forecast", "Pick", "Orders"] and seen["today"]["pages"] == [] and seen["more"]["more"], seen)
+        check(at + "each place opens its page in one press, Houses has Climate, Water, Equipment and Pests beside each other and Field opens on Water with Fields before it, and Harvest opens on the harvest sheet with Orders beside it",
+              [seen[k]["view"] for k in ("map", "houses", "water", "field", "equipment", "harvest", "orders")] == ["map", "climate", "water", "water", "equipment", "pick", "orders"] and [seen[k]["on"] for k in ("map", "houses", "water", "field", "equipment", "harvest", "orders", "more")] == [["Map"], ["Houses"], ["Houses"], ["Field"], ["Field"], ["Harvest"], ["Harvest"], ["More"]]
+              and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water", "Equipment", "Pests"] and seen["field"]["pages"] == seen["equipment"]["pages"] == ["Fields", "Water", "Equipment"] and seen["harvest"]["pages"] == seen["orders"]["pages"] == ["Pick", "Orders"] and seen["today"]["pages"] == [] and seen["more"]["more"], seen)
         back = press("harvest")   # from More: the page that was left
         check(at + "from More the page before it is one press away, as it was", back["view"] == "orders" and not back["more"] and back["on"] == ["Harvest"], back)
         check(at + "what is pressed is at least 48 by 48, and nothing runs off the side", all(not s["small"] and not s["off"] and not s["side"] for s in seen.values()), {k: [s["small"], s["off"], s["side"]] for k, s in seen.items()})
         tops = {}
-        for name, way in (("Today", '#phoneBar [data-place="today"]'), ("Map", '#phoneBar [data-place="map"]'), ("Climate", '#phoneBar [data-place="houses"]'), ("Water", '#phoneBar [data-place="field"]'), ("Fields", '#pageDrawer [data-page="fields"] >> visible=true'), ("Forecast", '#phoneBar [data-place="harvest"]'), ("More", '#phoneBar [data-place="more"]'), ("Nursery", '[data-hook="more-nursery"]')):
+        for name, way in (("Today", '#phoneBar [data-place="today"]'), ("Map", '#phoneBar [data-place="map"]'), ("Climate", '#phoneBar [data-place="houses"]'), ("Water", '#phoneBar [data-place="field"]'), ("Fields", '#pageDrawer [data-page="fields"] >> visible=true'), ("Harvest", '#phoneBar [data-place="harvest"]'), ("More", '#phoneBar [data-place="more"]'), ("Nursery", '[data-hook="more-nursery"]' if width < 344 else '#phoneBar [data-place="nursery"]')):
             page.click(way); page.wait_for_timeout(300)
             tops[name] = page.evaluate(TOP)
         def leads(name, says):   # Today and the Map lead with their day, and the Map's name stands under it: out of season its day is months from today
@@ -77,7 +78,7 @@ with sync_playwright() as p:
         check(at + "every page's top stands 16 from each edge, with its name or its day at the left and Scout last", all(t and t["left"] == t["top"] == t["right"] == 16 and t["scout"] and leads(n, t["name"]) for n, t in tops.items()), tops)
 
         # the Forecast: the crops with weeks of none lead, then every crop with its season; it scrolls, and a crop with no bed for its weeks says why
-        press("harvest"); page.click('#pageDrawer [data-page="harvest"]'); page.wait_for_selector(".np-fc-sow, .np-fc-why", timeout=60000)
+        more(page, "more-forecast"); page.wait_for_selector(".np-fc-sow, .np-fc-why", timeout=60000)
         fc = page.evaluate("""() => { const F = LRFForecast, m = LRFHarvestView.model('commercial'), $$ = s => [...document.querySelectorAll('#hvWrap ' + s)], host = document.getElementById('harvestView'); host.scrollTop = 1e6;
           return { worth: document.querySelector('[data-hook="fc-worth"]').textContent.split(' ')[0], want: '$' + Math.round(m.rows.reduce((n, r) => n + r.worth, 0)).toLocaleString('en-US'), crops: $$('[data-hook="fc-crop-line"]').length, all: m.rows.filter(r => r.total > 0).length, short: $$('[data-hook="fc-short"]').length,
             last: $$('[data-hook="fc-crop-line"]').at(-1).getBoundingClientRect().bottom <= document.getElementById('phoneBar').getBoundingClientRect().top, side: document.documentElement.scrollWidth > innerWidth || host.scrollWidth > host.clientWidth }; }""")
@@ -120,6 +121,30 @@ with sync_playwright() as p:
         press("more"); page.click("#morePage .np-top .np-crest"); card = page.locator("#pcard").is_visible(); page.click("#pclose")
         check(at + "Scout opens from More", card)
 
+        # a garden's job on Water, with its own keys at the foot
+        page.evaluate("LRFUI.hideToast()")
+        press("field"); page.click("#pageDrawer [data-page=water]")
+        page.locator("button", has_text="Write down a watering").locator("visible=true").first.click()
+        page.locator(".np-w-garden[data-show=pick] button:has(b)").locator("visible=true").first.click()
+        page.locator("[data-hook=gw-save]").wait_for(); open_there = page.locator("#pageDrawer").is_visible()
+        page.click("[data-hook=gw-save]"); page.locator(".np-w-garden[data-show=got]").wait_for()
+        # measured with nothing to say about the save and with its line over the bar, in one breath: the plan's own save goes on meanwhile and is given its words back
+        clear, said = page.evaluate("""async () => {
+          const state = document.getElementById('saveState'), own = [[...state.childNodes], state.dataset.state], seen = [], wide = document.createElement('style');
+          wide.textContent = '#waterWeek * { letter-spacing: 1px !important; }';   // a phone whose letters are wider has the same rows of keys
+          document.head.append(wide);
+          for (const [words, quiet] of [['Saved', true], ['Saved · cloud waiting', false]]) {
+            state.replaceChildren(words); state.dataset.state = 'saved';
+            await new Promise(done => queueMicrotask(done));
+            const say = document.getElementById('toast'), key = document.querySelector('#waterWeek .np-w-foot .np-key');
+            seen.push([say.classList.contains('show') && state.hidden === quiet, say.getBoundingClientRect().bottom, key.getBoundingClientRect().top]);
+          }
+          state.replaceChildren(...own[0]); state.dataset.state = own[1];
+          wide.remove();
+          return seen;
+        }""")
+        check(at + "the drawer is shut while a watering is written down, and the message after it leaves the page's keys free, also while the save has something to say", not open_there and page.locator("#pageDrawer").is_visible() and all(shown and foot <= key for shown, foot, key in (clear, said)), [open_there, clear, said])
+
         # the whole planner and back; and a farm without houses, water and orders
         # the change made above is saved in its own time, and what that save says would take the place of the words put in here
         page.wait_for_function("!['pending', 'saving'].includes(document.getElementById('saveState').dataset.state)")
@@ -129,7 +154,7 @@ with sync_playwright() as p:
         check(at + "the full planner has the save's words in its own bar, and Phone comes back", whole == {"bar": 0, "words": True} and home["on"] == ["Today"] and home["said"] == "Save failed · click to retry", [whole, home])
         page.evaluate("() => { LRFApp.sync = () => null; LRFApp.emit('sync'); LRFApp.setFeature('climate', false); LRFApp.setFeature('water', false); }")
         bare = frame()
-        check(at + "with houses, water and orders off the bar closes up", bare["places"] == ["Today", "Map", "Harvest", f"More {waits}"], bare["places"])
+        check(at + "with houses, water and orders off the bar closes up", bare["places"] == [*places[:-2], "Harvest", f"More {waits}"], bare["places"])
         page.context.close()
     browser.close()
 check("no error was written", not errors, errors[:5])

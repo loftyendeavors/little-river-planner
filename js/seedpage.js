@@ -142,7 +142,7 @@
   }
   /** The head while Orders stands in the list's place: how the sheet leaves the planner, and the way back. */
   function drawOrdersHead(host, short) {
-    const back = key('Seed library', () => leaveOrders(), { icon: 'left', look: 'white' }, { hook: 'orders-back', key: 'orders-back' });
+    const back = key('Seeds', () => leaveOrders(), { icon: 'left', look: 'white' }, { hook: 'orders-back', key: 'orders-back' });
     const head = P.head('Orders', { keys: [...root.LRFSeedOrders.keys(key), back] });
     head.querySelector('h1').id = 'sdTitle';
     head.querySelector('h1').after(h('p.np-sd-figs', { id: 'sdFigs' }, h('span', short.length ? [h('b', num(short.length)), ' short of seed or plants'] : 'Enough seed for everything still to sow')));
@@ -159,9 +159,9 @@
     const adding = menu('add', key('Add', () => { ui.menu = ui.menu === 'add' ? '' : 'add'; schedule(); }, { icon: 'plus', look: 'white' }, { hook: 'seeds-add', key: 'add' }), 'What to add', () => [
       choice('sdAddLot', 'A packet', 'Of a variety you have, or a new one', () => requestAnimationFrame(() => S.showQuick(true))), choice('sdAddLink', 'A variety, from its page', 'Paste the supplier’s link', () => S.openImporter()),
       choice('sdAddHand', 'A variety, by hand', 'Name, crop and days', () => S.openVariety(null)), choice('sdAddCrop', 'A crop', 'With figures of its own', () => root.LRFCropView.add(''))]);
-    const head = P.head('Seed library', { keys: [adding, any ? key('Orders', S.openOrder, { look: 'white' }, { id: 'sdOrder', key: 'orders' }) : null,
+    const head = P.head('Seeds', { keys: [adding, any ? key('Orders', S.openOrder, { look: 'white' }, { id: 'sdOrder', key: 'orders' }) : null,
       any ? key('Count seed', () => root.LRFSeedCount.open(), { look: ui.sel && !ui.sel.auto ? 'white' : 'go' }, { id: 'sdCount', hook: 'count-seed', key: 'count' }) : null,
-      menu('more', key('', () => { ui.menu = ui.menu === 'more' ? '' : 'more'; schedule(); }, { icon: 'more', look: 'white', label: 'More of Seed library' }, { hook: 'seeds-more', key: 'more' }), 'More of Seed library', moreRows)] });
+      menu('more', key('', () => { ui.menu = ui.menu === 'more' ? '' : 'more'; schedule(); }, { icon: 'more', look: 'white', label: 'More of Seeds' }, { hook: 'seeds-more', key: 'more' }), 'More of Seeds', moreRows)] });
     head.querySelector('h1').id = 'sdTitle';
     if (any) {
       const late = next && next < today(), verb = next && first.every(x => !seedUnit(x.r)) ? (late ? 'were due out' : 'go out') : late ? 'were due' : 'sown';

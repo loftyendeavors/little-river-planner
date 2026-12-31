@@ -247,6 +247,7 @@
 .np-w-foot > .np-key:not([data-bare]) { flex: 1 1 auto; }
 .np-w-foot > .np-w-wrong { flex: 1 0 100%; }
 .np-w-foot > .np-key[data-bare] { width: var(--np-key-big); }
+.np-w-garden > .np-w-foot > .np-key:has(+ [data-bare]) { flex-basis: calc(100% - var(--np-key-big) - var(--np-space-8)); min-width: 0; white-space: normal; }   /* one row with the plus beside it, whatever the phone's letters: its words take two lines where they must */
 .np-w-side > .np-w-dosa { display: flex; gap: var(--np-space-12); padding: var(--np-space-12); border: 1px solid var(--np-line); border-radius: var(--np-corner-12); background: linear-gradient(135deg, #f7fbf8, #e0ece4); }
 .np-w-side > .np-w-dosa > div:last-child { flex: 1; min-width: 0; }
 /* the soil meters of a garden: its beds to their length with a scale in feet, a meter at its spot, and the chosen one's week */

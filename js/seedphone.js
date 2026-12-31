@@ -68,8 +68,8 @@
       const tabs = [['list', 'Varieties'], ['order', h('span', 'To order', sheet.lines ? h('small', num(sheet.lines)) : null)], ['way', h('span', 'On the way', sheet.waiting ? h('small', num(sheet.waiting)) : null)]];
       const note = !short.length ? 'Enough for everything still to sow' : `${num(short.length)} short${next ? `, the first ${use.isSoon(short.find(x => +use.shortFrom(x.r) === +next).r) ? 'due' : 'sown'} ${day(next)}` : ''}`;
       body = h('div.np-sp-body', { dataset: { hook: `seed-phone-${tab}` } }, tab === 'order' ? sheet.order() : tab === 'way' ? sheet.way() : list(use.shown));
-      const foot = tab === 'list' ? h('footer.np-sp-foot', finder(), P.key('Count seed', () => root.LRFSeedCount.open(), { look: 'go', big: true })) : tab === 'order' ? sheet.foot() : null;
-      add(clear(host), P.phoneHead('Seed library', { note, back: () => root.LRFPhoneBar.open() }), P.phoneTabs('Seed library', tabs, tab, go), body, foot);
+      const tools = tab === 'list' ? h('div.np-sp-tools', finder(), P.key('Count seed', () => root.LRFSeedCount.open(), { look: 'go', big: true })) : tab === 'order' ? sheet.foot() : null;
+      add(clear(host), P.phoneHead('Seeds', { note, back: root.LRFParts.wordOf('seeds') === 'nursery' ? null : () => root.LRFPhoneBar.open() }), P.phoneTabs('Seeds', tabs, tab, go), tools, body);
       if (tab === 'list' && use.shown.length > room) body.addEventListener('scroll', () => { if (body.scrollTop + body.clientHeight * 2 > body.scrollHeight) { room += ROWS; schedule(); } }, { passive: true, once: false });
     }
     body.scrollTop = place[now] || 0;

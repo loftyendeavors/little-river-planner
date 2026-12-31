@@ -1503,6 +1503,7 @@
   const fromOutside = () => ({ ...weekContext(), open: openPart });
   function render() {
     show();
+    root.LRFDrawer.draw();   // shut while a garden's page or a tank is worked on
     if (!App.state.ready || App.state.view!=='water') {
       root.LRFWaterWeekPage.leave();
       delete document.getElementById('waterWeek').dataset.page;   // another page may read the houses meanwhile, so This week asks for them again when it is back
@@ -1643,6 +1644,7 @@
     if(isWater && !hw.timer && !hw.busy) hwLoad();
   }
   function init() {
+    root.LRFDrawer.during('water', () => GV.working() || !!document.querySelector('#waterWeek > .np-w-tanks > .np-w-foot'));
     App.on('view', () => {
       close();
       GV.shut();

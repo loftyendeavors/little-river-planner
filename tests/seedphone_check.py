@@ -8,7 +8,7 @@ import functools, http.server, json, os, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from pages import more
+from pages import more, seeds_on_phone
 target, shots = Path(sys.argv[1]), Path(sys.argv[2]); shots.mkdir(parents=True, exist_ok=True)
 backup = sys.argv[3] if len(sys.argv) > 3 else None
 STOP = os.environ.get("STOP_AT_FAIL") == "1"
@@ -68,7 +68,7 @@ with sync_playwright() as p:
     settle(page)
 
     # ── every variety, by its first sowing ──
-    more(page, "more-seed"); settle(page)
+    seeds_on_phone(page); settle(page)
     o = js(page, "return { view: S.view, at: at(), phone: document.body.classList.contains('phone'), wide: drawn($('sdWrap')), rows: all('[data-hook=\"seed-phone-row\"]').length };")
     check("Seed opens from More as a page of the phone, on its varieties", o["view"] == "seeds" and o["at"] == "list" and o["phone"] and not o["wide"] and o["rows"] > 0, o)
     right(page, "the varieties")
@@ -96,8 +96,8 @@ with sync_playwright() as p:
     c = js(page, "const l = host.querySelector(`[data-line=\"${CSS.escape(arg)}\"]`), r = l && l.getBoundingClientRect(), b = host.querySelector('.np-sp-body').getBoundingClientRect(); return { at: at(), seen: !!r && r.top >= b.top - 1 && r.bottom <= b.bottom + 1 };", first["key"])
     check("its key to the order opens To order with its line in sight", c["at"] == "order" and c["seen"], c)
     page.evaluate("LRFSeeds.select(null)"); settle(page)
-    press(page, '#sdPhone .np-top button'); up = js(page, "return !$('morePage').hidden;"); press(page, '#morePage [data-hook="more-seed"]')
-    check("the way back from Seed is More", up and js(page, "return at();") == "list")
+    press(page, '#pageDrawer [data-page="week"]'); up = js(page, "return A.state.view;"); press(page, '#pageDrawer [data-page="seeds"]')
+    check("the Nursery's week is one press from Seeds, and Seeds one press from there", up == "trays" and js(page, "return at();") == "list", up)
 
     # ── what to order ──
     tab(page, 1); right(page, "to order")
@@ -107,7 +107,7 @@ with sync_playwright() as p:
         // the day it is short for: what is there goes to the first sowings
         let left = stock(l.key)[0] + stock(l.key)[1], day = null; for (const x of l.row.days || []) { left -= x.amount; if (left < -0.01) { day = x.date; break; } }
         const now = !!el.querySelector('.np-sp-hot'), part = head && head.querySelector('b').textContent; if (now) out.hot++; if (now !== (part === 'Order now') || +l.row.first > soon && now) out.wrong.push([l.variety.name, part, now, String(l.row.first)]); }
-      return { ...out, wrong: out.wrong.slice(0, 5), total: money(host.querySelector('.np-sp-foot b').textContent), cost: Math.round(100 * sheet.cost) };""")
+      return { ...out, wrong: out.wrong.slice(0, 5), total: money(host.querySelector('.np-sp-tools b').textContent), cost: Math.round(100 * sheet.cost) };""")
     check("every line that is short stands under its supplier, and the total is what they come to", late["rows"] == late["of"] > 0 and not late["missing"] and late["total"] == late["cost"] > 0, late)
     check("what is short for a sowing within two weeks stands under Order now, and nothing sown later does", late["hot"] > 0 and not late["wrong"], late)
 
@@ -121,7 +121,7 @@ with sync_playwright() as p:
     check("a line opens the packets it is sold in with the least cost chosen, and Escape leaves it as it was, the focus on its line", len(s["opts"]) >= 3 and s["on"] == "least" and s["opts"][-1] == "amount" and shut["gone"] and shut["same"] and shut["focus"] == f'pack|{first["key"]}', [s, shut])
     other = s["opts"][-2]
     press(page, pick); press(page, f'.np-sp-packs label:has(input[value="{other}"])'); press(page, '[data-hook="order-pack-keep"]')
-    k = js(page, "const l = line(arg.key), el = host.querySelector(`[data-line=\"${CSS.escape(arg.key)}\"]`); return { size: l.cover.items[0].pack.seeds, covers: l.buy >= l.short, reads: el.querySelector('.np-sp-buy').textContent, cost: Math.round(100 * l.cost), total: money(host.querySelector('.np-sp-foot b').textContent), all: Math.round(100 * OR.sheet().cost) };", first)
+    k = js(page, "const l = line(arg.key), el = host.querySelector(`[data-line=\"${CSS.escape(arg.key)}\"]`); return { size: l.cover.items[0].pack.seeds, covers: l.buy >= l.short, reads: el.querySelector('.np-sp-buy').textContent, cost: Math.round(100 * l.cost), total: money(host.querySelector('.np-sp-tools b').textContent), all: Math.round(100 * OR.sheet().cost) };", first)
     check("another size is kept: the line, its price and the total are that packet's", str(k["size"]) == other and k["covers"] and f'{k["size"]:,}' in k["reads"] and f'{k["cost"] / 100:,.2f}' in k["reads"] and k["total"] == k["all"], k)
     press(page, pick); press(page, '.np-sp-packs label:has(input[value="amount"])')
     typed = page.locator(".np-sp-typed input"); typed.fill("9,999"); right(page, "an amount typed"); typed.press("Enter"); settle(page)
@@ -163,7 +163,7 @@ with sync_playwright() as p:
     from_today = js(page, "return { view: S.view, at: at(), phone: document.body.classList.contains('phone') };")
     page.click('#phoneBar [data-place="today"]'); settle(page); page.evaluate("LRFSeeds.openOrder()"); settle(page)
     order = js(page, "return { view: S.view, at: at() };")
-    page.click('#phoneBar [data-place="today"]'); settle(page); more(page, "more-seed"); settle(page)
+    page.click('#phoneBar [data-place="today"]'); settle(page); seeds_on_phone(page); settle(page)
     check("a variety short on Today opens as its page here, the order opens on To order, and Seed from More on its varieties", from_today == {"view": "seeds", "at": "one", "phone": True} and order == {"view": "seeds", "at": "order"} and js(page, "return at();") == "list", [from_today, order])
 
     # ── to the full planner and back, with Seed on the screen ──
@@ -193,7 +193,7 @@ with sync_playwright() as p:
     tab(page, 1); js(page, "await more(); return 1;"); press(page, pick); press(page, '.np-sp-packs label:has(input[value="amount"])'); typed = page.locator(".np-sp-typed input")
     if typed.count(): typed.fill("9,999"); typed.press("Enter"); settle(page)
     tab(page, 0); tab(page, 1); kept = js(page, "return (line(arg) || {}).amount;", first["key"]); tab(page, 0)
-    page.click('#phoneBar [data-place="today"]'); settle(page); more(page, "more-seed"); settle(page)
+    page.click('#phoneBar [data-place="today"]'); settle(page); seeds_on_phone(page); settle(page)
     check("an amount chosen stays while the grower looks at another tab, and is forgotten on leaving Seed", kept == 9999 and js(page, "return (line(arg) || {}).amount !== 9999;", first["key"]), kept)
 
     # ── on the narrowest phone, and with long names ──

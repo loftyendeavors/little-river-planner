@@ -446,15 +446,14 @@ with sync_playwright() as p:
     check("the key goes to the next work", page.locator('[data-hook="nursery-group"]').count() > 0)
     page.context.close()
 
-    # on a phone, from More: the day's trays, one drawn large, its key, the double press
+    # on a phone: the day's trays, one drawn large, its key, the double press
     phone = browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True)
     page = phone.new_page()
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.clock.set_fixed_time(pick["tray"] + "T10:00:00")
     page.goto(url)
     page.wait_for_function("window.LRFApp && LRFApp.state.ready")
-    page.click('[data-place="more"]')
-    page.click('[data-hook="more-nursery"]')
+    page.click('[data-place="nursery"]')
     page.wait_for_timeout(300)
     page.evaluate("d => LRFSowView.show(d)", pick["tray"])
     page.wait_for_timeout(300)

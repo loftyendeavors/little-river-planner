@@ -1477,13 +1477,13 @@
       }
       if (reply.status === 'check_lots') {
         const msg = `${v.name} has a lot record that needs attention.`;
-        return { nodes: [h('h2.sc-h', 'Check the lot records in Seed library'), h('p.sc-d', msg)], speech: Say.stock({ ...reply, variety: v.name }, A.today()) };
+        return { nodes: [h('h2.sc-h', 'Check the lot records in Seeds'), h('p.sc-d', msg)], speech: Say.stock({ ...reply, variety: v.name }, A.today()) };
       }
       if (reply.status !== 'stock' || !reply.summary.length) {
         const seedsAct = F.riverRoutes().some(x => x.id === 'view:seeds')
           ? h('div.sc-acts', makeBtn('Add a lot', () => go('view:seeds'), { small: true }))
           : null;
-        const msg = `${v.name} has no lot in Seed library.`;
+        const msg = `${v.name} has no lot in Seeds.`;
         return {
           nodes: [h('h2.sc-h', 'I don’t have a seed count for it'), h('p.sc-d', msg), seedsAct],
           speech: Say.seed(v.name, null, A.today()),
@@ -1495,7 +1495,7 @@
       if (row.next && row.next.unknown) {
         const msg = `${unitWord(row.onHand)} of ${v.name} on hand.`;
         return {
-          nodes: [h('h2.sc-h', 'Check the next sowing in Seed library'), h('p.sc-d', msg)],
+          nodes: [h('h2.sc-h', 'Check the next sowing in Seeds'), h('p.sc-d', msg)],
           speech,
         };
       }

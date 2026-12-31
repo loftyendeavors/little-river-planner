@@ -9,7 +9,7 @@
   'use strict';
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
   const FOLLOWS = ['towers', 'crates', 'short', 'succession'];   // opened from the Map or from Successions: part of the plan, with no page of their own in the row
-  const PLACES = ['houses', 'field', 'harvest'];   // on a phone. What stands under More has its own way back there
+  const PLACES = ['nursery', 'houses', 'field', 'harvest'];   // on a phone. What stands under More has its own way back there
   const owns = {}, steps = {}, seen = { view: '', counts: {} };
   const el = h('nav.np-subs', { id: 'pageDrawer', dataset: { hook: 'page-drawer' } }, h('div.np-subs-row'));
   const row = el.firstChild;
@@ -25,7 +25,7 @@
       return [id, Parts.onPhone() ? tab.dataset.phone || words : words, { waits: tab.dataset.pending }];
     });
     const base = { tabs, view: App.state.view, open: view => root.LRFSowView.openPage(view) };
-    return { ...base, ...(owns[name] && !Parts.onPhone() ? owns[name](base) : null) };
+    return { ...base, ...(owns[name] && (owns[name].phone || !Parts.onPhone()) ? owns[name](base) : null) };
   }
   function button([id, words, { hook } = {}], open) {
     const key = h('button', { type: 'button', dataset: { page: id, ...(hook ? { hook } : {}) } }, h('span'));
@@ -99,6 +99,8 @@
     Object.assign(seen, { view, counts });
     soon();
   }
+  /** A word whose pages are more than the views under it. phone: they stand in the drawer of a phone too. */
+  const own = (name, pages, { phone = false } = {}) => (owns[name] = Object.assign(pages, { phone }));
   /** On a phone a page's job, done step by step with its keys at the foot, has the drawer shut while it lasts: Back is the way out of it. */
   const during = (view, on) => (steps[view] = on);
   /** On a phone it stands in the bar at the foot, everywhere else in the bar over the page. */
@@ -116,5 +118,5 @@
   }
   // heard before any page hears it: a page that is drawn to fit its room, as the Map is, finds the bar at its new height and is drawn once
   App.on('view', room);
-  root.LRFDrawer = { init, own: (name, pages) => (owns[name] = pages), draw: soon, place, count, during, onPress: act => el.addEventListener('click', e => e.target.closest('button') && act()) };
+  root.LRFDrawer = { init, own, draw: soon, place, count, during, onPress: act => el.addEventListener('click', e => e.target.closest('button') && act()) };
 })(window);

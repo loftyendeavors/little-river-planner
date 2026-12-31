@@ -236,9 +236,9 @@ def run(browser, open_pages, close_page):
     for word in ("map", "today", "plan", "nursery", "houses", "field", "harvest", "crops"):
         page.click(f'[data-word-btn="{word}"]'); page.wait_for_timeout(200)
         b = bar(page); says[word] = [js("return S.view;"), b["beside"], js("return [...document.querySelectorAll('.np-words [data-here]')].filter(vis).length;")]
-    check("6. the Map and each of the seven words opens its page with its pages in the drawer under it, one word marked; the Map, one page, has none",
+    check("6. the Map and each of the seven words opens its page with its pages in the drawer under it, one word marked; a word with one page has none",
           bar(page)["words"] == ["Map", "Today", "Plan", "Nursery", "Houses", "Field", "Harvest", "Crops"]
-          and says == {"map": ["map", [], 1], "today": ["sow", ["The day", "Done", "Rest of the farm", "Whole week"], 1], "plan": ["timeline", ["Timeline", "Successions"], 1], "nursery": ["trays", ["This week", "Benches", "Live trays", "Supplies"], 1], "houses": ["climate", ["Climate", "Water", "Equipment", "Pests"], 1], "field": ["water", ["Fields", "Water", "Equipment"], 1], "harvest": ["pick", ["Forecast", "Harvest sheet"], 1], "crops": ["assume", ["Every crop", "Crop figures", "Seed library"], 1]}, says)
+          and says == {"map": ["map", [], 1], "today": ["sow", ["The day", "Done", "Rest of the farm", "Whole week"], 1], "plan": ["timeline", ["Timeline", "Successions", "Forecast"], 1], "nursery": ["trays", ["This week", "Benches", "Live trays", "Supplies", "Seeds"], 1], "houses": ["climate", ["Climate", "Water", "Equipment", "Pests"], 1], "field": ["water", ["Fields", "Water", "Equipment"], 1], "harvest": ["pick", [], 1], "crops": ["assume", ["Every crop", "Crop figures"], 1]}, says)
     js("for (const v of ['fields', 'water', 'equipment', 'climate', 'pests']) document.querySelector(`[data-view-btn=\"${v}\"]`).hidden = true; return 1;"); page.wait_for_timeout(100)
     shut = bar(page)
     gap = js("const k = [...document.querySelectorAll('[data-word-btn]')].filter(vis).map(w => w.getBoundingClientRect()); return k.slice(1).map((r, i) => Math.round(r.left - k[i].right));")

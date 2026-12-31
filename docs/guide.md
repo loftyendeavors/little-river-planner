@@ -45,7 +45,7 @@ The **Map** stands first in the bar over every page, one press away on a compute
 | **Kitchens** | What each kitchen asks for this season, its share and its link |
 | **Orders** | Restaurant requests: review, pick, pack and send |
 | **Crops** | Every number a crop rests on, under **Figures** |
-| **Seed** | Varieties, seed stock and orders |
+| **Seeds** | Varieties, seed stock and orders |
 
 - **The farm's name**, at the left, opens the farm's page:
   - **Your farm:** its name, where it is, its year and [the season's dates](#the-seasons-dates). **Where it is** finds a town, or a street address when **Devices and sync** is on, or asks this device. Move the photo until your farm is under the pin, then press **This is my farm**. The place is kept with your plan, and the heights of your land are read for the Map. **Behind the Map** chooses what you see there.
