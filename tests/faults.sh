@@ -94,6 +94,8 @@ pests
 forecastlog
 lookback
 soldlast
+insectheat
+pestlooks
 nextyear
 asklog
 crewtake
@@ -241,6 +243,8 @@ script() {
     forecastlog) SCRIPT=$T/mutate_forecast_log.py; ARGS="$APP $F $T $PLAN" ;;   # what the Forecast said each week: its rules, shape, notes and join (node); when it is written and what keeps it (page)
     soldlast) SCRIPT=$T/mutate_soldlast.py; ARGS="$APP $F $T $PLAN" ;;   # #347: last year's sales beside the plan, and a file of invoices read twice (node)
     lookback) SCRIPT=$T/mutate_lookback.py; ARGS="$APP $F $T $PLAN" ;;   # #1701: which weeks are judged, how far ahead a crop is promised, when it is the yield (node)
+    pestlooks) SCRIPT=$T/mutate_pestlooks.py; ARGS="$APP $F $T $PLAN" ;;   # #1307: which sign, where, how often, what answers it, and what is left alone (node)
+    insectheat) SCRIPT=$T/mutate_insectheat.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # #1307: the season's heat, what is read, forecast and usual, and whose crops (node)
     nextyear) SCRIPT=$T/mutate_nextyear.py; ARGS="$APP $F $T $PLAN" ;;   # #1762: which beds did not sell, how many more were asked for and when a crop can be settled (node)
     asklog) SCRIPT=$T/mutate_ask_log.py; ARGS="$APP $F $T $PLAN" ;;   # #1761: what kitchens asked for each week: its rules, shape, notes and join (node); when it is written and what keeps it (page)
     crewtake) SCRIPT=$T/mutate_crewtake.py; ARGS="$APP $F $T $PLAN" ;;   # #482: what the crew recorded, taken into the plan: once each, by the owner's own rules, with who and when (node)

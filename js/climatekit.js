@@ -822,6 +822,7 @@
     wxInsideModel,
     wxIsNight,
     wxNear,
+    wxRows,
     wxSource,
     wxSunTimes,
     wxWind

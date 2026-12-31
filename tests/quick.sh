@@ -188,6 +188,8 @@ node $T/pest_record_test.cjs $APP $PLAN | named "pest record"   # #1551: looks, 
 node $T/forecast_log_test.cjs $APP $PLAN | named "forecast log"   # what the Forecast said each week: made once, never changed, shaped, noted, joined from two devices and carried with a whole plan
 node $T/soldlast_test.cjs $APP $PLAN | named "last year's sales"   # #347: last year's sales beside this year's plan, crop by crop, and a file of a year's invoices read into the plan: twice is once
 node $T/lookback_test.cjs $APP $PLAN | named "look back at the forecast"   # #1701: which weeks are judged, how far ahead a crop can be promised, and when it is the yield that is wrong
+node $T/pestlooks_test.cjs $APP $PLAN | named "what to look for today"   # #1307: the signs a day asks for by what stands where, what was written down and which insect flies; a season of them on the plan (js/pestlooks.js)
+node $T/insectheat_test.cjs $APP $PLAN $REPO | named "insects by heat"   # #1307: the day five field insects are due by the season's heat, the forecast and past seasons at Hyannis, and the plantings they feed on (js/insectheat.js)
 node $T/nextyear_test.cjs $APP $PLAN | named "next year's beds"   # #1762: which beds did not sell, how many more kitchens asked for, when a crop can be settled, and the answers kept
 node $T/ask_log_test.cjs $APP $PLAN | named "ask log"   # #1761: what kitchens asked for each week beside what there was to sell: followed until the week is over, shaped, noted, joined from two devices and carried with a whole plan
 node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm walk's readings, the week they feed, the grower's tasks and the run-off check: kept, shaped, noted and joined from two phones
