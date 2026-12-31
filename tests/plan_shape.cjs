@@ -1479,6 +1479,7 @@
     'plantings[].raisedOutside': 'bool',        // Joined by field. False starts under cover, absence follows the crop.
     'plantings[].tapeLines': 'number together',  // H0: lines of drip tape, 1 to 4 (5 or 6 in an older plan, kept until the grower says), this planting's own; a bed's count on a day is resolved from its plantings then
     'plantings[].tapeLinesAt': 'text together',  // H0: when tapeLines was set: the latest set stands in a bed; one value with tapeLines
+    'plantings[].raisedN': 'number',   // pounds of nitrogen an acre the grower raised this planting's target to (js/croptargets.js)
     'plantings[].tapeAt': 'list together',       // #1122: inches from the middle of the bed's top for each drip line, in order; one value with tapeLines and tapeLinesAt
     'plantings[].tapeAt[]': 'number',
     'plantings[].tasks': 'object',

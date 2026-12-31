@@ -72,7 +72,7 @@
       return p;
     }
     const next = { ...source, bedId, date: iso };
-    if (payload.copy) { next.id = newId(); delete next.done; delete next.workflow; delete next.flagReviews; delete next.planningSource; delete next.plantedIn; delete next.standId; delete next.tasks; delete next.failed; delete next.run; delete next.startedFrom; delete next.tapeLines; delete next.tapeLinesAt; delete next.tapeAt; }   // a copy is a later succession: it follows its crop (N2), and is in no run (E4)
+    if (payload.copy) { next.id = newId(); delete next.done; delete next.workflow; delete next.flagReviews; delete next.planningSource; delete next.plantedIn; delete next.standId; delete next.tasks; delete next.failed; delete next.run; delete next.startedFrom; delete next.tapeLines; delete next.tapeLinesAt; delete next.tapeAt; delete next.raisedN; }   // a copy is a later succession: it follows its crop (N2), and is in no run (E4)
     // Nor does it share a tower or crates with what its source shares them with: it has the whole tower, and every square of its crates.
     if (payload.copy) { delete next.ports; if (next.net) next.net = { v: next.net.v, ...(next.net.per ? { per: next.net.per } : {}) }; }
     if (bedId !== source.bedId) {
