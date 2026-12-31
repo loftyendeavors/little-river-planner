@@ -60,7 +60,7 @@ has to read a color.
 **A window over the page** (`LRFParts.sheet`) is 560 wide, or the phone's width less 16 at each side. Its name stands over one gray line, and the cross at the right is its one way out, with Escape: no Done beside it. Both stay in sight while a long list scrolls. A key in it does something to the plan or the device. The window that asks a question before a change keeps Cancel and its main key.
 
 **The bar.** One line, 56 high, the same over every page. First the Map, with its sign and in green letters: the place to come back to from every job. Then seven words:
-Today, Plan, Nursery, Houses, Field, Harvest, Crops. The word you are on is solid green. Houses opens on Climate, with Water and Equipment beside it; Field opens on Fields, with the same two beside it. Water and Equipment are one page
+Today, Plan, Nursery, Houses, Field, Harvest, Crops. The word you are on is solid green. Houses opens on Climate, with Water and Equipment beside it; Field opens on Water, with Fields before it and Equipment after. Water and Equipment are one page
 each for the whole farm, so they stand under both words, and on Water the zones of the word pressed come first. A farm with no house has no Houses. **The drawer** (`js/drawer.js`): the pages of the open word stand in one row that opens under it, 40 high, from the
 word's left edge, or as far right as they fit. The bar and its drawer are one white shape. The page on screen is a pale green pill under the solid green of its word, and it slides from page to page.
 The drawer stays open while its word is open: a page is one press away and is never looked for elsewhere, in the bar or beside a title. Only the Map, one page, has none. Today's day, rest of the farm
@@ -95,6 +95,7 @@ swipe, a hold or a drag. A slide to send only for the large climate and water ch
 field. Where many things are compared at once, rows, bars and cells stay: the Timeline, the Forecast's crops, open beds, trays.
 A crop's weeks in the Forecast are one bar: its color runs from the middle of one week to the middle of the next, deepest in the crop's own fullest week, and a figure stands once, in the middle of the weeks it holds for. A pointed week says its own. Where the color says what kind of week it is (picked, under, still to come), it changes at the week's edge.
 
+- **Amounts that belong to one week each, set against another amount, are bars** (Look Back, `js/lookbackpage.js`): nothing lies between two pickings, so no slope is drawn there. The white bar is what was forecast and it fills with what came; the months stand a little apart, and the season's sums are the key. Its greens are the hills'. A week that is not known stands pale, never as nothing.
 - **The title is the answer** ("House B reached 106°"), and the chart is read without a guess: a scale with its unit at the left, every figure straight under its hour, week or
   month, what it adds up to at the right. An edge goes through every reading. A reading that is missing leaves the ground open.
 - **The hills are one green**, pale at the back and dark in front; here the shade says which is nearer, not how much. A kind of crop keeps its own color: vegetables green,
@@ -111,8 +112,8 @@ A crop's weeks in the Forecast are one bar: its color runs from the middle of on
 What is pressed is at least 48 by 48; keys side by side at 56 for the last step.
 
 - **The top**, in this order: the page's name at 20 at the left over one gray line, the page's own keys, Scout last (`phoneHead`; a back key of 48 before the name on a page
-  opened from another). The day can be the name, and is then pressed to pick another; on the Map it is at 30, with "Map" under it (at 20 under 360 wide). Under it, where the place holds more than one page, the choice between them
-  (`phoneSides`: Climate and Water, Forecast and Orders), then the page's own tabs, words with a line (`phoneTabs`). Nothing else stands over a page. Undo and Redo are under More.
+  opened from another). The day can be the name, and is then pressed to pick another; on the Map it is at 30, with "Map" under it (at 20 under 360 wide). Under it the page's
+  own tabs, words with a line (`phoneTabs`); the other pages of its place are in the drawer. Nothing else stands over a page. Undo and Redo are under More.
 - **Trays and houses are known by a picture**: a job to sow and a crop in the Nursery carry the tray in the shares of its varieties (`trayPic`); a house its own shape and the color of its
   crop (`houseOf`).
 - **The bar stands at the foot**, 64 high, the same under every page: Today, Map, Houses, Field, Harvest, More; a sign over a word, the place you are in on pale green. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
@@ -331,7 +332,9 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **A row ends on one line:** the ring, the crop, the job and its place, how much, then what the grower has to know before starting (seed short, days late, sheet and rows).
 - **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
 - **A planting's bed is a control** (`js/bedrow.js`, `.np-bedrow`) on a planting-out job and on the planting's card: its plants in their rows (`js/bedplants.js`), a white grip where they end, bare ground after it. The figure over it can be typed; minus and plus come once it was touched. Under it stands one line, what the plants should give and from when. Where a number is given another way, as to Scout, the same bed is shown with no grip.
-- **A job done in several presses** is a line for each, with its place and its own Undo.
+- **What got done** (`js/todaydone.js`, `css/page-done.css`) is Today's page Done and the page of any day gone by: a photo a record in groups by kind, the amount on a white label at the photo's foot, name and place under it. The label is dark green once an amount
+  was just saved. A record opens in the side column on a computer and from the foot of a phone, with one large figure to type where the amount can be corrected. It keeps nothing of its own: it reads the harvest entries, the waterings and the jobs.
+- **A job done in several presses** is a photo for each, with its place, and each is taken back by itself.
 - **Coming up** says under a week's jobs how many of its sowings have no seed, in small orange red words.
 - **Sowings over two weeks late stand on one line under the days** (`.np-missed`): how many, since when, up to five of their crops, "Drop or Move". It opens a window of rows; the answer to a press there, with its Undo, stands at the window's own foot.
 - **A short day goes on** to the next jobs, which have no ring because they are not due. More than four late jobs stand behind their total while the day has work of its own.

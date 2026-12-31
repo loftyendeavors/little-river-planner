@@ -359,6 +359,13 @@
   .np-farm-large[data-lead] { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 }
 @media (min-width: 2400px) and (max-width: 3199px) { .np-day-large .np-sums .np-stack { display: none; } }   /* the jobs' column is too narrow for the photos and the words */
+/* the longest date, four pages and every key share one row on a laptop: they stand closer, and wrap before they run off the side */
+@media (min-width: 1400px) and (max-width: 1559px) {
+  .np-today > .np-head { flex-wrap: wrap; }
+  .np-today > .np-head h1 { margin-right: 0; }
+  .np-today > .np-head nav { gap: var(--np-space-16); }
+  .np-today > .np-head .np-key { padding: 0 var(--np-space-12); }
+}
 /* below 1400 the third column has left, whole: its cards are on Rest of the farm */
 @media (max-width: 1399px) {
   .np-today:not([data-phone]) > .np-head { flex-wrap: wrap; }

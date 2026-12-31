@@ -42,6 +42,7 @@ with sync_playwright() as p:
         page.wait_for_function("window.LRFApp && LRFApp.state.ready && LRFApp.state.view === 'sow'")
         page.evaluate("Promise.race([LRFPanels.settled(), new Promise(r => setTimeout(r, 5000))])")
         def frame():
+            page.wait_for_function("() => document.getElementById('phoneBar').getAnimations({ subtree: true }).every(a => a.playState === 'finished')")   # the drawer has come up: until then its keys are drawn smaller
             page.wait_for_timeout(150)
             return page.evaluate(FRAME)
         def press(place):
@@ -59,14 +60,14 @@ with sync_playwright() as p:
         page.click('#pageDrawer [data-page="water"]'); seen["water"] = frame()
         seen["field"] = press("field"); page.click('#pageDrawer [data-page="equipment"] >> visible=true'); seen["equipment"] = frame()
         seen["harvest"] = press("harvest"); page.click('#pageDrawer [data-page="orders"]'); seen["orders"] = frame(); seen["more"] = press("more")
-        check(at + "each place opens its page in one press, Houses has Climate, Water, Equipment and Pests beside each other and Field has Fields before the same two, and Harvest opens on the Forecast with the harvest sheet and Orders beside it while nothing is to be picked or packed today",
-              [seen[k]["view"] for k in ("map", "houses", "water", "field", "equipment", "harvest", "orders")] == ["map", "climate", "water", "fields", "equipment", "harvest", "orders"] and [seen[k]["on"] for k in ("map", "houses", "water", "field", "equipment", "harvest", "orders", "more")] == [["Map"], ["Houses"], ["Houses"], ["Field"], ["Field"], ["Harvest"], ["Harvest"], ["More"]]
+        check(at + "each place opens its page in one press, Houses has Climate, Water, Equipment and Pests beside each other and Field opens on Water with Fields before it, and Harvest opens on the Forecast with the harvest sheet and Orders beside it while nothing is to be picked or packed today",
+              [seen[k]["view"] for k in ("map", "houses", "water", "field", "equipment", "harvest", "orders")] == ["map", "climate", "water", "water", "equipment", "harvest", "orders"] and [seen[k]["on"] for k in ("map", "houses", "water", "field", "equipment", "harvest", "orders", "more")] == [["Map"], ["Houses"], ["Houses"], ["Field"], ["Field"], ["Harvest"], ["Harvest"], ["More"]]
               and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water", "Equipment", "Pests"] and seen["field"]["pages"] == seen["equipment"]["pages"] == ["Fields", "Water", "Equipment"] and seen["harvest"]["pages"] == seen["orders"]["pages"] == ["Forecast", "Pick", "Orders"] and seen["today"]["pages"] == [] and seen["more"]["more"], seen)
         back = press("harvest")   # from More: the page that was left
         check(at + "from More the page before it is one press away, as it was", back["view"] == "orders" and not back["more"] and back["on"] == ["Harvest"], back)
         check(at + "what is pressed is at least 48 by 48, and nothing runs off the side", all(not s["small"] and not s["off"] and not s["side"] for s in seen.values()), {k: [s["small"], s["off"], s["side"]] for k, s in seen.items()})
         tops = {}
-        for name, way in (("Today", '#phoneBar [data-place="today"]'), ("Map", '#phoneBar [data-place="map"]'), ("Climate", '#phoneBar [data-place="houses"]'), ("Fields", '#phoneBar [data-place="field"]'), ("Water", '#pageDrawer [data-page="water"] >> visible=true'), ("Forecast", '#phoneBar [data-place="harvest"]'), ("More", '#phoneBar [data-place="more"]'), ("Nursery", '[data-hook="more-nursery"]')):
+        for name, way in (("Today", '#phoneBar [data-place="today"]'), ("Map", '#phoneBar [data-place="map"]'), ("Climate", '#phoneBar [data-place="houses"]'), ("Water", '#phoneBar [data-place="field"]'), ("Fields", '#pageDrawer [data-page="fields"] >> visible=true'), ("Forecast", '#phoneBar [data-place="harvest"]'), ("More", '#phoneBar [data-place="more"]'), ("Nursery", '[data-hook="more-nursery"]')):
             page.click(way); page.wait_for_timeout(300)
             tops[name] = page.evaluate(TOP)
         def leads(name, says):   # Today and the Map lead with their day, and the Map's name stands under it: out of season its day is months from today

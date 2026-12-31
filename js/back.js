@@ -48,7 +48,9 @@
   inside.towers = { over: () => root.LRFTowersPage.inTower(), shut: () => root.LRFTowersPage.toList() };   // on a phone a tower stands over their list, and the next one takes its place
   inside.sowings = { over: () => root.LRFSowingsPage.inCrop(), shut: () => root.LRFSowingsPage.toList() };   // on a phone a crop lies over the list
   const Outdoors = root.LRFOutdoors;   // it lies over Today or Harvest, the page it was opened from
-  inside.sow = { over: () => Outdoors.on() || (Parts.onPhone() && !!(Sow.where().open || Sow.where().pop)), shut: () => (Outdoors.on() ? Outdoors.close() : escape()) };
+  const onCard = () => !!(Sow.where().open || Sow.where().pop);
+  inside.sow = { at: () => (Sow.where().done ? 'done' : ''), go: () => Sow.desk.toRecord(App.today(), ''), over: () => Outdoors.on() || (Parts.onPhone() && onCard()),
+    shut: () => (Outdoors.on() ? Outdoors.close() : onCard() ? escape() : Sow.show(App.today())) };
   inside.pick = { over: Outdoors.on, shut: Outdoors.close };
 
   function placeNow() {

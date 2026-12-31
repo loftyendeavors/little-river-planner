@@ -140,6 +140,7 @@ Before a new date is applied, the window says which harvests and yields would ch
 - **A tick records the job.** It dates the planting and takes the seed used off your stock. Undo takes it back.
 - **A late job** asks which day it was done and shows what that moves. A crop sown a week late goes out a week later. Work done early moves nothing.
 - **Putting a job off** moves the planting and what follows it. Potting up and moving out only change their own day.
+- **What got done.** Press **Done** beside the day's name, or the line under the day's jobs on a phone, to see the day in photos: what was picked, watered, sown and planted out, each with its amount. Press a photo to correct an amount you typed or to take the record back. Press an earlier day along the top to see what was done then, and to add a harvest or a watering you forgot. A watering the clock reported is corrected in Water.
 - **Stopping part-way on a tray.** On the **Nursery**, press the last row you sowed. That much seed comes off your stock, and the rest of the variety stays on the list. Press the last row again later to finish it, or **Undo** to take the last part back.
 - **Skipping a sowing** means it was not sown. Its seed, trays, bench room and later jobs go too. Its bed and its harvest stay in the plan.
 - Work can't be recorded on a day that hasn't come yet.
@@ -187,6 +188,7 @@ A planting's harvest is what it is counted by (plants, feet of bed or trays), ti
 - **Weeks to fill** lists crops with a break in their harvest, and says when to sow for them.
 - **Asked** sets what restaurants have asked for beside what is left to sell, week by week, and says where you fall short.
 - **Picked** sets what was picked beside what the plan expected, and says what to do about a crop that is well off.
+- **Look Back** says how far ahead you can promise a crop. A bar for each week shows what was forecast one to seven weeks before, and how much of it you picked. Press 7 to 1 to see the forecast grow truer. It needs three weeks of picking written down, and until then it says from which day it can tell.
 - **Send a list** makes an availability list to copy, print or download. Quantities are rounded down, never up, and prices appear only if you ask for them.
 - No summer slowdown is taken off a crop's yield. What is planted to be picked in July counts in July.
 

@@ -44,8 +44,8 @@ def tools(page):
         if not let_go: page.evaluate("i => document.querySelectorAll('.np-bedrow-bed')[i].dispatchEvent(new PointerEvent('pointercancel'))", at)
         page.mouse.up(); page.wait_for_timeout(150)
     def unfold():
-        fold = hook("tasks-done-fold").first
-        if fold.count() and fold.get_attribute("aria-expanded") != "true": press("tasks-done-fold")
+        """The day's photos of what is done."""
+        press("tasks-done-open")
     return js, hook, press, line, today, unfold, slide
 
 def catch_up(js):
@@ -79,7 +79,7 @@ def counts(page):
     press("tasks-card-done"); page.wait_for_timeout(700)
     check("40 on the bed is 40 recorded, and the forecast goes by them", js("return [went('p0001'), heads('p0001')];") == [40, 36] and was == 54, [was, js("return [went('p0001'), heads('p0001')];")])
     unfold()
-    check("the finished job says how many went in", "40 of 60" in page.locator(line(key)).inner_text(), page.locator(line(key)).inner_text())
+    check("the finished job says how many went in", "40 of 60" in page.locator(f'[data-rec^="job|{key}|"]').inner_text(), page.locator(f'[data-rec^="job|{key}|"]').inner_text())
     js("A.undo();")
     check("one Undo gives the plan back as it was", js("return JSON.stringify(S.plan.plantings);") == before)
     # a second thing sold from the bed takes its share, here as in the Forecast: 36 heads less three tenths
@@ -183,26 +183,31 @@ def presses(page):
     js("A.recordWork(V.tasks().find(t => t.key === arg).items(), { date: now, follow: true });", key)
     done, plan = state(), js("return JSON.stringify([S.plan.plantings, A.inventoryNow()]);")
     check("both sowings are recorded, 49 seeds each", done[0] == [True, True] and start[1] - done[1] == 98, [start, done])
-    undo = page.locator(f'{line(key)} [data-hook="tasks-undo"]')
+    undo = page.locator(f'[data-rec^="job|{key}|"]')   # each press has its own photo, and the photo's record takes it back
+    def opened(at):
+        undo.nth(at).click(); page.wait_for_timeout(350)
+        return page.locator('[data-hook="done-record"]').inner_text()
+    def back(at): opened(at); press("done-back")
     def lines(): today(); unfold(); return undo.count()
-    check("a job recorded by two presses is two lines, each with its place", lines() == 2 and len({undo.nth(i).get_attribute("aria-label") for i in (0, 1)}) == 2, undo.count())
+    check("a job recorded by two presses is two photos, each with its place", lines() == 2 and len({undo.nth(i).get_attribute("aria-label") for i in (0, 1)}) == 2, undo.count())
     page.screenshot(path=str(shots / f"undo-{WIDTH}.png"))
-    js("P('p0155').workflow.history.at(-1).who = 'Ana';"); lines()
-    says = [page.locator(line(key)).nth(i).inner_text() for i in (0, 1)]
-    check("where a helper made one of them, her name is on that line alone, beside its place", ["Ana" in x for x in says] == [False, True] and "A 2" in says[1] and "A 1" in says[0], says)
+    js("P('p0155').workflow.history.at(-1).who = 'Ana';")
+    says = []
+    for i in (0, 1): lines(); says.append(opened(i))   # on a phone an open record lies over the other photo
+    check("where a helper made one of them, her name is on that record alone, beside its place", ["Ana" in x for x in says] == [False, True] and "A 2" in says[1] and "A 1" in says[0], says)
     js("delete P('p0155').workflow.history.at(-1).who;")
     for at, left in ((1, [True, False]), (0, [False, True])):
-        lines(); undo.nth(at).click(); page.wait_for_timeout(350)
+        lines(); back(at)
         got = state()
-        check(f"line {at + 1} alone goes back with its own seed, and the other stands", got[0] == left and got[1] == done[1] + 49, got)
+        check(f"photo {at + 1} alone goes back with its own seed, and the other stands", got[0] == left and got[1] == done[1] + 49, got)
         js("A.undo();")
         check("one Undo restores the plan and the seed exactly", js("return JSON.stringify([S.plan.plantings, A.inventoryNow()]);") == plan)
     js("V.desk.takeBack([arg]);", key)
     check("taken back with no line named, the last press goes and the first stands", state()[0] == [True, False], state())
     js("while (S.undo.length) A.undo();")
     js("A.recordWork(jobOf('p0148', true).items(), { date: now, follow: true });")
-    check("sown in one press, it is one line", lines() == 1, undo.count())
-    undo.click(); page.wait_for_timeout(350)
+    check("sown in one press, it is one photo", lines() == 1, undo.count())
+    back(0)
     check("and one press takes both back", state() == start, state())
 
 with sync_playwright() as pw:

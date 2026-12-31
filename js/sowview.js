@@ -1999,7 +1999,8 @@
   /** One day on screen, or a whole week (day null). What the lists hold comes in with a small rise when it changes. */
   function show(dayIso, week) {
     swapped = ui.day !== dayIso || ui.week !== week;
-    ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null; ui.work = null; ui.farm = false;
+    ui.day = dayIso; ui.week = week; ui.open = null; ui.said = null; ui.work = null; ui.farm = ui.done = false;
+    root.LRFTodayDone.leave();
     ui.adjust = null;
     if (onNursery()) root.LRFTraysView.dated(ui.day || dayIn(ui.week));
     render();
@@ -2039,7 +2040,7 @@
   /** A line's place on the map; `key` is its job. */
   function showOnMap(m, key) {
     const t = byKey(key), host = listHost(), list = $('tkRows');
-    away = t && { key, words: `Back to ${day(d(t.due))} · ${t.title}`, plan: planIs(), view: App.state.view, date: App.state.date, day: ui.day, week: ui.week, work: ui.work, open: ui.open === key,
+    away = t && { key, words: `Back to ${day(d(t.due))} · ${t.title}`, plan: planIs(), view: App.state.view, date: App.state.date, day: ui.day, week: ui.week, work: ui.work, open: ui.open === key, record: root.LRFTodayDone.on(),
       rows: rowsShown(host).map(r => r.dataset.line), top: host.parentElement.scrollTop, listTop: list ? list.scrollTop : 0 };
     App.setView('map');
     App.setDate(m.r.field);
@@ -2047,6 +2048,12 @@
   }
   /** What the Map's card offers: { words, go }, or null where it was not opened from a job of this plan. */
   const wayBack = () => (away && away.plan === planIs() ? { words: away.words, go: comeBack } : null);
+  /** A day's record again, with the photo that was open: the grower comes back to it from the Map or from Water. */
+  function toRecord(k, id) {
+    viewDay(k);
+    ui.done = k === App.today();
+    root.LRFTodayDone.open(id);
+  }
   /** The page as it stood. A job done, moved or taken away meanwhile is not opened: the keyboard goes to the open job nearest to where it stood. */
   function comeBack() {
     const to = away;
@@ -2059,6 +2066,7 @@
       arrive = null;
       return;
     }
+    if (to.record) { toRecord(to.day, to.record); return; }
     ui.work = to.work;
     const at = to.rows.indexOf(to.key), key = [...to.rows.slice(at), ...to.rows.slice(0, Math.max(0, at)).reverse()].find(k => isOpen(byKey(k) || {}) && rowOf(k));
     openJob(key === to.key && to.open ? key : null);
@@ -2216,7 +2224,7 @@
     beds: t => countable(t).map(m => ({ id: m.p.id, place: memberPlace(m), crop: m.r.c, variety: App.state.engine.variety(m.p.varietyId), planned: Math.round(m.r.plants), rows: m.r.tw ? 2 : Math.max(1, m.r.rows || 1) })), wentRead, wentIn, pressesOf,
     markAll: keys => markAll(keys), showEarlier: () => { ui.shown.earlier = true; render(); },
     offWait, offCheck, offInstead, offSave, review, shutJob: () => { ui.open = null; ui.adjust = null; },
-    calendar: id => openPop('go', null, id), show: (dayIso, week) => show(dayIso, week), openStock, amountText, handling: t => (t.sow ? [howText(t.line), howNote(t.line)] : jobHow(t.line)), carried: t => carried(t.line),
+    toRecord, calendar: id => openPop('go', null, id), show: (dayIso, week) => show(dayIso, week), openStock, amountText, handling: t => (t.sow ? [howText(t.line), howNote(t.line)] : jobHow(t.line)), carried: t => carried(t.line),
     /** The plantings a job is for, by place, for the way to the Map. */
     places: key => { const t = byKey(key); return t ? mapTargetsOf(t).map(m => ({ id: m.p.id, name: memberPlace(m) })) : []; },
     toMap: (key, id) => { const t = byKey(key), all = t ? mapTargetsOf(t) : [], m = all.find(x => x.p.id === id) || all[0]; if (m) showOnMap(m, key); },
@@ -2232,7 +2240,7 @@
    */
   function houseJobs(now, k = ui.day) {
     const here = k ? k === now : live(), from = k || ui.week, end = k || plus(ui.week, 6), K = root.LRFWalkLog, book = farmBook(), eng = App.state.engine, shows = App.shows();
-    if (!here && !(k ? k > now : later())) return [];
+    if (!here && !k && !later()) return [];
     const leaks = new Set(K.walks(book).flatMap(w => Object.keys(w.leaks || {})));
     const one = t => {
       const season = t.id.startsWith('season-'), walked = t.from ? t.from.walk.slice(t.from.walk.lastIndexOf('|') + 1) : null;
@@ -2242,7 +2250,7 @@
       if (season ? !shows.greenhouses : !(bed ? shows.bed(bed) : shows.garden(garden))) return null;
       return { ...t, rec: kept.rec || null, who: kept.rec ? kept.who : '', tick: kept.tick || null, due, late: !t.done && due && due < now ? diff(now, due) : 0, kind: season ? 'season' : leaks.has(t.id) ? 'leak' : 'house', place: bed ? App.bedLabel(bed) : garden ? garden.name : season ? 'Greenhouse' : '' };
     };
-    const shown = t => (t.done ? here && t.done === now : here ? !t.due || (t.from ? true : t.due <= end) : t.due && !t.from && t.due <= end && t.due >= from);
+    const shown = t => (t.done ? (k ? t.done === k : here && t.done === now) : k && k < now ? false : here ? !t.due || (t.from ? true : t.due <= end) : t.due && !t.from && t.due <= end && t.due >= from);
     return K.tasks(book).map(one).filter(t => t && shown(t)).sort((p, q) => (p.due || '9').localeCompare(q.due || '9') || p.id.localeCompare(q.id)).concat(here && App.feature('water') ? lowerJobs(now) : [], here && App.feature('restaurants') && !App.crew ? tellJobs(now) : []);
   }
   /** The kitchens still to be told that a crop they were counting on failed, one line each, from the day it was written down. */
@@ -2322,7 +2330,7 @@
     });
     const late = s.open.filter(t => t.due < now), own = s.open.filter(t => t.due >= now), next = live() || later() ? every.filter(t => isOpen(t) && t.due > end && t.due > now) : [];
     if (k && ui.open && ![...late, ...own, ...next].some(t => t.key === ui.open)) { ui.open = null; ui.adjust = null; }
-    return { now, day: k, week: ui.week, farm: ui.farm && k === now, live: live(), later: later(), cells, late, missed: live() ? missed : [], own, next, done: s.done, earlier: s.earlier, house: houseJobs(now), jobs: every, stock,
+    return { now, day: k, week: ui.week, farm: ui.farm && k === now, record: !App.crew && !!k && (k < now || (k === now && ui.done)), live: live(), later: later(), cells, late, missed: live() ? missed : [], own, next, done: s.done, earlier: s.earlier, house: houseJobs(now), jobs: every, stock,
       unsown: k && k < now ? [...every, ...missed].filter(t => isOpen(t) && t.due === k && (ui.shown.earlier || !isEarlier(t, now))).length : 0, skipped: k === now && skippedToday(null, now),
       shorts: k ? [...new Map(GROUPS.flatMap(g => shortages(g[0], stock, now)).map(x => [x.item.stockKey + '|' + x.item.stockUnit, x])).values()] : [],
       open: ui.open, more: ui.more, work: ui.work, shown: ui.shown, said: ui.said, asked: ui.asked, framed, fresh: swapped };
@@ -2395,7 +2403,7 @@
     else if (act === 'open') {
       if (t && isOpen(t)) { openJob(ui.open === t.key ? null : t.key); }
     }
-    else if (act === 'shut') { root.LRFTodayPutOff.drop(); if (App.crew) root.LRFCrewToday.shut(); openJob(null); }
+    else if (act === 'shut') { root.LRFTodayPutOff.drop(); root.LRFTodayDone.shut(); if (App.crew) root.LRFCrewToday.shut(); openJob(null); }
     else if (act === 'done') { if (t && isOpen(t)) tick(t, rowOf(key)); }
     else if (act === 'card-more') { ui.more = ui.more === key ? null : key; if (t && t.sow) ui.adjust = null; render(); }
     else if (act === 'work') { ui.work = ui.work === el.dataset.work ? null : el.dataset.work; render(); const rows = $('tkRows'); if (rows) rows.scrollTop = 0; }
@@ -2426,7 +2434,7 @@
     else if (act === 'print') root.LRFPrint.open('week', { week: ui.week });
     else if (act === 'area') { try { finishArea(JSON.parse(el.dataset.jobs)); } catch (_) { /* a list that cannot be read is left alone */ } }
     else if (act === 'all') { try { markAll(JSON.parse(el.dataset.keys), el); } catch (_) { /* a list of keys that cannot be read is left alone */ } }
-    else if (act === 'upweek') { viewWeek(el.dataset.week); const top = host => host && host.parentElement && host.parentElement.scrollTo && host.parentElement.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); top($('swWrap')); }
+    else if (act === 'upweek') { viewWeek(el.dataset.week); toTop(calm() ? 'auto' : 'smooth'); }
     else if (act === 'more') openPop('more', null, el.id);
     else if (act === 'short-stock') openStock(el.dataset.variety ? { varietyId: el.dataset.variety } : el.dataset.query ? { query: el.dataset.query } : null);
     else if (act === 'short-swap') { if (el.dataset.variety && root.LRFSwap) root.LRFSwap.open(el.dataset.variety, render); }
@@ -2454,11 +2462,14 @@
     cardOf()?.scrollIntoView({ block: 'nearest' });
   }
   /** One day, or the whole week it is in; and back to a day of that week that has work. */
+  /** The page from its head again: what is drawn is another page, pressed from far down this one. */
+  const toTop = behavior => $('swWrap')?.parentElement?.scrollTo({ top: 0, behavior });
   function setMode(mode) {
     if (mode === 'week') { if (ui.day) show(null, ui.week); return; }
     const now = App.today();
     if (mode === 'farm') { show(now, T.monday(now)); ui.farm = true; render(); return; }   // what the farm asks for is true today only
-    if (ui.farm) { show(now, T.monday(now)); return; }
+    if (mode === 'done') { show(now, T.monday(now)); ui.done = true; render(); toTop('auto'); return; }
+    if (ui.farm || ui.done) { show(now, T.monday(now)); return; }
     if (ui.day) return;
     const on = x => (isOpen(x) ? x.due : x.on);
     if (ui.week === T.monday(now)) { viewDay(now); return; }
@@ -2530,6 +2541,7 @@
       else if (ui.adjust) { ui.adjust = null; render(); }
       else if (App.crew && root.LRFCrewToday.shut()) render();
       else if (ui.open) openJob(null);
+      else if (root.LRFTodayDone.shut()) return;
       else if (root.LRFTodayPutOff.on()) { root.LRFTodayPutOff.drop(); render(); }
       return;
     }
@@ -2637,7 +2649,7 @@
     if (view === 'sow' && lastView !== 'sow' && App.state.ready) {
       // today first; but from the Nursery's Week on another week, that week
       const now = App.today(), kept = lastView === 'trays' && root.LRFTraysView.tab() === 'week' && ui.week !== T.monday(now), to = arrive || (kept ? { day: ui.day, week: ui.week } : { day: now, week: T.monday(now) });
-      arrive = null; ui.week = to.week; ui.day = to.day; ui.open = null; ui.said = null; ui.work = null; ui.farm = false; swapped = false;
+      arrive = null; ui.week = to.week; ui.day = to.day; ui.open = null; ui.said = null; ui.work = null; ui.farm = ui.done = false; swapped = false; root.LRFTodayDone.leave();
     }
     if (view === 'trays' && lastView !== 'trays' && App.state.ready) {
       // it opens on the whole week: Tasks' own when it comes from there, the one it was sent to, or the week the planner's date is in
@@ -2723,6 +2735,6 @@
     for (const el of [$('tkRows'), $('swWrap').parentElement]) if (el) el.scrollTop = 0;
   }
   root.LRFSowView = { riverFlag: flagText, areaOf, point, wayBack, init, render, figures, jobs, seen, sowingEngine, tasks, setScope, open, place, samePlanYear, desk, fillFigures, handling, scope: () => ui.scope, closesSowings, laterSowing, laterAmount, laterRefused, takeSeedOn, yieldTotal, outDrop, outRecordedText, GROUPS: GROUPS.map(g => ({ id: g[0], name: g[1], sow: g[3], jobs: g[4] })),
-    show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open, pop: ui.pop ? ui.pop.mode : null }),
+    show: k => viewDay(k), showWeek: a => show(null, T.monday(a)), where: () => ({ day: ui.day, week: ui.week, tab: ui.tab, open: ui.open || root.LRFTodayDone.on() || null, done: ui.done, record: ui.done || (!!ui.day && ui.day < App.today()), pop: ui.pop ? ui.pop.mode : null }),
     standing: () => standing(App.today()), openTask, fitPhone, leavePhone, toPhone, openPage, harvestForm, openWater: () => openPage('water'), get dirty() { return dirty; } };
 })(window);
