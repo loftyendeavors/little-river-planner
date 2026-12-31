@@ -350,6 +350,49 @@ def waits(browser):
     ctx.close()
 
 
+def changed(browser):
+    """A farm whose name and dates are changed somewhere else, on the farm's page or another device, between two visits to the setup and during one."""
+    ctx, page = new_browser(browser, 1280)
+    opened(page)
+    dover(page, "DE", "Dover")
+    page.fill(hook("setup-farm"), "Two Dovers Farm")
+    page.click(hook("setup-yes"))
+    page.wait_for_selector("#gmKeep")
+    farm = lambda: page.click('.np-setup-bar li button:has-text("Farm")')
+    ready = lambda: page.wait_for_function("() => { const yes = document.querySelector('[data-hook=\"setup-yes\"]'); return yes && !yes.disabled; }")
+    said = "() => { const p = LRFApp.state.plan.settings; return [p.farm, LRFApp.planYear(), p.frostLast, p.frostFirst, p.place.name]; }"
+    page.evaluate("() => LRFApp.setFarmDates({ ...LRFApp.farmDates().dates, frostLast: '04-20' })")
+    was = page.evaluate(PLAN)
+    farm()
+    ready()
+    page.click('button[aria-label="A day later: Last spring frost"]')
+    page.click(hook("setup-yes"))
+    page.wait_for_selector("#gmKeep")
+    now = page.evaluate(PLAN)
+    check("a frost can be changed here after the farm's page changed one, and the field dates that no longer follow it stay", [was["last"], now["last"], now["cool"] == was["cool"]] == ["04-20", "04-21", True], [was, now])
+    farm()
+    ready()
+    page.evaluate("() => LRFApp.setFarmInfo({ farm: 'Cedar Hill Farm', year: 2028 })")
+    page.evaluate("() => LRFApp.setFarmDates({ ...LRFApp.farmDates().dates, frostFirst: '10-30' })")
+    ready()
+    boxes = page.evaluate("() => [document.querySelector('[data-hook=\"setup-farm\"]').value, document.querySelectorAll('.np-setup-day b')[1].textContent]")
+    page.click(hook("setup-yes"))
+    page.wait_for_selector("#gmKeep")
+    got = page.evaluate(said)
+    check("what another device changes while the page stands open is shown on it, and a yes keeps it", boxes == ["Cedar Hill Farm", "Oct 30"] and got == ["Cedar Hill Farm", 2028, "04-21", "10-30", "Dover, DE"], [boxes, got])
+    farm()
+    ready()
+    page.fill(hook("setup-farm"), "Alder Farm")
+    page.evaluate("() => { LRFApp.setFarmInfo({ farm: 'Birch Farm', year: 2027 }); LRFApp.setPlace({ lat: 43.1979, lon: -70.8737, name: 'Dover, NH' }); }")
+    page.wait_for_timeout(1200)
+    ready()
+    page.click(hook("setup-yes"))
+    page.wait_for_selector("#gmKeep")
+    got = page.evaluate(said)
+    check("and what the grower has typed here meanwhile stays, beside the other's year and place", got[:2] == ["Alder Farm", 2027] and got[4] == "Dover, NH", got)
+    ctx.close()
+
+
 def turned(browser):
     """The garden's page when the window goes from a computer's width to a phone's and back, and the ways to leave it."""
     ctx, page = new_browser(browser, 1280)
@@ -408,7 +451,7 @@ def not_asked(browser):
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    for part, args in [(walk, (w,)) for w in WIDTHS] + [(left, (w,)) for w in WIDTHS if w in (1707, 390)] + [(minds, (w,)) for w in WIDTHS if w in (1707, 390)] + [(waits, ()), (turned, ()), (not_asked, ())]:
+    for part, args in [(walk, (w,)) for w in WIDTHS] + [(left, (w,)) for w in WIDTHS if w in (1707, 390)] + [(minds, (w,)) for w in WIDTHS if w in (1707, 390)] + [(waits, ()), (changed, ()), (turned, ()), (not_asked, ())]:
         try:
             part(browser, *args)
         except Exception as e:

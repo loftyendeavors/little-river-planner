@@ -363,11 +363,33 @@
     mine.whose = place ? Frost.near(place).then(got => {
       for (const which of ['last', 'first']) if (got && got[which] === mine[which]) mine.own[which] = false;
     }, () => {}) : null;
+    mine.was = { farm: mine.farm, year: mine.year, last: mine.last, first: mine.first, place };
+  }
+  const near = (a, b) => (a && b ? miles(a, b) < 0.01 : !a && !b);
+  /** The plan changed while its farm stands on the page, by another device perhaps: what the grower has not touched here follows it. */
+  function catchUp() {
+    const had = told, { was } = had, place = root.LRFPlanShape.place(settings().place), now = [settings().farm || '', App.planYear(), settings().frostLast || '', settings().frostFirst || ''];
+    if (near(place, was.place) && ['farm', 'year', 'last', 'first'].every((k, i) => was[k] === now[i])) return;
+    reread();
+    if (had.farm !== was.farm) Object.assign(told, { farm: had.farm, named: had.named });
+    if (had.year !== was.year) told.year = had.year;
+    for (const which of ['last', 'first']) if (had[which] !== was[which]) {
+      told[which] = had[which];
+      told.own[which] = had.own[which];
+    }
+    if (near(had.place, was.place) && !near(place, was.place)) photo.go(place || { lat: 39.5, lon: -96 }, place ? FARM : 4);
+    else {
+      const { town, townAt, street, exact, station, moving } = had;
+      Object.assign(told, { place: had.place, town, townAt, street, exact, station, moving });
+      if (had.reading) rested(had.place, photo.zoom());                       // read again, for the answers as they are now
+    }
+    tell();
   }
   /** The farm's dates with other frosts. The three field dates worked from the old ones follow; one the grower has set stays. */
   function frosts({ frostLast, frostFirst, year }) {
     const was = FD.fromFrosts(Lib, settings().frostLast, settings().frostFirst, year), now = FD.fromFrosts(Lib, frostLast, frostFirst, year);
-    return Object.fromEntries(FD.KEYS.filter(k => was && was[k] === settings()[k]).map(k => [k, now[k]]).concat([['frostLast', frostLast], ['frostFirst', frostFirst]]));
+    const follow = FD.KEYS.filter(k => was && was[k] === settings()[k]).map(k => [k, now[k]]);
+    return { ...App.farmDates().dates, ...Object.fromEntries(follow), frostLast, frostFirst };
   }
   /** The yes: the plan starts, or takes what was changed. Then its garden. */
   async function yes() {
@@ -385,13 +407,13 @@
       if (check.farm !== settings().farm || check.year !== App.planYear()) ok = !!App.setFarmInfo(input);
       if (ok && (input.frostLast !== settings().frostLast || input.frostFirst !== settings().frostFirst)) ok = !!App.setFarmDates(frosts(input));
     }
+    if (ok && told.place) App.setPlace({ ...told.place, name: told.town });
     busy = false;
     if (!ok) {
       tell();
       return;
     }
     asking = false;
-    if (told.place) App.setPlace({ ...told.place, name: told.town });
     if (new_) base = App.state.undo.length;
     toGarden();
   }
@@ -553,6 +575,7 @@
     if (!el || busy) return;
     // a plan came from elsewhere, a copy or the cloud, while the farm was being asked for
     if (started() && (step === 'where' || (step === 'is' && asking))) shut();
+    else if (step === 'is') catchUp();
     else if (step === 'gardens' && !gardens().length) go('garden');
     else if (step === 'garden' || step === 'gardens') draw();
   });
