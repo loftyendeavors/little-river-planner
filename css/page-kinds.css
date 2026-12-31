@@ -1,0 +1,65 @@
+/* ── Which varieties of a crop are grown (js/kindspage.js; #1383) ── the crops at the left, and beside them the box for names and a card to a variety:
+   its photo, its name and the days to its first picking. On a phone the crops are left out: Back leads to them. */
+.np-kinds { display: flex; flex-direction: column; gap: var(--np-space-12); box-sizing: border-box; height: 100%; padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); }
+:is(.np-kinds, .np-crops)[hidden] { display: none; }
+.np-kinds :is(h1, h2, h3, p, ul) { margin: 0; }
+.np-ki-plan { margin-left: auto !important; color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face) !important; }
+.np-ki-two { flex: 1; display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: var(--np-space-12); min-height: 0; }
+.np-ki-photo { display: block; overflow: hidden; }
+.np-ki-photo .thumb { width: 100%; height: 100%; border-radius: 0; }
+.np-ki-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* ── the crops ── */
+.np-ki-mine { align-self: start; box-sizing: border-box; max-height: 100%; padding: var(--np-space-12); overflow: auto; scrollbar-width: thin; border-radius: var(--np-corner-18); background: var(--np-sheet); }
+.np-ki-crop { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: var(--np-space-12); width: 100%; min-height: 60px; padding: var(--np-space-8); border: 0; border-radius: var(--np-corner-12); background: none; color: var(--np-ink); font: inherit; text-align: left; cursor: pointer; }
+.np-ki-crop .np-ki-photo { width: 44px; height: 44px; border-radius: var(--np-corner-8); }
+.np-ki-crop > span:last-child { display: block; min-width: 0; }
+.np-ki-crop b { display: block; font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-ki-crop small { display: block; overflow: hidden; color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); text-overflow: ellipsis; white-space: nowrap; }
+.np-ki-crop[aria-current] { background: var(--np-g1); }
+@media (hover: hover) { .np-ki-crop:not([aria-current]):hover { background: var(--np-field); } }
+
+/* ── the varieties ── */
+.np-ki-kinds { min-width: 0; overflow: auto; scrollbar-width: thin; }
+.np-ki-top { display: flex; align-items: center; gap: var(--np-space-12); margin-bottom: var(--np-space-12); }
+.np-ki-top h2 { flex: 1; }
+.np-ki-names { flex: 0 1 882px; margin-left: auto; display: flex; align-items: center; gap: var(--np-space-4); box-sizing: border-box; height: var(--np-key); padding-right: var(--np-space-4); border-radius: var(--np-corner-12); background: var(--np-white); box-shadow: inset 0 0 0 1.5px var(--np-edge); }
+.np-ki-names:focus-within { box-shadow: inset 0 0 0 2px var(--np-g4); }
+.np .np-ki-names input, .np .np-ki-names input:focus { flex: 1; min-width: 0; height: 100%; padding: 0 var(--np-space-16); border: 0; outline: 0; box-shadow: none; background: none; color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); }
+.np-ki-names input::placeholder { color: var(--np-mut); opacity: 1; }
+.np-ki-names .np-key[hidden], .np-ki-said:empty { display: none; }
+.np-ki-said, .np-ki-none { padding: 0 var(--np-space-12) var(--np-space-12); color: var(--np-mut-land); font: 400 var(--np-type-15)/20px var(--np-face) !important; }
+.np-ki-kinds > h2 { padding: var(--np-space-16) var(--np-space-12) var(--np-space-12); }
+.np-ki-kinds h2 { margin: 0; padding-left: var(--np-space-12); font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-ki-kinds ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(372px, 1fr)); gap: var(--np-space-12); padding: 0; list-style: none; }
+.np-ki-one { position: relative; display: flex; align-items: flex-end; gap: var(--np-space-16); min-width: 0; overflow: hidden; border-radius: var(--np-corner-18); background: var(--np-sheet); }
+.np-ki-one > .np-ki-photo { flex: none; width: 48%; max-width: 208px; height: 216px; }
+.np-ki-one > div { flex: 1; min-width: 0; padding: 0 var(--np-space-12) var(--np-space-16) 0; }
+.np-ki-one h3 { margin-bottom: var(--np-space-8); font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; overflow-wrap: anywhere; }
+.np-ki-one p { color: var(--np-mut); font: 400 var(--np-type-16)/24px var(--np-face); }
+.np-ki-days { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: var(--np-space-8); min-height: 28px; }
+.np-ki-days b { color: var(--np-ink); font: 600 var(--np-type-20)/28px var(--np-face); letter-spacing: -0.015em; }
+.np-ki-days small { color: var(--np-mut); font: 400 var(--np-type-16)/24px var(--np-face); }
+.np-ki-new .np-ki-days { margin-left: calc(-1 * var(--np-space-4)); }
+.np-ki-new .np-figure { min-width: 0; padding-inline: var(--np-space-8); box-shadow: inset 0 0 0 1.5px var(--np-edge); }
+.np-ki-one > .np-key { position: absolute; top: var(--np-space-8); right: var(--np-space-8); background: var(--np-field); }
+.np-ki-new h3 { padding-top: 60px; }
+.np-ki-keys { display: flex; justify-content: flex-end; margin-top: var(--np-space-24); }
+
+/* ── on a phone ── */
+.phone .np-ki-top { flex-direction: column-reverse; align-items: stretch; }
+.phone .np-ki-names { flex: none; width: 100%; height: 56px; margin: 0; }
+.phone .np-kinds { height: auto; min-height: 100%; padding: var(--np-space-16) var(--np-space-12) 0; }
+.phone .np-ki-two { display: block; }
+.phone .np-ki-kinds { overflow: visible; }
+.phone .np-ki-kinds ul { grid-template-columns: minmax(0, 1fr); gap: 0; padding: var(--np-space-4) var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); }
+.phone .np-ki-one { align-items: center; padding: var(--np-space-12) 0; overflow: visible; border-radius: 0; background: none; }
+.phone .np-ki-one + li { border-top: 1px solid var(--np-line); }
+.phone .np-ki-one > .np-ki-photo { width: 120px; height: 120px; border-radius: var(--np-corner-12); }
+.phone .np-ki-one > div { padding: 0; }
+.phone .np-ki-one h3 { padding: 0; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.phone .np-ki-new h3 { padding-right: 48px; }
+.phone .np-ki-one > .np-key { top: var(--np-space-12); right: 0; }
+.phone .np-ki-one p { font: 400 var(--np-type-15)/20px var(--np-face); }
+.np-ki-foot { position: sticky; bottom: 0; margin: auto calc(-1 * var(--np-space-12)) 0; padding: var(--np-space-12); background: var(--np-sage); }
+.np-ki-foot .np-key { width: 100%; }

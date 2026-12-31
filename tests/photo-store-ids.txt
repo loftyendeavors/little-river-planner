@@ -129,6 +129,7 @@ tatsoi
 thyme
 tomatillo
 tulips
+turnips
 v_adirondack_blue
 v_affirmed
 v_aji_dulce

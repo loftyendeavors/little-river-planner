@@ -74,7 +74,7 @@ check('each is planted, sown and first picked as its record says', !wrong.length
 // ── photos ──
 const store = fs.readFileSync(path.join(tests, 'photo-store-ids.txt'), 'utf8').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')), catalog = { photos: Object.fromEntries(store.map(id => [id, {}])) };
 // The store has no photo of these yet. One that gets a photo is taken off this list.
-const WAITING = ['ginger', 'sunchokes', 'turnip_storage', 'tarragon', 'peonies', 'anemone', 'callas'];
+const WAITING = ['ginger', 'sunchokes', 'tarragon', 'peonies', 'anemone', 'callas'];
 const none = C.list.filter(c => !c.photo).map(c => c.id);
 check('every crop has a photo in the store, but for those known to wait for one', JSON.stringify(none.slice().sort()) === JSON.stringify(WAITING.slice().sort()), none);
 check('a photo is one the store has', C.list.every(c => !c.photo || store.includes(c.photo)), C.list.filter(c => c.photo && !store.includes(c.photo)));
