@@ -4,7 +4,7 @@
 .np-timeline { height: 100%; min-height: 0; padding: var(--np-space-12) var(--np-space-24) 0; }
 body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); gap: var(--np-space-12); }
 /* the colors of the crops: each its own hue (js/timeline.js, hueOf), all as light and as full as this says. A picked stretch is no darker than a name in ink reads on at 4.5 to 1 */
-.np-timeline :is(.np-tl-bar, .np-tl-weeks, .np-tl-cardkey) {
+:is(.np-timeline :is(.np-tl-bar, .np-tl-weeks, .np-tl-cardkey), .np-fp-strip) {
   --np-pick: oklch(calc(0.725 + var(--l) * 0.03) clamp(0.052, calc(var(--c) * 0.62), 0.07) var(--h));   /* the days it is picked, */
   --np-ripe: oklch(calc(0.635 + var(--l) * 0.035) clamp(0.058, calc(var(--c) * 0.75), 0.086) var(--h));   /* deeper to the last of them */
   --np-grow: oklch(0.955 calc(clamp(0.045, calc(var(--c) * 0.48), 0.058) * 0.36) var(--h));   /* while it grows, */
