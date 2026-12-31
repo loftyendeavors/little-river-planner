@@ -269,9 +269,30 @@ def changed(browser, width):
     ctx.close()
 
 
+def twice(browser, width):
+    """A second first plan on the beds the first left open, and its Undo: the first stays, and the second is there to be looked at again."""
+    ctx, page = new_farm(browser, width)
+    press(page, FIVE)
+    page.click(hook("setup-plan"))
+    page.click(hook("setup-plant"))
+    page.wait_for_function("() => document.body.dataset.setup === 'job'")
+    page.click('.np-setup-bar li button:has-text("Garden")')
+    page.click(hook("setup-crops"))
+    press(page, ["radish"])
+    page.click(hook("setup-plan"))
+    page.click(hook("setup-plant"))
+    page.wait_for_function("() => document.body.dataset.setup === 'job'")
+    both = len(page.evaluate(PLAN)["plantings"])
+    page.click(hook("setup-undo"))
+    page.wait_for_function(f"() => LRFApp.state.plan.plantings.length < {both}")
+    now = page.evaluate(PLAN)
+    check(f"at {width}: Undo of a second first plan leaves the first and brings its crops back", both == 12 and len(now["plantings"]) == 10 and now["step"] == "plan" and len(rows(page)) == 1, [both, now, rows(page) if now["step"] == "plan" else None])
+    ctx.close()
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    for part, args in [(walk, (w,)) for w in WIDTHS] + [(part, (w,)) for part in (left, changed) for w in WIDTHS if w in (1707, 390)]:
+    for part, args in [(walk, (w,)) for w in WIDTHS] + [(part, (w,)) for part in (left, changed) for w in WIDTHS if w in (1707, 390)] + [(twice, (w,)) for w in WIDTHS if w == 1707]:
         try:
             part(browser, *args)
         except Exception as e:

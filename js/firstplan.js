@@ -263,7 +263,7 @@
     };
     for (const { r } of items) {
       if (r.sow) add(r.sow, 'tray', r.c);
-      add(r.field, r.sow || r.boughtIn || r.bulbs > 0 ? 'set' : 'bed', r.c);
+      add(r.field, r.sow || r.boughtIn || r.bulbs > 0 || r.c.method === 'TP' ? 'set' : 'bed', r.c);   // strawberries come as plants, with no weeks in trays
     }
     const order = ['tray', 'bed', 'set'];
     return [...by.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : order.indexOf(a.kind) - order.indexOf(b.kind)));

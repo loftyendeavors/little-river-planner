@@ -102,6 +102,8 @@ check('every crop is found by its own name', !all.filter(id => why(id) !== why('
 // the work
 const jobs = First.jobs(d.rows.flatMap(r => r.beds)).map(j => `${j.day.slice(5)} ${j.kind} ${j.ids.join('+')}`);
 check('the days\' work in order: trays first, then what is sown in the beds and set out', /^0[1-3]-\d\d tray /.test(jobs[0]) && jobs.includes('04-26 bed carrot') && jobs.includes('04-26 set lettuce_head+kale') && jobs.includes('04-21 set tomato+basil') && jobs.join() === [...jobs].sort((a, b) => a.slice(0, 5).localeCompare(b.slice(0, 5))).join(), jobs);
+const berries = First.jobs(draft(farm(4, 0), 'strawberry dahlia carrot').rows.flatMap(r => r.beds)).map(j => `${j.kind} ${j.ids.join('+')}`);
+check('what comes as plants or tubers is set out, not sown', berries.includes('set strawberry') && berries.includes('set dahlia') && berries.includes('bed carrot'), berries);
 
 console.log(JSON.stringify({ passed: of - failed.length, of, failed }));
 process.exit(failed.length ? 1 : 0);

@@ -252,7 +252,7 @@
     }
     const { records, plantings, total } = draft;
     if (!App.commit(`Your first plan, ${beds(total)}`, [...records.map(after => ({ kind: 'crop', before: null, after })), ...plantings.map(after => ({ before: null, after }))])) return;
-    was = { chosen, counts, again };
+    was = { chosen, counts, again, ids: plantings.map(p => p.id) };
     chosen = [];
     keep();
     host.go('job');
@@ -295,6 +295,8 @@
     },
     line: step => (step === 'plan' && !Parts.onPhone() ? offerLine() : null),
     chosen: () => chosen.length,
+    /** Whether the plan last planted here was taken out again; an earlier first plan may still stand. */
+    undone: () => !App.state.plan.plantings.some(p => !was || was.ids.includes(p.id)),
     /** The planting was undone: the same crops and beds are there to be looked at again. */
     back: () => {
       if (was) ({ chosen, counts, again } = was);

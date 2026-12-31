@@ -594,7 +594,7 @@
     if (started() && (step === 'where' || (step === 'is' && asking))) shut();
     else if (step === 'is' && started()) catchUp();
     else if (step === 'gardens' && !gardens().length) go('garden');
-    else if (step === 'job' && !App.state.plan.plantings.length) {   // its Undo
+    else if (step === 'job' && Crops.undone()) {   // its Undo
       Crops.back();
       go(Crops.chosen() ? 'plan' : 'crops');
     }

@@ -28,6 +28,7 @@ FAULTS = [
  ("celery root is read as celery", P, "[4, 3, 2, 1].find", "[1, 2, 3, 4].find", "by its own name"),
  ("what is no crop is swallowed", P, "lost.push(part.trim());", ";", "said back"),
  ("what is raised in trays is set out with no sowing", P, "      if (r.sow) add(r.sow, 'tray', r.c);\n", "", "trays first"),
+ ("strawberries are sown in the beds", P, " || r.c.method === 'TP' ? 'set'", " ? 'set'", "set out, not sown"),
 ]
 PAGE = [
  ("a crop that waits can be pressed", C, "return why ? h('div.np-first-tile'", "return false ? h('div.np-first-tile'", "can't be pressed"),
@@ -36,7 +37,7 @@ PAGE = [
  ("the plan is planted without its yes", C, "    draft = work();\n    const { rows,", "    draft = work(); if (draft.plantings.length && !App.state.plan.plantings.length) App.commit('x', draft.plantings.map(after => ({ before: null, after })));\n    const { rows,", "nothing in the plan yet"),
  ("a bed more is given where none is open", C, "most: r.more ? null : r.count", "most: null", "no more to give"),
  ("the second sowing said yes to is left behind", C, "again: again === 'yes' });", "again: false });", "one yes plants it"),
- ("Undo leaves the first job standing", S, "else if (step === 'job' && !App.state.plan.plantings.length)", "else if (false)", "walk ("),
+ ("Undo leaves the first job standing", S, "else if (step === 'job' && Crops.undone())", "else if (false)", "walk ("),
  ("Undo loses the crops", C, "      if (was) ({ chosen, counts, again } = was);\n", "", "walk ("),
  ("what Scout says is of the plan before", C, "    draft = work();\n    const { rows,", "    const old = draft || {}; draft = work(); draft.offer = old.offer;\n    const { rows,", "is of the plan on the page"),
  ("the sample's gardens open the later steps", S, "const laid = started() && gardens().length > 0;", "const laid = gardens().length > 0;", "before there is a farm"),
@@ -45,6 +46,7 @@ PAGE = [
  ("a picking with no known end is over in a day", C, " || endless(r) ? 'pick'", " ? 'pick'", "no known end"),
  ("a phone's first job has no Undo", S, "step === 'job' ? key('Undo'", "false ? key('Undo'", "changed ("),
  ("Today does not say the crops are next", S, "(gardens().length && !unplanned())", "gardens().length", "left ("),
+ ("Undo of a second first plan stands still", C, "p => !was || was.ids.includes(p.id)", "() => true", "second first plan"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS), "page": len(PAGE)})); sys.exit(0)
 faults = [f for f in (PAGE if mode == "page" else FAULTS) if not words or any(w in f[0].lower() for w in words)]
