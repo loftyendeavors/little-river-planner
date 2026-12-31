@@ -18,6 +18,7 @@ The owner's want (Dec 18, 2026): one page, a well-made set of widgets, that show
 - **A sowing with no seed is said weeks ahead** (Dec 28, 2026), on the coming weeks of Today: seed is counted in the order of the sowings, so a packet the earlier ones use up is not there for the later ones.
 - **A farm with gardens and no planting has one next step** (Dec 28, 2026): Today shows one card, "Plant your first crop", and its key opens the Map ready to plant.
 - **One count of what needs the grower** (Dec 28, 2026): Loose ends in the bar adds what Climate and Water list as needing them, empty tanks and changes that wait for a yes included, to what the plan has wrong. Those two come first, because they are today's. Climate counts as it was last read, on Today, Climate or Water.
+  - **A question answers itself only where one answer is plain.** Two crops booked into one bed: one press puts the later one in on the first day the bed is clear, with Undo in its place. No press is offered where that would move another planting, move one with work recorded on it, shorten its picking, cut its yield, sow in the past or bring a warning, or where both were booked for the same time: the row then opens the bed's card, where every way is listed.
 - **It reads, never writes:** figures come from the rules files that already compute them (`forecast.js`, `sales.js`, `farmcore.js`, `walklog.js`), never worked out again on the page.
 - Claude draws it on the owner's farm first (§ "The look"); its widgets are settled with him before any is built.
 
