@@ -55,8 +55,9 @@
     const told = weeks.filter(w => w.state === 'told'), missing = weeks.filter(w => w.state === 'unwritten').length;
     const at = Array.from({ length: LEADS }, (_, k) => told.filter(w => w.said[k] !== null)), n = at.map(l => l.length);
     // a week the Forecast said nothing of, and something was picked in, was not foreseen: that is no promise that could have been made
-    const unseen = at.map((l, k) => l.filter(w => w.said[k] < LEAST && w.picked >= LEAST).length);
-    const held = at.map((l, k) => l.filter(w => w.picked >= GOOD * w.said[k] - EPS && !(w.said[k] < LEAST && w.picked >= LEAST)).length);
+    const surprise = (w, k) => w.said[k] < LEAST && w.picked - w.said[k] >= LEAST;
+    const unseen = at.map((l, k) => l.filter(w => surprise(w, k)).length);
+    const held = at.map((l, k) => l.filter(w => w.picked >= GOOD * w.said[k] - EPS && !surprise(w, k)).length);
     // a yield shows in what a bed gave: a week with nothing picked is one of beds that were gone
     const gave = at.map(l => l.filter(w => w.picked > 0));
     const off = gave.map((l, k) => against(total(l, w => w.picked), total(l, w => w.said[k])));
@@ -82,17 +83,24 @@
     const picked = byWeek(entries.filter(x => inYear(x) && F.pickUse(eng, x) === 'commercial'), x => x.cropId + '|' + x.unit + (x.thing ? '|' + x.thing : ''), x => x.marketable);
     const sold = byWeek(sales.filter(x => inYear(x) && !x.gone && !x.held && x.product), x => x.product, x => x.amount);
     // the year's first and last weeks belong to two years, and a forecast's row to one
-    const mondays = F.periods(model, 'week').map(c => c.key).filter(key => key >= start && shift(key, 1) <= today && E.d2s(E.addDays(E.s2d(key), 6)) <= end);
+    const periods = F.periods(model, 'week'), mondays = periods.map(c => c.key).filter(key => key >= start && shift(key, 1) <= today && E.d2s(E.addDays(E.s2d(key), 6)) <= end);
     const amountIn = (rows, key, ahead) => (rows ? Number((rows[key] || {})[ahead]) || 0 : null), stands = (day, made, week) => !day || made > day || shift(week, 1) <= day;
     const said = (key, week, ahead, day) => (stands(day, shift(week, -ahead), week) ? amountIn(saidIn.get(shift(week, -ahead)), key, ahead) : null);
     // a part of the farm switched off was a choice: what was said before that day of the weeks after it is no forecast that failed
     const leftOn = cropId => (eng.plan.plantings || []).filter(p => p.cropId === cropId && p.bedId).map(p => Features.offFrom(eng.plan, Features.partOf(eng, eng.bedOf(p.bedId)))).filter(Boolean).sort()[0];
+    // what the plan of today has to pick in a week. A record of nothing for a week that has something is of a part that was off and is on again:
+    // with nothing written down it tells of no harvest that failed
+    const dueIn = key => {
+      const row = model.rows.find(r => r.key === key);
+      return new Map(row ? periods.map(c => [c.key, F.sum(row.picked, c.i0, c.i1)]) : []);
+    };
     const all = rowsOf(model, eng, records).map(row => {
-      const got = picked.get(row.key) || new Map(), sales = sold.get(row.key) || new Map(), day = leftOn(row.cropId);
+      const got = picked.get(row.key) || new Map(), sales = sold.get(row.key) || new Map(), day = leftOn(row.cropId), due = dueIn(row.key);
       const weeks = mondays.map(key => {
         const ahead = Array.from({ length: LEADS }, (_, k) => said(row.key, key, k + 1, day)), own = said(row.key, key, 0, day), amount = got.get(key) || 0;
+        const wasOff = !got.has(key) && own === 0 && (due.get(key) || 0) >= LEAST;
         const known = got.has(key) || own === 0, some = Math.max(amount, own || 0, ...ahead) >= LEAST, any = ahead.some(x => x !== null);
-        return { key, said: ahead, picked: amount, sold: sales.get(key) || 0, state: !some || !any ? 'none' : known ? 'told' : 'unwritten' };
+        return { key, said: ahead, picked: amount, sold: sales.get(key) || 0, state: !some || !any || wasOff ? 'none' : known ? 'told' : 'unwritten' };
       });
       const seen = weeks.map(w => w.state !== 'none');
       return judge(row, seen.includes(true) ? weeks.slice(seen.indexOf(true), seen.lastIndexOf(true) + 1) : []);

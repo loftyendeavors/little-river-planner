@@ -28,8 +28,9 @@
   const big = n => num(n, n < 10 ? 1 : 0), day = key => UI.day(E.s2d(key)), unitOf = row => F.unitWord(2, row.unit, row.group) || 'each', of = (n, one) => `${num(n)} ${n === 1 ? one : one + 's'}`;
   const sum = list => list.reduce((n, x) => n + x, 0), gap = x => x.off[LEADS - 1], less = x => (gap(x) < 0 ? 'less' : 'more');
   const answer = x => (x.kind === 'yield' ? `${nameOf(x)} gave ${pct(gap(x))} ${less(x)} than forecast.` : x.good ? `Promise ${low(nameOf(x))} ${ahead(x.good)} ahead.` : `Don’t promise ${low(nameOf(x))} ahead.`);
+  const blank = w => (w.picked > 0 ? `${big(w.picked)} picked, no forecast kept` : w.said.some(n => n > 0) ? 'not counted' : 'nothing to pick');   // a week that says nothing either way
   function why(x) {
-    if (x.kind === 'yield') return `${gap(x) < 0 ? 'Under' : 'Over'} at every distance, even one week before. So it’s the yield, not the season.`;
+    if (x.kind === 'yield') return `${gap(x) < 0 ? 'Under' : 'Over'} at every distance, even one week before. So it’s the yield, not the season.${x.weeks.some(w => w.state === 'told' && !w.picked) ? ' Weeks with nothing picked are left out of that.' : ''}`;
     if (x.kind === 'good') return `${x.held[LEADS - 1]} of ${of(x.n[LEADS - 1], 'week')} came in as forecast, even seven weeks before.`;
     const k = x.good, blind = x.unseen[k], low = x.n[k] - x.held[k] - blind, all = of(x.n[k], 'week');
     return `${upper(ahead(k + 1))} before, ${low ? `${low} of ${all} came in short` : `${blind} of ${all} ${blind === 1 ? 'was' : 'were'} not forecast`}${low && blind ? `, and ${blind} more ${blind === 1 ? 'was' : 'were'} not forecast` : ''}.`;
@@ -107,7 +108,7 @@
         b.figure.style.bottom = small ? `${(px((said || 0) - b.w.picked) > 22 ? px(b.w.picked) : px(over)) + 2}px` : '';
       }
       const { w, el: on } = bars.get(state.week), said = w.said[k], unit = unitOf(x), i = x.weeks.indexOf(w);
-      const got = w.state === 'unwritten' ? 'nothing written down' : w.state === 'none' ? 'nothing to pick' : `${big(w.picked)} picked`, was = said === null ? 'no forecast kept' : `${big(said)} forecast`;
+      const got = w.state === 'unwritten' ? 'nothing written down' : w.state === 'none' ? blank(w) : `${big(w.picked)} picked`, was = said === null ? 'no forecast kept' : `${big(said)} forecast`;
       slide.value = i;
       slide.setAttribute('aria-valuetext', `Week of ${day(w.key)}: ${w.state === 'none' ? got : `${said === null ? was : `${big(said)} ${unit} forecast ${ahead(state.lead)} before`}, ${got}${sales && w.state === 'told' ? `, ${big(w.sold)} sold` : ''}`}`);
       pin.replaceChildren(h('span', day(w.key)), ` ${upper(got)}${w.state === 'none' ? '' : `, ${was}`}`);
