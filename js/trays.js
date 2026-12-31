@@ -273,12 +273,15 @@
     return state;
   }
   /**
-   * A plan two devices' changes were joined into, with its extras worked out again: a join takes the extra one device added and the week
+   * A plan two devices' changes were joined into, or a step was taken out of since, with its extras worked out again: a join takes the extra one device added and the week
    * another device took from a kitchen, each as it was. The same plan gives both devices the same answer. The plan itself, where nothing differs.
    */
   function settle(farm, options) {
+    const records = (farm.liveTrayPlans || []).filter(isExtra), held = new Set(records.map(t => t.id)), loose = new Set(farm.plantings.filter(p => p.liveTray && isSpare(p) && !held.has(p.liveTray.planId)).map(p => p.liveTray.planId)), how = { ...options, keepRecorded: true };
+    if (!records.length && !loose.size) return farm;
     let next = farm;
-    for (const t of (farm.liveTrayPlans || []).filter(isExtra)) next = follow(next, t.year, { ...options, keepRecorded: true });
+    for (const id of loose) next = remove(next, id, options.records, how);   // the extras were taken off, and a batch of theirs was changed or made meanwhile
+    for (const t of records) next = follow(next, t.year, how);
     return ops(farm, next).length ? next : farm;
   }
   /**

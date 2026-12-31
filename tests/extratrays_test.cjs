@@ -146,6 +146,11 @@ for (const [name, start, mine, cloud, wants] of [
   }
   const none = T.settle(M.merge(farm, T.setExtras(farm, YEAR, each(1), how()), gone(farm), { order: SL.DONE_ORDER }).plan, how());
   is('one adds extras and the other deletes the last kitchen: joined, none is left', [extra(none).length, T.extraOf(none, YEAR)], [0, null]);
+  // taken off on one device, while the other changes a kitchen and with it the extras' batches
+  for (const [name, change] of [['a crop takes longer to grow', kitchen(t => ({ ...t, rows: t.rows.map((r, i) => (i ? r : { ...r, days: r.days + 4 })) }))], ['the season runs longer', kitchen(t => ({ ...t, through: T.add(t.through, 14) }))]]) {
+    const start = sow(one, extra(one)[0].id), a = T.setExtras(start, YEAR, {}, how()), b = change(start), got = [M.merge(start, a, b, { order: SL.DONE_ORDER }), M.merge(start, b, a, { order: SL.DONE_ORDER })].map(g => T.settle(g.plan, how()));
+    is(`one takes the extras off and on the other ${name}: joined, only the sown one is left, of no record`, got.map(p => [T.extraOf(p, YEAR), extra(p).map(x => [x.id, !!x.liveTray])]), [1, 2].map(() => [null, [[extra(one)[0].id, false]]]));
+  }
 }
 
 // ── put off ──

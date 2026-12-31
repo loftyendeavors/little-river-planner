@@ -60,6 +60,28 @@ def run(page):
     check("a kitchen's amount goes up, and the extras stay", got()["extra"] == was["extra"] and not got()["changed"] and hook("bt-undo").count() == 0, got())
     js("LRFApp.undo()"); page.wait_for_function("k => LRFApp.contentKey() === k", arg=k)
     check("no kitchen is made of them", js("(() => { LRFTraysView.open('live'); const seg = document.querySelector('#traysWrap, main'); return LRFTrays.kitchensOf(LRFApp.state.plan, LRFApp.planYear()).length; })()") == js("LRFApp.state.plan.liveTrayPlans.length") - 1)
+    # a step taken back after another device's changes came in: the plans are joined here as js/appsave.js joins them
+    JOIN = '''async ([mine, theirs]) => {
+      const T = LRFTrays, A = LRFApp, y = A.planYear(), copy = p => JSON.parse(JSON.stringify(p)), today = LRFEngine.d2s(new Date());
+      const row = (p, change) => { const k = T.kitchensOf(p, y)[0]; return { ...k, ...change(k) }; }, none = k => ({ rows: k.rows.map((r, i) => (i ? r : { ...r, spring: 0 })) }), some = k => ({ rows: k.rows.map((r, i) => (i ? r : { ...r, spring: 3 })) }), long = k => ({ through: T.add(k.through, 14) });
+      const each = p => Object.fromEntries(T.wantedOf(T.kitchensOf(p, y)).map(c => [c.cropId, 1])), how = { today, records: {}, now: new Date().toISOString(), uid: () => 'x', keepRecorded: true, crop: id => A.state.engine.crop(id) };
+      const made = { extras: p => T.setExtras(p, y, each(p), how), some: p => T.apply(p, row(p, some), how).plan, long: p => T.apply(p, row(p, long), how).plan };
+      let base = A.state.plan;
+      await A.saveTrays('None in spring', row(base, none));
+      base = copy(A.state.plan);
+      if (mine === 'extras') await A.saveExtraTrays('Extras', each(A.state.plan)); else await A.saveTrays('Some', row(A.state.plan, some));
+      const r = LRFMerge.merge(base, copy(A.state.plan), copy(made[theirs](base)), { order: LRFSeedLib.DONE_ORDER });
+      A.state.plan = T.settle(r.plan, how); A.state.engine = LRFEngine.create(A.state.plan, LRFLibrary);
+      const read = p => { const taken = new Set(T.wantedOf(T.kitchensOf(p, y)).flatMap(c => c.weeks.map(w => c.cropId + w.week))), x = p.plantings.filter(q => T.isSpare(q)); return [x.length, x.filter(q => !taken.has(q.cropId + q.liveTray.week)).length, !!T.extraOf(p, y)]; }, joined = read(A.state.plan);
+      A.undo(); return [joined, read(A.state.plan)]; }'''
+    keep = js("JSON.stringify(LRFApp.state.plan)")
+    back = lambda: js("k => { const A = LRFApp; A.state.plan = JSON.parse(k); A.state.engine = LRFEngine.create(A.state.plan, LRFLibrary); }", keep)
+    js("() => { window.kept = [...LRFApp.state.undo]; const T = LRFTrays, A = LRFApp; A.state.plan = T.setExtras(A.state.plan, A.planYear(), {}, { records: {} }); A.state.engine = LRFEngine.create(A.state.plan, LRFLibrary); }")
+    got_a = js(JOIN, ["extras", "long"]); back()
+    js("() => { const T = LRFTrays, A = LRFApp; A.state.plan = T.setExtras(A.state.plan, A.planYear(), {}, { records: {} }); A.state.engine = LRFEngine.create(A.state.plan, LRFLibrary); }")
+    got_b = js(JOIN, ["some", "extras"]); back(); js("() => { LRFApp.state.undo.splice(0, Infinity, ...window.kept); LRFApp.state.redo.length = 0; }")
+    check("extras added here and a longer season joined from another device: Undo leaves no extra behind", got_a[0][0] > 0 and got_a[0][1] == 0 and got_a[1] == [0, 0, False], got_a)
+    check("a crop added to a kitchen here and extras joined from another device: Undo leaves no extra in a week no kitchen takes", got_b[0][0] > got_b[1][0] > 0 and got_b[1][1] == 0 and got_b[1][2], got_b)
     js("LRFSowingsPage.open({ bench: true })"); page.wait_for_selector(".np-bt-foot")
     step(0, -1); check("one crop's extra less: the key says how many trays go", got()["more"] < 0 and hook("bt-go").is_enabled(), got())
     step(0, 1)

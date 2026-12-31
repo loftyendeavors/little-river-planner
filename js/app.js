@@ -319,10 +319,20 @@
       const listed = p => Trays.lists(plans, p);
       // work can also be recorded in the records kept beside the plan (harvests, picks): read where they are loaded; where they are
       // kept and not loaded, nothing is taken out
-      const kept0 = state.attic ? state.attic.rest || {} : ((plan.lrfNext || {}).attic || 'none') === 'none' ? {} : null, records = kept0 && { harvests: kept0.harvests, fieldRecords: kept0.fieldRecords };
+      const records = keptBeside(plan);
       for (const [op, is] of made) if ((alike(is, left(op)) || (records && !Trays.locked(plan, is, records))) && !listed(is)) ops.push({ ...op, after: is }); else kept++;
     }
     return { ops, kept };
+  }
+  /** The harvests and picks kept beside the plan, or null where they are kept and not loaded. */
+  function keptBeside(plan) {
+    const kept = state.attic ? state.attic.rest || {} : ((plan.lrfNext || {}).attic || 'none') === 'none' ? {} : null;
+    return kept && { harvests: kept.harvests, fieldRecords: kept.fieldRecords };
+  }
+  /** A step holds the extra trays of its own day. Taken out or put on again after another device's changes came in, it leaves the others to be worked out again. */
+  function extrasSettled(plan) {
+    const records = keptBeside(plan);
+    return records ? root.LRFTrays.settle(plan, { today: todayText(), records }) : plan;
   }
   function clearGoneSelection() {
     if (!state.sel) return;
@@ -362,7 +372,7 @@
     if (way.ops === step.ops) state.redo.push(step); else state.redo.length = 0;   // a step taken out part by part is not one to do again whole
     UI.syncToast();
     const twiceWas = state.joined ? save.bookedTwice(state.engine) : 0;   // counted only once another device's changes are in: before that a step cannot undo into taken ground
-    if (way.ops.length) adopt(keepPicks(withOps(state.plan, way.ops, 'undo')));
+    if (way.ops.length) adopt(keepPicks(extrasSettled(withOps(state.plan, way.ops, 'undo'))));
     clearGoneSelection();
     const more = state.joined ? Math.max(0, save.bookedTwice(state.engine) - twiceWas) : 0;
     if (more) { toast(`Undid: ${step.label}. Another device has planted that ground since: ${UI.num(more)} more to settle.`); return true; }
@@ -394,7 +404,7 @@
   function carriedOn(from, to) {
     const now = JSON.parse(JSON.stringify(state.plan));   // as a file holds it, as the two are: an edit can leave a field that is there and says nothing, which the merge takes for a fault
     const r = root.LRFMerge.merge(from, to, now, { order: SL.DONE_ORDER });
-    return r.ok ? r.plan : null;
+    return r.ok ? extrasSettled(r.plan) : null;
   }
   function redo() {
     if (elsewhere()) { refuse(elsewhere()); return; }
@@ -409,7 +419,7 @@
     }
     state.undo.push(step);
     UI.syncToast();
-    adopt(again || withOps(state.plan, step.ops, 'do'));
+    adopt(again || extrasSettled(withOps(state.plan, step.ops, 'do')));
     clearGoneSelection();
     toast(`Redid: ${step.label}`);
   }
