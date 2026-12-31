@@ -194,6 +194,11 @@
     }
     return sets;
   }
+  /** One kept beside the list, now behind another record: what the first took over from it says nothing of this one. */
+  function behind(x, kept) {
+    const { gave, ...rest } = x;
+    return { ...rest, kept };
+  }
   /**
    * The planner's own records (lrfNext) with each such harvest settled: one record of it in the list, and every other out of it and standing
    * behind that very one. Where the one that counted has gone, another takes its place and is an ordinary harvest from then on, answered or
@@ -222,7 +227,7 @@
           continue;
         }
         if (now) list = list.filter(x => x.id !== id);
-        if (kept !== counts || (now && !alike(now, pick))) twice = { ...twice, [id]: { ...twice[id], kept: counts, pick: now || pick } };   // it may have been put right while it counted
+        if (kept !== counts || (now && !alike(now, pick))) twice = { ...twice, [id]: { ...(kept === counts ? twice[id] : behind(twice[id], counts)), pick: now || pick } };   // it may have been put right while it counted
       }
     }
     if (twice === was && list === wasList) return own;
@@ -246,5 +251,5 @@
     return { ...own, pickedTwice: twice, harvestEntries: [...listIn(own).map(x => (x === counted ? back : x)), pick] };
   }
 
-  return { settleTwice, askedTwice, answerTwice, jobs, jobWork, jobStays, movesPicked, products, rows, pickRefusal, pick, correct };
+  return { settleTwice, behind, askedTwice, answerTwice, jobs, jobWork, jobStays, movesPicked, products, rows, pickRefusal, pick, correct };
 });

@@ -1294,6 +1294,21 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const second = M.merge(three, less, { ...three, lrfNext: { ...three.lrfNext, harvestEntries: [...three.lrfNext.harvestEntries, pick('d')] } }), then = second.ok && M.merge(second.plan, second.plan, setP(second.plan, X2, { note: 'n' }));
     return [ok(answered) && ok(again) && sum(answered.plan) === 10 && sum(again.plan) === 10 && !asked(answered.plan).length && sum(none) === 0 && ok(second) && ok(then) && sum(second.plan) === 10 && same(ownOf(then.plan).harvestEntries, ownOf(second.plan).harvestEntries), [answered, again, second, then].map(r => [r.why, r.plan && ownOf(r.plan)]).concat([ownOf(none)])];
   });
+  tryCase('the one that counts put right on one device and taken back on the other: it counts alone, asked about or as answered', () => {
+    const joined = M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan, fixed = plan => ({ ...plan, lrfNext: { ...plan.lrfNext, harvestEntries: [pick('b', { marketable: 12 })] } }), said = say(joined, 'a', 'one');
+    const helper = { ...said, lrfNext: R.settleTwice({ ...said.lrfNext, harvestEntries: [] }) };   // a helper's own taking back, after the grower's answer
+    const rs = [[joined, fixed(joined), took(joined, 'b')], [joined, took(joined, 'b'), fixed(joined)], [said, fixed(said), helper], [said, helper, fixed(said)]].map(x => M.merge(...x));
+    return [rs.every(r => ok(r) && sum(r.plan) === 12) && same(rs.map(r => asked(r.plan).length), [1, 1, 0, 0]), rs.map(r => [r.why, r.plan && ownOf(r.plan)])];
+  });
+  tryCase('each device takes back another of the two: one harvest is left, the same on both', () => {
+    const joined = M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan, one = took(joined, 'b'), other = { ...joined, lrfNext: { ...joined.lrfNext, pickedTwice: {} } }, rs = [M.merge(joined, one, other), M.merge(joined, other, one)];
+    return [rs.every(r => ok(r) && sum(r.plan) === 10), rs.map(r => [r.why, r.plan && ownOf(r.plan)])];
+  });
+  tryCase('kept both after another took the place of the first: it keeps the rows it was recorded with', () => {
+    const part = [{ row: 1, from: 0, to: 40 }], own = { harvestEntries: [pick('a', { part })], pickedTwice: { b: { kept: 'a', pick: pick('b', { part }) }, c: { kept: 'a', pick: pick('c', { part }), gave: ['part'] } } };
+    const less = R.settleTwice({ ...own, harvestEntries: [] }, { from: own.harvestEntries, to: [] }), both = R.answerTwice(less, 'c', 'both', '2027-07-06T12:00:00Z').harvestEntries;
+    return [both.length === 2 && both.every(x => same(x.part, part)), both];
+  });
   tryCase('two devices that each kept their own record beside the other\'s: one counts and one is asked, the same on both', () => {
     const one = with_(S0, [pick('b')]), two = with_(S0, [pick('a')]);
     one.lrfNext = { ...one.lrfNext, pickedTwice: { a: { kept: 'b', pick: pick('a') } } }; two.lrfNext = { ...two.lrfNext, pickedTwice: { b: { kept: 'a', pick: pick('b') } } };

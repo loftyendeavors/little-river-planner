@@ -845,12 +845,20 @@
   /**
    * The pickings of the start that one side took back, wherever each side had them: in the list, or beside it. Taking back the one that counts
    * moves another into the list, so in the list alone that one would look like a harvest recorded since. One that the other side changed
-   * meanwhile, or said was a harvest of its own, is not among them. Each argument is a plan's own records.
+   * meanwhile, or said was a harvest of its own, is not among them. Where each side took back another record of one harvest and both still
+   * count it, one of those stays: neither took back the harvest. Each argument is a plan's own records.
    */
   function picksTakenBack(s, m, t) {
     const beside = own => (isObj(own) && isObj(own.pickedTwice) ? own.pickedTwice : {}), all = own => new Map([...Object.entries(beside(own)).filter(([, x]) => x.answer !== 'both').map(([id, x]) => [id, x.pick]), ...listOf(own, 'harvestEntries').map(x => [x.id, x])]);
     const [S, M, T] = [s, m, t].map(all), both = own => id => (beside(own)[id] || {}).answer === 'both';
-    return new Set([...S.keys()].filter(id => M.has(id) !== T.has(id) && same(S.get(id), M.get(id) || T.get(id)) && !(!both(s)(id) && (both(m)(id) || both(t)(id)))));
+    const back = new Set([...S.keys()].filter(id => M.has(id) !== T.has(id) && same(S.get(id), M.get(id) || T.get(id)) && !(!both(s)(id) && (both(m)(id) || both(t)(id)))));
+    const listed = new Set([m, t].flatMap(own => listOf(own, 'harvestEntries').map(x => x.id))), groups = new Map();
+    for (const [id, x] of Object.entries(beside(s))) if (x.answer !== 'both') groups.set(x.kept, [...(groups.get(x.kept) || []), id]);
+    for (const [lead, ids] of groups) {
+      const all = [lead, ...ids];
+      if (all.every(id => back.has(id)) && [M, T].every(side => all.some(id => side.has(id)))) back.delete(ids.filter(id => listed.has(id)).sort()[0]);
+    }
+    return back;
   }
   function settlePickings(ctx, start, mine, theirs, plan) {
     const keepOf = p => (isObj(p) && isObj(p.lrfNextKeep) ? p.lrfNextKeep.keep : null), ids = list => new Set(list.map(x => x.id));
@@ -861,12 +869,19 @@
         if (Array.isArray(own.harvestEntries)) own.harvestEntries = own.harvestEntries.filter(x => !(isObj(x) && back.has(x.id)));
         if (isObj(own.pickedTwice)) own.pickedTwice = Object.fromEntries(Object.entries(own.pickedTwice).filter(([id]) => !back.has(id)));
       }
+      // the one that counted was put right on one device and taken back on the other, where one kept beside it took its place: it stays, so that
+      // one goes back behind it, with what was said of it
+      const beside = own => (isObj(own) && isObj(own.pickedTwice) ? own.pickedTwice : {}), inList = new Map(listOf(own, 'harvestEntries').map(x => [x.id, x]));
+      for (const [id, x] of Object.entries(beside(s))) {
+        const said = [x, beside(m)[id], beside(t)[id]].filter(isObj), last = said.filter(y => y.kept === x.kept).at(-1);
+        if (inList.has(x.kept) && inList.has(id) && !beside(own)[id] && !said.some(y => y.answer === 'both') && same(inList.get(id), x.pick)) own = { ...own, pickedTwice: { ...own.pickedTwice, [id]: said.find(y => y.answer) || last } };
+      }
       // an answer given on one device, while on the other the record it stands behind changed: behind the one that is still there
       if (isObj(own) && isObj(own.pickedTwice)) {
         const there = new Set([...listOf(own, 'harvestEntries').map(x => x.id), ...Object.keys(own.pickedTwice)]);
         for (const [id, x] of Object.entries(own.pickedTwice)) {
           const now = there.has(x.kept) ? null : [m, t].map(side => (((side || {}).pickedTwice || {})[id] || {}).kept).find(kept => there.has(kept));
-          if (now) own = { ...own, pickedTwice: { ...own.pickedTwice, [id]: { ...x, kept: now } } };
+          if (now) own = { ...own, pickedTwice: { ...own.pickedTwice, [id]: recording().behind(x, now) } };
         }
       }
       own = recording().settleTwice(own);   // first, so that a picking already kept beside the list isn't paired again
@@ -908,7 +923,7 @@
       }
       if (!gone.size) return own;
       // one kept beside a record that goes here stands behind the record that takes its place
-      const beside = Object.entries(isObj(own.pickedTwice) ? own.pickedTwice : {}).map(([id, x]) => [id, gone.has(x.kept) ? { ...x, kept: gone.get(x.kept) } : x]), twice = { ...Object.fromEntries(beside), ...held };
+      const twice = { ...Object.fromEntries(Object.entries(beside(own)).map(([id, x]) => [id, gone.has(x.kept) ? recording().behind(x, gone.get(x.kept)) : x])), ...held };
       return { ...own, harvestEntries: own.harvestEntries.filter(x => !(isObj(x) && gone.has(x.id))).map(x => (isObj(x) && taken.has(x.id) ? { ...x, ...taken.get(x.id) } : x)), ...(Object.keys(twice).length ? { pickedTwice: twice } : {}) };
     };
     const out = { ...plan };

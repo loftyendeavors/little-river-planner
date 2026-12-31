@@ -215,6 +215,9 @@ NODE = [
   ('a planner that knows no question brings a harvest back', "{ from: of(start).harvestEntries, to: own.harvestEntries }", "null", 'on a planner that knows no question'),
   ('both taken back, the one that had moved into the list comes back', "      const back = picksTakenBack(s, m, t);", "      const back = new Set();", 'both taken back on one device'),
   ('an answer leaves a record behind one that is gone', "          if (now) own = ", "          if (false) own = ", 'the others stand behind the one that counts'),
+  ('put right and taken back at once, both count', "own = { ...own, pickedTwice: { ...own.pickedTwice, [id]: said.find(y => y.answer) || last } };", "{ /* nothing */ }", 'the one that counts put right on one device'),
+  ('each took back another of two, and none is left', "back.delete(ids.filter(", "(ids.filter(", 'each device takes back another of the two'),
+  ('what the first took over is taken off the one in its place', "    const { gave, ...rest } = x;", "    const rest = x;", 'it keeps the rows it was recorded with', 'recording.js'),
   ('two records each behind the other both count', "      const lead = open(at) ? met.slice(met.indexOf(at)).sort()[0] : at;", "      if (open(at)) continue;\n      const lead = at;", 'each kept their own record', 'recording.js'),
   ('what one took over from the other stays on both', "for (const key of was.gave || [])", "for (const key of [])", 'kept both, each is again as it was recorded', 'recording.js'),
   # the rows a picking says it came from, and the order walked at harvest
