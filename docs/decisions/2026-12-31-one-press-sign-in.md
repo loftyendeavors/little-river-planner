@@ -13,4 +13,6 @@
 - A helper joins from the invitation with one press and has no account to make.
 - One line under the keys says that going on means agreeing to the terms. It takes the place of the tick. A lawyer checks the wording, and whether a line is enough, before the first tester is invited.
 
+**People and Devices is kept with one polish,** at 4:50 pm: "beautiful, just make sure the ui portion is as beautiful as hero screen". The panel was redrawn on the farm itself, and the build goes by that drawing (`docs/design/sign-in/people-1/`).
+
 The owner's own farm changes over after January 18, with a copy first and the owner's word. It changes `docs/product/shell.md`. The drawing is `docs/design/sign-in/round-5/`; the work is #1796.
