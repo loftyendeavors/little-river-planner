@@ -53,6 +53,8 @@ service = {
     "hourly": None,
     "no_hours": False,   # the service gives no hours at all
     "damp": False,   # every hour of every day since spring at 64 degrees and 97% humidity; "late": only from 2 this morning
+    "damp_from": None,   # the evening the damp nights begin, "2027-08-17"; before it every hour is dry
+    "refuse_day": "",   # a date whose hours are not answered
     "guard_by_house": {},
     "now_at": None,
     "settings_fail": False,
@@ -260,7 +262,7 @@ def reply(route, path, query=""):
             keys = ("h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h", "hc_delay", "on2auto")
             for h in body:
                 body[h]["set"] = {k: v for k, v in settings(h)["set"].items() if k in keys}
-    elif path == "/houses/hours" and service["no_hours"]:
+    elif path == "/houses/hours" and (service["no_hours"] or ask["date"] == service["refuse_day"]):
         return route.fulfill(status=503, content_type="application/json", body="{}")
     elif path == "/houses/hours":
         ref_day = service["now_at"] or NOW
@@ -271,6 +273,8 @@ def reply(route, path, query=""):
         body = [{"date": ask["date"], "hour": i, "n": 30, "t": TEMPS[ask["house"]] - 2, "tmin": 40, "tmax": 60, "rh": 80, "setF": sp, "heatPct": 50 if i < 4 else 0, "heat2Pct": 0, "vent": 0, "coolPct": 0, "outF": 30} for i in range(n)]
         if service["damp"]:
             body = [{"date": ask["date"], "hour": i, "n": 30, "t": 64, "rh": 97 if service["damp"] != "late" or (ask["date"] == today_d and i >= 2) else 60} for i in range(24 if ask["date"] < today_d else min(n, ref_day.hour))]
+        if service["damp_from"]:
+            body = [{**r, "rh": 97 if (r["date"], r["hour"]) >= (service["damp_from"], 18) else 60} for r in body]
     elif path == "/houses/night":
         body = {"date": ask["date"], "complete": True, "lowF": 44, "outLowF": 25, "heaterHours": 2}
     elif path == "/houses/settings":
@@ -2014,6 +2018,33 @@ with sync_playwright() as pw:
     press(page, "risk.go")
     check("a look put on To do is one job of that house for Monday, and the same key takes it off", booked == [["g-house-a", "2027-08-23"]] and page.evaluate(JOBS) == [], booked)
     context.close()
+    # the leaf mold line on Today (#1018): the morning after the fifth damp night, not the fourth, nor the sixth; again a week on; and nothing where a day of the record was not answered
+    ROWS = "() => [...document.querySelectorAll('#swWrap [data-line^=damp-]')].map(e => [e.dataset.state, e.querySelector('.np-do-name').innerText])"
+    line = {}
+    for name, day, more in (("four", "21", {}), ("five", "22", {}), ("six", "23", {}), ("twelve", "29", {}), ("a day not answered", "22", {"refuse_day": "2027-08-19"})):
+        service.update({"damp": True, "damp_from": "2027-08-17", "refuse_day": "", "now_at": datetime.fromisoformat(f"2027-08-{day}T10:00:00-04:00"), **more})
+        context, page = opened(now=datetime.fromisoformat(f"2027-08-{day}T10:05:00-04:00"))
+        page.evaluate("() => LRFApp.setView('sow')")
+        page.clock.run_for(3000)
+        until(page, "() => !!document.querySelector('#swWrap [data-line^=damp-]')")
+        line[name] = page.evaluate(ROWS)
+        if name == "five":
+            page.screenshot(path=str(shots / "leaf-mold-line.png"))
+            count = "() => document.querySelectorAll('#tkRows [data-line^=damp-]').length"
+            page.click("#swWrap [data-line^=damp-] .np-ring")
+            kept = page.evaluate("() => LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed).filter(t => t.id.startsWith('damp-')).map(t => [t.id, t.text, t.gardenId, t.done])")
+            gone = page.evaluate(ROWS)
+            page.evaluate("() => LRFApp.undo()")
+            back = page.evaluate(ROWS)
+            page.click("#swWrap [data-line^=damp-] .np-do-open")
+            opened_at = until(page, "() => LRFClimateView.houseAt() === 'a' && document.querySelector('[data-risk=tomato-leaf-mold]')?.getAttribute('aria-pressed') === 'true'")
+        context.close()
+    check("five damp nights running in the tomato house are one line on Today that morning, said again a week on and on no morning between",
+          [len(line[k]) for k in ("four", "five", "six", "twelve")] == [0, 1, 0, 1] and "House A: 5 damp nights running" in line["five"][0][1] and "12 damp nights" in line["twelve"][0][1], line)
+    check("where a day of its record is not answered the count is not known, and nothing is said", line["a day not answered"] == [], line)
+    check("ticked, it is kept as a job done on that house, Undo brings it back, and its name opens the house's disease risk on leaf mold",
+          kept == [["damp-g-house-a-2027-08-21", "Take out old lower leaves", "g-house-a", "2027-08-22"]] and gone == [] and len(back) == 1 and opened_at, [kept, gone, back])
+    service.update({"damp_from": None, "refuse_day": ""})
     # leaves wet only since 2 am are still wet at 5:30: the night has hours to run and could yet reach a line
     ran = {}
     for hour in ("05:30", "10:05"):

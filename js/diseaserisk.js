@@ -72,20 +72,21 @@
     ['owner', 'Farm record (#1018, #1206)', 'https://github.com/loftyendeavors/little-river-planner/issues/1206']
   ].map(([k, name, url]) => [k, { name, url }]));
 
+  const MOLD = DW.DISEASES['tomato-leaf-mold'].thresholds;   // the leaf mold line is js/diseaseweather.js's, and read here
   const setting = (value, unit, kind, source, note) => ({ value, unit, final: false, kind, source: Array.isArray(source) ? source : [source], note });
 
   const SETTINGS = {
     leafMold: {
-      dampMinRhPct: setting(85, '% RH', 'sourced', ['um-lm', 'dw'], '>= 85% RH.'),
-      dampTempRangeF: setting([50, 90], '°F', 'sourced', ['dw'], '50–90 °F.'),
+      dampMinRhPct: setting(MOLD.rhMinPct.value, '% RH', 'sourced', ['um-lm', 'dw'], '>= 85% RH.'),
+      dampTempRangeF: setting(MOLD.tempActiveF.value, '°F', 'sourced', ['dw'], '50–90 °F.'),
       minObservedHoursPerDay: setting(12, 'hours', 'starting', ['owner'], 'Min valid h/day to scale 24 h.'),
       windowDays: setting(14, 'days', 'starting', ['um-lm', 'dw'], '2-week window (~1 round).'),
       minValidDaysInWindow: setting(10, 'days', 'starting', ['owner'], 'Min 10/14 valid days.'),
       highAvgDampHoursPerDay: setting(10, 'hours/day', 'fitted', ['owner'], 'House A 2026: >= 10 High.'),
       mediumAvgDampHoursPerDay: setting(7, 'hours/day', 'starting', ['owner'], '7–<10 Medium.'),
-      alertConsecutiveNights: setting(5, 'nights', 'fitted', ['owner'], '5-night alert (#1018).'),
-      alertNightMinHours: setting(8, 'hours', 'fitted', ['owner'], '8 h/night (#1018).'),
-      alertReminderDays: setting(7, 'nights', 'starting', ['owner'], 'Weekly reminder (#1018).')
+      alertConsecutiveNights: setting(MOLD.consecutiveNightsForAlert.value, 'nights', 'fitted', ['owner'], '5-night alert (#1018).'),
+      alertNightMinHours: setting(MOLD.nightMinHours.value, 'hours', 'fitted', ['owner'], '8 h/night (#1018).'),
+      alertReminderDays: setting(MOLD.reminderIntervalNights.value, 'nights', 'starting', ['owner'], 'Weekly reminder (#1018).')
     },
     grayMold: {
       tempRangeF: setting([55, 75], '°F', 'sourced', ['um-bot', 'psu-bot', 'uconn-bot'], '55–75 °F.'),
@@ -607,13 +608,15 @@
 
   const nightNotRead = s => !s || s.noHumiditySensor === true || s.nightStatus === 'sensor-silent';
 
-  /* Nights running, counted back from this one. A night not read ends the run, as one with no reading and not as a dry one. */
-  function leafMoldFiveNightAlert(dayMap, date) {
+  /* Nights running, counted back from this one to the day the tomatoes went in: damp before that never reached a leaf of theirs. A night
+   * not read ends the run, as one with no reading and not as a dry one. `planted` left out counts every night there is. */
+  function leafMoldFiveNightAlert(dayMap, date, planted) {
+    const stood = d => !isIsoDate(planted) || d >= planted;
     const today = dayMap.get(date);
     const unknown = s => nightNotRead(s) || (s.halfMissing && !s.leafMoldNightQualifies);
     let streak = 0;
     let d = date;
-    while (streak < 180 && dayMap.has(d) && dayMap.get(d).leafMoldNightQualifies) {
+    while (stood(d) && dayMap.has(d) && dayMap.get(d).leafMoldNightQualifies) {
       streak += 1;
       d = addIsoDays(d, -1);
     }
@@ -621,7 +624,7 @@
     const active = streak >= bar;
     return {
       streakNights: unknown(today) ? null : streak, active, alertDue: active && (streak - bar) % SETTINGS.leafMold.alertReminderDays.value === 0,
-      stoppedAtUnread: unknown(dayMap.get(d)) ? d : null,
+      stoppedAtUnread: stood(d) && unknown(dayMap.get(d)) ? d : null,
       nightRh85Hours: today ? today.rh85Hours : null,
       rule: `${SETTINGS.leafMold.alertNightMinHours.value} h >= ${SETTINGS.leafMold.dampMinRhPct.value}% RH, ${bar} nights (#1018)`
     };
@@ -864,7 +867,7 @@
       });
 
       const lmRoll = rollingLeafMold(dayMap, date);
-      const lmAlert = leafMoldFiveNightAlert(dayMap, date);
+      const lmAlert = leafMoldFiveNightAlert(dayMap, date, tom.planted);
       topLeafMoldAlert = lmAlert;
       const lmH = SETTINGS.leafMold.highAvgDampHoursPerDay.value;
       const lmM = SETTINGS.leafMold.mediumAvgDampHoursPerDay.value;
@@ -1142,7 +1145,7 @@
   const api = {
     CACHE_VERSION, SOURCES, SETTINGS, OWNER_ORDER, LEVEL_RANK,
     sunHours, septoriaDailyPoints, combineLevel, summarizeDay, summarizeHistory,
-    isDayFinished, createDayCache, loadHistory, simulateNightStep, sortThreatsBySeverity, threatsFor
+    isDayFinished, createDayCache, loadHistory, simulateNightStep, sortThreatsBySeverity, threatsFor, leafMoldFiveNightAlert
   };
 
   if (node) {

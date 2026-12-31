@@ -2251,8 +2251,14 @@
       return { ...t, rec: kept.rec || null, who: kept.rec ? kept.who : '', tick: kept.tick || null, due, late: !t.done && due && due < now ? diff(now, due) : 0, kind: season ? 'season' : leaks.has(t.id) ? 'leak' : 'house', place: bed ? App.bedLabel(bed) : garden ? garden.name : season ? 'Greenhouse' : '' };
     };
     const shown = t => (t.done ? (k ? t.done === k : here && t.done === now) : k && k < now ? false : here ? !t.due || (t.from ? true : t.due <= end) : t.due && !t.from && t.due <= end && t.due >= from);
-    return K.tasks(book).map(one).filter(t => t && shown(t)).sort((p, q) => (p.due || '9').localeCompare(q.due || '9') || p.id.localeCompare(q.id)).concat(here && App.feature('water') ? lowerJobs(now) : [], here && App.feature('restaurants') && !App.crew ? tellJobs(now) : []);
+    return K.tasks(book).map(one).filter(t => t && shown(t)).sort((p, q) => (p.due || '9').localeCompare(q.due || '9') || p.id.localeCompare(q.id)).concat(here ? dampJobs(now) : [], here && App.feature('water') ? lowerJobs(now) : [], here && App.feature('restaurants') && !App.crew ? tellJobs(now) : []);
   }
+  /**
+   * A house of tomatoes whose nights have been damp long enough for leaf mold, one line, on the day the rule says it (js/houserisk.js). It is worked out and not
+   * kept in the plan. Its ring keeps what was done about it as a To do of that house, already done, and taking that back takes the To do away.
+   */
+  const isDamp = t => t.id.startsWith('damp-');
+  const dampJobs = now => root.LRFHouseRisk.spells().filter(s => !farmBook().tasks?.[s.id]).map(s => ({ id: s.id, text: s.text, gardenId: s.garden.id, due: now, late: 0, kind: 'house', done: null, opens: 'leaf-mold', house: s.house, act: s.act, picture: s.pic, place: s.act }));
   /** The kitchens still to be told that a crop they were counting on failed, one line each, from the day it was written down. */
   function tellJobs(now) {
     return root.LRFTellKitchens.waiting(App.state.plan).filter(k => !k.told || k.told === now).map(k => {
@@ -2277,6 +2283,10 @@
   function tickHouse(t, now) {
     if (App.crew) return root.LRFCrewToday.tick(t);
     if (t.tells) return App.toldKitchen(t.tells.planting, t.tells.kitchen, t.done ? null : now);
+    if (isDamp(t)) {
+      const K = root.LRFWalkLog, at = new Date().toISOString();
+      return App.saveWaterFeed(t.done ? K.removeTask(farmBook(), t.id) : K.tick(K.task(farmBook(), { id: t.id, text: t.act, gardenId: t.gardenId, due: now, date: now, at }), t.id, now, at), `${t.act || t.text}: ${t.done ? 'not done' : 'done'}`);
+    }
     App.saveWaterFeed(root.LRFWalkLog.tick(farmBook(), t.id, t.done ? null : now, new Date().toISOString()), `${t.text}: ${t.done ? 'not done' : 'done'}`);
   }
   function houseList(jobs) {
@@ -2383,7 +2393,8 @@
     if (act === 'house') {
       const job = houseJobs(now).find(x => x.id === key);
       if (job && job.tells && el.matches('.np-do-open')) root.LRFFailPage.tell(job.tells.planting);
-      else if (job && job.opens && !job.tells) root.LRFWalkView.open(job.gardenId, { page: job.opens });
+      else if (job && job.house && el.matches('.np-do-open')) root.LRFClimateView.openAt(job.house, job.opens);
+      else if (job && job.opens && !job.tells && !job.house) root.LRFWalkView.open(job.gardenId, { page: job.opens });
       else if (job) tickHouse(job, now);
       return;
     }

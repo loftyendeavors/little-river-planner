@@ -5717,21 +5717,16 @@
       unusual ? 'Check the independent thermostat.' : null, 'The backup heater is not metered');
 
     const spread = points(d => finite(d.lowF) && finite(d.dewF) ? d.lowF - d.dewF : null);
-    function humidity(id, key, threshold, label) {
-      const p = points(d => d[key]);
-      const value = live ? p[0]?.value : count(p, x => x >= threshold);
-      if (future) {
-        add(id, spread, '°F', spread.length ? Math.min(...spread.map(x => x.value)) : null, '°F',
-          'Outside air only, with the smallest gap between low and dew point shown.', null, 'Humidity is not forecast inside');
-      } else {
-        add(id, p, 'h', value, live ? 'h' : 'days', live ? 'The current ' + label + ' run is ' + round(value || 0, 1) + ' h.' :
-          value + ' days reached the ' + label + ' threshold.', (live ? value >= (id === 'grey' ? 6 : threshold) : value > 0) ?
-            (id === 'grey' ? 'Check the lower canopy.' : 'Review a short purge while holding heat.') : null,
-          (id === 'leaf' ? '85% RH at 50–90 °F for 4 h' : '95% RH at 55–75 °F, 8 wet hours') + '. Exposure alone cannot diagnose disease');
-      }
+    // Leaf mold has one line, counted by the night (js/diseaserisk.js), so only gray mold is read from the day's hours here.
+    if (future) {
+      add('grey', spread, '°F', spread.length ? Math.min(...spread.map(x => x.value)) : null, '°F',
+        'Outside air only, with the smallest gap between low and dew point shown.', null, 'Humidity is not forecast inside');
+    } else {
+      const p = points(d => d[live ? 'grey' : 'gmwet']), value = live ? p[0]?.value : count(p, x => x >= 8);
+      add('grey', p, 'h', value, live ? 'h' : 'days', live ? 'The current grey mould run is ' + round(value || 0, 1) + ' h.' :
+        value + ' days reached the grey mould threshold.', (live ? value >= 6 : value > 0) ? 'Check the lower canopy.' : null,
+        '95% RH at 55–75 °F, 8 wet hours. Exposure alone cannot diagnose disease');
     }
-    humidity('leaf', live ? 'leaf' : 'lmrun', 4, 'leaf mould');
-    humidity('grey', live ? 'grey' : 'gmwet', 8, 'grey mould');
     const vpd = future ? [] : points(d => finite(d.vpdNight) ? d.vpdNight : C.vpd(d.night, d.rhnight));
     const wet = count(vpd, x => x < 0.3);
     add('night', vpd, 'kPa', live ? vpd[0]?.value : wet, live ? 'kPa' : 'nights',
