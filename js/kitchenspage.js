@@ -326,12 +326,6 @@
   }
 
   // ── the page ──
-  const TABS = view => {
-    const all = P.pagesOf('kitchens').filter(([id]) => id !== view), at = all.findIndex(([id]) => id === 'orders');
-    if (at >= 0) all.splice(at + 1, 0, ['stock', 'Inventory'], ['bills', 'Invoices']);
-    return all;
-  };
-  const go = view => (['stock', 'bills'].includes(view) ? root.LRFOrders.open(App, view) : root.LRFSowView.openPage(view));
   /** What is still being read, or why it could not be; with asks on the page from an earlier reading, when that was. */
   function status() {
     if (!book.trouble && book.inbox) return null;
@@ -349,7 +343,7 @@
     $('ktWrap').style.setProperty('--np-kt-wide', `${Math.max(264, 76 + months.reduce((n, m) => n + m.weeks.length * 11 + 2, 0))}px`);
     const fresh = ui.fresh ? openedFresh() : null;
     return [small ? [P.phoneHead('Kitchens', { back: () => root.LRFSowView.openPage(P.pagesOf('kitchens').some(([id]) => id === 'orders') ? 'orders' : 'harvest'), keys: plus }), legend, fresh]
-      : P.head('Kitchens', { tabs: TABS('kitchens'), view: '', open: go, name: 'Harvest', keys: [legend, plus, fresh] }), status(),
+      : P.head('Kitchens', { keys: [legend, plus, fresh] }), status(),
     book.inbox && !list.length ? h('div.np-kt-status', h('p', 'No kitchens yet. Add one to make its page.')) : null, h('div.np-kt-board', list.map(k => kitchen(k, months)))];
   }
   let boardAt = 0, drawn = '';   // how far down the board was when a kitchen was opened from it, and the kitchen on screen

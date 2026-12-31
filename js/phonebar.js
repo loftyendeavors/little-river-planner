@@ -12,6 +12,7 @@
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
   const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden && (!Parts.SHARED.includes(view) || root.LRFWaterView.wordsNow().includes(place)) && (view !== 'pests' || Parts.wordOf(view) === place));   // Pests stands under one of the two
   const isAt = place => (place === 'map' && ['towers', 'crates', 'short'].includes(App.state.view)) || pagesOf(place).includes(App.state.view) && (!Parts.SHARED.includes(App.state.view) || Parts.wordOf(App.state.view) === place);
+  const keys = () => $('phoneBar').querySelectorAll(':scope > [data-place]');   // the drawer stands in the bar with them
   const isOpen = () => !$('morePage').hidden;
   let doors = {};
 
@@ -19,7 +20,7 @@
   function draw() {
     if (!onPhone()) return;
     const more = isOpen(), ends = $('settleBadge');
-    for (const key of $('phoneBar').children) {
+    for (const key of keys()) {
       const place = key.dataset.place, pages = place === 'more' ? null : pagesOf(place);
       const waits = pages ? pages.map(view => tab(view).dataset.pending).find(Boolean) : ends.hidden ? '' : ends.querySelector('b').textContent;
       key.hidden = !!pages && !pages.length;   // its part of the farm is off: the bar closes up
@@ -30,6 +31,7 @@
       key.toggleAttribute('data-newer', !pages && !!$('dataBtn').dataset.newer);
     }
     if (more) fill();
+    root.LRFDrawer.draw();
   }
   function press(place) {
     if (place === 'more') return open();
@@ -116,7 +118,7 @@
   }
   function init() {
     make();
-    for (const key of $('phoneBar').children) key.addEventListener('click', () => press(key.dataset.place));
+    for (const key of keys()) key.addEventListener('click', () => press(key.dataset.place));
     $('phoneBack').addEventListener('click', () => root.LRFSowView.toPhone());
     App.on('phone', home);
     App.on('view', () => {

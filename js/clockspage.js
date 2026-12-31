@@ -276,7 +276,7 @@
   function phonePage(v) {
     const x = at.zone && v.clocks.flatMap(clock => clock.items.map(item => v.of(clock, item))).find(z => z.id === at.zone);
     if (x) return zonePage(v, x);
-    return [P.phoneHead('Water', { note: onWords(v) || null }), P.phoneSides('water'), P.phoneTabs('Water page', v.ctx.tabs, 'Clocks', v.ctx.open), notes(v), runCards(v),
+    return [P.phoneHead('Water', { note: onWords(v) || null }), P.phoneTabs('Water page', v.ctx.tabs, 'Clocks', v.ctx.open), notes(v), runCards(v),
       v.live.length ? [[...v.clocks.filter(c => c.offline), ...v.clocks.filter(c => !c.offline)].map(c => phoneClock(v, c)), foot(v), h('p.np-ck-end', 'Zones and longest runs are set up on a computer.')] : empty(v)];
   }
   const bigFigure = (words, under) => h('p.np-ck-big', h('b', words), h('span', under));

@@ -182,7 +182,7 @@ try:
             check('on a phone Today’s line of the dry zones opens Water', hook(page, 'wf-needs').is_visible())
         else:
             asks = page.evaluate("LRFFarmWeek.needsYou(LRFApp.state.engine, '2027-07-02', LRFFarmWeek.weekOpts()).items[0].zones.filter(z => !z.blockedBy).map(z => z.zoneId).sort()")
-            page.locator('.np-today nav button', has_text='Rest of the farm').click()
+            page.locator('#pageDrawer [data-page="farm"]').click()
             hook(page, 'today-water-approve').click()
             check('Approve on Today keeps the extra run of every zone that asks, as Water does', asks and kept()['one'] == {z: 'approved' for z in asks}, [asks, kept()])
             page.evaluate("LRFApp.undo()")
@@ -201,7 +201,7 @@ try:
             under = "[...document.querySelectorAll('.np-word')].find(w => w.querySelector('[data-word-btn][data-here]')).dataset.word"
             seen = []
             for view in ('water', 'equipment', 'water'):
-                page.locator(f'.np-words [data-view-btn="{view}"]').click()
+                page.click(f'#pageDrawer [data-page="{view}"]')
                 seen.append([page.evaluate('LRFApp.state.view'), page.evaluate(under)])
             check('Water and Equipment pressed under Field stay under Field', seen == [['water', 'field'], ['equipment', 'field'], ['water', 'field']], seen)
         page.close()

@@ -279,6 +279,6 @@ button.np-ov-door { cursor: pointer; }
 .np-ov[data-phone] .np-ov-lead { min-height: 144px; padding: var(--np-space-16); }
 .np-ov[data-phone] .np-ov-row { flex-wrap: wrap; }
 .np-ov[data-phone] .np-ov-row > :is(p, button:not(.np-key, .np-ov-ring)) { flex: 1 1 160px; }
-.np-ov[data-phone] .np-hs-thumb { grid-template-columns: auto; }
-.np-ov[data-phone] .np-hs-thumb .np-key { padding: 0 var(--np-space-12); }
+.np-ov[data-phone] .np-topkeys { grid-template-columns: auto; }
+.np-ov[data-phone] .np-topkeys .np-key { padding: 0 var(--np-space-12); }
 .np-ov-count { min-width: 20px; padding: 0 var(--np-space-4); box-sizing: border-box; border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; font: 600 var(--np-type-13)/20px var(--np-face); text-align: center; }

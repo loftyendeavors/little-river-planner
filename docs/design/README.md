@@ -6,6 +6,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Part | Newest drawing | State | Next |
 |---|---|---|---|
 | Main navigation bar, six pages | branch `design/six-pages` | **Kept** (9:54 pm) | #1302, with the unification |
+| The pages of a word, in a drawer under the bar | `page-drawer/round-2/` | **Chosen** (Dec 30, 2026, 11:38 pm), polished and built | A look on a real iPhone |
 | Saving, sign-in, settings | branch `design/shell-round-1`, `round-2` | **Kept** (9:51 pm) | #1298, to be split |
 | Scout suggests a value in a field | branch `design/scout-fields-round-1` | **Kept** (9:49 pm) | #1293, to be split |
 | Loose ends, Find, Undo and Redo, short messages, What changed, Features, "?" | the same | Drawn | His word |

@@ -833,7 +833,7 @@
       else if (!ui.typing) draw();
     });
     App.on('view', close);
-    for (const b of document.querySelectorAll('header.np-bar [data-view-btn]')) b.addEventListener('click', close);
+    root.LRFDrawer.onPress(close);
     wide.addEventListener('change', () => {
       if (isOpen()) {
         fit();

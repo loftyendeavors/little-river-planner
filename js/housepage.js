@@ -391,7 +391,7 @@
       const body = at.sub === 'heat' ? [h('section.np-card', setPoints(x)), heatCard(x)] : at.sub === 'past' ? [pastCard(x), tonightCard(x), more(id)]
         : part === 'water' ? [waterCard(id), x ? null : more(id)] : part === 'crops' ? [x ? null : weekCard(id), cropsCard(id), RISK.card(id, x)]
           : [needsCard(x), airCard(x), weekCard(id), doorsCard(id), phoneRow('Heat and vents', x.hold ? 'Settings are locked' : 'Set points, vents, heat, close up for wind', () => sub('heat'), 'heat'), x.now ? phoneRow('The last days', lead(x).text, () => sub('past'), 'past') : more(id)];
-      return [head, h('div.np-hs-stack', body), at.sub || parts.length < 2 ? null : h('nav.np-hs-thumb', { 'aria-label': 'Of this house' }, parts.map(([key, words]) => {
+      return [head, at.sub || parts.length < 2 ? null : h('nav.np-topkeys', { 'aria-label': 'Of this house' }, parts.map(([key, words]) => {
         const b = named(P.key(words, () => {
           at.part = key;
           draw();
@@ -399,7 +399,7 @@
         }, { look: 'white', big: true }), 'part.' + key);
         if (key === part) b.setAttribute('aria-current', 'page');
         return b;
-      }))];
+      })), h('div.np-hs-stack', body)];
     }
     const STARTS = root.LRFHouseStarts.start({ SET, BOARD, houseOf: view.houseOf, controls: () => turn('controls') });
     const top = (title, back, words, ...keys) => (phone() ? P.phoneHead(title, { note: nameOf(at.id), back, keys }) : h('header.np-hs-top', named(P.key(words, back, { icon: 'left', look: 'white', label: `Back to ${words}` }), 'close'), h('h2', title), keys));

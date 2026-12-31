@@ -102,7 +102,7 @@ with sync_playwright() as p:
         (phone if phone.count() else go("list")).click()
     def orders_page():
         if go("orders").count(): go("orders").click()
-        elif not page.locator(".np-or-three").count(): page.locator('.np-orders-top [data-page="orders"], .np-orders-top [aria-label="Back"]').first.click()
+        elif not page.locator(".np-or-three").count(): page.locator('#pageDrawer [data-page="orders"], .np-orders-top [aria-label="Back"]').first.click()
     def order_text(): return " ".join(page.locator("[data-panel], .np-or-side").all_text_contents()) + (text(".np-orders-top") if WIDTH < 600 else "")
     def openo(key):
         whole_list()
@@ -116,16 +116,16 @@ with sync_playwright() as p:
     page.evaluate("() => { window.held = false; LRFApp.emit('sync'); }"); page.wait_for_selector(".np-or-order"); settle()
     check("and loads by itself once sync has finished", page.locator(".np-or-order").count() == 3)
     if WIDTH >= 600:
-        COUNTS = "[...document.querySelectorAll('.np-words [data-pending]')].filter(b => b.checkVisibility({ visibilityProperty: true })).map(b => b.textContent + ' ' + b.dataset.pending)"
-        there = page.evaluate(COUNTS); page.evaluate("LRFApp.setView('sow')"); page.wait_for_timeout(300); away = page.evaluate(COUNTS)
+        COUNTS = "[...document.querySelectorAll('.np-words [data-word-btn][data-pending], #pageDrawer [data-pending]')].filter(b => b.checkVisibility({ visibilityProperty: true })).map(b => b.textContent + ' ' + b.dataset.pending)"
+        there = page.evaluate(COUNTS); page.evaluate("LRFApp.setView('timeline')"); page.wait_for_timeout(300); away = page.evaluate(COUNTS)
         page.click('[data-word-btn="harvest"]'); first = page.evaluate("LRFApp.state.view")
-        check("orders to review are counted on Harvest, on this page and any other; with something to pick, Harvest opens the harvest sheet", [there, away, first] == [["Harvest 3"], ["Harvest 3"], "pick"], [there, away, first])
+        check("orders to review are counted on Orders in the drawer, and on Harvest from any other page; with something to pick, Harvest opens the harvest sheet", [there, away, first] == [["Orders 3"], ["Harvest 3"], "pick"], [there, away, first])
         press_page(page, "orders"); page.wait_for_selector(".np-or-order"); settle()
 
     # The grower reviews an order line by line
     check("one column shows the list first, a wide page the list and the order", page.locator(".np-or-list").is_visible() and page.locator("[data-panel]").is_visible() == (WIDTH > 1100))
     show()
-    check("Inventory is one press from Orders", page.locator('.np-orders-top [data-page="stock"], [data-hook="orders-inventory"]').count() == (1 if WIDTH >= 600 or not page.locator('.np-orders-top [aria-label="Back"]').count() else 0))
+    check("Inventory is one press from Orders", page.locator('#pageDrawer [data-page="stock"], [data-hook="orders-inventory"]').count() == (1 if WIDTH >= 600 or not page.locator('.np-orders-top [aria-label="Back"]').count() else 0))
     check("the first request to review is open", "Guest Kitchen" in order_text() and "Back door, please" in order_text())
     check("a line with nothing picked says what to harvest", "pick 40 heads" in order_text())
     check("an order nobody touched is approved as the kitchen asked, in one press", go("reserve").is_enabled() and text("#orTotal") == "$159.50", text("#orTotal"))
@@ -241,7 +241,7 @@ with sync_playwright() as p:
     check("the order is out for delivery", "Out for delivery" in order_text())
 
     # Inventory is the service's own figures
-    whole_list(); page.locator('.np-orders-top [data-page="stock"], [data-hook="orders-inventory"]').first.click()
+    whole_list(); page.locator('#pageDrawer [data-page="stock"], [data-hook="orders-inventory"]').first.click()
     lots = lambda name: page.locator("[data-go=iv]:visible", has_text=name)
     def lot(name):
         """The card of one crop: beside the list, or its own step where one column fits."""
@@ -298,11 +298,11 @@ with sync_playwright() as p:
     check("the kitchen is approved for its share", kept["state"] == "reserved" and [l["approved"] for l in kept["lines"]] == [12000, 0], kept)
 
     # What is free goes on a kitchen's approved order as a change still to save
-    orders_page(); whole_list(); page.locator('.np-orders-top [data-page="stock"], [data-hook="orders-inventory"]').first.click()
+    orders_page(); whole_list(); page.locator('#pageDrawer [data-page="stock"], [data-hook="orders-inventory"]').first.click()
     lot("Lettuce"); shot("10a_offer"); page.locator(".np-iv-one [data-go=iv-who]", has_text="Harbor Café").click(); go("iv-add").click()
     put = page.evaluate("() => [...document.querySelectorAll('.np-orders input')].map(i => i.value)")
     check("the 4 heads left join the kitchen's 12, and nothing is saved yet", "16" in put and next(o for o in view()["orders"] if o["key"] == kept["key"])["lines"][0]["approved"] == 12000, put)
-    shot("10b_added"); whole_list(); page.locator('.np-orders-top [data-page="stock"], [data-hook="orders-inventory"]').first.click()
+    shot("10b_added"); whole_list(); page.locator('#pageDrawer [data-page="stock"], [data-hook="orders-inventory"]').first.click()
     lot("Lettuce"); page.locator(".np-iv-one [data-go=iv-who]", has_text="Harbor Café").click(); go("iv-add").click()
     put = page.evaluate("() => [...document.querySelectorAll('.np-orders input')].map(i => i.value)")
     check("the same picking added twice counts once", "16" in put and "20" not in put, put)
@@ -418,7 +418,7 @@ with sync_playwright() as p:
     openo(kept["key"]); go("no", '[data-i="1"]').click(); go("reserve").click(); settle()
     go("all").click(); go("pack").click(); settle(); ask(tick=True); refresh(); show()
     check("the packed order has its invoice", "Invoice 1082" in order_text() and "Not sent yet" in order_text(), order_text())
-    whole_list(); page.locator('.np-orders-top [data-page="bills"], [data-hook="orders-invoices"]').first.click(); shot("14a_invoices"); fits("invoices")
+    whole_list(); page.locator('#pageDrawer [data-page="bills"], [data-hook="orders-invoices"]').first.click(); shot("14a_invoices"); fits("invoices")
     due = sum((l["final"] * l["cents"] + 500) // 1000 for l in next(o for o in view()["orders"] if o["key"] == kept["key"])["lines"]) / 100
     check("Invoices counts what is still to send", f"1 to send, ${due:.2f}" in text(".np-orders-top"), text(".np-orders-top"))
     page.locator(f'.np-bi-end [data-go=bi][data-key="{kept["key"]}"]').click(); shot("14b_invoice"); fits("an open invoice")
@@ -440,7 +440,7 @@ with sync_playwright() as p:
     go("bc-show").click(); card("harbor").locator(".bc-yes").click(); settle(); openo(kept["key"]); go("bill").click(); go("bill-yes").click(); settle()
     check("one press sends it, and the key is gone", all(x in order_text() for x in ("Emailed", "pay@harbor.example")) and go("bill").count() == 0, order_text())
     shot("16_sent")
-    whole_list(); page.locator('.np-orders-top [data-page="bills"], [data-hook="orders-invoices"]').first.click()
+    whole_list(); page.locator('#pageDrawer [data-page="bills"], [data-hook="orders-invoices"]').first.click()
     check("a sent invoice says so and waits for nothing", "Sent" in text(f'[data-bi="{kept["key"]}"]') and "to send" not in text(".np-orders-top"), text(".np-bi-list")); shot("16a_invoices")
     ask(left=0); page.clock.run_for(301000); page.locator(f'[data-bi="{kept["key"]}"] [data-go=bi]').first.click()
     page.wait_for_function("k => /Paid/.test(document.querySelector(`[data-bi=\"${k}\"]`)?.textContent)", arg=kept["key"])
@@ -497,7 +497,7 @@ with sync_playwright() as p:
     NOW += 7 * 86400000; page.clock.set_system_time("2027-08-03T14:00:00Z")
     page.reload(); page.wait_for_function("window.LRFApp && LRFApp.state.engine && window.LRFOrders")
     page.evaluate(JOIN); page.wait_for_selector(".np-or-order"); settle()
-    whole_list(); page.locator('.np-orders-top [data-page="stock"], [data-hook="orders-inventory"]').first.click()
+    whole_list(); page.locator('#pageDrawer [data-page="stock"], [data-hook="orders-inventory"]').first.click()
     over = next(s for s in view()["stock"] if s["row"] == "lettuce_head" and s["week"] == WEEK)["free"] / 1000
     lot("Lettuce").locator("[data-go=use]").click(); page.locator(".fo-dialog [data-amount]").fill(f"{over:g}"); page.locator(".fo-dialog [type=submit]").click(); settle()
     kept_undo = lambda: lot("Lettuce").locator("[data-go=use-undo]")

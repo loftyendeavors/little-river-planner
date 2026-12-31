@@ -292,7 +292,7 @@ body.phone:has(> .np-map[data-su]:not([hidden])) .toast { bottom: calc(var(--np-
   .np-su-weeks[data-at="kept"] > header h3 { width: 204px; }
   .np-su-kept > button > span:not(.np-tile) { width: 152px; }
 }
-@media (max-height: 760px) {
+@media (max-height: 800px) {
   .np-map[data-su] { grid-template-rows: var(--np-key) minmax(0, 1fr) minmax(0, 1fr); }
   .np-map > .np-su-weeks h2 { font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; }
 }

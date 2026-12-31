@@ -420,7 +420,7 @@
 .np-w-advice > strong { display: flex; align-items: center; gap: var(--np-space-8); color: var(--np-g4); font-weight: 600; white-space: nowrap; }
 /* no column under 160px, where a number like 1,240 would lose its last digit */
 .np-w-tubes { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(160px, (100% + var(--np-space-8)) / var(--np-across, 6) - var(--np-space-8) - 1px), 1fr)); gap: var(--np-space-8); }
-.np-w-read { --np-tube-wide: 52px; --np-tube-high: clamp(240px, 100dvh - 556px, 360px); --np-beside: 10px; --np-track: #e6ece8; --np-full: linear-gradient(#a5b5ac, var(--np-mut)); display: flex; flex-direction: column; min-width: 0; padding: var(--np-space-16); border: 0; border-radius: var(--np-corner-18); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
+.np-w-read { --np-tube-wide: 52px; --np-tube-high: clamp(240px, 100dvh - 556px - var(--np-subs, 0px), 360px); --np-beside: 10px; --np-track: #e6ece8; --np-full: linear-gradient(#a5b5ac, var(--np-mut)); display: flex; flex-direction: column; min-width: 0; padding: var(--np-space-16); border: 0; border-radius: var(--np-corner-18); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
 .np-w-tubes[data-many="true"] > .np-w-read { --np-tube-high: 200px; }
 .np-w-read[data-tone="hot"] { --np-says: var(--np-hot-ink); --np-full: linear-gradient(#dc5a2a, var(--np-hot)); --np-track: #fff; background: #edf1f4; }
 .np-w-read[data-tone="amber"] { --np-says: var(--np-amb-ink); --np-full: linear-gradient(#a9bccb, #5d7e97); --np-track: #fff; background: #edf4f2; }
@@ -510,7 +510,7 @@ div.np-w-season { margin: calc(-1 * var(--np-space-12)) calc(-1 * var(--np-space
 /* ── Feed (js/tanksview.js): what to weigh for the tank to fill, and beside it when the others run out ── */
 .np-w-tanks { display: grid; gap: var(--np-space-8); align-content: start; }
 .np-w-tanks :is(.np-head, .np-top) .np-key { color: var(--np-ink); }
-.np-w-feed { display: grid; grid-template-columns: minmax(0, 1036fr) minmax(0, 579fr); gap: var(--np-space-12); min-height: min(620px, 100dvh - 160px); }
+.np-w-feed { display: grid; grid-template-columns: minmax(0, 1036fr) minmax(0, 579fr); gap: var(--np-space-12); min-height: min(620px, 100dvh - 160px - var(--np-subs, 0px)); }
 .np-w-both + .np-w-feed { min-height: 0; }
 .np-w-feed[data-alone] { grid-template-columns: minmax(0, 1036px); }
 .np-water :is(.np-w-fill, .np-w-outs, .np-w-scout, .np-w-both, .np-w-off-shelf, .np-w-hand-tank, .np-w-hand-gal) { padding: var(--np-space-16); }

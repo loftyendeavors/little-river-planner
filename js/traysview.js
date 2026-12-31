@@ -1,7 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Little River Farm Planner — the Nursery view (view id "trays": it began as the view of live trays alone).
  *
- * Everything raised on a bench, under one head with its pages as tabs. This week: the week's nursery work by the tray that is filled
+ * Everything raised on a bench, under one head, its pages in the drawer (js/drawer.js). This week: the week's nursery work by the tray that is filled
  * (js/nurseryweek.js). Benches: how full they are through the season, and what stands on them on a day. Live trays: what
  * the kitchens take each week and the sowing it asks for (js/livetrays.js). Supplies: what the season uses (js/supplypage.js). Set-up, which opens from Benches: the benches themselves and the rules for what stands where (js/bench.js).
  */
@@ -84,17 +84,16 @@
     if ($('bnDate')) $('bnDate').firstChild.textContent = title;
     if ($('bnSaid')) $('bnSaid').textContent = note;
   }
-  /** The head over every page of the Nursery: its title, its pages, its keys. On a phone This week brings its own, and the other pages are for a computer. */
+  /** The head over every page of the Nursery: its title, its keys. On a phone This week brings its own, and the other pages are for a computer. */
   function drawHead() {
     const host = clear($('nuHead'));
     host.hidden = document.body.classList.contains('phone');
     if (host.hidden) return;
+    root.LRFDrawer.draw();
     const own = tab === 'week' ? root.LRFNurseryWeek.head() : tab === 'live' ? root.LRFLiveTrays.head() : tab === 'benches' ? benchHead() : tab === 'supplies' ? root.LRFSupplyPage.head() : null, name = TABS.find(x => x[0] === tab)[1];
     const go = (id, words) => root.LRFParts.key(words, () => setTab(id), { look: 'white' });
-    const el = root.LRFParts.head((own && own.title) || name, { name: 'Nursery', tabs: TABS.filter(t => t[0] !== 'setup'), view: tab === 'setup' ? 'benches' : tab, open: setTab,
-      keys: own ? own.keys : [UI.help(SETUP, () => $('trWrap')), go('benches', 'Done')] });
+    const el = root.LRFParts.head((own && own.title) || name, { keys: own ? own.keys : [UI.help(SETUP, () => $('trWrap')), go('benches', 'Done')] });
     el.querySelector('h1').id = 'nuTitle';
-    el.querySelector('nav').id = 'nuTabs';
     el.querySelectorAll('nav button').forEach((b, i) => { b.dataset.tab = TABS[i][0]; b.id = `nuTab-${TABS[i][0]}`; });
     host.append(el);
   }
@@ -142,6 +141,7 @@
   }
 
   function init() {
+    root.LRFDrawer.own('nursery', () => ({ tabs: TABS.filter(t => t[0] !== 'setup'), view: tab === 'setup' ? 'benches' : tab, open: setTab }));
     // on This week the list draws the page (js/sowview.js)
     const own = () => {
       if (App.state.view !== 'trays') document.body.toggleAttribute('data-nursery-full', false);

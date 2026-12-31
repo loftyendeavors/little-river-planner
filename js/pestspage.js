@@ -204,7 +204,7 @@
     const due = dueLines(m), days = new Map();
     for (const row of rows) days.set(row.day, [...(days.get(row.day) || []), row]);
     const name = iso => (iso === m.today ? 'Today' : iso === Log.plus(m.today, -1) ? 'Yesterday' : E.s2d(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }));
-    return [P.phoneHead(P.wordOf('pests') === 'houses' ? 'Houses' : 'Field', { keys: writeKey() }), P.phoneSides('pests'), keepOut(m), due.length ? card('Do Today', due) : null,
+    return [P.phoneHead('Pests', { keys: writeKey() }), keepOut(m), due.length ? card('Do Today', due) : null,
       rows.length ? card('What Was Done', [...days].map(([iso, all]) => [h('h4.np-pest-day', name(iso)), all.map(row => {
         const said = linesOf(row), press = open(row), body = line(picFor(row), said.name, said.note, state(stateOf(row, m)));
         return press ? h('button.np-pest-press', { type: 'button', dataset: { hook: 'pest-entry', id: row.id }, onclick: press }, body) : body;
@@ -275,7 +275,7 @@
   }
   function widePage(m, rows) {
     const due = dueLines(m), side = [keepOut(m), due.length ? card('Do Today', due) : null, waits(m)].flat().filter(Boolean);
-    return [P.head('Pests', { tabs: P.pagesOf('pests'), view: 'pests', open: v => root.LRFSowView.openPage(v), keys: [everything().length ? P.key('Print The Record', () => print(), { look: 'white', icon: 'print', hook: 'pest-print' }) : null, writeKey()] }),
+    return [P.head('Pests', { keys: [everything().length ? P.key('Print The Record', () => print(), { look: 'white', icon: 'print', hook: 'pest-print' }) : null, writeKey()] }),
       h('div.np-pest-cols12', { 'data-one': !side.length }, h('div.np-pest-side', rows.length ? [season(m, rows), table(m, rows)] : empty()), side.length ? h('div.np-pest-side', side) : null)];
   }
 

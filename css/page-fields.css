@@ -81,7 +81,7 @@ button.np-fl-line { cursor: pointer; }
   .np-fl-page > :last-child { grid-column: 2; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
 
-/* ── a phone ── the farm on top, a card a zone under it, the answers at the thumb */
+/* ── a phone ── the farm on top, the answers over it, a card a zone under it */
 .np-fl[data-phone] { display: flex; flex-direction: column; padding: 0 var(--np-space-16); }
 .np-fl[data-phone] > * { flex: none; }
 .np-fl[data-phone] > .np-top { position: sticky; top: 0; z-index: 3; margin: 0 calc(-1 * var(--np-space-16)); padding: var(--np-space-16) var(--np-space-16) var(--np-space-4); background: var(--np-sage); }
@@ -95,5 +95,3 @@ button.np-fl-line { cursor: pointer; }
 .np-fl-tile > button > span { flex: 1; min-width: 0; }
 .np-fl-tile > button :is(span b, small) { display: block; }
 .np-fl-tile > button > b { flex: none; }
-.np-fl-thumb { position: sticky; bottom: 0; z-index: 2; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-12); padding: var(--np-space-8) 0; background: linear-gradient(transparent, var(--np-sage) 12px); }
-.np-fl-thumb .np-key { box-shadow: 0 2px 8px rgb(19 36 28 / 0.12); }

@@ -167,8 +167,8 @@ with sync_playwright() as p:
     loose = js("LRFPanels.looseEnds().find(r => r.key === 'kitchens')?.n")
     check("Loose ends counts the kitchens still waiting", loose == 1, loose)
     if not PHONE:
-        page.locator('.np-kitchens .np-head [data-page="stock"]').click()
-        page.wait_for_function("LRFApp.state.view === 'orders' && document.querySelector('.np-orders-top [data-page=stock][aria-current], .np-orders-top [data-page=stock][aria-pressed=true]')")
+        page.locator('#pageDrawer [data-page="stock"]').click()
+        page.wait_for_function("LRFApp.state.view === 'orders' && document.querySelector('#pageDrawer [data-page=stock][aria-current]')")
         check("Inventory opens on its own page", True)
 
     # ── a kitchen's own page ──

@@ -19,9 +19,9 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 
 # what can be read and pressed of the frame now: small is what is under 48 by 48, off what runs off the screen
 FRAME = """(() => { const seen = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden', said = document.getElementById('saveState'), box = e => e.getBoundingClientRect();
-  const keys = [...document.querySelectorAll('.np-top .np-key, .np-sides button, #morePage button, #saveLine button, #phoneBar button')].filter(seen), name = e => e.dataset.hook || e.textContent;
-  return { places: [...document.querySelectorAll('#phoneBar button')].filter(seen).map(b => b.textContent + (b.dataset.pending ? ' ' + b.dataset.pending : '')), on: [...document.querySelectorAll('#phoneBar [aria-current]')].map(b => b.textContent),
-    pages: [...document.querySelectorAll('.np-sides button')].filter(seen).map(b => b.textContent), view: LRFApp.state.view, more: !document.getElementById('morePage').hidden,
+  const keys = [...document.querySelectorAll('.np-top .np-key, #pageDrawer button, #morePage button, #saveLine button, #phoneBar > button')].filter(seen), name = e => e.dataset.hook || e.textContent;
+  return { places: [...document.querySelectorAll('#phoneBar > [data-place]')].filter(seen).map(b => b.textContent + (b.dataset.pending ? ' ' + b.dataset.pending : '')), on: [...document.querySelectorAll('#phoneBar > [aria-current]')].map(b => b.textContent),
+    pages: [...document.querySelectorAll('#pageDrawer button')].filter(seen).map(b => b.textContent), view: LRFApp.state.view, more: !document.getElementById('morePage').hidden,
     said: seen(said) && box(said).left >= 0 && box(said).right <= innerWidth && box(said).bottom <= box(document.getElementById('phoneBar')).top && said.scrollWidth <= said.clientWidth ? said.textContent : '',
     small: keys.filter(e => !e.disabled && (box(e).width < 48 || box(e).height < 48)).map(name), off: keys.filter(e => box(e).left < 0 || box(e).right > innerWidth).map(name), side: document.documentElement.scrollWidth > screen.width }; })()"""
 # the page's own top: how far it stands from the edges of the screen, the page's name, and whether its last key is Scout's
@@ -56,9 +56,9 @@ with sync_playwright() as p:
         check(at + "a phone opens on Today, and the bar has a place for what the farm has, with what waits counted",
               first["on"] == ["Today"] and first["places"][:5] == ["Today", "Map", "Houses", "Field", "Harvest"] and len(first["places"]) == 6 and waits.isdigit() and full["places"] == ["Today", "Map", "Houses", "Field", "Harvest 3", f"More {waits}"], [first, full])
         seen = {"today": full, "map": press("map"), "houses": press("houses")}
-        page.click('.np-sides [data-side="water"]'); seen["water"] = frame()
-        seen["field"] = press("field"); page.click('.np-sides [data-side="equipment"] >> visible=true'); seen["equipment"] = frame()
-        seen["harvest"] = press("harvest"); page.click('.np-sides [data-side="orders"]'); seen["orders"] = frame(); seen["more"] = press("more")
+        page.click('#pageDrawer [data-page="water"]'); seen["water"] = frame()
+        seen["field"] = press("field"); page.click('#pageDrawer [data-page="equipment"] >> visible=true'); seen["equipment"] = frame()
+        seen["harvest"] = press("harvest"); page.click('#pageDrawer [data-page="orders"]'); seen["orders"] = frame(); seen["more"] = press("more")
         check(at + "each place opens its page in one press, Houses has Climate, Water, Equipment and Pests beside each other and Field has Fields before the same two, and Harvest opens on the Forecast with the harvest sheet and Orders beside it while nothing is to be picked or packed today",
               [seen[k]["view"] for k in ("map", "houses", "water", "field", "equipment", "harvest", "orders")] == ["map", "climate", "water", "fields", "equipment", "harvest", "orders"] and [seen[k]["on"] for k in ("map", "houses", "water", "field", "equipment", "harvest", "orders", "more")] == [["Map"], ["Houses"], ["Houses"], ["Field"], ["Field"], ["Harvest"], ["Harvest"], ["More"]]
               and seen["houses"]["pages"] == seen["water"]["pages"] == ["Climate", "Water", "Equipment", "Pests"] and seen["field"]["pages"] == seen["equipment"]["pages"] == ["Fields", "Water", "Equipment"] and seen["harvest"]["pages"] == seen["orders"]["pages"] == ["Forecast", "Pick", "Orders"] and seen["today"]["pages"] == [] and seen["more"]["more"], seen)
@@ -66,7 +66,7 @@ with sync_playwright() as p:
         check(at + "from More the page before it is one press away, as it was", back["view"] == "orders" and not back["more"] and back["on"] == ["Harvest"], back)
         check(at + "what is pressed is at least 48 by 48, and nothing runs off the side", all(not s["small"] and not s["off"] and not s["side"] for s in seen.values()), {k: [s["small"], s["off"], s["side"]] for k, s in seen.items()})
         tops = {}
-        for name, way in (("Today", '#phoneBar [data-place="today"]'), ("Map", '#phoneBar [data-place="map"]'), ("Climate", '#phoneBar [data-place="houses"]'), ("Fields", '#phoneBar [data-place="field"]'), ("Water", '.np-sides [data-side="water"] >> visible=true'), ("Forecast", '#phoneBar [data-place="harvest"]'), ("More", '#phoneBar [data-place="more"]'), ("Nursery", '[data-hook="more-nursery"]')):
+        for name, way in (("Today", '#phoneBar [data-place="today"]'), ("Map", '#phoneBar [data-place="map"]'), ("Climate", '#phoneBar [data-place="houses"]'), ("Fields", '#phoneBar [data-place="field"]'), ("Water", '#pageDrawer [data-page="water"] >> visible=true'), ("Forecast", '#phoneBar [data-place="harvest"]'), ("More", '#phoneBar [data-place="more"]'), ("Nursery", '[data-hook="more-nursery"]')):
             page.click(way); page.wait_for_timeout(300)
             tops[name] = page.evaluate(TOP)
         def leads(name, says):   # Today and the Map lead with their day, and the Map's name stands under it: out of season its day is months from today
@@ -76,7 +76,7 @@ with sync_playwright() as p:
         check(at + "every page's top stands 16 from each edge, with its name or its day at the left and Scout last", all(t and t["left"] == t["top"] == t["right"] == 16 and t["scout"] and leads(n, t["name"]) for n, t in tops.items()), tops)
 
         # the Forecast: the crops with weeks of none lead, then every crop with its season; it scrolls, and a crop with no bed for its weeks says why
-        press("harvest"); page.click('.np-sides [data-side="harvest"]'); page.wait_for_selector(".np-fc-sow, .np-fc-why", timeout=60000)
+        press("harvest"); page.click('#pageDrawer [data-page="harvest"]'); page.wait_for_selector(".np-fc-sow, .np-fc-why", timeout=60000)
         fc = page.evaluate("""() => { const F = LRFForecast, m = LRFHarvestView.model('commercial'), $$ = s => [...document.querySelectorAll('#hvWrap ' + s)], host = document.getElementById('harvestView'); host.scrollTop = 1e6;
           return { worth: document.querySelector('[data-hook="fc-worth"]').textContent.split(' ')[0], want: '$' + Math.round(m.rows.reduce((n, r) => n + r.worth, 0)).toLocaleString('en-US'), crops: $$('[data-hook="fc-crop-line"]').length, all: m.rows.filter(r => r.total > 0).length, short: $$('[data-hook="fc-short"]').length,
             last: $$('[data-hook="fc-crop-line"]').at(-1).getBoundingClientRect().bottom <= document.getElementById('phoneBar').getBoundingClientRect().top, side: document.documentElement.scrollWidth > innerWidth || host.scrollWidth > host.clientWidth }; }""")
@@ -85,7 +85,7 @@ with sync_playwright() as p:
         check(at + "a crop no open bed can fill says why, with the way to plan it and to leave the weeks empty", page.locator('[data-hook="fc-gap-why"]').is_visible() and page.locator('[data-hook="fc-gap-hide"]').is_visible())
         page.click('[data-hook="fc-gap-plan"]'); page.wait_for_function("LRFMapPage.acts().mode() === 'succession'", timeout=10000)
         check(at + "a press on it opens the succession on the phone's own Map", page.evaluate("document.body.classList.contains('phone')"))
-        press("harvest"); page.click('.np-sides [data-side="orders"]')
+        press("harvest"); page.click('#pageDrawer [data-page="orders"]')
 
         # the Timeline, from More: a garden at a time, a planting's own card, and the full card in the full planner
         more(page, "more-timeline"); tl = frame()

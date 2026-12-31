@@ -15,7 +15,7 @@
 (function (root) {
   'use strict';
   const { h, s, clear } = root.LRFUI, Parts = root.LRFParts, App = root.LRFApp, Away = root.LRFPutAway, Say = root.LRFScoutWords.tour;
-  const KEPT = 'lrf-next:tour', AT = 'tour', FOOT = 80;   // FOOT: the bar at a phone's foot, with a little air
+  const KEPT = 'lrf-next:tour', AT = 'tour', footHigh = () => document.getElementById('phoneBar').offsetHeight + 16;   // the bar at a phone's foot, with its drawer when that is open, and a little air
   const phone = Parts.onPhone, seen = el => el.getClientRects().length > 0;
   const one = sel => [...document.querySelectorAll(sel)].find(seen) || null;
   const saying = (sel, words) => [...document.querySelectorAll(sel)].find(el => seen(el) && words.test(el.textContent)) || null;
@@ -65,7 +65,7 @@
       { say: Say.nurseryShort, at: () => saying('main .np-line-card', /short of/) }] },
     { id: 'houses', name: 'Houses', icon: 'house', view: 'climate', stops: [
       { say: Say.housesNow, at: () => one('.np-ov-strip') || one('main .np-ov-place') },
-      { say: Say.housesNight, at: () => one('main .np-ov-night') || saying('.np-hs-thumb .np-key', /^Tonight/) }] },
+      { say: Say.housesNight, at: () => one('main .np-ov-night') || saying('.np-topkeys .np-key', /^Tonight/) }] },
     { id: 'field', name: 'Field', icon: 'field', view: 'fields', stops: [
       { say: Say.fieldMap, at: () => one('.np-fl-map') },
       { say: Say.fieldFirst, at: () => one('main :is(.np-fl-zone, .np-fl-tile button)') }] },
@@ -156,7 +156,7 @@
     if (mine) card.focus({ preventScroll: true });
   }
   /** With nothing to point at, she stands at the right under the bar, or on a phone over the bar at the foot. */
-  const rest = () => Object.assign(card.style, phone() ? { left: '', right: '', top: 'auto', bottom: `${FOOT}px` } : { left: 'auto', right: '24px', top: '128px', bottom: 'auto' });
+  const rest = () => Object.assign(card.style, phone() ? { left: '', right: '', top: 'auto', bottom: `${footHigh()}px` } : { left: 'auto', right: '24px', top: '128px', bottom: 'auto' });
 
   // ── the thing she names comes up off the page, and her card stands beside it ──
   function drop() {
@@ -176,7 +176,7 @@
     const w = card.offsetWidth, tall = card.offsetHeight;
     if (phone()) {
       rest();
-      if (!said && !foot && box.bottom > H - FOOT - tall - 8 && box.top - tall - 16 > 56) Object.assign(card.style, { bottom: `${H - box.top + 16}px` });
+      if (!said && !foot && box.bottom > H - footHigh() - tall - 8 && box.top - tall - 16 > 56) Object.assign(card.style, { bottom: `${H - box.top + 16}px` });
       return;
     }
     const by = said ? said.getBoundingClientRect() : box, low = H - tall - 24, right = box.right + 24 + w < W && box.top > 110 && !said;
@@ -196,7 +196,7 @@
     if (!got.box) {
       lifted = stop.row ? stop.row(got) : got;
       lifted.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      if (phone() && !lifted.closest('.np-foot, .np-toast') && lifted.getBoundingClientRect().bottom > innerHeight - FOOT - card.offsetHeight - 8) lifted.scrollIntoView({ block: 'center', inline: 'nearest' });
+      if (phone() && !lifted.closest('.np-foot, .np-toast') && lifted.getBoundingClientRect().bottom > innerHeight - footHigh() - card.offsetHeight - 8) lifted.scrollIntoView({ block: 'center', inline: 'nearest' });
       lifted.classList.add('np-tour-lift');
     }
     place();

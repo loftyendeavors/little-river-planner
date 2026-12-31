@@ -224,7 +224,7 @@ def run(page):
     texts = held.all_inner_texts(); shot("harvest")
     check("a sprayed bed keeps its line, and says from which day it is picked", len(texts) > 0 and all("Pick from tomorrow" in " ".join(x.split()) for x in texts), texts)
     check("the beds nobody sprayed say nothing of it", others.count() > 0 and not any("Pick from" in x for x in others.all_inner_texts()), others.all_inner_texts())
-    if PHONE: check("and it isn't counted among what there is to pick", words('.np-sides [data-side="pick"]') == f"Pick {others.count()}", words('.np-sides [data-side="pick"]'))
+    if PHONE: check("and it isn't counted among what there is to pick", words('#pageDrawer [data-page="pick"]') == f"Pick {others.count()}", words('#pageDrawer [data-page="pick"]'))
     paper = js("LRFHarvestPage.sheetOf('2027-06-28').lines.filter(x => x.waits).map(x => x.waits.paper)")
     paper = [x.replace("\u00a0", " ") for x in paper]
     check("the printed sheet gives the date, and the hour of a house to be picked later that day", paper.count("Don’t pick before Jun 29") == len(texts) and "Keep out until 1:25 pm on Jun 28" in paper, paper)

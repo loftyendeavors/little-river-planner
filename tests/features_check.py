@@ -496,7 +496,7 @@ try:
             page.evaluate("LRFApp.setView('sow'); LRFSowView.show(LRFApp.today())")
             page.wait_for_timeout(250)
             seen = page.locator('#swWrap').inner_text()
-            page.locator('.np-today nav button', has_text='Rest of the farm').click()
+            page.click('#pageDrawer [data-page="farm"]')
             page.wait_for_timeout(250)
             seen += page.locator('#swWrap').inner_text()
             view('seeds')

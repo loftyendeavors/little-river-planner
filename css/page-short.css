@@ -55,7 +55,7 @@
 .np-sw-keys > .np-key:first-child { background: #fff; color: var(--np-g4); }
 .np-short .np-sw-keys > .np-key:first-child:not(:disabled):hover { background: #e9f6ee; }
 .np-short .np-sw-keys > .np-key + .np-key:not(:disabled):hover { background: rgb(255 255 255 / 0.24); }
-@media (min-width: 761px) and (max-height: 780px) {
+@media (min-width: 761px) and (max-height: 820px) {
   .np-sw-card { gap: var(--np-space-8); padding: var(--np-space-12) var(--np-space-16) var(--np-space-16); }
   .np-sw-facts { gap: var(--np-space-4); }
   .np-sw-week { padding: var(--np-space-4) var(--np-space-12); }

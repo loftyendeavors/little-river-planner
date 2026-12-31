@@ -768,7 +768,7 @@
     };
     App.on('plan', again);
     App.on('view', close);
-    for (const b of document.querySelectorAll('header.np-bar [data-view-btn]')) b.addEventListener('click', close);
+    root.LRFDrawer.onPress(close);
     wide.addEventListener('change', () => {
       if (isOpen()) {
         Voice()?.close();                              // the table is typed in: she counts along on the cards

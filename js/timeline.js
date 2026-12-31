@@ -1063,7 +1063,7 @@
     if (slim()) {
       const head = one && !room ? P.phoneHead(UI.own(one.garden.name), { note: n ? `${num(n)} with room` : null, back: () => standAlone(''), keys: [...place.children].slice(2) })
         : onPhone() ? P.phoneHead('Timeline', { keys: [room ? roomLine() : menu()] })
-          : P.head('Plan', { tabs: P.pagesOf('timeline'), view: 'timeline', open: v => root.LRFSowView.openPage(v), keys: [room ? roomLine() : menu()] });
+          : P.head('Timeline', { keys: [room ? roomLine() : menu()] });
       head.dataset.gone = GONE.join(' ');   // what has no room in a phone's head stands in its menu
       host.replaceChildren(head);
       if (had) refocus(had);
@@ -1073,8 +1073,8 @@
       sowing(),
       leaves('library', said(P.key('Crop library', () => setLibrary(!libraryOn()), { look: 'white', on: libraryOn() }), { hook: 'tl-library' }, 'Your crops at the left, to drag onto a bed')),
       big ? tiers() : null, menu(), ground];
-    const head = P.head('Plan', { tabs: P.pagesOf('timeline'), view: 'timeline', open: v => root.LRFSowView.openPage(v), keys: keys || [roomLine()] });
-    head.querySelector('nav').after(place);
+    const head = P.head('Timeline', { keys: keys || [roomLine()] });
+    head.querySelector('h1').after(place);
     host.replaceChildren(head);
     fitHead(head);
     if (had) refocus(had);

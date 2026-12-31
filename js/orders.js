@@ -278,16 +278,21 @@
         return top.replaceChildren(...(o ? [P.phoneHead(root.LRFUI.own(o.name),{note:o.word,back:()=>source.back()})] :
           stock ? [P.phoneHead('Inventory',{back:()=>source.show('orders'),keys:record()})] :
           bills ? [P.phoneHead('Invoices',{note:on.toSend,back:()=>source.show('orders')})] :
-          [P.phoneHead('Orders',{keys:source?.show ? [P.key('Inventory',()=>source.show('stock'),{look:'white',hook:'orders-inventory'}),P.key('Invoices',()=>source.show('bills'),{look:'white',hook:'orders-invoices'})] : null}),P.phoneSides('orders')]).filter(Boolean));
+          [P.phoneHead('Orders',{keys:source?.show ? [P.key('Inventory',()=>source.show('stock'),{look:'white',hook:'orders-inventory'}),P.key('Invoices',()=>source.show('bills'),{look:'white',hook:'orders-invoices'})] : null})]).filter(Boolean));
       }
-      const tabs = P.pagesOf('orders');
-      const aged = on.aged && !stock ? root.LRFUI.h('span','Inventory ',root.LRFUI.h('b.np-or-aged',on.aged+' getting old')) : 'Inventory';
-      tabs.splice(tabs.findIndex(t=>t[0]==='orders')+1,0,['stock',aged],['bills','Invoices']);
-      top.replaceChildren(P.head(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),{name:'Harvest',tabs,view:on.tab,
-        open:view=>['stock','bills','orders'].includes(view) ? source?.show?.(view) : root.LRFSowView.openPage(view),
+      root.LRFDrawer.draw();
+      top.replaceChildren(P.head(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),{
         keys:bills ? [on.toSend ? root.LRFUI.h('span.np-or-tosend',on.toSend) : null,on.books ? P.key('QuickBooks',()=>source.show('qb'),{look:'white'}) : null] : [stock ? record() : days()]}));
     }
     app.on('phone',head);
+    // Inventory and Invoices are two sides of Orders, and stand after it among the pages of Harvest.
+    root.LRFDrawer.own('harvest',({tabs,view})=>{
+      const at = tabs.findIndex(([id])=>id==='orders'), on = source?.where?.() || {tab:'orders'};
+      if (at<0) return null;
+      const aged = on.aged && view==='orders' && on.tab!=='stock' ? ['Inventory ',root.LRFUI.h('b.np-or-aged',on.aged+' getting old')] : 'Inventory';
+      return {tabs:[...tabs.slice(0,at+1),['stock',aged],['bills','Invoices'],...tabs.slice(at+1)],view:view==='orders' ? on.tab : view,
+        open:id=>!['stock','bills','orders'].includes(id) ? root.LRFSowView.openPage(id) : app.state.view==='orders' && source?.show ? source.show(id) : root.LRFOrders.open(app,id)};
+    });
     let checking = false;
     let lastRead = 0;
     function counters(told) {

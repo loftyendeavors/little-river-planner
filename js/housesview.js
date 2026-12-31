@@ -189,12 +189,12 @@
     function phonePage() {
       const any = view.houses().length > 0, back = () => turn(''), high = view.high(), asks = any ? yeses().length : 0, mine = any ? todos().length : 0;
       if (any && at.part) return [P.phoneHead(at.part === 'yes' ? 'Waits for you' : 'Tonight', { back }), h('div.np-hs-stack', at.part === 'yes' ? waits() : [ASKS.shades(), night(), h('section.np-card.np-ov-place', { 'aria-label': 'Outside' }, ASKS.outside())]), bars()];
-      const top = [P.phoneHead('Houses', { note: any ? h('span', high === null ? null : `Outside to ${deg(high)} today. `, readKey()) : null }), P.phoneSides('climate')];
+      const top = [P.phoneHead('Houses', { note: any ? h('span', high === null ? null : `Outside to ${deg(high)} today. `, readKey()) : null })];
       if (!any) return [top, h('div.np-hs-stack', notice())];
-      const thumb = [[asks || !mine ? 'Needs a yes' : 'Yours to do', 'yes', asks + mine], ['Tonight', 'night', 0], ...(ASKS.water() ? [['Walk', 'walk', 0]] : [])].map(([words, part, n]) => named(P.key([words, n ? h('i.np-ov-count', num(n)) : null], () => (part === 'walk' ? walk() : turn(part)), { look: 'white', big: true }), 'part.' + part));
+      const keys = [[asks || !mine ? 'Needs a yes' : 'Yours to do', 'yes', asks + mine], ['Tonight', 'night', 0], ...(ASKS.water() ? [['Walk', 'walk', 0]] : [])].map(([words, part, n]) => named(P.key([words, n ? h('i.np-ov-count', num(n)) : null], () => (part === 'walk' ? walk() : turn(part)), { look: 'white', big: true }), 'part.' + part));
       const kinds = ASKS.list(), on = at.sec ?? (kinds.find(k => ASKS.head(k).look === 'hot') || kinds[0]);
-      return [top, strip(), h('div.np-hs-stack', ASKS.shades(), notice(), lead(), kinds.map(k => tile(k, k === on)), ASKS.resting() ? ASKS.rest() : null,
-        goLine('This season’s settings', 'Moved from last season’s record', () => view.page('season'), 'season', 'climate-page-season'), goLine('Set up', 'What each house has', () => view.page('setup'), 'setup', 'climate-page-setup')), bars(), h('nav.np-hs-thumb', { 'aria-label': 'Of the houses' }, thumb)];
+      return [top, h('nav.np-topkeys', { 'aria-label': 'Of the houses' }, keys), strip(), h('div.np-hs-stack', ASKS.shades(), notice(), lead(), kinds.map(k => tile(k, k === on)), ASKS.resting() ? ASKS.rest() : null,
+        goLine('This season’s settings', 'Moved from last season’s record', () => view.page('season'), 'season', 'climate-page-season'), goLine('Set up', 'What each house has', () => view.page('setup'), 'setup', 'climate-page-setup')), bars()];
     }
     function turn(part) {
       at.part = part;

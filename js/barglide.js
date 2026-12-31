@@ -36,11 +36,10 @@
       if (layer === copy) rest(nav);
     });
   }
-  /** The line under the open page slides from the page beside it that was open. */
-  function slide(from, to) {
-    if (still.matches || !from || from === to || !from.offsetWidth || !to.offsetWidth) return;
-    to.style.setProperty('--np-shift', `${from.offsetLeft - to.offsetLeft}px`);
-    to.style.setProperty('--np-scale', from.offsetWidth / to.offsetWidth);
+  /** The pale green in the drawer (js/drawer.js) slides from the page that was open, [left, width], to the one that is. */
+  function slide([left, width], to) {
+    to.style.setProperty('--np-shift', `${left - to.offsetLeft}px`);
+    to.style.setProperty('--np-was', `${width}px`);
     play(to, 'data-slides');
   }
   /** Run what the style sheet gives a mark, once, from its start. */
