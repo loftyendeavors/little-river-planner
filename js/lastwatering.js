@@ -3,7 +3,7 @@
  * and how the bed then dried beside what the approved week had counted on.
  * Pure rules only: no screen, and nothing saved here. It changes no minutes.
  *
- * A rise is claimed only where a reading stands on both sides of the run and nothing else can have wetted the soil. An approval or a silent meter
+ * A rise is claimed only where a reading stands on both sides of the run and nothing else can have wetted the soil: rain that is not known is not taken for a dry day. An approval or a silent meter
  * is never taken for water in the ground. The meter reads one spot, so nothing here is said of the whole bed. */
 (function (root) {
   'use strict';
@@ -51,14 +51,24 @@
       return Math.max(0, Math.min(100, before.pct + top * ran) - (drunk(hourOf(ms)) - from) * use / soil.tawIn * 100);
     };
   }
+  /** The rain of every farm day that a stretch of time touches: 'dry', 'unknown', or the wettest of the days a meter can have felt, as { day, inches }. */
+  function rainOver(from, to, farmDay, rainOn) {
+    const days = new Set([farmDay(to)]);
+    for (let ms = from; ms < to; ms += HOUR) days.add(farmDay(ms));
+    const fell = [...days].map(day => ({ day, inches: rainOn(day) })), known = fell.filter(d => finite(d.inches)), wettest = known.reduce((top, d) => (top && top.inches >= d.inches ? top : d), null);
+    return wettest?.inches > RAIN ? wettest : known.length < fell.length ? 'unknown' : 'dry';
+  }
   /**
    * A zone's last watering, or null where it has no marked meter or no run in the last week. soil: { tawIn, kc, perMinute, refill } as the week
-   * was worked out (js/farmweek.js). rainOn: the inches that fell on a day, or null.
+   * was worked out (js/farmweek.js). rainOn: the inches that fell on a day, 0 under cover, or null where that is not known.
    *   state     'read': a reading on both sides. 'silent': none after it. 'early': none after it yet, and it ended less than two hours ago.
-   *             'unread': none before it. 'rain': rain fell that day. 'doubt': its reports don't agree
+   *             'unread': none before it. 'rain': rain fell on a day between those readings. 'unsure': a reading on both sides, and that rain is not known.
+   *             'doubt': its reports don't agree
    *   run       { ms, minutes, gallons, metered, approved: the minutes a run was approved for, or null }
+   *   rain      { day, inches } on state 'rain' alone
    *   gain      whole points of usable water between before and after, as both are shown, on state 'read' alone
-   *   points    the day's readings; expected: [[ms, points]], or null;  last: { ms, pct, expected } the last reading shown
+   *   dry       no rain is known or feared in what is shown, so the forecast can stand beside it
+   *   points    the day's readings; expected: [[ms, points]], or null, as it counts no rain;  last: { ms, pct, expected } the last reading shown
    */
   function look(eng, book, zoneId, now, { soil, rainOn = () => null } = {}) {
     const zone = book.zones?.[zoneId], runs = zone ? runsOf(book, zoneId, now) : [], raw = runs.at(-1);
@@ -76,14 +86,15 @@
     const mine = seen.toSorted((a, b) => (!!b.before + !!b.after) - (!!a.before + !!a.after) || (a.before?.pct ?? 101) - (b.before?.pct ?? 101))[0];   // the meter that saw it best, and of those the driest
     const { before, after, points } = mine;
     const week = A.approvalOf(book, day), approved = week?.zones[zoneId]?.minutesARun ?? null, forecast = week?.days?.find(d => d.date === day) || null;
-    const state = raw.doubt ? 'doubt' : (rainOn(day) ?? 0) > RAIN ? 'rain' : !before ? 'unread' : after ? 'read' : now - raw.end < NEAR ? 'early' : 'silent';
+    const rain = rainOver(before?.ms ?? raw.ms, after?.ms ?? raw.end, farmDay, rainOn), last = points.at(-1) || null;
+    const state = raw.doubt ? 'doubt' : rain.inches ? 'rain' : !before ? 'unread' : after ? (rain === 'unknown' ? 'unsure' : 'read') : now - raw.end < NEAR ? 'early' : 'silent';
     const hourOf = ms => hourOn(ms) + (farmDay(ms) > day ? 24 : farmDay(ms) < day ? -24 : 0);
-    const way = raw.doubt || state === 'rain' ? null : countedOn({ before, run: raw, hourOf, soil, forecast }), end = raw.end + TAIL;
+    const dry = !['doubt', 'rain', 'unsure'].includes(state) && !(state === 'read' && rainOver(before.ms, last.ms, farmDay, rainOn) !== 'dry');
+    const way = !dry ? null : countedOn({ before, run: raw, hourOf, soil, forecast }), end = raw.end + TAIL;
     const stops = way ? [before.ms, raw.ms, raw.end, ...Array.from({ length: Math.ceil((end - before.ms) / HOUR) }, (_, i) => before.ms + (i + 1) * HOUR)].filter(ms => ms <= end).sort((a, b) => a - b) : [];
-    const last = points.at(-1) || null;
     return {
       zoneId, day, state, meter: mine.placement, bedId: mine.placement.bedId, line: mine.own.bands.refill, from, to: end, hourOf,
-      run: { ms: raw.ms, end: raw.end, minutes: raw.minutes, gallons: raw.gallons, metered: raw.metered, approved }, before, after, gain: state === 'read' ? Math.round(after.pct) - Math.round(before.pct) : null,
+      run: { ms: raw.ms, end: raw.end, minutes: raw.minutes, gallons: raw.gallons, metered: raw.metered, approved }, before, after, rain: rain.inches ? rain : null, dry, gain: state === 'read' ? Math.round(after.pct) - Math.round(before.pct) : null,
       points, expected: way ? stops.map(ms => [ms, way(ms)]) : null, last: last && { ...last, expected: way && last.ms >= raw.end ? way(last.ms) : null }
     };
   }

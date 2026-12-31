@@ -222,10 +222,10 @@
     }));
   }
 
-  /** Under the zone pressed, what its last watering did at its meter. Rain is said only for a day whose rain is known, and never under cover. */
+  /** Under the zone pressed, what its last watering did at its meter. Rain is known for a day only once it was read, and there is none under cover. */
   function lastWatering(v) {
     const z = leakPressed(v) ? null : pressedZone(v), inside = z && F.houseIds(App.state.engine).includes(z.gardenId);
-    return z ? root.LRFLastWateringView.card(z, { phone: v.phone, weekday, redraw: v.ctx.redraw, rainOn: day => (inside ? null : (d => (d?.rainFrom ? d.rainIn : null))(v.read.days.find(d => d.date === day))) }) : null;
+    return z ? root.LRFLastWateringView.card(z, { phone: v.phone, weekday, today: v.day, redraw: v.ctx.redraw, rainOn: day => (inside ? 0 : (d => (d?.rainFrom ? d.rainIn : null))(v.read.days.find(d => d.date === day))) }) : null;
   }
 
   // ── what needs the grower ──

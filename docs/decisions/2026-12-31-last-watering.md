@@ -9,7 +9,8 @@
 **Claude's choices, not answered one by one:**
 
 - It stands under the zone that is pressed on Water, This week, and only where the zone has a shallow meter marked full and refill point and ran in the last seven days.
-- A rise is claimed only with a reading in the two hours before the run and one in the two hours after it. Rain that day of more than 0.05 in, reports that don't agree or a missing reading claim nothing, and say why.
+- A rise is claimed only with a reading in the two hours before the run and one in the two hours after it. Rain of more than 0.05 in on any day between those readings, rain that isn't known, reports that don't agree or a missing reading claim nothing, and say why.
+- A day's rain is read once the day has ended, so an outdoor run shows its two readings the same day and is credited with the rise the day after. In a house there is no rain to wait for.
 - A meter not heard since the run asks for the soil to be felt at root depth.
 - A zone that ran more than three times that day waters in pulses and has no card: one pulse can't be told from the next.
 - The pale hill is the forecast the week was approved on. A week not approved has none.

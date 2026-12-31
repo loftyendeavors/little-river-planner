@@ -72,6 +72,12 @@ METER = """readings => {
   const run = LRFWaterFeed.run(book.zones.south, { id: 'last', at, entered: at, elapsed: 37, planned: '', meter: '', status: 'Completed', source: 'Grower observation' });
   LRFApp.saveWaterFeed({ ...book, reports: { ...book.reports, [run.id]: run }, soil: Object.fromEntries(readings.map(([hours, value], i) => ['r' + i, { id: 'r' + i, gardenId: 'g-south-field', ...source, kind: 'soilmoisture', value, unit: '%', at: new Date(Date.parse(at) + hours * 3600000).toISOString() }])) }, 'A meter for a check');
 }"""
+# Every day that has ended has its rain read, as the weather service's estimate
+RAIN_READ = """() => {
+  const read = LRFFarmWeek.weekOpts, now = new Date().toISOString().slice(0, 10);
+  LRFFarmWeek.weekOpts = (...args) => (o => ({ ...o, forecast: { ...o.forecast, days: o.forecast.days.map(d => (d.date < now ? { ...d, rainFrom: 'estimate' } : d)) } }))(read(...args));
+  LRFWaterView.render();
+}"""
 KEPT = """day => {
   const A = LRFAdviceLog, book = LRFApp.state.plan.lrfNext.waterFeed, week = A.approvalOf(book, day);
   return { zones: week && Object.fromEntries(Object.entries(week.zones).map(([id, z]) => [id, z.minutesADay])), one: Object.fromEntries(A.oneOffsOf(book, day).map(a => [a.zoneId, a.fate])),
@@ -417,6 +423,12 @@ try:
             page.keyboard.press('Escape')
         before = [[-3, 35], [-2, 34], [-1, 32], [-0.1, 31]]
         page.evaluate(METER, before + [[1, 40], [3, 38], [6, 34]])
+        zone(page, 'south')
+        last = words(page, '[data-hook=ww-last]')
+        check('a rise on a day whose rain nobody has read is not claimed for the run', 'Rain not known' in last and 'From 61% to 70%' in last and 'Up ' not in last and 'forecast' not in last.lower() and fits(page), last)
+        if PHONE:
+            page.keyboard.press('Escape')
+        page.evaluate(RAIN_READ)
         zone(page, 'south')
         last, whole_week = words(page, '[data-hook=ww-last]'), page.evaluate(KEPT, FRIDAY[0])
         check('the last watering says how far the meter rose, beside what the approved week counted on', all(x in last for x in ('Up 9 points', 'From 61% to 70%', '37 min', 'under forecast')) and page.locator('[data-hook=ww-last] .np-land').count() == 1 and fits(page), last)

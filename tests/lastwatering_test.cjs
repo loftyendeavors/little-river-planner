@@ -35,7 +35,7 @@ const bare = { zones: { south: zone }, reports: {}, soil: {} }, base = meter(bar
 const BEFORE = [[-3, 35], [-2, 34], [-1, 32], [-0.1, 31]], AFTER = [[0.5, 38], [1, 40], [2, 39], [6, 34]], soil = { tawIn: 2, kc: 1, perMinute: 1, refill: 50 };
 /** The week of that day approved, 20 minutes a run, on a forecast for one day of it. */
 const approve = (book, forecast) => A.approveWeek(book, DAY, { zones: { south: { minutesADay: 20, minutesARun: 20, runsADay: 1, state: 'ok' } }, days: [forecast], at: '2027-06-28T12:00:00.000Z' });
-const look = (book, more = {}, now = NOW) => L.look(eng, book, 'south', now, { soil, ...more });
+const look = (book, more = {}, now = NOW) => L.look(eng, book, 'south', now, { soil, rainOn: () => 0, ...more });
 
 check('61% before and 70% after is up 9 points', () => {
   const it = look(ran(read(base, [...BEFORE, ...AFTER])));
@@ -56,7 +56,24 @@ check('a reading more than two hours before the run is not taken as what it star
 });
 check('a day with rain claims no rise, and a trace of rain does not hide one', () => {
   const book = ran(read(base, [...BEFORE, ...AFTER]));
-  assert.deepEqual([0.3, 0.02, null].map(inches => (it => [it.state, it.gain])(look(book, { rainOn: () => inches }))), [['rain', null], ['read', 9], ['read', 9]]);
+  assert.deepEqual([0.3, 0.02].map(inches => (it => [it.state, it.gain])(look(book, { rainOn: () => inches }))), [['rain', null], ['read', 9]]);
+});
+check('rain that is not known is not a dry day: no rise is claimed and no forecast stands beside it', () => {
+  const book = approve(ran(read(base, [...BEFORE, ...AFTER])), { date: DAY, etcIn: 0.2 });
+  assert.deepEqual([null, undefined].map(inches => (it => [it.state, it.gain, it.after.pct, it.expected])(look(book, { rainOn: () => inches }))), [['unsure', null, 70, null], ['unsure', null, 70, null]]);
+  assert.equal(look(ran(read(base, BEFORE)), { rainOn: () => null }).state, 'silent');
+});
+check('a run late at night is not credited with the rain that falls after midnight', () => {
+  const late = 9.5, NEXT = '2027-07-02', shift = list => list.map(([h, v]) => [h + late, v]);
+  const book = approve(ran(read(base, shift([...BEFORE, [2.5, 45]])), { at: iso(RAN + late * HOUR), elapsed: 60 }), { date: DAY, etcIn: 0.2 });
+  const on = inches => look(book, { rainOn: day => (day === NEXT ? inches : 0) });
+  assert.deepEqual([0, 0.4, null].map(inches => (it => [it.state, it.gain, it.rain])(on(inches))), [['read', 14, null], ['rain', null, { day: NEXT, inches: 0.4 }], ['unsure', null, null]]);
+});
+check('a rise before midnight stands when it rains after, but the forecast beside it does not', () => {
+  const late = 8, book = approve(ran(read(base, [...BEFORE, ...AFTER].map(([h, v]) => [h + late, v])), { at: iso(RAN + late * HOUR) }), { date: DAY, etcIn: 0.2 });
+  const it = look(book, { rainOn: day => (day === DAY ? 0 : 0.4) });
+  assert.deepEqual([it.state, it.gain, it.expected], ['read', 9, null]);
+  assert.ok(look(book).expected);
 });
 check('a meter without both marks shows nothing, and nor does a zone that is not there', () => {
   assert.equal(look(ran(read(meter(bare, beds[0].id, FOUR, []), [...BEFORE, ...AFTER]))), null);
