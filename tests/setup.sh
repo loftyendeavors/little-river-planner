@@ -30,7 +30,7 @@ if [ -z "$BASE" ]; then
   elif git -C "$REPO" diff --quiet HEAD -- js; then BASE=HEAD~1                                  # on main itself: the commit before
   else BASE=HEAD; fi                                                                             # scripts changed and not committed yet
 fi
-PAGE="js css index.html sw.js manifest.webmanifest fonts icons"      # everything a browser is served
+PAGE="js css index.html sw.js manifest.webmanifest fonts icons readers"      # everything a browser is served
 rm -rf "$W/old"; mkdir -p "$W/old"
 if git -C "$REPO" rev-parse -q --verify "$BASE^{commit}" > /dev/null 2>&1; then
   # with it, what earlier builds said of themselves (tests/builds), where the build before has any: the file this build adds is its own
@@ -53,7 +53,7 @@ git -C "$REPO" archive ade8ff903f4f2b7ea5135db5e5e35aea5cbf2b0a js/engine.js js/
 
 # Read and write a current backup with the exact older release that could drop the last crop assumption.
 mkdir -p "$W/weekly-0.112"
-git -C "$REPO" archive 0f7cb8a46316a4111658829b58e10e7b15153019 $PAGE | tar -x -C "$W/weekly-0.112"
+git -C "$REPO" archive 0f7cb8a46316a4111658829b58e10e7b15153019 $(git -C "$REPO" ls-tree --name-only 0f7cb8a46316a4111658829b58e10e7b15153019 -- $PAGE) | tar -x -C "$W/weekly-0.112"
 
 # 4. typefaces for the built site, and the parser that compares two scripts
 echo "work folder: $W   label: $LRF_LABEL   farm: $(python3 -I -c "import json,sys; print(json.load(open(sys.argv[1]))['counts'])" "$FARM/plan-info.json")"

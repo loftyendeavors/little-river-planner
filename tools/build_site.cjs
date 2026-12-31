@@ -36,6 +36,9 @@ for (const file of require('./walk_pictures.cjs')) {
   files.push(put(file, fs.readFileSync(path.join(appDir, file))));
 }
 
+// The reader of packet labels: kept with the app like its scripts, so that a bin is read where there is no signal. Its page loads it when it is first used.
+for (const file of ['readers/zxing.js', 'readers/zxing.wasm']) files.push(put(file, fs.readFileSync(path.join(appDir, file))));
+
 const FONTS = [
   ['Bricolage Grotesque', 'bricolage-grotesque', 'bricolage-grotesque-latin-standard-normal.woff2', '200 800', '75% 100%'],
   ['Instrument Sans', 'instrument-sans', 'instrument-sans-latin-standard-normal.woff2', '400 700', '75% 100%'],

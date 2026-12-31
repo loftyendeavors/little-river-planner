@@ -66,6 +66,7 @@ towers
 countvoice
 seedcard
 seedorders
+packetread
 n1
 tlpick
 openings
@@ -209,6 +210,7 @@ script() {
     countvoice) SCRIPT=$T/mutate_countvoice.py; ARGS="$APP $F $T" ;;   # counting the seed by voice (#1262): what a sentence means (node), what is written down (page)
     seedcard) SCRIPT=$T/mutate_seedcard.py; ARGS="$APP $F $T" ;;   # a variety's card on Seeds (page)
     seedorders) SCRIPT=$T/mutate_seedorders.py; ARGS="$APP $F $T $PLAN" ;;   # Orders on Seed: what an order and a delivery write (node), packets poured into one (pour), the page (page)
+    packetread) SCRIPT=$T/mutate_packetread.py; ARGS="$APP $F $T" ;;   # new packets by their labels (#1384): which lot a packet is and what is saved (node)
     n1) SCRIPT=$T/mutate_n1.py; ARGS="$APP $F $T $PLAN" ;;
     early) SCRIPT=$T/mutate_early.py; ARGS="$APP $F $T $PLAN" ;;
     e2d) SCRIPT=$T/mutate_e2d.py; ARGS="$APP $F $T $PLAN" ;;
