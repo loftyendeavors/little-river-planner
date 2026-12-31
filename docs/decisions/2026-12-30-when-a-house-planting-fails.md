@@ -10,6 +10,7 @@
 - Bought-in plants are taken to arrive a week from today until the grower says otherwise. When a week is too long to wait, the last day that still works stands instead.
 - Weeks are shown for every choice as soon as one of them has a season's total, so that all are measured alike.
 - A planting in some of its bed's rows is offered only its own crop, because another crop's rows would not be the same ones.
+- One letter goes to every kitchen. Where they come up short in different weeks it says "less than we were asked for", not "less than you asked for".
 - "Tell" a kitchen stands with today's other job on the last page, before the weeks in trays.
 
 **Not done:**

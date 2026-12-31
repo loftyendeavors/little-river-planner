@@ -9,11 +9,13 @@
  *       none      [{ from, to }]: every stretch in those days with none of it at all, its last day null where none comes later in the year
  *       to        the last day that has less, or of the stretch with none it ends in: null where none comes later in the year
  *       after     true where the last of those stretches is over and there is still less than there was
- *       short     where the kitchens come up short of the crop: { from, to, left, want, varies, more, unit, group }, the first and the last
- *                 day of those weeks, the least that is left and the most that was promised in one, `varies` { left, want } where those are
- *                 not the same every week, and `more` where something is promised after them. Null with none, where a kitchen gets nothing at all
- *                 in one of its weeks, and where the crop is promised by more than one unit
+ *       short     where the kitchens told come up short of the crop: { spans, left, want, varies, more, all, unit, group }. `spans` are the
+ *                 stretches of those weeks, [{ from, to }]; the least that is left and the most that was promised in one; `varies`
+ *                 { left, want } where those are not the same every week; `more` where something is promised after them and there is enough
+ *                 for all of it; `all` where every kitchen told has an amount in every one of them. Null with none, where a kitchen gets
+ *                 nothing at all in one of its weeks, and where the crop is promised by more than one unit
  *   lessLetter({ crop, on, today, short })   the words where the other beds still pick: only the weeks that come up short
+ *   spanWords(spans, today)   those weeks at the head of a sentence: "From June 14 to July 11", "Until July 11"
  *   letter({ crop, on, today, from, none, to, after, next })   the words to a kitchen, for the grower to change
  *   keep(p, who, words), tick(p, id, day, words), waiting(plan)    the kitchens on the failure itself: written, told or not told after all, and read
  *
@@ -80,11 +82,12 @@
         const monday = E.s2d(week);
         if (!E.validDate(monday) || E.addDays(monday, 6) < start) continue;
         const promised = each.reduce((n, k) => n + (k.weeks.get(week) || 0), 0), gap = n => Math.max(0, promised - n);
-        if (promised > EPS) asked.push(week);
-        const had = F.weekSupply(was, before, row.key, week, SELL).available, has = F.weekSupply(now, after, row.key, week, SELL).available;
+                const had = F.weekSupply(was, before, row.key, week, SELL).available, has = F.weekSupply(now, after, row.key, week, SELL).available;
+        if (promised > EPS) asked.push({ week, enough: !(gap(has) > EPS) });
         if (!(has < had - EPS)) continue;
         const short = gap(has) > EPS && gap(has) > gap(had) + EPS, gone = !(F.sendShown(has, row.unit) > 0);
-        if (short) lean.push({ week, has, promised, row });
+        const counted = each.filter(k => !k.quiet && k.weeks.get(week) > 0).map(k => k.id);   // the farm's own stand is told nothing
+        if (short && counted.length) lean.push({ week, has, promised, row, counted });
         for (const k of each) {
           if (k.quiet || !k.weeks.has(week) || !(short && k.weeks.get(week) > 0 || gone)) continue;
           if (gone) nothingLeft = true;
@@ -116,12 +119,17 @@
     return said;
   }
 
-  /** The weeks that come up short, from the first to the last of them. */
+  /** The weeks that come up short, those that follow on each other as one stretch. */
   function leanWeeks(lean, asked, today) {
     if (!lean.length || lean.some(x => x.row !== lean[0].row)) return null;
-    const weeks = lean.map(x => x.week).sort(), last = weeks[weeks.length - 1], left = Math.min(...lean.map(x => x.has)), want = Math.max(...lean.map(x => x.promised)), { unit, group } = lean[0].row;
+    const weeks = lean.map(x => x.week).sort(), last = weeks[weeks.length - 1], after = asked.filter(x => x.week > last), told = new Set(lean.flatMap(x => x.counted)), spans = [], left = Math.min(...lean.map(x => x.has)), want = Math.max(...lean.map(x => x.promised)), { unit, group } = lean[0].row;
     const varies = { left: lean.some(x => x.has > left + 0.5), want: lean.some(x => x.promised < want - 0.5) };   // half a unit is lost in the rounding of what is said
-    return { from: weeks[0] > today ? weeks[0] : today, to: E.d2s(E.addDays(E.s2d(last), 6)), left, want, varies, more: asked.some(w => w > last), unit, group };
+    for (const week of weeks) {
+      const to = E.d2s(E.addDays(E.s2d(week), 6)), open = spans[spans.length - 1];
+      if (open && E.d2s(E.addDays(E.s2d(open.to), 1)) === week) open.to = to;
+      else spans.push({ from: week > today ? week : today, to });
+    }
+    return { spans, left, want, varies, more: after.length > 0 && after.every(x => x.enough), all: lean.every(x => x.counted.length === told.size), unit, group };
   }
 
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -145,9 +153,14 @@
     return `Our ${crop} failed${fresh ? ' this week' : ''}${lost && `, so ${lost}`}.${then} Sorry for the trouble.`;
   }
 
+  function spanWords(spans, today) {
+    const said = spans.map(x => (x.from <= today ? `until ${dayWords(x.to)}` : `from ${dayWords(x.from)} to ${dayWords(x.to)}`)), last = said.pop(), words = said.length ? `${said.join(', ')} and ${last}` : last;
+    return words[0].toUpperCase() + words.slice(1);
+  }
+  /** The same words go to every kitchen, so "you asked for" is said only where it is so for each of them. */
   function lessLetter({ crop, on, today, short }) {
-    const week = E.dayDiff(E.s2d(today), E.s2d(on)) < 7 ? ' this week' : '', from = short.from <= today ? 'Until' : `From ${dayWords(short.from)} to`;
-    return `We lost a bed of ${crop}${week}. ${from} ${dayWords(short.to)} we’ll have less than you asked for.${short.more ? ' After that you should get your full amount.' : ''} Sorry for the trouble.`;
+    const week = E.dayDiff(E.s2d(today), E.s2d(on)) < 7 ? ' this week' : '';
+    return `We lost a bed of ${crop}${week}. ${spanWords(short.spans, today)} we’ll have less than ${short.all ? 'you asked for' : 'we were asked for'}.${short.more ? ' After that you should get your full amount.' : ''} Sorry for the trouble.`;
   }
 
   const listOf = p => (p && p.failed && Array.isArray(p.failed.tell) ? p.failed.tell : []).filter(x => x && x.id && x.name);
@@ -164,5 +177,5 @@
   /** Every kitchen on a failure in the plan: [{ p, id, name, told }], `told` empty for one still to be told. */
   const waiting = plan => plan.plantings.flatMap(p => listOf(p).map(k => ({ p, id: k.id, name: k.name, told: k.told || '' })));
 
-  return { counting, letter, lessLetter, keep, tick, waiting };
+  return { counting, letter, lessLetter, spanWords, keep, tick, waiting };
 });

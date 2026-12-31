@@ -57,17 +57,24 @@ const short = lost({ beside, orders: [order(BISTRO, 5, JULY), order(GROCER, 5000
 check('a week that was short already, and lost nothing, tells nobody', !short.who.length, who(short));
 
 // ── where the other beds still pick ──
+const spans = x => x.spans.map(y => `${y.from} ${y.to}`).join('+');
 const AUG = '2027-08-02', LAST = '2027-08-09', most = Math.floor(have), lean = lost({ beside, orders: [order(BISTRO, 1, '2027-07-12'), order(BISTRO, most), order(BISTRO, most, AUG), order(BISTRO, 1, LAST)] }).short;
-check('the weeks that come up short stand from the first day to the last, with what is left and what was promised', lean && [lean.from, lean.to, lean.want, lean.more, lean.unit].join() === `${JULY},2027-08-08,${most},true,lb` && lean.left > 0 && lean.left < most, lean);
+check('the weeks that come up short stand from the first day to the last, with what is left and what was promised', lean && [spans(lean), lean.want, lean.more, lean.all, lean.unit].join() === `${JULY} 2027-08-08,${most},true,true,lb` && lean.left > 0 && lean.left < most, lean);
 check('nothing is said of the weeks after where none is promised', lost({ beside, orders: [order(BISTRO, most)] }).short.more === false);
-check('a week already begun is short from today', lost({ beside, orders: [order(BISTRO, most)], today: '2027-07-28' }).short.from === '2027-07-28');
+check('a week already begun is short from today', lost({ beside, orders: [order(BISTRO, most)], today: '2027-07-28' }).short.spans[0].from === '2027-07-28');
 check('weeks promised differently are told from weeks promised the same', lost({ beside, orders: [order(BISTRO, most), order(BISTRO, most - 5, AUG)] }).short.varies.want && !lean.varies.want);
+const parted = lost({ beside, orders: [order(BISTRO, most), order(BISTRO, 1, AUG), order(BISTRO, most, LAST)] }).short;
+check('a week between them with enough is not called short', spans(parted) === `${JULY} 2027-08-01+${LAST} 2027-08-15` && T.spanWords(parted.spans, DAY) === 'From July 26 to August 1 and from August 9 to August 15' && T.spanWords(parted.spans, JULY) === 'Until August 1 and from August 9 to August 15', parted);
+check('the full amount is not promised where a later week is short anyway', lost({ beside, orders: [order(BISTRO, most), order(BISTRO, 20, '2027-09-20')] }).short.more === false);
+check('a week only the farm’s own stand is short in is not named to a kitchen', spans(lost({ beside, orders: [order(BISTRO, most), order(STAND, most, LAST)] }).short) === `${JULY} 2027-08-01`);
+const differ = lost({ beside, orders: [order(BISTRO, most), order(GROCER, most, AUG)] }).short;
+check('kitchens short in different weeks are not each told it is what they asked for', differ.all === false && T.lessLetter({ crop: 'tomatoes', on: DAY, today: DAY, short: differ }).includes('less than we were asked for'), differ);
 const uneven = lost({ beside, orders: [order(BISTRO, most, '2027-07-12'), order(BISTRO, most)] }).short;
 check('where a week gives less than another, the least is said, and that it is the least', Math.round(uneven.left) === 11 && uneven.varies.left && Math.round(lost({ beside, orders: [order(BISTRO, most)] }).short.left) === 13 && !lean.varies.left, uneven);
 check('nobody short, and no such weeks; and none where a week has nothing left', some.short === null && short.short === null && lost({ orders: [order(BISTRO, 20)] }).short === null);
-const less = more => T.lessLetter({ crop: 'tomatoes', on: '2027-04-20', today: '2027-04-20', short: { from: '2027-06-14', to: '2027-07-11', more } });
+const less = more => T.lessLetter({ crop: 'tomatoes', on: '2027-04-20', today: '2027-04-20', short: { spans: [{ from: '2027-06-14', to: '2027-07-11' }], more, all: true } });
 check('the words name only those weeks', less(true) === 'We lost a bed of tomatoes this week. From June 14 to July 11 we’ll have less than you asked for. After that you should get your full amount. Sorry for the trouble.' && !less(false).includes('After that'), less(true));
-check('and say until when, once they have begun', T.lessLetter({ crop: 'tomatoes', on: '2027-06-01', today: '2027-06-20', short: { from: '2027-06-20', to: '2027-07-11', more: false } }) === 'We lost a bed of tomatoes. Until July 11 we’ll have less than you asked for. Sorry for the trouble.');
+check('and say until when, once they have begun', T.lessLetter({ crop: 'tomatoes', on: '2027-06-01', today: '2027-06-20', short: { spans: [{ from: '2027-06-20', to: '2027-07-11' }], more: false, all: true } }) === 'We lost a bed of tomatoes. Until July 11 we’ll have less than you asked for. Sorry for the trouble.');
 
 // ── from when, and until when ──
 const all = lost();

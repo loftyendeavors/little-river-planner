@@ -150,5 +150,5 @@ Kept as drawn December 29, 2026 (`docs/design/rescue-plan/round-2/`). What can s
   - Where a crop's yield is a season's total, every choice is measured in weeks of picking, and a line says why. Pounds would show no loss, since the total is the same however short the season.
   - A first pick in October or later says "Fall light may make it later", because the plan's days to the first pick are the same in every month.
   - The one choice of another family is pointed out when there is only one. The planner doesn't ask which disease or pest it was.
-  - The kitchens hear only the weeks they come up short, because the other beds often go on picking. Where one of those weeks has nothing left, they hear every stretch with none, as for a field.
+  - The kitchens hear only the weeks they come up short, because the other beds often go on picking. They are told the rest will be full only where every later promise is covered. Where one of those weeks has nothing left, they hear every stretch with none, as for a field.
 - **A planting that has only some of its bed's rows** is offered its own crop in those rows, in a house. In a field it is marked failed and nothing more is asked.

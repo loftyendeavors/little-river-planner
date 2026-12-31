@@ -202,7 +202,7 @@
     } });
     words.value = wordsNow();
     const less = !st.later && onlyLess(), pounds = n => F.amount(n, less.unit, less.group);
-    const under = less ? `${less.from <= App.today() ? 'Until' : `From ${dayWords(E.s2d(less.from))} to`} ${dayWords(E.s2d(less.to))} the other beds give ${less.varies.left ? 'as little as ' : ''}${pounds(less.left)} a week, and ${less.varies.want ? 'up to ' : ''}${pounds(less.want)} is promised.${less.more ? ' After that there is enough.' : ''}`
+    const under = less ? `${Tell.spanWords(less.spans, App.today())} the other beds give ${less.varies.left ? 'as little as ' : ''}${pounds(less.left)} a week, and ${less.varies.want ? 'up to ' : ''}${pounds(less.want)} is promised.${less.more ? ' After that there is enough.' : ''}`
       : st.later ? `The ${crop} they were counting on failed.` : `${COUNT[n] || num(n)} ${n === 1 ? 'kitchen was' : 'kitchens were'} counting on the ${crop}.${st.steps.length === 1 ? ' Nothing has time to finish in its bed, so that stays open.' : ''}`;
     return [question('Who needs to know?', `${under} Change the words if you like.`), h('div.np-fp-words', words), h('ul.np-fp-who', st.who.map(kitchen))];
   }
