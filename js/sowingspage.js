@@ -6,12 +6,15 @@
  * js/cropsowings.js works out every sowing. A proposal takes a tenth of a second to a second, so a press is drawn first and worked out after it;
  * what was on screen stays until the answer is there.
  *
- *   LRFSowingsPage.open({ cropId })   the page, on a crop where one is named
+ * What is sown for the kitchens on the heated benches is one line of the list, and a page of its own beside it (js/benchtrays.js).
+ *
+ *   LRFSowingsPage.open({ cropId, bench })   the page, on a crop where one is named, or on the bench trays
  *   LRFSowingsPage.inCrop(), toList() on a phone a crop lies over the list
  */
 (function (root) {
   'use strict';
   const App = root.LRFApp, E = root.LRFEngine, F = root.LRFForecast, P = root.LRFParts, UI = root.LRFUI, { $, h, add, clear, num, toast } = UI;
+  const Bench = () => root.LRFBenchTrays;
   const NUM = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'], word = n => NUM[n] || num(n);
   const WHERE = { bed: ['bed', 'beds', 'Beds'], tower: ['tower', 'towers', 'Towers'], containers: ['crate', 'crates', 'Crates'] };
   const MOST = 9, AT_A_TIME = 16;       // sowings at most, and towers planted in one of them
@@ -28,8 +31,8 @@
   const natural = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true });
 
   // id: the crop in hand. ask: what is asked for it (js/cropsowings.js), null where nothing is planned of it. row: the sowing of a proposal that is open;
-  // pop: 'when' or 'where', the choice that is open; kept: the first planting of the sowing in the plan that is open; crop: on a phone, whether a crop is open
-  const ui = { id: '', ask: null, row: null, pop: '', kept: '', all: false, more: false, crop: false, done: null, steps: [], shift: null, why: '' };
+  // bench: the bench trays are in hand, and no crop; pop: 'when' or 'where', the choice that is open; kept: the first planting of the sowing in the plan that is open; crop: on a phone, whether a crop is open
+  const ui = { id: '', bench: false, ask: null, row: null, pop: '', kept: '', all: false, more: false, crop: false, done: null, steps: [], shift: null, why: '' };
   let now = null, known = new Map(), shown = null, dues = new Map(), timer = 0, still = false;
 
   // ── what the page knows ──
@@ -133,11 +136,11 @@
       h('span', h('b', c.name), hold(g ? `none ${span(day(g.from), day(g.to), brief)}` : span(c.first, c.last, brief))), h('em', g ? (sow ? h('b', `Sow ${brief(sow)}`) : null) : c.sown > 1 && !c.rests.length ? P.icon('check') : null));
   }
   function listParts() {
-    const run = lacks(), ok = rest(), n = run.length > 4 ? 3 : 4, chosen = ok.find(c => c.id === ui.id), few = ok.slice(0, n), some = ui.all ? ok : chosen && !few.includes(chosen) ? [chosen, ...few.slice(0, n - 1)] : few, all = some.length === ok.length;
+    const run = lacks(), ok = rest(), n = run.length > 4 ? 3 : 4, chosen = ok.find(c => c.id === ui.id), few = ok.slice(0, n), some = ui.all ? ok : chosen && !few.includes(chosen) ? [chosen, ...few.slice(0, n - 1)] : few, all = some.length === ok.length, benches = Bench().row(ui.bench, () => toBench(true));
     const group = (name, list) => (list.length ? [h('h3', name), list.map(row)] : null);
     return [h('h2.np-cs-ans', run.length ? `${word(run.length)} ${run.length === 1 ? 'crop runs' : 'crops run'} out before the season ends.` : 'No crop runs out before the season ends.'),
-      group('Runs Out', run), group('No Break', some.filter(c => c.sown > 1 && !c.rests.length)), group('With A Break', some.filter(c => c.sown > 1 && c.rests.length)), group('Picked Once', some.filter(c => c.sown < 2)),
-      h('div.np-cs-ends', all ? null : P.key(`All ${num(run.length + ok.length)} Crops`, () => {
+      group('Runs Out', run), group('No Break', some.filter(c => c.sown > 1 && !c.rests.length)), group('With A Break', some.filter(c => c.sown > 1 && c.rests.length)), group('Picked Once', some.filter(c => c.sown < 2)), benches ? [h('h3', 'On The Benches'), benches] : null,
+      h('div.np-cs-ends', all || !ok.length ? null : P.key(`All ${num(run.length + ok.length)} Crops`, () => {
         ui.all = true;
         draw();
       }, { look: 'pale', hook: 'cs-all' }), phone() ? null : [all ? P.key('A Crop Not In The Plan', () => root.LRFSuccessions.page({}), { look: 'pale', hook: 'cs-new' }) : null,
@@ -291,13 +294,20 @@
 
   // ── the presses ──
   function choose(id, pressed) {
-    Object.assign(ui, { id, row: null, pop: '', kept: '', more: false, done: null, shift: null, why: '', steps: [], crop: ui.crop || !!pressed });
+    Object.assign(ui, { id, bench: false, row: null, pop: '', kept: '', more: false, done: null, shift: null, why: '', steps: [], crop: ui.crop || !!pressed });
     const c = crop();
     ui.ask = c && gap(c) ? fresh(c, gap(c)) : null;
     if (!pressed) return;
     draw(0);
     const over = phone() ? $('sowingsWrap').parentElement : $('sowingsWrap').querySelector('.np-cs-one');
     over.scrollTop = 0;
+    if (phone()) $('sowingsWrap').querySelector('.np-cs-back')?.focus({ preventScroll: true });
+  }
+  function toBench(pressed) {
+    Object.assign(ui, { id: '', bench: true, ask: null, row: null, pop: '', kept: '', done: null, crop: ui.crop || !!pressed });
+    if (!pressed) return;
+    draw(0);
+    (phone() ? $('sowingsWrap').parentElement : $('sowingsWrap').querySelector('.np-cs-one')).scrollTop = 0;
     if (phone()) $('sowingsWrap').querySelector('.np-cs-back')?.focus({ preventScroll: true });
   }
   function ask(more, also) {
@@ -435,19 +445,21 @@
     const host = $('sowingsWrap'), small = phone(), crops = now.of.crops(), was = { focus: root.LRFTowerSheets.held(host), list: host.querySelector('.np-cs-list')?.scrollTop || 0, one: host.querySelector('.np-cs-one')?.scrollTop || 0, page: host.parentElement.scrollTop };
     const toMap = P.key('Plan From A Bed', () => root.LRFSowView.openPage('map'), { icon: 'map', look: 'white', hook: 'cs-bed-first' });
     const head = small ? P.phoneHead('Successions', { keys: P.key('', () => root.LRFSowView.openPage('map'), { icon: 'map', look: 'white', label: 'Plan From A Bed' }) }) : P.head('Successions', { keys: toMap });
-    if (!crops.length) {
+    if (ui.bench && !Bench().any()) Object.assign(ui, { bench: false, crop: false });
+    if (!crops.length && !ui.bench && Bench().any()) toBench();
+    if (!crops.length && !ui.bench) {
       add(clear(host), head, h('section.np-card.np-cs-first', h('h2.np-cs-ans', 'Sow a crop again before it runs out.'), h('p', 'A succession is one crop sown several times, so there is always some to pick. Choose a crop, and the weeks it would be picked show here, with the beds that are open for it.'), P.key('Choose A Crop', () => root.LRFSuccessions.page({}), { look: 'go', hook: 'cs-new' })));
       return;
     }
-    if (!crop()) {
+    if (!ui.bench && !crop()) {
       choose((lacks()[0] || rest()[0]).id);
       ui.crop = false;
     }
     // what was added is told of only while it stands: taken back anywhere in the planner, it is proposed again
     if (ui.done && (ui.done.id !== ui.id || !App.state.undo.includes(ui.done.step))) Object.assign(ui, { done: null, ask: ui.ask || (gap(crop()) ? fresh(crop(), gap(crop())) : null) });
-    const list = !small || !ui.crop ? h('section.np-cs-list', { 'aria-label': 'Crops' }, listParts()) : null, one = !small || ui.crop ? h('section.np-cs-one', { 'aria-label': crop().name }) : null;
+    const list = !small || !ui.crop ? h('section.np-cs-list', { 'aria-label': 'Crops' }, listParts()) : null, one = !small || ui.crop ? h('section.np-cs-one', { 'aria-label': ui.bench ? 'Bench Trays' : crop().name }) : null;
     add(clear(host), one && small ? null : head, h('div.np-cs-two', list, one));
-    if (one) drawCrop(one);
+    if (one) (ui.bench ? Bench().draw : drawCrop)(one, toList);
     if (list) list.scrollTop = was.list;
     if (one) one.scrollTop = was.one;
     host.parentElement.scrollTop = was.page;
@@ -458,7 +470,7 @@
     ui.crop = false;
     draw(0);
     $('sowingsWrap').parentElement.scrollTop = 0;
-    $('sowingsWrap').querySelector(`.np-cs-crop[data-crop="${CSS.escape(ui.id)}"]`)?.focus({ preventScroll: true });
+    $('sowingsWrap').querySelector(ui.bench ? '.np-cs-crop[data-set="bench"]' : `.np-cs-crop[data-crop="${CSS.escape(ui.id)}"]`)?.focus({ preventScroll: true });
   }
   function init() {
     for (const what of ['plan', 'view', 'phone', 'date']) App.on(what, () => draw());
@@ -469,9 +481,10 @@
     });
     root.document.fonts?.ready.then(() => draw());   // a bar's name is chosen by its width in the page's own letters
   }
-  function open({ cropId = '' } = {}) {
+  function open({ cropId = '', bench = false } = {}) {
     root.LRFSowView.openPage('sowings');
     if (cropId && here() && read().of.crop(cropId)) choose(cropId, true);
+    else if (bench && here() && Bench().any()) toBench(true);
   }
   root.LRFSowingsPage = { init, open, draw, inCrop: () => phone() && ui.crop, toList, now: () => ({ ui, ...answer(), crop: here() ? crop() : null }) };
 })(window);

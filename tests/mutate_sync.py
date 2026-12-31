@@ -31,6 +31,21 @@ def alone(cmd, timeout, env=None, cwd=None):
     return out, err
 
 NODE = [
+  ('water records: a device that is behind may write them', 'worker/lrf-plan-sync.js', "  if (!plan || plan.etag !== request.headers.get('x-lrf-base')) {\n    return json(412", '  if (!plan) {\n    return json(412', 'client'),
+  ('water records: another farm\'s are counted and read', 'worker/lrf-plan-sync.js', 'SELECT kind, taken_back, left_at, body FROM water_records WHERE farm = ? AND', 'SELECT kind, taken_back, left_at, body FROM water_records WHERE farm >= ? AND', 'client'),
+  ('water records: one taken back is not marked', 'worker/lrf-plan-sync.js', 'back: m.takenBack === true ? 1 : 0', 'back: 0', 'client'),
+  ('water records: a clock\'s run is judged by its own marks alone', 'js/waterfeed.js', "if (kind === 'soil-day' ? m.voided : !counted.has(r.id)) m.takenBack", "if (m.voided || book.cancelled?.[r.job]) m.takenBack", 'client'),
+  ('water records: a page is not told that a copy failed', 'js/sync.js', "      st.historyNote = note;\n      emit();", "      st.historyNote = note;", 'client'),
+  ('water records: the marks are left out of what is compared', 'js/waterfeed.js', 'canonical({ kind, r, m })', 'canonical({ kind, r, m: {} })', 'client'),
+  ('water records: spreadings go too', 'js/waterfeed.js', "(r.kind === 'run' || r.kind === 'refill')", 'r.kind', 'client'),
+  ('water records: soil meters\' days are left out', 'js/waterfeed.js', "if (r) add(r, 'soil-day', String(r.date));", '', 'client'),
+  ('water records: one the plan no longer holds is not marked as left', 'js/sync.js', 'const left = [...held.keys()].filter(id => !here.has(id));', 'const left = [];', 'client'),
+  ('water records: one that moved to another month is marked as left', 'js/sync.js', 'const left = [...held.keys()].filter(id => !here.has(id));', 'const left = [...held.keys()];', 'client'),
+  ('water records: only the first part of many is sent', 'js/sync.js', 'for (const records of parts.filter(p => p.length)) {', 'for (const records of parts.slice(0, 1).filter(p => p.length)) {', 'client'),
+  ('water records: a failed send counts as sent', 'js/sync.js', '      const base = cfg.base, same = () => inStep()', '      keep({ historySent: cfg.base });\n      const base = cfg.base, same = () => inStep()', 'client'),
+  ('water records: they are sent again at every look', 'js/sync.js', ' || cfg.historySent === cfg.base) return;', ') return;', 'client'),
+  ('water records: a service with no database is asked', 'js/sync.js', '!host.waterings || !st.history ||', '!host.waterings ||', 'client'),
+  ('water records: a long stretch stops at its first page', 'worker/lrf-plan-sync.js', '    return json(200, { records, ...(rows.length > BOOK.page ? { after: Math.max(0, Math.floor(after)) + BOOK.page } : {}) }, origin);', '    return json(200, { records }, origin);', 'client'),
   ('worker: a write lands whatever the bucket holds', 'worker/lrf-plan-sync.js', "if ((base === 'none') !== !there || (there && there.etag !== base)) return json(412", "if (false) return json(412", 'worker'),
   ('worker: a listing reads the whole bucket, the order import\'s incoming/ with it', 'worker/lrf-plan-sync.js', "const got = await bucket.list({ prefix, cursor, include: ['customMetadata'] });", "const got = await bucket.list({ cursor, include: ['customMetadata'] });", 'worker'),
   ('worker: the write itself is not conditional', 'worker/lrf-plan-sync.js', "const put = await putIf(bucket, 'plan', bytes, there ? there.etag : null, {", "const put = await bucket.put('plan', bytes, {", 'worker'),

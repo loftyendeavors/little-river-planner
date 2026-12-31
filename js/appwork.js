@@ -173,6 +173,11 @@
         clearTimeout(timer);
       }
     }
+    /** Photos of crops the plan may not have yet, shown from the store itself and not kept: { cropId: { url, credit } }. Empty where it can't be reached. */
+    async function storePhotos(list) {
+      const origin = photoStoreOrigin(), catalog = origin ? await loadStoreIndex(origin) : null;
+      return Object.fromEntries(list.map(c => [c.id, catalog && Thumbs.storeFileFor(catalog, Thumbs.cropStoreId(c, catalog), origin)]).filter(x => x[1]).map(([id, file]) => [id, { url: file.url, credit: Thumbs.creditFor(catalog, file.id) }]));
+    }
     async function fetchStorePhoto(url) {
       const ac = new AbortController();
       const timer = setTimeout(() => ac.abort(), 15000);
@@ -998,6 +1003,7 @@
         year: planYear(),
         stock: stockBlock() ? null : inventoryNow(),
         say: { crop: p => cropLabel(p), bed: b => bedLabel(b), day },
+        asks: true,
         seq
       });
       if (got.plan === before) {
@@ -1597,8 +1603,18 @@
     async function saveTrays(label, input) {
       const records = await trayRecords(), farm = state.plan;
       let result;
-      try { result = Trays.apply(farm, input, { uid, now: new Date().toISOString(), crop: id => state.engine.crop(id), records, keepRecorded: true }); } catch (error) { toast(error.message); return null; }
-      const ops = Trays.ops(farm, result.plan);
+      try { result = Trays.apply(farm, input, { uid, now: new Date().toISOString(), today: todayText(), crop: id => state.engine.crop(id), records, keepRecorded: true }); } catch (error) { toast(error.message); return null; }
+      return keepTrays(label, farm, result.plan, result);
+    }
+    /** How many extra trays of each crop to sow beside the kitchens' ({ cropId: trays }): the record and its batches, as one step. */
+    async function saveExtraTrays(label, each) {
+      const records = await trayRecords(), farm = state.plan;
+      let next;
+      try { next = Trays.setExtras(farm, planYear(), each, { now: new Date().toISOString(), today: todayText(), records }); } catch (error) { toast(error.message); return null; }
+      return keepTrays(label, farm, next, {});
+    }
+    function keepTrays(label, farm, next, result) {
+      const ops = Trays.ops(farm, next);
       // Saving the same demand again would only restamp the record: that is not a change, and not a step to undo.
       const bare = list => JSON.stringify((list || []).map(({ updatedAt, ...rest }) => rest));
       if (!ops.length || (ops.length === 1 && ops[0].kind === 'trays' && bare(ops[0].before) === bare(ops[0].after))) return { unchanged: true };
@@ -1609,7 +1625,7 @@
       const records = await trayRecords(), farm = state.plan, plan = (farm.liveTrayPlans || []).find(p => p.id === id);
       if (!plan) return false;
       let next;
-      try { next = Trays.remove(farm, id, records, { keepRecorded: true }); } catch (error) { toast(error.message); return false; }
+      try { next = Trays.remove(farm, id, records, { keepRecorded: true, today: todayText() }); } catch (error) { toast(error.message); return false; }
       return commit(`Delete ${plan.name}`, Trays.ops(farm, next), { unchecked: true });
     }
     /** A plan saved by an earlier preview kept its demand plans with the records the planner does not edit. Bring them into the plan. */
@@ -1684,11 +1700,11 @@
     function traysToMonday(farm, records) {
       const moved = [];
       let plan = farm;
-      for (const tray of farm.liveTrayPlans || []) {
+      for (const tray of (farm.liveTrayPlans || []).filter(t => !Trays.isExtra(t))) {
         let monday;
         try { monday = Trays.mondayOnOrAfter(tray.from); } catch (_) { continue; }
         if (monday === tray.from || monday > tray.through) continue;
-        try { const eng = E.create(plan, Lib, { sowing: false }); plan = Trays.apply(plan, { ...tray, from: monday }, { uid, now: new Date().toISOString(), crop: id => eng.crop(id), records, keepRecorded: true }).plan; moved.push({ name: tray.name, from: tray.from, to: monday }); } catch (_) { /* that plan stays as the backup has it */ }
+        try { const eng = E.create(plan, Lib, { sowing: false }); plan = Trays.apply(plan, { ...tray, from: monday }, { uid, now: new Date().toISOString(), today: todayText(), crop: id => eng.crop(id), records, keepRecorded: true }).plan; moved.push({ name: tray.name, from: tray.from, to: monday }); } catch (_) { /* that plan stays as the backup has it */ }
       }
       return { plan, moved };
     }
@@ -1716,6 +1732,7 @@
       rebuildThumbs,
       photoGaps,
       photoCredits,
+      storePhotos,
       keepThumb,
       importPhotos,
       digest,
@@ -1763,6 +1780,7 @@
       setCrewOwner,
       trayRecords,
       saveTrays,
+      saveExtraTrays,
       removeTrays,
       adoptTrayPlans,
       setOwn,

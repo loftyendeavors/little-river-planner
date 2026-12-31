@@ -217,8 +217,8 @@
   function pick(at) {
     const { r, data, day, o, plan } = at;
     const eng = at.eng();
-    const had = (plan.lrfNext || {}).harvestEntries || [];
     const got = [];
+    const seen = {};   // what the helper's phone already showed of each when it was recorded
     const left = [];
     let why = '';
     const picks = listOf(data.picks).filter(isObj);
@@ -228,13 +228,16 @@
       const made = Recording.pick(eng, input, { today: o.today, say: o.say });
       if (made.record) {
         got.push({ ...numbered(r, made.record), at: r.at });
+        seen[input.id] = listOf(x.seen);
         return;
       }
       const p = eng.planting(x.plantingId);
       why = why || (p ? made.no : 'It is no longer in the plan.');
       left.push({ plantingId: words(x.plantingId, 60), name: p ? o.say.crop(p) : words(data.name, 120), unit: words(x.unit, 20), marketable: +x.marketable || 0, culls: +x.culls || 0 });
     });
-    const next = got.length ? own(plan, 'harvestEntries', [...had, ...got]) : plan;
+    const mine = plan.lrfNext || {};
+    // a helper's own phone counts every record: what is asked is the grower's to answer, and the helper must still find their own to take it back
+    const next = !got.length ? plan : o.asks ? { ...plan, lrfNext: Recording.takePicks(mine, got, seen) } : own(plan, 'harvestEntries', [...(mine.harvestEntries || []), ...got]);
     return { plan: left.length ? keep(at, next, { ...what(at), picks: left, why }) : next };
   }
   function job({ plan, r, data, day }) {
@@ -286,10 +289,8 @@
     const picks = next.harvestEntries || [];
     const sent = x => x.rec === r.of && !x.updatedAt;   // one the grower put right is the grower's
     if (picks.some(sent)) plan = own(plan, 'harvestEntries', picks.filter(x => !sent(x)));
-    const beside = besideIn(next);
-    const stays = beside.filter(([, x]) => x.answer === 'both' || !sent(x.pick));
-    if (stays.length < beside.length) plan = own(plan, 'pickedTwice', Object.fromEntries(stays));
-    const settled = Recording.settleTwice(plan.lrfNext);   // where the picking that counted went, the one kept beside it counts
+    const theirs = besideIn(next).filter(([, x]) => x.answer !== 'both' && sent(x.pick)).map(([id]) => id);
+    const settled = Recording.settleTwice(Recording.withdraw(plan.lrfNext, theirs));   // where the picking that counted went, the one kept beside it counts
     if (settled !== plan.lrfNext) plan = { ...plan, lrfNext: settled };
     for (const [id, t] of Object.entries(bookOf(plan).tasks || {})) {
       if (!isObj(t)) continue;
@@ -363,9 +364,7 @@
     const waits = x => listOf((waitOf(other)[x.rec] || {}).picks).some(y => y.plantingId === x.plantingId && y.unit === x.unit);
     const picks = picksOf(side).filter(x => !come(x) || known.has(x.id) || waits(x) || x.updatedAt);   // one put right here since is the grower's, and stays
     if (picks.length < picksOf(side).length) out = { ...out, harvestEntries: picks };
-    const beside = besideIn(side);
-    const stays = beside.filter(([id, x]) => !come(x.pick) || known.has(id) || x.pick.updatedAt);
-    if (stays.length < beside.length) out = { ...out, pickedTwice: Object.fromEntries(stays) };
+    out = Recording.withdraw(out, besideIn(side).filter(([id, x]) => come(x.pick) && !known.has(id) && !x.pick.updatedAt).map(([id]) => id));
 
     /** One of a book's lists by id, without those gone; null where none is. */
     const without = (inBook, gone) => {

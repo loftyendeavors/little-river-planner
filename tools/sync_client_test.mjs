@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker from '../worker/lrf-plan-sync.js';
 import { fakeBucket } from './fake_r2.mjs';
+import { fakeD1 } from './fake_d1.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url);
 const DIR = path.resolve(process.argv[2] || path.join(here, '..', 'js'));
@@ -1764,6 +1765,122 @@ for (const joins of [false, true]) {
   wr.env.SYNC_FARMS = JSON.stringify({ meadow: FRIEND });
   const f = browser(wr, 'friend', planOf(2, 'friend')), at = await f.sync.connect(URL_ + '/f/meadow', FRIEND, '');
   check('a friend\'s farm on the same service is never offered the AI', at.status !== 'off' && f.sync.configured() && f.sync.riverEnabled() === false, [at.status, f.sync.riverEnabled()]);
+}
+
+// ── the plan's water records, kept season after season by the service (its database here is SQLite with Cloudflare's limits) ──
+{
+  const Water = require(path.join(DIR, 'waterfeed.js')), DAY = '2026-07-08T13:00:00.000Z';
+  const ZONE = { id: 'z1', gardenId: 'g1', name: 'Lower Field', beds: ['b1', 'b2'], rate: 2 }, TANK = { id: 't1', gardenId: 'g1', name: 'Field tank', beds: ['b1'], recipeId: 'r1' };
+  const typed = (id, at = DAY, elapsed = 45) => Water.run(ZONE, { id, at, entered: at, elapsed, status: 'Completed', source: 'Typed' });
+  const soilDay = { id: '["day","gw","soil1","2026-07-08"]', gardenId: 'g1', gateway: 'gw', channel: 'soil1', date: '2026-07-08', timeZone: 'America/New_York', summary: { soilmoisture: [31, 44, 38, 1783540800] } };
+  const bookOf = b => (b.plan.lrfNext || {}).waterFeed || {};
+  const write = (b, book) => { b.plan = { ...b.plan, lrfNext: { ...b.plan.lrfNext, waterFeed: book } }; };
+  const add = (b, table, row) => write(b, Water.put(bookOf(b), table, row));
+  const fields = async tag => {
+    const at = await pair(tag, true, true), d1 = fakeD1();
+    at.wj.env.HISTORY = d1.db;
+    for (const b of [at.ja, at.jb]) b.host.waterings = () => Water.historyRows(bookOf(b));
+    return { ...at, d1, rows: () => d1.allRows('water_records'), row: id => d1.allRows('water_records').find(r => r.id === id) };
+  };
+  const go = async (b, why = 'change') => { await b.sync.run(why); await b.sync.historyEnded(); return b.sync.info(); };
+  const sends = wx => wx.calls.filter(c => c.startsWith('PUT /history/records')).length;
+
+  const { wj, ja, jb, d1, rows, row } = await fields('water');
+  // July 8 in a field with no signal: 45 minutes typed, a 50 gallon fill and a soil meter's day
+  wj.down = true;
+  write(jb, { products: { p1: { id: 'p1', name: '15-5-15', bag: 25, n: 15, p: 5, k: 15 } }, recipes: { r1: { id: 'r1', name: 'Field', gallons: 50, items: { p1: 25 } } } });
+  add(jb, 'reports', typed('w1'));
+  add(jb, 'reports', Water.refill(bookOf(jb), TANK, { id: 'f1', job: 'fill', at: DAY, entered: DAY, gallons: 50 }));
+  add(jb, 'reports', { ...typed('s1'), kind: 'spread' });
+  add(jb, 'soilDays', soilDay);
+  let i = await go(jb);
+  check('with no signal nothing of the day is kept yet, and the plan has it', i.status === 'waiting' && rows().length === 0 && Object.keys(bookOf(jb).reports).length === 3, [i.status, rows().length]);
+  wj.down = false; i = await go(jb, 'online');
+  check('back in signal, the typed watering, the tank fill and the meter\'s day are kept once each, and a spreading is not', i.status === 'in-step' && i.historyNote === '' && same(rows().map(r => r.kind).sort(), ['refill', 'run', 'soil-day']), [i, rows().map(r => r.kind)]);
+  const kept = JSON.parse(row('w1').body);
+  check('the watering is kept whole, with its beds and its rate', kept.r.beds.length === 2 && kept.r.rate === 2 && same(Object.entries(kept.r).sort(), Object.entries(bookOf(jb).reports.w1).sort()), kept);
+  let was = sends(wj); await go(ja, 'poll');
+  check('nothing is sent twice, by this device or by another that opens the plan', sends(wj) === was && rows().length === 3, sends(wj) - was);
+  was = wj.calls.length; await go(jb, 'poll'); await go(ja, 'poll');
+  check('and while the plan is unchanged the service is not even asked', !wj.calls.slice(was).some(c => c.includes('/history/')), wj.calls.slice(was));
+
+  // taken back on the other device the next morning
+  write(ja, { ...bookOf(ja), voids: { w1: true }, cancelled: { [typed('w1').job]: true } }); await go(ja);
+  check('a watering taken back stays in the database, marked, and is no second record', rows().length === 3 && row('w1').taken_back === 1 && same(JSON.parse(row('w1').body).m, { cancelled: [typed('w1').job], takenBack: true, voided: true }), row('w1'));
+  // the phone takes that in and puts the watering back before its own copy of the news was ever sent
+  await jb.sync.run('poll');
+  write(jb, { ...bookOf(jb), voids: {}, cancelled: {} }); await go(jb);
+  check('put back, it counts again', row('w1').taken_back === 0 && same(JSON.parse(row('w1').body).m, {}), row('w1'));
+  add(jb, 'reports', typed('w1', DAY, 50)); await go(jb);
+  check('a corrected watering takes the place of the one before', rows().length === 3 && JSON.parse(row('w1').body).r.elapsed === 50, row('w1'));
+  add(jb, 'reports', typed('w1', '2026-06-30T13:00:00.000Z', 50)); await go(jb);
+  check('so does one corrected to another month', rows().length === 3 && row('w1').month === '2026-06' && row('w1').left_at === null, row('w1'));
+
+  // both phones record with no signal, and are joined later
+  wj.down = true; add(ja, 'reports', typed('w-laptop', '2026-07-09T13:00:00.000Z')); add(jb, 'reports', typed('w-phone', '2026-07-09T21:00:00.000Z')); await go(ja); await go(jb);
+  wj.down = false; await go(ja, 'online'); await go(jb, 'online'); await jb.tick(); await jb.sync.historyEnded();
+  check('waterings recorded on two devices with no signal are both kept', !!row('w-laptop') && !!row('w-phone') && rows().length === 5, rows().map(r => r.id));
+
+  // a send held up while another device corrects the plan
+  const stale = jb.sync.info().cloud.etag;
+  await go(ja, 'poll'); add(ja, 'reports', typed('w-laptop', '2026-07-09T13:00:00.000Z', 10)); await go(ja);
+  const old = JSON.stringify({ records: [Water.historyRows({ reports: { x: typed('w-laptop', '2026-07-09T13:00:00.000Z', 45) } })[0].text] });
+  const late = await wj.fetch(URL_ + '/history/records', { method: 'PUT', body: old, headers: { authorization: 'Bearer ' + noteOf(ja).token, 'x-lrf-base': stale } });
+  check('a device whose plan is behind can\'t put a watering back as it was', late.status === 412 && JSON.parse(row('w-laptop').body).r.elapsed === 10, [late.status, row('w-laptop')]);
+
+  // an earlier version is opened, which never held the last watering
+  await go(jb, 'poll');
+  const reports = { ...bookOf(jb).reports }; delete reports['w-phone'];
+  write(jb, { ...bookOf(jb), reports }); await go(jb);
+  check('a watering the plan no longer holds is marked as left, and never deleted', rows().length === 5 && !!row('w-phone').left_at && !row('w-laptop').left_at, row('w-phone'));
+  add(jb, 'reports', typed('w-phone', '2026-07-09T21:00:00.000Z')); await go(jb);
+  check('back in the plan, it is there again', rows().length === 5 && row('w-phone').left_at === null, row('w-phone'));
+
+  // one clock's run added on both devices: the laptop took its own back, and on the phone it joined a typed watering of the same time
+  const RUN = '2026-07-14T13:00:00.000Z', clock = id => ({ ...typed(id, RUN), job: 'clock-run' });
+  write(jb, { ...bookOf(jb), reports: { ...bookOf(jb).reports, w7: typed('w7', '2026-07-14T13:02:00.000Z'), 'hw:laptop': clock('hw:laptop'), 'hw:phone': clock('hw:phone') }, voids: { 'hw:laptop': true }, cancelled: { 'clock-run': true } });
+  await go(jb);
+  const counts = Water.groups(bookOf(jb), 'run').flatMap(g => g.reports.map(r => r.id)).filter(id => row(id).at.startsWith('2026-07-14')).sort();
+  check('a clock\'s run that joined a typed watering is marked as Water counts it', same(counts, ['hw:phone', 'w7']) && row('hw:phone').taken_back === 0 && row('w7').taken_back === 0 && row('hw:laptop').taken_back === 1, [counts, row('hw:phone').taken_back, row('hw:laptop').taken_back]);
+
+  // the database fails, or has no table yet: the plan is saved as ever, and what was missed goes later
+  let shown = ''; jb.sync.on(now => { shown = now.historyNote; });
+  for (const mode of ['fail', 'full', 'returnFailure']) {
+    d1.setMode(mode); add(jb, 'reports', typed('w-' + mode, '2026-07-10T13:00:00.000Z')); i = await go(jb);
+    const saved = (await wj.text('plan')).includes('"w-' + mode + '"');
+    d1.setMode('ok'); const missed = !row('w-' + mode), told = !!shown; const later = await go(jb, 'poll');
+    check(`a database that answers "${mode}" stops no saving, and the watering goes at the next look`, i.status === 'in-step' && saved && missed && !!i.historyNote && !!row('w-' + mode) && later.historyNote === '' && told && shown === '', [i.status, saved, missed, i.historyNote, later.historyNote, told, shown]);
+  }
+  wj.env.HISTORY = fakeD1({ migrate: 1 }).db; add(jb, 'reports', typed('w-table', '2026-07-11T13:00:00.000Z')); i = await go(jb);
+  check('nor does a database whose table is not there yet', i.status === 'in-step' && (await wj.text('plan')).includes('"w-table"') && !!i.historyNote, i);
+  delete wj.env.HISTORY; await go(jb, 'poll'); was = wj.calls.length; add(jb, 'reports', typed('w-none', '2026-07-12T13:00:00.000Z')); i = await go(jb);
+  check('a service with no database is not asked', i.status === 'in-step' && !wj.calls.slice(was).some(c => c.includes('/history/')) && (await wj.text('plan')).includes('"w-none"'), i);
+
+  // a season of it, and next December
+  wj.env.HISTORY = d1.db; const season = {};
+  for (let n = 0; n < 1450; n++) { const at = new Date(Date.UTC(2026, 3, 1) + n * 3 * 3600000).toISOString(); season['s-' + n] = typed('s-' + n, at, 8); }
+  write(jb, { ...bookOf(jb), reports: { ...bookOf(jb).reports, ...season } }); i = await go(jb); i = await go(jb, 'poll');
+  const all = Water.historyRows(bookOf(jb)), have = new Map(rows().filter(r => !r.left_at).map(r => [r.id, r.body]));
+  check('a season of 1,450 waterings is kept in one go, record for record what the plan holds', i.historyNote === '' && have.size === all.length && all.length > 1450 && all.every(r => have.get(r.id) === r.text), [i.historyNote, have.size, all.length]);
+  const read = async q => { const r = await wj.fetch(URL_ + '/history/records?' + q, { method: 'GET', headers: { authorization: 'Bearer ' + noteOf(jb).token } }); return { status: r.status, ...(await r.json()) }; };
+  const day = await read('from=2026-07-08&to=2026-07-08');
+  check('asking for July 8 gives that day\'s records, the meter\'s with them', same([...new Set(day.records.map(r => r.kind))].sort(), ['refill', 'run', 'soil-day']) && day.records.every(r => (r.record.at || r.record.date).startsWith('2026-07-08')) && !day.after, day.records?.length);
+  const first = await read('from=2026-01-01&to=2026-12-31'), rest = await read('from=2026-01-01&to=2026-12-31&after=' + first.after);
+  check('a long stretch comes in pages with nothing left out', first.records.length === 1000 && new Set([...first.records, ...rest.records].map(r => r.record.id)).size === all.length, [first.records.length, rest.records.length]);
+
+  // another farm on the same service
+  const FRIEND = 'a long friend farm passphrase'; wj.env.SYNC_FARMS = JSON.stringify({ meadow: FRIEND });
+  const f = browser(wj, 'friend', planOf(2, 'friend')); f.host.waterings = () => Water.historyRows(bookOf(f)); add(f, 'reports', typed('w1', DAY, 5));
+  await f.sync.connect(URL_ + '/f/meadow', FRIEND, ''); await f.sync.historyEnded();
+  const friend = d1.allRows('water_records').filter(r => r.farm === 'farms/meadow/');
+  const seen = await (await wj.fetch(URL_ + '/f/meadow/history/records?from=2026-01-01&to=2026-12-31', { method: 'GET', headers: { authorization: 'Bearer ' + noteOf(f).token } })).json();
+  check('a friend\'s farm keeps and reads its own records alone', friend.length === 1 && seen.records.length === 1 && seen.records[0].record.elapsed === 5 && JSON.parse(rows().find(r => r.farm === '' && r.id === 'w1').body).r.elapsed === 50, [friend.length, seen.records?.length]);
+  const mine = await read('from=2026-07-08&to=2026-07-08');
+  check('and the farm at the root reads none of the friend\'s', mine.records.length === day.records.length, [mine.records.length, day.records.length]);
+  const bare = await wj.fetch(URL_ + '/history/book', { method: 'GET' });
+  check('no record is told to anyone who is not signed in', bare.status === 401 || bare.status === 403, bare.status);
+  const odd = await wj.fetch(URL_ + '/history/records', { method: 'PUT', body: JSON.stringify({ records: ['{', JSON.stringify({ kind: 'spread', r: { id: 'q', kind: 'spread' }, m: {} })] }), headers: { authorization: 'Bearer ' + noteOf(jb).token, 'x-lrf-base': jb.sync.info().cloud.etag } });
+  check('what is no water record is refused and writes nothing', (await odd.json()).refused === 2 && !row('q'), odd.status);
 }
 
 // ── leaving ──

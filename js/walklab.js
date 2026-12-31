@@ -13,7 +13,7 @@
   if (!Walk || !UI || !G || !K || !F || !L || !P) return;
 
   const { h } = UI;
-  const { ASK, cap, low, stamp, choice, overRoom, pictureSrc, findName, findPicture, findSay, findEntries, photosOf, whereOf, standOver } = Walk.kit;
+  const { ASK, cap, low, stamp, choice, overRoom, pictureSrc, findName, findPicture, findSay, findEntries, photosOf, made, whereOf, standOver } = Walk.kit;
   /** What a report prints in parts per million; the rest it prints in percent of the dry leaf. */
   const PPM = ['Fe', 'Mn', 'Zn', 'B', 'Cu', 'Mo'];
   const MOST_PERCENT = 10;   // more of one element than a dry leaf holds: most likely a decimal point left out
@@ -93,7 +93,7 @@
 
   const picture = (ctx, code) => {
     const src = findPicture(ctx, code);
-    return h('img.np-walk-cover' + (src ? '.np-walk-find' : ''), { src: src || pictureSrc('pictures/walk-room.webp'), alt: findName(ctx, code) });
+    return [h('img.np-walk-cover' + (src ? '.np-walk-find' : ''), { src: src || pictureSrc('pictures/walk-room.webp'), alt: findName(ctx, code) }), src ? made() : null];
   };
 
   function labPage(ctx, key) {
@@ -170,7 +170,7 @@
       tile.dataset.problem = x.code;
       return tile;
     });
-    const page = ctx.page({ fill: true, see: photosOf(tiles), ask: ask.ask });
+    const page = ctx.page({ fill: true, see: [photosOf(tiles), made(true)], ask: ask.ask });
     function show() {
       tiles.forEach((tile, i) => tile.setAttribute('aria-pressed', String(others[i].code === draft.other)));
       const name = draft.other && elementName(ctx, draft.other);
@@ -222,7 +222,7 @@
       show();
     }, { look: 'white', big: true });
     if (clear) Object.assign(clear.dataset, { hook: 'walk-lab-clear', does: 'lab-clear' });
-    const page = ctx.page({ fill: true, see: photosOf(tiles), left: h('div.np-walk-wide.np-walk-two', rest.length ? other : null, clear), ask: found.ask(low(whereOf(ctx, sample.places))) });
+    const page = ctx.page({ fill: true, see: [photosOf(tiles), made(true)], left: h('div.np-walk-wide.np-walk-two', rest.length ? other : null, clear), ask: found.ask(low(whereOf(ctx, sample.places))) });
     const was = sample.answer?.note || sample.code;
     const thought = !F.PROBLEMS[was] || was === 'unknown' ? found.unnamed : (isDisease(was) ? found.thought : found.saw)(low(shortOf(ctx, was)));
     function show() {
@@ -264,12 +264,13 @@
     const { card } = ASK.lab;
     const place = row => [ctx.house.name, low(whereOf(ctx, row.places))].filter(Boolean).join(', ');
     const nameOf = row => (row.kind === 'disease' ? shortOf(ctx, row.code) : 'Low ' + low(elementName(ctx, row.code)));
+    const sign = row => !!findPicture(ctx, row.code);
     const src = row => findPicture(ctx, row.code) || pictureSrc('pictures/walk-house-' + (ctx.house.crops[0]?.tomato ? 'tomato' : 'cucumber') + '.webp');
-    const at = waitingIn(ctx).map(row => ({ key: keyOf(row), src: src(row), name: nameOf(row) + '?', done: false, lines: [card[row.kind](place(row)), ASK.open.lab(row.days) + '.'] }));
+    const at = waitingIn(ctx).map(row => ({ key: keyOf(row), src: src(row), sign: sign(row), name: nameOf(row) + '?', done: false, lines: [card[row.kind](place(row)), ASK.open.lab(row.days) + '.'] }));
     const back = answeredIn(ctx).filter(row => row.on >= lastWalk).map(row => {
       const said = resultOf(ctx, row);
       const name = said === 'low' || said === 'named' ? nameOf(row) : ['in-range', 'high'].includes(said) ? card.not(low(nameOf(row))) : nameOf(row) + '?';
-      return { key: keyOf(row), src: src(row), name, done: true, on: row.on, lines: [card.back(place(row)), row.kind === 'disease' ? ASK.open.said[said || 'none'] + '.' : ASK.lab.say[0]()] };
+      return { key: keyOf(row), src: src(row), sign: sign(row), name, done: true, on: row.on, lines: [card.back(place(row)), row.kind === 'disease' ? ASK.open.said[said || 'none'] + '.' : ASK.lab.say[0]()] };
     });
     return [...back, ...at];
   }

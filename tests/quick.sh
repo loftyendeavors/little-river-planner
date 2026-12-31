@@ -53,6 +53,8 @@ node $T/shortweeks_test.cjs $APP $PLAN | named "short weeks, backup"   # #1305: 
 node $T/shortweeks_test.cjs $APP $SHIP | named "short weeks, compact"
 node $T/cropsowings_test.cjs $APP $PLAN | named "sowings of a crop, backup"   # #1305: the weeks a crop runs out, what fills them in beds, towers and crates, and a sowing moved or taken out
 node $T/cropsowings_test.cjs $APP $SHIP | named "sowings of a crop, compact"
+node $T/extratrays_test.cjs $APP $PLAN $OLD | named "extra bench trays, backup"   # as many more of a crop each week a kitchen takes it: they follow the kitchens, are sold to nobody, and two devices keep both
+node $T/extratrays_test.cjs $APP $SHIP $OLD | named "extra bench trays, compact"
 node $T/cropadd_test.cjs $APP $PLAN | named "a crop added, backup"   # #1383: a common crop comes with its published figures, once, and nothing planted moves
 node $T/cropadd_test.cjs $APP $SHIP | named "a crop added, compact"
 node $T/whichkinds_test.cjs $APP $PLAN | named "varieties by name, backup"   # #1383: names typed or pasted read, what is saved of them, and that the plan counts the days shown
@@ -84,6 +86,7 @@ node $T/gardenset_test.cjs $APP $PLAN | named "a garden's settings, backup"   # 
 node $T/gardenset_test.cjs $APP $SHIP | named "a garden's settings, compact"
 node $T/gardenmaker_test.cjs $APP $PLAN | named "making a garden, backup"   # #1413: one line of words, the block's figures, changes kept as one step, beds taken out with crops in them, a plan changed underneath
 node $T/gardenmaker_test.cjs $APP $SHIP | named "making a garden, compact"
+node $T/firstplan_test.cjs $APP $T | named "a first plan"   # the day and ground each crop gets, the beds shared, what waits and why, names as growers write them, the first jobs
 node $T/farmsetup_test.cjs $APP | named "a new farm’s setup"   # the weather station near it, what a typed address becomes, the farm's name from its road
 node $T/land_test.cjs $APP | named "heights of the land"   # read once from a made-up survey, from the right tiles, kept on the device, dropped when the farm moves
 node $T/gap_test.cjs $APP $PLAN | named "weeks with none"   # #1374: which open bed fills them, the last day to sow, what it gives; one bed each, sized to the usual week, no place without a yield of its own
@@ -158,7 +161,7 @@ node $T/packet_read_test.cjs $APP | named "new packets by their labels"   # whic
 node $T/seed_talk_test.cjs $APP | named "seed counted out loud"   # what is taken for a yes, a number or a bin, and what is asked again
 node $T/shape_test.cjs $APP $PLAN $FARM/inventory.json $SCRATCH | named "shape"   # the plan's shape written down (plan_shape.cjs), held to itself, to the merge's own rules and to the farm and the planner's own edits
 node $T/plan_guard_test.cjs $APP $PLAN $OLD | named "plan guard"   # one check of a plan's shape where a plan comes in (js/planshape.js): what is held, in the words it was held in before, what is only noted, and the join as the build before's
-node --test --test-reporter=tap "$REPO/tools/orders_test.mjs" "$REPO/tools/order_pick_test.mjs" "$REPO/tools/order_stock_test.mjs" "$REPO/tools/order_bills_test.mjs" "$REPO/tools/order_days_test.mjs" > "$W/orders.tap" 2>&1; awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "order tests returned no TAP summary"}' "$W/orders.tap" | named "restaurant orders"
+node --test --test-reporter=tap "$REPO/tools/orders_test.mjs" "$REPO/tools/order_pick_test.mjs" "$REPO/tools/order_stock_test.mjs" "$REPO/tools/order_bills_test.mjs" "$REPO/tools/order_days_test.mjs" "$REPO/tools/invoice_names_test.mjs" > "$W/orders.tap" 2>&1; awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "order tests returned no TAP summary"}' "$W/orders.tap" | named "restaurant orders"
 node --test --test-reporter=tap "$T/keeping_test.cjs" > "$W/keeping.tap" 2>&1; awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "keeping tests returned no TAP summary"}' "$W/keeping.tap" | named "how long a picking keeps"   # the oldest picking leaves first, and the days each crop stays fresh
 node --test --test-reporter=tap "$T/gaps_test.cjs" > "$W/gaps.tap" 2>&1; awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "gaps tests returned no TAP summary"}' "$W/gaps.tap" | named "Scout’s figure for an empty field"   # #1293: where it comes from, what it would move, what was refused (js/gaps.js)
 node --test --test-reporter=tap "$T/equipment_test.mjs" > "$W/equipment.tap" 2>&1; awk '/^not ok /{print} /^# pass /{pass=$3} /^# tests /{total=$3} END{if(total) print pass " of " total " passed"; else print "equipment tests returned no TAP summary"}' "$W/equipment.tap" | named "equipment adapters"

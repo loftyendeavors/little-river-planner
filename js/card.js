@@ -284,7 +284,7 @@
   /** One line of what a planting comes to: its amount, its price and its worth, as the forecast counts them. */
   function comesTo(p, r) {
     const e = eng(), F = root.LRFForecast, y = e.yieldOf(p, r);
-    if (!y) return e.isCoverCrop(r.c) ? 'A cover crop: nothing picked' : 'No yield is set for this crop';
+    if (!y) return root.LRFEngine.isSpare(p) ? 'An extra tray: not sold' : e.isCoverCrop(r.c) ? 'A cover crop: nothing picked' : 'No yield is set for this crop';
     const personal = F.useOf(e, p).personal, parts = e.soldOf(p, r, y);
     const one = (units, unit, price) => `${root.LRFCardKit.shownAmount(F, units, unit, price, personal)}${!personal && price > 0 ? ` at $${num(price, 2)} · ${money(units * price)}` : ''}`;
     const text = parts ? parts.map(x => (x.thing ? `${x.name}: ` : '') + one(x.units, x.unit, x.price)).join('; ') : one(y.units, y.unit, y.price);

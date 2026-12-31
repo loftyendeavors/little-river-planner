@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { fakeBucket } from './fake_r2.mjs';
 import worker from '../worker/lrf-plan-sync.js';
 import { handle, drain } from '../worker/orders/service.mjs';
-import { access, target, tokenFile } from '../worker/orders/quickbooks.mjs';
+import { access, target, tokenFile, invoiceBody } from '../worker/orders/quickbooks.mjs';
 import { callback } from '../worker/orders/connection.mjs';
 import { monday, offers } from '../worker/orders/book.mjs';
 import ui from '../js/orders.js';
@@ -980,12 +980,15 @@ test('a notice already on its way when its decision is undone is corrected, and 
 function signedOut({production=false}={}) {
   const env = {BOOK:fakeBucket().bucket,QBO_SANDBOX_ID:'trial',QBO_SANDBOX_SECRET:'trial-secret',...(production?{QBO_CLIENT_ID:'real',QBO_CLIENT_SECRET:'real-secret'}:{})};
   const calls = [], mails = [];
-  const intuit = {company:'Example Farm',mail:200,lastInvoice:{SalesTermRef:{value:'3'},AllowOnlineCreditCardPayment:true,AllowOnlineACHPayment:true}};
+  const intuit = {items:[{Id:'3',Name:'Vegetables'},{Id:'4',Name:'Flowers'},{Id:'6',Name:'Microgreens'}],answered:new Map(),item:null,company:'Example Farm',mail:200,lastInvoice:{SalesTermRef:{value:'3'},AllowOnlineCreditCardPayment:true,AllowOnlineACHPayment:true}};
   const send = async (url,options={}) => {
     calls.push({url,options});
     const u = new URL(url), q = u.searchParams.get('query') || '';
     if (u.pathname.endsWith('/revoke')) return Response.json({});
-    if (u.pathname.endsWith('/tokens/bearer')) return Response.json({access_token:'tok-access',refresh_token:'tok-refresh',expires_in:3600});
+    if (u.pathname.endsWith('/tokens/bearer')) {
+      if (intuit.shut) throw Error('no answer');
+      return Response.json({access_token:'tok-access',refresh_token:'tok-refresh',expires_in:3600});
+    }
     if (u.pathname.includes('/companyinfo/')) return Response.json({CompanyInfo:{CompanyName:intuit.company}});
     if (u.pathname.endsWith('/pdf')) return new Response('%PDF-1.4 made up',{headers:{'content-type':'application/pdf'}});
     if (u.pathname.endsWith('/send')) { mails.push(u); if (intuit.mail==='lost') throw Error('lost'); return Response.json({},{status:intuit.mail}); }
@@ -993,7 +996,12 @@ function signedOut({production=false}={}) {
       {Id:'41',SyncToken:'0',DisplayName:'Someone Else'}];
     if (/from Customer/.test(q)) return Response.json({QueryResponse:{Customer:people}});
     if (/\/customer\/\d+$/.test(u.pathname)) return Response.json({Customer:people.find(c=>u.pathname.endsWith('/'+c.Id))});
-    if (/from Item/.test(q)) return Response.json({QueryResponse:{Item:[{Id:'3',Name:'Vegetables'},{Id:'4',Name:'Flowers'},{Id:'6',Name:'Microgreens'}]}});
+    if (/from Item/.test(q)) {
+      if (intuit.deaf) return new Response('',{status:503});
+      const start = Number(/startposition (\d+)/.exec(q)?.[1] || 1);
+      return Response.json({QueryResponse:{Item:structuredClone(intuit.items.filter(i=>i.Active !== false).slice(start-1,start+999))}});
+    }
+    if (u.pathname.endsWith('/item')) return intuit.item(u.searchParams.get('requestid') || '',JSON.parse(options.body));
     if (/from Invoice/.test(q)) return Response.json({QueryResponse:{Invoice:[intuit.lastInvoice]}});
     const b = JSON.parse(options.body);
     return Response.json({Invoice:{Id:'5',DocNumber:'202',CustomerRef:b.CustomerRef,TotalAmt:b.Line.reduce((n,l)=>n+l.Amount,0)}});
@@ -2123,6 +2131,193 @@ test('a change is told to the farm once: in the notice still waiting, or in one 
   assert.equal((await mine('Order changed')).filter(j=>j.state==='pending').length,0);
 });
 
+// One item for each crop and unit (#348), against the same made-up Intuit. itemsAt: what it does with the nth item sent, 'lost' (made, and the answer lost), 'down' or a status.
+async function named({production=true,itemsAt={}}={}) {
+  const t = signedOut({production}), {intuit} = t, sent = [];
+  Object.assign(intuit.items[0],{Type:'Service',Taxable:true,SyncToken:'0',IncomeAccountRef:{value:'80',name:'Produce'},SalesTaxCodeRef:{value:'TAX'}});
+  Object.assign(intuit.items[1],{Type:'NonInventory',Taxable:false,SyncToken:'0',IncomeAccountRef:{value:'81'},ExpenseAccountRef:{value:'90'}});
+  Object.assign(intuit.items[2],{Type:'Service',SyncToken:'0'});
+  intuit.item = (req,b) => {
+    sent.push({req,...b});
+    const how = itemsAt[sent.length];
+    if (how === 'down') throw Error('no answer');
+    if (typeof how === 'number') return new Response('',{status:how});
+    if (req && intuit.answered.has(req)) return Response.json({Item:intuit.answered.get(req)});
+    const was = intuit.items.find(i=>i.Id === b.Id);
+    if (intuit.items.some(i=>i !== was && i.Name.toLowerCase() === b.Name.toLowerCase())) return Response.json({Fault:{Error:[{code:'6240'}]}},{status:400});
+    const item = was ? Object.assign(was,b) : {Id:String(100+intuit.items.length),SyncToken:'0',...b};
+    if (!was) intuit.items.push(item);
+    intuit.answered.set(req,item);
+    if (how === 'lost') throw Error('lost');
+    return Response.json({Item:item});
+  };
+  await t.signIn(); await t.settle();
+  const make = (items,more={}) => t.farm({action:'names-make',company:'Example Farm',items,...more}).then(v=>v.names);
+  return {...t,sent,make,names:()=>t.farm({action:'names'}).then(v=>v.names)};
+}
+const crop = (id,name,unit='lb',kind='veg') => ({sku:id+'|'+unit,name,kind});
+
+test('an item carries the crop and unit in its name, the planner’s key as its SKU, and the account and tax of the general item',async()=>{
+  const {make,sent,farm} = await named();
+  assert.deepEqual((await farm()).itemsMade,[]);
+  const got = await make([crop('tomato','Tomatoes'),crop('zinnia','Zinnias','stem','flower')]);
+  assert.deepEqual(sent.map(({req,...b})=>b),[
+    {Name:'Tomatoes (lb)',Sku:'tomato|lb',Type:'Service',IncomeAccountRef:{value:'80'},Taxable:true,SalesTaxCodeRef:{value:'TAX'}},
+    {Name:'Zinnias (stem)',Sku:'zinnia|stem',Type:'NonInventory',IncomeAccountRef:{value:'81'},ExpenseAccountRef:{value:'90'},Taxable:false}]);
+  assert.deepEqual([Object.keys(got.made),got.stopped,got.refused],[['tomato|lb','zinnia|stem'],'',{}]);
+  assert.deepEqual((await farm()).itemsMade,['tomato|lb','zinnia|stem']);
+  await make([crop('tomato','Tomatoes')]);
+  assert.equal(sent.length,2);
+});
+test('an order packed after bills under the crop’s own item, with only the variety beside it; other crops stay as they were',async()=>{
+  const {make,bill,invoices} = await named();
+  await make([crop('tom','Tomatoes')]);
+  await bill();
+  const [line] = invoices()[0].body.Line;
+  assert.notEqual(line.SalesItemLineDetail.ItemRef.value,'3');
+  assert.equal('Description' in line,false);
+  const body = invoiceBody({key:'k',buyer:'a',invoice:{date:'2026-07-01'},lines:[{name:'Tomato',variety:'Sungold',unit:'lb',kind:'veg',sku:'tomato|lb',cents:400,final:1000},{name:'Basil',variety:'',unit:'lb',kind:'veg',sku:'basil|lb',cents:100,final:1000}]},
+    {customers:{a:'40'},items:{'tomato|lb':'103'},kinds:{veg:'3'}});
+  assert.deepEqual(body.Line.map(l=>[l.SalesItemLineDetail.ItemRef.value,l.Description]),[['103','Sungold'],['3','Basil · lb']]);
+});
+test('nothing is made on a look, before the company is confirmed, for another company, or for a kind whose general item lends no account',async()=>{
+  const {make,sent,names,farm} = await named();
+  await names();
+  await assert.rejects(make([crop('tomato','Tomatoes')],{company:'Another'}),/which company/);
+  await assert.rejects(make([crop('pea','Micro peas','tray','micro')]),/billed under/);
+  assert.equal((await names()).general.micro,'');
+  await farm({action:'qb-disconnect'});
+  await assert.rejects(make([crop('tomato','Tomatoes')]),/Connect QuickBooks first/);
+  const early = signedOut({production:true}); await early.signIn();
+  await assert.rejects(early.farm({action:'names-make',company:'Example Farm',items:[crop('tomato','Tomatoes')]}),/Confirm the company/);
+  assert.equal(sent.length,0);
+});
+test('a lost answer never makes a second item: it is found again by its key, or asked for by the same request',async()=>{
+  const {make,sent,intuit,names} = await named({itemsAt:{2:'lost',3:'down'}});
+  const got = await make([crop('tomato','Tomatoes'),crop('basil','Basil'),crop('kale','Kale','bunch')]);
+  assert.deepEqual([Object.keys(got.made),sent.length,got.stopped],[['tomato|lb'],2,'QuickBooks stopped answering.']);
+  assert.deepEqual(Object.keys((await names()).made),['tomato|lb','basil|lb']);
+  await make([crop('basil','Basil'),crop('kale','Kale','bunch')]);
+  await make([crop('kale','Kale','bunch')]);
+  assert.equal(sent[2].req,sent[3].req);
+  assert.deepEqual(intuit.items.slice(3).map(i=>i.Sku),['tomato|lb','basil|lb','kale|bunch']);
+});
+test('a name QuickBooks has already is refused and the others are made; the grower can use that item instead',async()=>{
+  const {make,intuit,names,farm,sent} = await named();
+  intuit.items.push({Id:'50',Name:'basil (LB)',Type:'Service',SyncToken:'0'},{Id:'51',Name:'Kale (bunch)',Active:false});
+  const got = await make([crop('basil','Basil'),crop('kale','Kale','bunch'),crop('tomato','Tomatoes')]);
+  assert.deepEqual([Object.keys(got.refused),Object.keys(got.made)],[['basil|lb','kale|bunch'],['tomato|lb']]);
+  assert.deepEqual(sent.map(b=>b.Name),['Kale (bunch)','Tomatoes (lb)']);
+  assert.ok((await names()).taken.some(t=>t.id === '50'));
+  await assert.rejects(farm({action:'names-use',company:'Example Farm',sku:'basil|lb',id:'3',kind:'veg'}),/another item/);
+  const {names:used,itemsMade} = await farm({action:'names-use',company:'Example Farm',sku:'basil|lb',id:'50',kind:'veg'});
+  assert.deepEqual([used.made['basil|lb'].name,itemsMade],['basil (LB)',['tomato|lb','basil|lb']]);
+  await assert.rejects(farm({action:'names-use',company:'Example Farm',sku:'mint|lb',id:'50',kind:'veg'}),/another item/);
+});
+test('a typed name is kept with QuickBooks off, takes no colon, and a name from an older page is not made',async()=>{
+  const off = signedOut();
+  assert.deepEqual((await off.farm({action:'names-save',sku:'tomato|lb',name:' Beef:  tomatoes '})).names,{saved:{'tomato|lb':'Beef tomatoes'},right:{}});
+  assert.deepEqual([(await off.farm({action:'names'})).names.state,(await off.farm({action:'names'})).names.saved],['off',{'tomato|lb':'Beef tomatoes'}]);
+  await assert.rejects(off.farm({action:'names-save',sku:'tomato|lb',name:'x'.repeat(97)}),/shorter/);
+  await assert.rejects(off.farm({action:'names-save',sku:'tomato',name:'Tomatoes'}),/Refresh/);
+  assert.deepEqual((await off.farm({action:'names-right',sku:'onion|lb',name:'Onions'})).names,{saved:{'tomato|lb':'Beef tomatoes'},right:{'onion|lb':'Onions'}});
+  assert.deepEqual((await off.farm({action:'names'})).names.right,{'onion|lb':'Onions'});
+  const {farm,make,sent,intuit,names} = await named();
+  await farm({action:'names-save',sku:'tomato|lb',name:'Beef tomatoes'});
+  await assert.rejects(make([crop('tomato','Tomatoes')]),/another device/);
+  assert.equal(sent.length,0);
+  intuit.deaf = true;
+  assert.deepEqual([(await names()).state,(await names()).saved['tomato|lb']],['quiet','Beef tomatoes']);
+  const away = await named();
+  await away.farm({action:'names-save',sku:'tomato|lb',name:'Beef tomatoes'});
+  await away.env.BOOK.put('oauth/production/100/real',JSON.stringify({refresh:'r',access:'a',expires:0}));
+  away.intuit.shut = true;
+  const got = await away.names().catch(()=>({}));
+  assert.deepEqual([got.state,got.saved?.['tomato|lb']],['quiet','Beef tomatoes']);
+});
+test('a name changed in QuickBooks is kept by one press, or put back in the practice company, with nothing else of the item changed',async()=>{
+  const {make,intuit,names,farm,sent} = await named({production:false});
+  await make([crop('tomato','Tomatoes'),crop('basil','Basil')]);
+  const [toms,basil] = intuit.items.slice(3);
+  Object.assign(toms,{Name:'Toms',Description:'Typed there',UnitPrice:4}); basil.Name = 'Sweet basil';
+  let got = await names();
+  assert.deepEqual([got.made['tomato|lb'].now,got.made['basil|lb'].now],['Toms','Sweet basil']);
+  await make([crop('tomato','Tomatoes')]);
+  assert.equal(sent.length,2);
+  await assert.rejects(farm({action:'names-back',company:'Example Farm',sku:'tomato|lb',now:'Older'}),/changed again/);
+  await farm({action:'names-back',company:'Example Farm',sku:'tomato|lb',now:'Toms'});
+  assert.deepEqual([toms.Name,toms.Description,toms.UnitPrice,sent.at(-1).IncomeAccountRef?.value],['Tomatoes (lb)','Typed there',4,'80']);
+  got = (await farm({action:'names-keep',company:'Example Farm',sku:'basil|lb',now:'Sweet basil'})).names;
+  assert.deepEqual([got.made['basil|lb'].name,'now' in got.made['basil|lb'],basil.Name,sent.length],['Sweet basil',false,'Sweet basil',3]);
+});
+test('on the real books a name is never written over, and the grower can keep it',async()=>{
+  const {make,intuit,farm,sent} = await named();
+  await make([crop('tomato','Tomatoes')]);
+  intuit.items[3].Name = 'Toms';
+  await assert.rejects(farm({action:'names-back',company:'Example Farm',sku:'tomato|lb',now:'Toms'}),/practice company/);
+  assert.equal(sent.length,1);
+  await farm({action:'names-keep',company:'Example Farm',sku:'tomato|lb',now:'Toms'});
+});
+test('a crop renamed while its first item may still arrive waits, and one that did arrive reads as changed, never as a second item',async()=>{
+  const {make,names,farm,sent} = await named({itemsAt:{1:'down',2:'lost'}});
+  const rename = name => farm({action:'names-save',sku:'cuke|lb',name});
+  await make([crop('cuke','Cucumbers')]);
+  await rename('Slicers');
+  assert.match((await make([crop('cuke','Slicers')])).refused['cuke|lb'],/Cucumbers \(lb\)/);
+  assert.equal(sent.length,1);
+  await rename('Cucumbers');
+  await make([crop('cuke','Cucumbers')]);
+  await rename('Slicers');
+  await make([crop('cuke','Slicers')]);
+  assert.equal(sent.length,2);
+  assert.deepEqual((await names()).made['cuke|lb'],{name:'Slicers (lb)',kind:'veg',now:'Cucumbers (lb)'});
+});
+test('a crop the next press never reached is still remembered from the press before, so a rename waits for it',async()=>{
+  const {make,sent} = await named({itemsAt:{1:400,2:'down',3:'down'}}), both = [crop('basil','Basil'),crop('kale','Kale','bunch')];
+  await make(both);
+  await make(both);
+  assert.deepEqual(sent.map(i=>i.Sku),['basil|lb','kale|bunch','basil|lb']);
+  assert.match((await make([crop('kale','Lacinato','bunch')])).refused['kale|bunch'],/Kale \(bunch\)/);
+  assert.equal(sent.length,3);
+});
+test('an order packed after an item was put away, with no look between, bills under the general item',async()=>{
+  const {make,intuit,bill,invoices} = await named();
+  await make([crop('tom','Tomatoes')]);
+  intuit.items[3].Active = false;
+  await bill();
+  assert.equal(invoices()[0].body.Line[0].SalesItemLineDetail.ItemRef.value,'3');
+});
+test('an item put away in QuickBooks is let go, so its crop bills under the general item again and can be made anew',async()=>{
+  const {make,intuit,names,bill,invoices,sent} = await named();
+  await make([crop('tom','Tomatoes')]);
+  Object.assign(intuit.items[3],{Active:false,Name:'Tomatoes (lb) (deleted)'});
+  assert.deepEqual((await names()).made,{});
+  await bill();
+  assert.equal(invoices()[0].body.Line[0].SalesItemLineDetail.ItemRef.value,'3');
+  await make([crop('tom','Tomatoes')]);
+  assert.notEqual(sent[0].req,sent[1].req);
+  assert.equal(intuit.items.length,5);
+});
+test('a list past a thousand items is read to its end, and an empty answer lets nothing go',async()=>{
+  const {make,intuit,names} = await named();
+  await make([crop('tomato','Tomatoes')]);
+  intuit.items.splice(3,0,...Array.from({length:1200},(_,i)=>({Id:String(5000+i),Name:'Old '+i,Type:'Service'})));
+  assert.deepEqual(Object.keys((await names()).made),['tomato|lb']);
+  const all = intuit.items; intuit.items = [];
+  assert.equal((await names()).state,'quiet');
+  intuit.items = all;
+  assert.deepEqual(Object.keys((await names()).made),['tomato|lb']);
+});
+test('items stay with their company: disconnecting keeps them, and another company starts with none',async()=>{
+  const {make,farm,signIn,names,settle} = await named();
+  await make([crop('tomato','Tomatoes')]);
+  await farm({action:'qb-disconnect'});
+  assert.deepEqual((await farm()).itemsMade,[]);
+  await signIn(); await settle();
+  assert.deepEqual((await farm()).itemsMade,['tomato|lb']);
+  await signIn({realmId:'200'});
+  assert.deepEqual([(await farm()).itemsMade,(await names()).state],[[],'confirm']);
+});
 // ── The kitchen's own card for where its invoices go (#1052) ──
 const own = {restaurant:{id:'harbor',name:'Harbor Café'},farm:{name:'Example Farm'}};
 const kept = {business:'Harbor Cafe LLC',emails:['office@harbor.example'],address:pier};

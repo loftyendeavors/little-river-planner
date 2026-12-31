@@ -92,6 +92,7 @@ labtests
 walk
 pests
 farmsetup
+firstplan
 forecastlog
 lookback
 soldlast
@@ -144,6 +145,7 @@ bedyear
 bedchoices
 commoncrops
 cropsowings
+extratrays
 tellkitchens
 gardenset
 gardenmaker
@@ -241,6 +243,7 @@ script() {
     labtests) SCRIPT=$T/mutate_labtests.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # #628 (#416 build 2): the unified lab test record: legacy reconciliation, printed readings, comparability, baseline renewal, shape, notes, join and backup count (node)
     walk) SCRIPT=$T/mutate_walk.py; ARGS="$APP $F $T $PLAN" ;;   # #451: the farm walk's records: their writers, shape, notes and join (node); a walk's photo through a backup and a restore (page)
     pests) SCRIPT=$T/mutate_pest_record.py; ARGS="$APP $F $T $PLAN" ;;   # #1551: looks, sprays and releases: their writers, what they answer, shape, notes and join (node)
+    firstplan) SCRIPT=$T/mutate_firstplan.py; ARGS="$APP $F $T" ;;   # a new farm's first plan: its days, its beds, what waits and the names (node); its three pages (page)
     farmsetup) SCRIPT=$T/mutate_farmsetup.py; ARGS="$APP $F $T" ;;   # a new farm's setup: the weather station, the address and the name (node); its steps on a page
     forecastlog) SCRIPT=$T/mutate_forecast_log.py; ARGS="$APP $F $T $PLAN" ;;   # what the Forecast said each week: its rules, shape, notes and join (node); when it is written and what keeps it (page)
     soldlast) SCRIPT=$T/mutate_soldlast.py; ARGS="$APP $F $T $PLAN" ;;   # #347: last year's sales beside the plan, and a file of invoices read twice (node)
@@ -288,6 +291,7 @@ script() {
     bedyear) SCRIPT=$T/mutate_bedyear.py; ARGS="$APP $F $T $PLAN" ;;   # #1388: what stands in a bed, what follows, whether its ground is open (node)
     bedchoices) SCRIPT=$T/mutate_bedchoices.py; ARGS="$APP $F $T $PLAN" ;;   # #1721: what can still go in a bed after its planting failed (node)
     commoncrops) SCRIPT=$T/mutate_commoncrops.py; ARGS="$APP $F $T" ;;   # #1383: the common crops' growing figures: how one is chosen from its sources, and that a gap stays one (node)
+    extratrays) SCRIPT=$T/mutate_extratrays.py; ARGS="$APP $F $T $PLAN" ;;   # extra bench trays: which weeks have one, what they are not sold as, what stays once sown (node)
     cropsowings) SCRIPT=$T/mutate_cropsowings.py; ARGS="$APP $F $T $PLAN" ;;   # #1305: what fills the weeks a crop runs out, and a sowing moved or taken out (node)
     tellkitchens) SCRIPT=$T/mutate_tellkitchens.py; ARGS="$APP $F $T $PLAN" ;;   # #1721: which kitchens are told that a planting failed, and in what words (node)
     gardenset) SCRIPT=$T/mutate_gardenset.py; ARGS="$APP $F $T $PLAN" ;;   # #1415: a garden's settings: what is written and what a change moves (node), what waits and what is saved on its card (page)

@@ -155,6 +155,7 @@ for n in "$@"; do
     bought-site) python3 -I $T/bought_check.py $SITE $S/bought-site $ZIP 2>&1 | tally bought-in-built-site ;;
     seedcard) python3 -I $T/seedcard_check.py $APP $S/seedcard 2>&1 | tally seed-card ;;   # a variety's card on Seed: its figures held to the list, the answer, a day's Seed | Plugs, packets, Details
     seedcard-site) python3 -I $T/seedcard_check.py $SITE $S/seedcard-site $ZIP 2>&1 | tally seed-card-built-site ;;
+    invoicenames) python3 -I $T/invoicenames_check.py $APP $S/invoicenames 2>&1 | tally invoice-names ;;   # #348: each crop's name seen on an invoice, typed over, and made in a made-up QuickBooks; WIDTH=390 for a phone
     seedorders) python3 -I $T/seedorders_check.py $APP $S/seedorders 2>&1 | tally seed-orders ;;   # Orders on Seed: what is short by supplier, another size, a supplier marked as ordered, what came
     seedorders-site) python3 -I $T/seedorders_check.py $SITE $S/seedorders-site $ZIP 2>&1 | tally seed-orders-built-site ;;
     seedphone) python3 -I $T/seedphone_check.py $APP $S/seedphone 2>&1 | tally seed-on-a-phone ;;   # Seed on a phone: every variety, what can't wait and what can, the packets a line is sold in, marked as ordered, what came
@@ -202,6 +203,7 @@ for n in "$@"; do
     crate-page) python3 -I $T/crates_check.py $APP $S/crate-page 2>&1 | tally crate-page ;;   # #1322: flowers put into the same crates, planted and undone; how the crates stand; on a phone, planted crate by crate
     short-weeks) python3 -I $T/shortweeks_check.py $APP $S/short-weeks 2>&1 | tally short-weeks ;;   # #1305: the short weeks of a tower and a crate crop filled, one and all, and undone
     sowings) python3 -I $T/sowings_check.py $APP $S/sowings 2>&1 | tally sowings ;;   # #1305: the weeks a crop runs out filled and undone, a sowing planned already moved and taken out; WIDTH=390 for a phone
+    bench-trays) python3 -I $T/benchtrays_check.py $APP $S/bench-trays 2>&1 | tally bench-trays ;;   # extra bench trays offered, refused where they do not fit, added, counted and undone; the hill by keyboard; WIDTH=390 for a phone
     crop-add) python3 -I $T/cropadd_check.py $APP $S/crop-add 2>&1 | tally crop-add ;;   # #1383: a common crop added with its figures, one asked for its days, a new name; WIDTH=390 for a phone
     kinds) python3 -I $T/kinds_check.py $APP $S/kinds 2>&1 | tally kinds ;;   # #1383: the varieties of a crop named, added in one step and undone, in a tower too; WIDTH=390 for a phone
     pests) python3 -I $T/pests_check.py $APP $S/pests 2>&1 | tally pests ;;   # #1551: a look, a spray and a release written down, what each then asks, put right, taken out, printed; WIDTH=390 for a phone
@@ -224,6 +226,7 @@ for n in "$@"; do
     f053) python3 -I $T/fixes_053_check.py $APP $S/f053 2>&1 | tally fixes-0.53 ;;
     typed-dates) python3 -I $T/typed_dates_check.py $APP $S/typed-dates 2>&1 | tally typed-dates ;;
     typed-dates-site) python3 -I $T/typed_dates_check.py $SITE $S/typed-dates-site $ZIP 2>&1 | tally typed-dates-built-site ;;
+    firstplan) WIDTHS=$(widths 1707,390) python3 -I $T/firstplan_check.py $APP $S/firstplan 2>&1 | tally firstplan ;;   # a new farm's crops, its first plan and its first job: pressed or pasted, beds given and taken, planted with one yes and undone, on a computer and a phone
     farmsetup) WIDTHS=$(widths 1707,390) python3 -I $T/farmsetup_check.py $APP $S/farmsetup 2>&1 | tally farmsetup ;;   # a new farm: where it is, its frosts, its first two gardens, left part way and gone on with, on a computer and a phone
     start-plan) python3 -I $T/start_plan_check.py $APP $S/start-plan 2>&1 | tally start-plan ;;
     first-planting) python3 -I $T/first_planting_check.py $APP $S/first-planting 2>&1 | tally first-planting ;;

@@ -1820,7 +1820,49 @@
     return { target, checks, handChecks, judgingChecks, latestCheck, probe, status };
   }
 
-  const api = { values, put, number, name, product, snapshot, hasTime, groups, lastMix, cycle, refill, run, canEndNow, runStartFromEnd, runWindow, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedReports, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, MAX_RUN_MINUTES, MAX_RUNS_A_DAY, zoneMaxMinutes, zoneMaxRuns, readZoneLimits, setZoneLimits, zoneHardMax, stockEntry, stockGroups, purchase,
+  const canonical = v => (Array.isArray(v) ? v.map(canonical)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, canonical(v[k])])) : v);
+  /** A checksum of a text. The sync service works out the same one (worker/lrf-plan-sync.js, bookSum). */
+  function textSum(text) {
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+      h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+    }
+    return h >>> 0;
+  }
+  /**
+   * The water records the sync service keeps season after season: every report of a watering and of a tank refill, and each soil meter's day.
+   * One row each, { id, month, sum, text }: text is { r: the record whole, m: what the book says of it }, with its keys in order, so that
+   * two devices that hold the same record give the same text. A record taken back is a row like any other, marked.
+   * Spreads, deliveries, counts and lab tests are not among them: every year's sums need those, so they stay in the plan.
+   */
+  function historyRows(book) {
+    const said = new Map(), rows = [], counted = new Set(['run', 'refill'].flatMap(kind => groups(book || {}, kind, { untimed: true }).flatMap(g => g.reports.map(r => r.id))));
+    for (const [group, id] of Object.entries(book?.accepted || {})) {
+      said.set(id, [...(said.get(id) || []), group]);
+    }
+    const add = (r, kind, at) => {
+      if (!r || typeof r.id !== 'string' || !r.id) return;
+      const m = {}, cancelled = [...new Set([r.job, r.id])].filter(key => key != null && book.cancelled?.[key]).sort();
+      if (book.voids?.[r.id]) m.voided = true;
+      if (cancelled.length) m.cancelled = cancelled;
+      if (book.review?.[r.id]) m.review = book.review[r.id];
+      if (said.has(r.id)) m.accepted = said.get(r.id).sort();
+      // whether it still counts can turn on a typed watering that a clock's run has joined, so the whole book says it and not its own marks
+      if (kind === 'soil-day' ? m.voided : !counted.has(r.id)) m.takenBack = true;
+      const text = JSON.stringify(canonical({ kind, r, m }));
+      rows.push({ id: r.id, month: /^\d{4}-\d{2}/.test(at) ? at.slice(0, 7) : 'none', sum: textSum(text), text });
+    };
+    for (const r of values(book?.reports)) {
+      if (r && (r.kind === 'run' || r.kind === 'refill')) add(r, r.kind, String(r.at));
+    }
+    for (const r of values(book?.soilDays)) {
+      if (r) add(r, 'soil-day', String(r.date));
+    }
+    return rows;
+  }
+
+  const api = { historyRows, values, put, number, name, product, snapshot, hasTime, groups, lastMix, cycle, refill, run, canEndNow, runStartFromEnd, runWindow, water, runBeds, runSummary, sameRunEvidence, stockWeight, stockConcentration, stock, occurrence, nextJob, targetPounds, nutrientTotals, recipeConcentration, injectedFeed, feedReports, feedDelivery, injectorFeed, gardenFeed, tapeFlow, zoneRate, MAX_RUN_MINUTES, MAX_RUNS_A_DAY, zoneMaxMinutes, zoneMaxRuns, readZoneLimits, setZoneLimits, zoneHardMax, stockEntry, stockGroups, purchase,
     BUILT_IN, STANDARD, equipment, piece, standard, gardenKit, equipmentItem, tapeAt, ratedCatch, zoneFactor, bedGpm, inchesOver, poundsAt, perAcre,
     inGround, MOST_LINES, spanOf, lineMates, resolveLines, dayFor, flowBasis, flowStatus, reflowable, idle, removedFlow, runFlowOn, linesOf, linesOps, bedLinesOn, assumedBedLinesOn, zoneFlowOn, gardenFlow, zoneRateOn, zoneBedRatesOn, bedBasis, storedFlow, reflowRuns, kitWarnings, ledger, NOTHING, REMOVED, REMOVED_BED,
     LAB_TUNNEL_TARGET, labDate, addLabMonths, isLabOverdue, areaSeasonStart, labReportStatus, houseLabSummary,
