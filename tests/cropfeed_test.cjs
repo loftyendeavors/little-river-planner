@@ -93,23 +93,43 @@ t('a garden names a day only while all its crops stand, and never the pounds it 
   const between = C.ofGarden(eng, book, 'g', '2027-06-18', { goalOf: () => ({ n: 50, k: null }) });
   assert.equal(between.last, last);
 });
-// a1's crop is tomatoes in the field from April 15 to the end of August: half of its first 100 lb is due by April 29, 100 by May 13
+// a1's crop is tomatoes in the field, planted Thursday, April 15: its first 100 lb is due evenly over four weeks, 25 a week
 const standing = (x, day = '2027-06-20') => C.dueNow(eng, p('a1'), day, { goal: { start: 160, n: 160 }, feedings: 3, unknown: 0, ...x, n: { have: x.have } });
 t('a crop is short under half of what is due, running low under four fifths, and fed from there on', () => {
   const { due } = standing({ have: 0 }), look = part => standing({ have: due * part }).look;
   assert.ok(due > 100 && due < 160, String(due));
   assert.deepEqual([0, 0.49, 0.51, 0.79, 0.81, 1, 1.4].map(look), ['hot', 'hot', 'low', 'low', 'fed', 'fed', 'fed']);
-  const low = standing({ have: due * 0.6 }); near(low.level, 0.6); near(low.short, due * 0.4); near(standing({ have: 500 }).level, 1); assert.equal(standing({ have: 500 }).short, 0);
+  near(standing({ have: due * 0.6 }).short, due * 0.4); assert.equal(standing({ have: 500 }).short, 0);
+  assert.deepEqual([standing({ have: 40 }).level, standing({ have: 500 }).level], [0.25, 1], 'its bed fills with the season’s target');
+});
+t('a crop is judged by whole weeks: what is due holds from Monday to Sunday, so a week without its feeding is late once it is over', () => {
+  const due = day => standing({ have: 0 }, day).due;
+  assert.equal(due('2027-04-18'), 0); near(due('2027-04-19'), 300 / 28 ); near(due('2027-04-25'), 300 / 28); near(due('2027-04-26'), 1000 / 28);
+  assert.equal(standing({ have: 0 }, '2027-04-16').look, 'fed'); assert.equal(standing({ have: 48 }, '2027-05-02').look, 'fed'); assert.equal(standing({ have: 48 }, '2027-05-03').look, 'low');
 });
 t('fewer than 10 lb an acre behind calls nobody, and in the last two weeks of a crop nothing is urgent', () => {
-  near(standing({ have: 0 }, '2027-04-17').due, 100 / 14, 0.01); assert.equal(standing({ have: 0 }, '2027-04-17').look, 'fed'); assert.equal(standing({ have: 0 }, '2027-04-18').look, 'hot');
+  assert.equal(standing({ have: 1 }, '2027-04-20').look, 'fed'); assert.equal(standing({ have: 0 }, '2027-04-20').look, 'hot');
   const last = eng.calc(p('a1')).last, day = n => E.d2s(E.addDays(last, -n));
   assert.deepEqual([15, 14, 3].map(n => standing({ have: 10 }, day(n)).look), ['hot', 'low', 'low']);
+});
+t('week by week: the pounds fed in each, what the crop had by its end, and the line it should have reached; nothing before it went in', () => {
+  const spread = (book, day, lb) => W.put(book, 'reports', { id: 's' + day, job: 's' + day, kind: 'spread', gardenId: 'g', at: `${day}T16:00:00.000Z`, entered: `${day}T16:00:00.000Z`, label: 'Pellets', beds: ['a'], items: { x: { name: 'Pellets', lb, n: 10, p: 0, k: 0 } } });
+  const book = spread(spread(spread(base, '2027-04-14', 1), '2027-04-28', 2), '2027-05-05', 1), x = { goal: { start: 160, n: 160 } }, of = day => C.weeks(eng, p('a1'), day, x, { fed: C.feedings(eng, book, eng.plan.gardens[0]) });
+  const rows = of('2027-05-05'), lb = ACRE / 10;
+  assert.deepEqual(rows.map(w => w.from), ['2027-04-12', '2027-04-19', '2027-04-26', '2027-05-03', '2027-05-10', '2027-05-17']);
+  assert.deepEqual(rows.map(w => w.fed === null ? null : Math.round(w.fed / lb)), [1, 0, 2, 1, null, null]); assert.deepEqual(rows.map(w => w.now), [false, false, false, true, false, false]);
+  near(rows[0].due, 300 / 28); near(rows[1].more, 25); near(rows[3].had, 4 * lb); assert.equal(rows[4].had, null); assert.ok(rows[4].due > rows[3].due);
+  assert.deepEqual(rows.map(w => w.look), ['fed', 'hot', 'low', 'low', null, null].map((l, i) => (rows[i].had === null ? null : l)), rows.map(w => [w.due, w.had]).join(' | '));
+  assert.equal(rows[3].look, C.dueNow(eng, p('a1'), '2027-05-05', C.ofPlanting(eng, book, p('a1'), '2027-05-05', { goalOf: () => ({ start: 160, n: 160 }) })).look, 'this week’s column has the bed’s own color');
+});
+t('a crop still standing after its last pick has this week too, and no week to come', () => {
+  const late = E.d2s(E.addDays(eng.calc(p('a1')).last, 20)), rows = C.weeks(eng, p('a1'), late, { goal: { start: 160, n: 160 } }, { fed: [] });
+  assert.equal(rows.length, 5); assert.equal(rows.at(-1).now, true);
 });
 t('what is not known never passes for short or fed: no target, nothing written down, or an amount nobody entered', () => {
   const why = x => (r => [r.look, r.why].join())(standing(x));
   assert.equal(why({ have: 50, goal: null }), 'unknown,target'); assert.equal(why({ have: 0, feedings: 0 }), 'unknown,record');
-  assert.equal(why({ have: null, unknown: 3 }), 'unknown,amount'); assert.equal(standing({ have: null, unknown: 1 }, '2027-04-17').look, 'unknown'); assert.equal(why({ have: 20, unknown: 1 }), 'unknown,amount'); assert.equal(standing({ have: 150, unknown: 1 }).look, 'fed');
+  assert.equal(why({ have: null, unknown: 3 }), 'unknown,amount'); assert.equal(standing({ have: null, unknown: 1 }, '2027-04-17').look, 'unknown'); assert.equal(why({ have: 0, goal: null, feedings: 0 }), 'unknown,target'); assert.equal(why({ have: 20, unknown: 1 }), 'unknown,amount'); assert.equal(standing({ have: 150, unknown: 1 }).look, 'fed');
 });
 t('from the book itself: plain water is known to feed nothing, so the crop needs feed, and a full spreading covers it', () => {
   const stand = book => { const x = C.ofPlanting(eng, book, p('a1'), '2027-06-20', { goalOf: () => ({ start: 160, n: 160, k: null }) }); return C.dueNow(eng, p('a1'), '2027-06-20', x); };

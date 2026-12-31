@@ -1,8 +1,8 @@
-# Fertility on the Map, by what is due today
+# Fertility on the Map shows the season and the week
 
-**Built from the drawing kept on December 29, 2026 (`docs/design/map-water-health/round-9/`). What its percent counts is Claude's choice of December 31, 2026, and is not yet answered by the owner: what a crop was fed, of the nitrogen it should have had by today.**
+**A bed fills with the share of its season's nitrogen that is on, and its color says whether it kept up week by week.** Asked for on December 31, 2026, at 10:34 am Eastern ("Maybe a combo, seeing weekly progress more important than daily"), after being offered two measures: what was due by today, or the whole season's target. The look on the Map is the one kept on December 29 (`docs/design/map-water-health/round-9/`). The combination was approved the same morning at 10:39 ("great, do a polish on that please, could look better"), and polished once (`round-10/`).
 
-**The drawing** had made-up figures, and measured what is left in the soil against all that the crop still needs. A farm that feeds at every watering puts nitrogen on as the crop takes it up, so by that measure a bed fed exactly on schedule would stand near empty and orange for most of the season.
+**It replaces** the drawing's percent, which was made up and measured the soil against all the crop still needs. A farm that feeds at every watering puts nitrogen on as the crop takes it up, so by that measure a bed fed exactly on schedule would stand near empty and orange for most of the season.
 
 **It ends the wait** for soil tests in `docs/product/map.md` and `docs/ROADMAP.md`: the targets by crop (`2026-12-30-nitrogen-targets-by-crop.md`) already leave out what the soil gives.
 
@@ -29,6 +29,8 @@ The last row holds the crops whose source names a stage of growth without a week
 
 **Claude's choices, not answered one by one:**
 
+- The week runs from Monday to Sunday. What was due by last Sunday holds all week, and what is fed since then counts at once.
+- The opened card shows the last four weeks, this one and the next two.
 - Orange under half of what is due, "Low" under four fifths, and neither for less than 10 lb an acre.
 - No orange in a crop's last two weeks.
 - The color goes by nitrogen alone. Only tomatoes under cover have a potassium target, and that one is provisional until a soil test.

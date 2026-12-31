@@ -96,20 +96,37 @@
   // under HALF of what is due needs somebody now, and under MOST is running low. A shortfall under SLACK pounds an acre is neither: it is less than
   // half an inch of water at 100 ppm. In a crop's last LATE days feed no longer reaches what is picked, so nothing calls for it now
   const HALF = 0.5, MOST = 0.8, SLACK = 10, LATE = 14;
+  const lastSunday = day => plus(day, -((E.s2d(day).getDay() + 6) % 7) - 1);
+  const lookOf = (due, have, left) => (due - have < SLACK || have >= due * MOST ? 'fed' : have < due * HALF && left > LATE ? 'hot' : 'low');
   /**
-   * How a crop stands today against the nitrogen due by now: { look, due, have, level, short }, or { look: 'unknown', why }.
-   * look: 'hot' needs somebody now, 'low' is running low, 'fed'. level: what it had, of what is due, 0 to 1. x: as ofPlanting gives it.
+   * How a crop stands this week: { look, due, have, level, short }, or { look: 'unknown', why }. It is judged by whole weeks, against the nitrogen due
+   * by last Sunday, so that a week's one feeding is late only once its week is over; what was fed since then counts already.
+   * look: 'hot' needs somebody now, 'low' is running low, 'fed'. level: what it had, of its season's target, 0 to 1. x: as ofPlanting gives it.
    * A crop that would be short but has feedings of an unknown amount isn't known to be short.
    */
   function dueNow(eng, planting, today, x) {
-    const none = why => ({ look: 'unknown', why }), r = eng.calc(planting), due = x.goal ? T.due(eng, planting, x.goal, today, r) : null, { have } = x.n;
-    if (due === null) return none('target');
+    const none = why => ({ look: 'unknown', why }), r = eng.calc(planting), { have } = x.n;
+    if (!x.goal || T.due(eng, planting, x.goal, today, r) === null) return none('target');
     if (!x.feedings) return none('record');
     if (have === null) return none('amount');
-    const short = Math.max(0, due - have), level = due > 0 ? Math.min(1, have / due) : 1, out = { due, have, level, short };
-    if (short < SLACK || level >= MOST) return { ...out, look: 'fed' };
-    if (x.unknown) return none('amount');
-    return { ...out, look: level < HALF && E.dayDiff(r.last, E.s2d(today)) > LATE ? 'hot' : 'low' };
+    const due = T.due(eng, planting, x.goal, lastSunday(today), r), look = lookOf(due, have, E.dayDiff(r.last, E.s2d(today)));
+    if (look !== 'fed' && x.unknown) return none('amount');
+    return { look, due, have, level: Math.min(1, have / x.goal.n), short: Math.max(0, due - have) };
+  }
+  /**
+   * Its season week by week, `before` weeks back and `after` ahead: { from, to, due, had, fed, more, look }, in pounds an acre. due and had: by the end of
+   * the week, or by today; had, fed and look are null in a week to come. more: what falls due in the week. A week before the crop went in is left out.
+   * fed: the garden's feedings.
+   */
+  function weeks(eng, planting, today, x, { fed, before = 4, after = 2 }) {
+    const r = eng.calc(planting), monday = plus(lastSunday(today), 1), at = day => given(eng, null, planting, day, fed)?.n ?? null, owed = day => T.due(eng, planting, x.goal, day, r) ?? 0, out = [];
+    for (let i = -before; i <= after; i++) {
+      const from = plus(monday, i * 7), to = plus(from, 6), eve = plus(from, -1), due = owed(to);
+      if (to < E.d2s(r.field) || (i > 0 && E.s2d(from) > r.last)) continue;
+      const had = i > 0 ? null : at(to < today ? to : today), was = eve < E.d2s(r.field) ? 0 : at(eve);
+      out.push({ from, to, now: i === 0, due, more: due - owed(eve), had, fed: had === null || was === null ? null : had - was, look: had === null ? null : lookOf(i ? due : owed(eve), had, E.dayDiff(r.last, E.s2d(to < today ? to : today))) });
+    }
+    return out;
   }
 
   /** What a bed's crop is grown in: 'soil', or 'bag', 'container' or 'tower', where no acre of ground feeds it and it goes by the strength of its feed. null for a bench. */
@@ -140,7 +157,7 @@
     return { ...each(k => ({ ...stands(got, mean(x => (x.goal ? x.goal[k] : null)), k), by: null })), unknown: rows.reduce((t, x) => Math.max(t, x.x.unknown), 0), feedings: rows.reduce((t, x) => t + x.x.feedings, 0), compost: rows.some(x => x.x.compost), organic: rows.some(x => x.x.organic), goal: { provisional: rows.some(x => x.x.goal?.provisional) }, last };
   }
 
-  const api = { FOODS, FIRST_YEAR, feedings, given, target, stands, dueNow, growsIn, ofPlanting, ofGarden };
+  const api = { FOODS, FIRST_YEAR, feedings, given, target, stands, dueNow, weeks, growsIn, ofPlanting, ofGarden };
   if (node) module.exports = api;
   else root.LRFCropFeed = api;
 })(typeof self !== 'undefined' ? self : globalThis);

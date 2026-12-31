@@ -123,13 +123,15 @@
             whys.set(bed.id, FOR_NO[now.why]);
             continue;
           }
-          const key = [id, p.cropId, now.look, Math.round(now.level * 100), Math.round(now.due), Math.round(now.have), x.goal.n, x.k.have === null ? '' : Math.round(x.k.have), x.organic, x.compost].join('|');
-          if (!groups.has(key)) groups.set(key, { id: key, garden: nameOf(id), gardenId: id, crop: eng.crop(p.cropId)?.name || '', ids: [], acres: 0, x, ...now, level: now.level * 100 });
+          // only beds that were fed alike, week for week, share a card
+          const weeks = now.look === 'fed' ? [] : F.weeks(eng, p, today, x, { fed });
+          const key = [id, p.cropId, now.look, Math.round(now.level * 100), Math.round(now.due), Math.round(now.have), x.goal.n, x.k.have === null ? '' : Math.round(x.k.have), x.organic, x.compost, weeks.map(w => [w.due, w.fed].map(n => (n === null ? '' : Math.round(n))))].join('|');
+          if (!groups.has(key)) groups.set(key, { id: key, garden: nameOf(id), gardenId: id, crop: eng.crop(p.cropId)?.name || '', ids: [], acres: 0, x, weeks, ...now, level: now.level * 100 });
           const m = groups.get(key), part = bed.l > 0 ? Math.min(1, r.len / bed.l) : 1;
           if (!m.ids.includes(bed.id)) m.ids.push(bed.id);
           m.acres += basis.areaOf(bed.id) * part / ACRE;
           // of two crops in a bed the one further behind is shown
-          if (!of.has(bed.id) || m.level < of.get(bed.id).level) of.set(bed.id, m);
+          if (!of.has(bed.id) || m.have * of.get(bed.id).due < of.get(bed.id).have * m.due) of.set(bed.id, m);
         }
       }
     }
@@ -137,7 +139,7 @@
     for (const id of whys.keys()) if (of.get(id)?.look === 'fed') of.delete(id);
     const all = [...groups.values()].map(m => ({ m, beds: bedsOf(m.ids) }));
     for (const { m, beds } of all) m.beds = beds;
-    const marks = all.map(a => a.m).filter(m => m.look !== 'fed' && m.beds.length).sort((a, b) => Number(b.look === 'hot') - Number(a.look === 'hot') || a.level - b.level || b.short - a.short), hot = marks.filter(m => m.look === 'hot').length;
+    const marks = all.map(a => a.m).filter(m => m.look !== 'fed' && m.beds.length).sort((a, b) => Number(b.look === 'hot') - Number(a.look === 'hot') || a.have / a.due - b.have / b.due || b.short - a.short), hot = marks.filter(m => m.look === 'hot').length;
     for (const g of lay().gardens) {
       const first = marks.find(m => m.beds.some(b => b.garden === g));
       if (first) names.set(g.id, first.look === 'hot' ? { hot: true, words: ['Feed Now', 'Now'], badge: 'Now' } : { words: ['Low'] });
@@ -244,7 +246,7 @@
   function pointed(id, ask) {
     const x = read(ask), it = x.of.get(id);
     if (ask === 'water') return it ? `${percent(it)} full${it.at ? `, ${soon(it).toLowerCase()}` : ''}` : '';
-    if (ask === 'fertility') return it ? `${percent(it)} of the nitrogen due by now` : x.whys?.get(id) || '';
+    if (ask === 'fertility') return it ? `${percent(it)} of the season’s nitrogen${it.look === 'fed' ? '' : `, ${UI.num(it.short, 0)} lb an acre behind`}` : x.whys?.get(id) || '';
     return it ? it.map(m => m.name).join(', ') : { unseen: 'not looked at in two weeks', fine: 'nothing found' }[x.looks?.get(id)] || '';
   }
   const pictures = ask => (ask === 'health' && lay() ? [...new Set(read(ask).marks.map(m => m.pic).filter(Boolean))] : []);
@@ -270,16 +272,22 @@
       h('ol', z.week.map((d, i) => h('li', { 'aria-current': i === z.today ? 'date' : null }, h('b', i === z.today ? 'Today' : weekday(d.date, 'short')), h('small', { 'data-rain': d.rain >= RAIN ? '' : null }, d.rain >= RAIN ? 'Rain' : d.minutes ? `${Math.round(d.minutes)} min` : '–')))),
       h('footer', h('small', where, from ? [h('br'), `Fed by ${from.name}`] : null), Parts.key('Open Water', openWater(z), { look: 'go' })));
   }
-  /** What a crop should have had by now, what it had, and the pounds that are missing: on an acre, and on these beds, which is what is weighed out. */
+  /** A crop's bed week by week, on its garden's ground: the pale part is what was due by each Sunday, and in it stands what was on. Under it, in pounds an acre, the week, the season and the potassium. */
   function openedFeed(m) {
-    const { x } = m, D = root.LRFDosatrons, from = m.beds.map(b => D.sourceOf(book(), App.state.engine.bedOf(b.id))?.dosatron).find(Boolean), lb = n => `${UI.num(n, 0)} lb`, line = (name, words) => h('li', h('span', name), h('b', words));
-    const here = m.short * m.acres, k = x.k.have === null ? 'Not known' : x.k.goal ? `${lb(x.k.have)} of ${lb(x.k.goal)}${x.goal.provisional ? ', provisional' : ''}` : `${lb(x.k.have)}, no target`;
-    const left = [x.organic ? `Organic fertilizer counts at ${UI.num(root.LRFCropFeed.FIRST_YEAR * 100, 0)}% of its nitrogen.` : '', x.compost ? 'Compost’s nitrogen isn’t counted.' : ''].filter(Boolean).join(' ');
+    const F = root.LRFCropFeed, D = root.LRFDosatrons, eng = App.state.engine, from = m.beds.map(b => D.sourceOf(book(), eng.bedOf(b.id))?.dosatron).find(Boolean), lb = n => UI.num(n, 0), figure = (value, name) => h('li', h('b', value), h('small', name));
+    const { x, weeks } = m, now = weeks.find(w => w.now), part = n => Math.max(0, Math.min(100, n / x.goal.n * 100)), here = m.short * m.acres, last = weeks.at(-1);
+    // the month stands where it changes and on this week, so seven dates have room on a phone
+    const date = (w, i) => w.now || !i || w.from.slice(5, 7) !== weeks[i - 1].from.slice(5, 7) ? UI.day(E.s2d(w.from)) : String(+w.from.slice(8));
+    const left = [x.organic ? `Organic fertilizer counts at ${lb(F.FIRST_YEAR * 100)}% of its nitrogen.` : '', x.compost ? 'Compost’s nitrogen isn’t counted.' : '', x.k.goal && x.goal.provisional ? 'The potassium target is provisional.' : ''].filter(Boolean).join(' ');
     return h('section.np-care-open', { 'aria-label': `${m.crop}, ${place(m)}`, dataset: { ask: 'fertility' } },
-      h('header', h('p', h('b', place(m)), h('small', `${m.crop}, pounds an acre`)), h('p', { 'data-hot': m.look === 'hot' ? '' : null }, h('b', percent(m)), h('small', m.look === 'hot' ? 'Feed Now' : 'Running Low'))),
-      h('ul.np-care-sum', line('Nitrogen due by today', lb(m.due)), line('Fed so far', lb(m.have)), line('Short', lb(m.short)), line('Target for the season', lb(x.goal.n)), line('Potassium (K₂O) fed', k)),
+      h('header', h('p', h('b', place(m)), h('small', `${m.crop}, lb an acre`)), h('p', { 'data-hot': m.look === 'hot' ? '' : null }, h('b', `${lb(m.short)} lb Behind`), h('small', m.look === 'hot' ? 'Feed Now' : 'Running Low'))),
+      h('ol.np-care-weeks', weeks.map((w, i) => h('li', { 'aria-current': w.now ? 'date' : null, 'data-next': w.had === null && !w.now ? '' : null },
+        h('i', { 'aria-hidden': 'true', dataset: { look: w.look || 'none' }, style: { '--level': `${part(w.had || 0)}%`, '--line': `${part(w.due)}%` } }, w === last ? h('small', { 'data-under': part(w.due) > 85 ? '' : null }, 'Due') : null),
+        h('b', date(w, i)), h('small', w.fed === null ? '–' : `${lb(w.fed)} lb`)))),
+      h('ul.np-care-figures', figure(now.fed === null ? 'Not Known' : `${lb(now.fed)} of ${lb(now.more)}`, 'This week (N)'), figure(`${lb(m.have)} of ${lb(x.goal.n)}`, 'This season (N)'),
+        figure(x.k.have === null ? 'Not Known' : x.k.goal ? `${lb(x.k.have)} of ${lb(x.k.goal)}` : lb(x.k.have), 'Potassium (K₂O)')),
       left ? h('small', left) : null,
-      h('footer', h('small', `That is ${UI.num(here, here < 10 ? 1 : 0)} lb on ${m.beds.length === 1 ? 'this bed' : `these ${m.beds.length} beds`}`, from ? [h('br'), `Fed by ${from.name}`] : null), Parts.key('Open Feed', () => root.LRFWaterView.openPart('Feed'), { look: 'go' })));
+      h('footer', h('small', `${UI.num(here, here < 10 ? 1 : 0)} lb behind on ${m.beds.length === 1 ? 'this bed' : `these ${m.beds.length} beds`}`, from ? [h('br'), `Fed by ${from.name}`] : null), Parts.key('Open Feed', () => root.LRFWaterView.openPart('Feed'), { look: 'go' })));
   }
   function openedFind(m) {
     const Page = pests(), today = App.today(), days = E.dayDiff(E.s2d(today), E.s2d(m.since)), when = days < 7 && days > 1 ? weekday(m.since) : Page.dayWord(m.since), crop = Page.cropWords(m.ids, today, 1), until = m.out && m.out.until;
@@ -295,7 +303,7 @@
 
   // ── a computer's foot ──
   const card = (ask, m, press) => h('button.np-care-card', { type: 'button', 'aria-pressed': String(state.only === m.id), dataset: { mark: m.id }, onclick: () => press(m) },
-    meters(ask) ? [tube(m), h('span', h('b', m.garden), h('small', { 'data-hot': m.look === 'hot' ? '' : null }, [listed(m.beds), ask === 'water' ? soon(m) : behind(m)].filter(Boolean).join(', '))), h('strong', percent(m))]
+    meters(ask) ? [tube(m), h('span', h('b', m.garden), h('small', { 'data-hot': m.look === 'hot' ? '' : null }, [listed(m.beds), ask === 'water' ? soon(m) : behind(m)].filter(Boolean).join(', '))), h('strong', percent(m), ask === 'fertility' ? h('small', 'of season') : null)]
       : [picture(m), h('span', h('b', m.name), h('small', { 'data-hot': m.out ? '' : null }, m.out ? `Keep out of ${m.garden}` : place(m)))]);
   const shut = () => document.querySelectorAll('.np-map > .np-care-open').forEach(el => el.remove());
   function foot(ask, { close, redraw }) {
@@ -361,7 +369,7 @@
     if (!x.marks.length) return x.door ? [Parts.key('Open Water', openWater(), { look: 'pale' })] : x.keys && x.note ? [h('p.np-fm-none', x.note)] : [];
     return x.marks.flatMap(m => {
       const on = state.only === m.id, line = ask === 'water' ? { pic: tube(m), name: place(m), detail: m.now ? 'Too Dry Now' : m.tonight ? 'Dry Tonight' : `Dry ${weekday(m.at)}`, word: percent(m), day: '' }
-        : ask === 'fertility' ? { pic: tube(m), name: place(m), detail: `${m.crop}, ${m.look === 'hot' ? 'feed now' : 'running low'}`, word: percent(m), day: '' }
+        : ask === 'fertility' ? { pic: tube(m), name: place(m), detail: `${m.crop}, ${m.look === 'hot' ? 'feed now' : 'running low'}`, word: percent(m), day: 'of season' }
         : { pic: picture(m), name: m.name, detail: `${place(m)}${m.out ? ', keep out' : ''}`, word: m.again ? 'Look Again' : '', day: m.again ? cap(again(m)) : '' };
       const el = row({ beds: m.beds.map(b => b.id), ...line }, () => {
         state.only = on ? '' : m.id;
