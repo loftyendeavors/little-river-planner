@@ -1,0 +1,115 @@
+/* The drawing's own sheet. Sizes and colors are the planner's steps (css/parts.css). */
+.inv { min-height: 100%; padding: 0 var(--np-space-24) var(--np-space-24); }
+.inv h2 { margin: 0; font: 600 20px/24px var(--np-face); letter-spacing: -0.015em; }
+.inv p { margin: 0; color: var(--np-mut); font: 400 15px/20px var(--np-face); }
+.inv .inv-head { display: flex; align-items: center; gap: var(--np-space-12); padding: var(--np-space-12) 0; }
+.inv-head h1 { flex: 1; margin: 0; font: 600 30px/36px var(--np-face); letter-spacing: -0.03em; }
+.inv-head > .np-key[data-look="go"] { padding-inline: 24px; font-size: 16px; }
+
+/* the invoice of today, the one from now on, and the names to look at */
+.inv-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 400px); align-items: start; gap: var(--np-space-24) var(--np-space-16); }
+.inv[data-all="true"] .inv-body, .inv[data-stage="settled"] .inv-body { grid-template-columns: minmax(0, 520px) minmax(0, 1fr); }
+.inv-col { display: grid; gap: var(--np-space-12); }
+.inv-side { display: grid; gap: var(--np-space-12); }
+.inv-side, .inv-body > .inv-card { margin-top: 36px; }
+.inv-card { display: grid; gap: var(--np-space-8); min-width: 0; padding: var(--np-space-24) var(--np-space-24) var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); }
+.inv-over { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-block: -12px -4px; }
+.inv-more { min-height: 48px; padding: 0; border: 0; background: none; color: var(--np-g4); font: 600 15px/20px var(--np-face); }
+.inv-body > .inv-late { grid-column: 1 / -1; margin-bottom: -8px; color: var(--np-hot-land, var(--np-hot-ink)); font-weight: 600; }
+
+/* a photo, or the letter that stands in where there is none */
+.inv-pic { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--np-tray) center / cover; color: var(--np-mut); font: 600 16px/1 var(--np-face); }
+
+/* a name */
+.inv-row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 0 8px; border: 0; border-radius: 12px; background: none; color: var(--np-ink); font: 400 15px/20px var(--np-face); text-align: left; }
+.inv-rows, .inv-groups section > div { margin: 0 -8px; }
+.inv-row:not(:last-child, [data-open])::after { content: ""; position: absolute; inset: auto 8px 0; border-bottom: 1px solid var(--np-line); }
+.inv-row > span:not(.inv-pic) { flex: 1; min-width: 0; }
+.inv-row b { display: block; font: 600 16px/20px var(--np-face); overflow-wrap: anywhere; }
+.inv-row small { display: block; color: var(--np-mut); font-size: 15px; }
+.inv-row > .np-icon { flex: none; width: 20px; height: 20px; color: var(--np-mut); }
+.inv-row[data-open] { padding-block: 8px; background: var(--np-g1); }
+.inv-typing { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; }
+.inv-typing label { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+.inv .inv-typing input { flex: 1; width: 0; min-width: 0; height: 44px; padding: 0 12px; border: 1px solid var(--np-g3); border-radius: 8px; background: var(--np-white); color: var(--np-ink); font: 600 16px/20px var(--np-face); }
+.inv-why { flex: 1 0 100%; color: var(--np-hot-ink) !important; font: 600 15px/20px var(--np-face); }
+.inv-why:not(:empty) { padding-top: 8px; }
+.inv-groups { display: grid; gap: 24px; }
+.inv-groups h3 { margin: 0; color: var(--np-mut); font: 400 15px/20px var(--np-face); }
+.inv-groups h3 small { margin-left: 8px; font: inherit; }
+.inv-groups section > div { columns: 2; column-gap: 24px; }
+.inv-groups .inv-row { break-inside: avoid; }
+
+/* the invoice */
+.inv-paper { padding: 32px; background: var(--np-white); box-shadow: 0 0 0 1px var(--np-line), 0 16px 40px rgba(19, 36, 28, 0.18); color: var(--np-ink); font: 400 16px/24px var(--np-face); }
+.inv-paper > header { display: flex; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.inv-paper > header b { font: 600 20px/24px var(--np-face); letter-spacing: -0.015em; }
+.inv-ln { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 36px 52px 72px; align-items: center; min-height: 56px; padding: 7px 0; border-top: 1px solid var(--np-line); font-variant-numeric: tabular-nums; }
+.inv-ln.inv-cols { min-height: 0; border: 0; color: var(--np-mut); font-size: 15px; }
+.inv-ln > span + span { text-align: right; }
+.inv-ln b { font-weight: 600; }
+.inv-ln small { display: block; color: var(--np-mut); font-size: 15px; line-height: 20px; }
+.inv-ln[data-on]:not([data-on="false"])::after, .inv-ln[data-here]::after { content: ""; position: absolute; z-index: 0; inset: -1px -12px 0; border-radius: 12px; background: var(--np-g1); }
+.inv-ln[data-on]:not([data-on="false"]) > *, .inv-ln[data-here] > * { position: relative; z-index: 1; }
+.inv-ln[data-here] { display: flex; }
+.inv-name { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; margin: -8px 0; padding: 8px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+.inv-name .np-icon { flex: none; width: 16px; height: 16px; color: var(--np-mut); opacity: 0; }
+@media (hover: hover) { .inv-ln:hover .np-icon { opacity: 1; } .inv-row:is(button):hover { background: var(--np-field); } }
+.inv-name:focus-visible .np-icon { opacity: 1; }
+.inv-paper > footer { display: flex; align-items: center; justify-content: space-between; padding-top: 16px; border-top: 2px solid var(--np-ink); }
+.inv-paper > footer strong { font: 600 30px/36px var(--np-face); letter-spacing: -0.03em; }
+.inv-paper[data-old]:not([data-old="false"]) { box-shadow: 0 0 0 1px var(--np-line); color: var(--np-mut); }
+
+/* being made */
+.inv-made { position: relative; display: grid; place-items: center; min-width: 280px; height: 48px; overflow: hidden; border-radius: 12px; background: var(--np-white); color: var(--np-ink); font: 600 16px/20px var(--np-face); font-variant-numeric: tabular-nums; }
+.inv-made > span { position: relative; z-index: 1; }
+.inv-made > i { position: absolute; inset: 0 auto 0 0; background: var(--np-g1); transition: width 140ms linear; }
+@media (prefers-reduced-motion: reduce) { .inv-made > i { transition: none; } }
+
+/* asked once */
+.inv-dialog p + p { margin-top: 8px; }
+.inv-ask { margin-bottom: 16px; }
+.inv-ask > div { display: grid; grid-template-columns: 48px 1fr; align-items: center; min-height: 48px; border-top: 1px solid var(--np-line); font-size: 16px; }
+.inv-ask b { font: 600 20px/24px var(--np-face); }
+
+/* a name somebody changed in QuickBooks */
+.inv-differs { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-block: 8px; }
+.inv-differs > span:not(.inv-pic) { flex: 1; min-width: 200px; }
+.inv-differs :is(b, small) { display: block; font: 600 16px/20px var(--np-face); }
+.inv-differs small { color: var(--np-mut); font-weight: 400; font-size: 15px; }
+.inv-differs > div { display: flex; gap: 8px; }
+
+/* the way in, on Invoices */
+.inv-in { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; padding: 16px 24px; }
+.inv-in :is(b, small) { display: block; }
+.inv-in b { font: 600 16px/20px var(--np-face); }
+.inv-in .np-key { background: var(--np-g1); color: var(--np-g4); }
+
+@media (max-width: 1399px) {
+  .inv-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 344px); }
+  .inv-paper { padding: 24px 20px; }
+  .inv-card { padding: 20px 20px 12px; }
+}
+.phone .inv { padding: 12px 16px 0; }
+.phone .inv .np-top { margin-bottom: 12px; padding-inline: 0; }
+.phone .inv .inv-body { grid-template-columns: minmax(0, 1fr) !important; gap: 12px; padding-bottom: 12px; }
+.phone .inv-side, .phone .inv-body > .inv-card { margin-top: 0; }
+.phone .inv-col .np-seg { background: var(--np-tray); }
+.phone .inv-col .np-seg button { flex: 1; }
+.phone .inv-paper { padding: 16px; border-radius: 18px; }
+.phone .inv-ln { min-height: 48px; padding: 4px 0; }
+.phone .inv-ln small { line-height: 18px; }
+.phone .inv-card { padding: 16px 16px 8px; }
+.phone .inv-groups section > div { columns: 1; }
+.phone .inv-bar { position: sticky; z-index: 3; bottom: 0; margin: 0 -16px; padding: 12px 16px; background: var(--np-white); box-shadow: 0 -1px 0 var(--np-line); }
+.phone .inv-bar { display: flex; gap: 8px; }
+.phone .inv-bar > * { flex: 1; }
+.phone .inv-bar > .np-key { padding-inline: 8px; font-size: 16px; }
+.phone .inv-name .np-icon { display: none; }
+.phone .inv-made { height: 56px; background: var(--np-field); }
+.phone .inv-in { padding: 16px; }
+.phone .inv-differs > div { flex: 1 0 100%; }
+.phone .inv-differs .np-key { flex: 1; padding-inline: 8px; }
+.phone .inv-body > .inv-late { margin: 0; }
+.phone .inv-row[data-open] > .inv-pic { display: none; }
+.phone .inv[data-asked="true"] .inv-side { order: -1; }

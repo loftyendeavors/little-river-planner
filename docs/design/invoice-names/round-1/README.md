@@ -1,6 +1,6 @@
 # Invoice names, round 1: three rough forms (#348)
 
-Drawn December 31, 2026. **Not kept yet: the owner picks one form, and only that one is drawn in full.** Nothing here is built, and nothing was made or changed in QuickBooks.
+Drawn December 31, 2026. **The owner picked A, The Invoice First, the same day; it is drawn in full in `../round-2`.** Nothing here is built, and nothing was made or changed in QuickBooks.
 
 **The goal, in the grower's words.** A kitchen opens an invoice and reads what it bought, one crop to a line, without the farm's own notes in it. Before the planner makes those names in QuickBooks, the grower sees them and can change one.
 
