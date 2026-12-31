@@ -558,15 +558,16 @@
     }
     /**
      * Tick a crop as looked at for the plan's year, or take the tick off. One step, and nothing else in the plan changes. The tick
-     * is said in a message of its own, whose Undo takes back the tick and nothing before it; `note` is added to what it says.
+     * is said in a message of its own, whose Undo takes back the tick and nothing before it; `note` is added to what it says. `quiet`: whoever
+     * asked says it, and no message comes.
      */
-    function setLooked(cropId, on, note) {
+    function setLooked(cropId, on, note, quiet = false) {
       const c = state.engine.crop(cropId), year = planYear(), ops = c ? markStep(cropId, 'looked', on ? year : null) : null;
       if (!ops) return false;
       const hc = state.engine.harvestFor(cropId), each = hc.micro ? 'a tray' : hc.unit.value === 'each' ? 'each' : `a ${hc.unit.value}`;
       const label = `${c.name}: $${(+hc.price.value || 0).toFixed(2)} ${each} ${on ? 'confirmed' : 'to confirm again'} for ${year}`;
       if (!commit(label, ops, { unchecked: true })) return false;
-      toast(`${label}${note ? ' · ' + note : ''}`, { label: 'Undo', run: undo });
+      if (!quiet) toast(`${label}${note ? ' · ' + note : ''}`, { label: 'Undo', run: undo });
       return true;
     }
     /**
