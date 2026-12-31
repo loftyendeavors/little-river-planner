@@ -5,7 +5,7 @@ stays when the setup is left part way, which goes on from there.
 The outside services are stood in for: no address, town or place leaves the machine. The farm is made up.
 usage: python3 -I farmsetup_check.py <app-dir> <shots-dir>     env: WIDTHS=1707,1280,390,320
 """
-import functools, http.server, json, os, sys, threading, traceback, urllib.parse
+import base64, functools, http.server, json, os, sys, threading, traceback, urllib.parse
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -55,6 +55,9 @@ def names(route):
 hook = lambda name: f'[data-hook="{name}"]'
 PLAN = """() => { const A = LRFApp, p = A.state.plan, s = p.settings; return { sample: A.isSample(), farm: s.farm, year: s.year, last: s.frostLast, first: s.frostFirst, cool: s.firstCoolField, place: s.place || null,
   gardens: p.gardens.map(g => [g.name, g.type]), beds: p.beds.length, sqft: p.beds.reduce((n, b) => n + b.w * b.l, 0), plantings: p.plantings.length, undo: A.state.undo.map(x => x.label), step: document.body.dataset.setup || '' }; }"""
+
+
+PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")   # a picture of one point
 
 
 def new_browser(browser, width, more=""):
@@ -154,6 +157,15 @@ def walk(browser, width):
           const top = Math.min(...b.map(r => r.top)), foot = Math.max(...b.map(r => r.bottom)), left = Math.min(...b.map(r => r.left)), right = Math.max(...b.map(r => r.right));
           return { high: (foot - top) / g.height, off: [((left + right) / 2 - g.left) / g.width, ((top + foot) / 2 - g.top) / g.height] }; }""")
         check(f"{at}: the garden saved stands large in the middle of its ground", lies["high"] > 0.35 and all(0.4 < x < 0.6 for x in lies["off"]), lies)
+        with page.expect_file_chooser() as asks:
+            page.click(hook("setup-behind"))
+        asks.value.set_files({"name": "above.png", "mimeType": "image/png", "buffer": PNG})
+        page.wait_for_selector(hook("setup-behind") + ':has-text("Your photo is behind the Map")')
+        page.wait_for_function("LRFApp.backPhoto().then(kept => !!kept)")
+        behind = page.evaluate("() => [JSON.stringify(LRFApp.state.plan).includes('data:image'), LRFApp.state.undo.length, JSON.parse(localStorage.getItem('lrf-next:behind-map')).look]")
+        check(f"{at}: the grower's own photo is put behind the Map from here, kept beside the plan and not in it", behind == [False, len(plan["undo"]), "photo"], behind)
+    else:
+        check(f"{at}: a phone, whose Map shows no photo, offers none", page.locator(hook("setup-behind")).count() == 0)
     if phone:
         page.click('#toast button:has-text("Undo"), .toast button:has-text("Undo")')
     else:
@@ -182,11 +194,13 @@ def walk(browser, width):
       const field = of('Field 1'), tunnel = of('Tunnel 1'), rot = Geo.upright(field[0].rot), a = Geo.boxAll(field, rot), b = Geo.boxAll(tunnel, rot); return [Math.round((b.u0 - a.u1) * k * 10) / 10, Math.round((b.v0 - a.v0) * k * 10) / 10]; }""")
     check(f"{at}: the next garden lies 20 ft beside the last one, its heads in line", apart == [20, 0], apart)
     shot(page, f"{width}-7-two")
-    page.click(hook("setup-map"))
+    page.click(hook("setup-crops"))
+    page.wait_for_function("() => document.body.dataset.setup === 'crops'")
+    page.click(hook("setup-later"))
     page.wait_for_function("() => !document.querySelector('#farmSetup')")
     page.wait_for_function("() => document.getElementById('saveState').dataset.state === 'saved'")
     end = page.evaluate("() => ({ view: LRFApp.state.view, edit: LRFMapEdit.on(), bar: document.querySelector('header.np-bar').checkVisibility({ visibilityProperty: true }), map: document.getElementById('mapPage').checkVisibility({ visibilityProperty: true }) })")
-    check(f"{at}: Open your Map shows the Map, with nothing of the setup left over it", end["view"] == "map" and not end["edit"] and end["map"] and (phone or end["bar"]), end)
+    check(f"{at}: left at the crops, Today shows, with nothing of the setup left over it", end["view"] == "sow" and not end["edit"] and not end["map"] and (phone or end["bar"]), end)
     page.reload()
     page.wait_for_function("window.LRFApp?.state.ready")
     page.wait_for_timeout(500)
@@ -427,6 +441,12 @@ def turned(browser):
     page.wait_for_timeout(700)
     plan = page.evaluate(PLAN)
     check("Farm, then Keep: the garden is in the plan and the farm's page is there", plan["step"] == "is" and plan["beds"] == 9, plan)
+    page.wait_for_function("""() => document.querySelector('[data-hook="setup-station"]')?.textContent.startsWith('Dover')""")
+    page.click('button[aria-label="A day later: Last spring frost"]')
+    page.click('.np-setup-bar li button:has-text("Crops")')
+    page.wait_for_function("() => document.body.dataset.setup === 'crops'")
+    now = page.evaluate(PLAN)
+    check("Crops in the bar keeps a day changed on the farm's page", [plan["last"], now["last"]] == ["04-12", "04-13"], [plan, now])
     ctx.close()
 
 

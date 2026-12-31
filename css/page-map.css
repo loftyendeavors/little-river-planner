@@ -615,6 +615,7 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .np-near-strength p { display: flex; justify-content: space-between; margin: var(--np-space-4) var(--np-space-4) var(--np-space-12); color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
 .np-near-looks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); }
 .np-near-looks button { position: relative; height: 45px; padding: 0; border: 0; border-radius: var(--np-corner-12); overflow: hidden; background: #e4ebe7; box-shadow: inset 0 0 0 1px rgba(27, 58, 42, 0.12); }
+.np-near-looks [data-none] .np-behind-picture { display: grid; place-items: center; color: var(--np-g4); }
 .np-near-looks :is([aria-pressed="true"], :focus-visible) { outline: 3px solid var(--np-g4); outline-offset: 2px; }
 /* ── on a phone ── the farm and a garden are css/page-mapfarm.css; here are the head over them, and what comes up from the foot */
 .np-map :is(.np-phone-only, .np-scrim), body:not(.phone) .np-map :is(.np-map-daykey, .np-crest, .np-key[aria-label="Find"], .np-map-strip > .np-map-sample ~ .np-key, .np-fm) { display: none; }

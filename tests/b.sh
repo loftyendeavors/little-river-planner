@@ -222,6 +222,7 @@ for n in "$@"; do
     f053) python3 -I $T/fixes_053_check.py $APP $S/f053 2>&1 | tally fixes-0.53 ;;
     typed-dates) python3 -I $T/typed_dates_check.py $APP $S/typed-dates 2>&1 | tally typed-dates ;;
     typed-dates-site) python3 -I $T/typed_dates_check.py $SITE $S/typed-dates-site $ZIP 2>&1 | tally typed-dates-built-site ;;
+    firstplan) WIDTHS=$(widths 1707,390) python3 -I $T/firstplan_check.py $APP $S/firstplan 2>&1 | tally firstplan ;;   # a new farm's crops, its first plan and its first job: pressed or pasted, beds given and taken, planted with one yes and undone, on a computer and a phone
     farmsetup) WIDTHS=$(widths 1707,390) python3 -I $T/farmsetup_check.py $APP $S/farmsetup 2>&1 | tally farmsetup ;;   # a new farm: where it is, its frosts, its first two gardens, left part way and gone on with, on a computer and a phone
     start-plan) python3 -I $T/start_plan_check.py $APP $S/start-plan 2>&1 | tally start-plan ;;
     first-planting) python3 -I $T/first_planting_check.py $APP $S/first-planting 2>&1 | tally first-planting ;;
