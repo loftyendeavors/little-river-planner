@@ -31,6 +31,6 @@
 
 A seventh, of the cucumber beetle, was taken out: its collar was black, and a real one's is bright yellow (University of Florida). That sign has words and no picture. No real photo was found that is clearly free to use: Bugwood, where most are, asks for the photographer's permission for commercial use.
 
-Ten more were made earlier for the farm walk and are shown here too. They were held against published words the same way. Nine fit: thrips, aphids, bacterial spots on tomato, cucumber powdery and downy mildew, leaf mold, Septoria and tomato powdery mildew against UMass, and gray mold on a stem against UConn. Bacterial spot on a pepper leaf does not: each of its spots stands in a yellow ring, and the University of Minnesota says a pepper's spots have none. It is not shown here, so that sign has words and no picture. The walk's other pictures, and its label, are a change of their own.
+Ten more were made earlier for the farm walk and are shown here too. They were held against published words the same way. Nine fit: thrips, aphids, bacterial spots on tomato, cucumber powdery and downy mildew, leaf mold, Septoria and tomato powdery mildew against UMass, and gray mold on a stem against UConn. Bacterial spot on a pepper leaf does not: each of its spots stands in a yellow ring, and the University of Minnesota says a pepper's spots have none. So that sign has words and no picture. The farm walk's own list, which Write Down uses too, still shows it: that list, its other pictures and its label are a change of their own.
 
 It changes `docs/product/houses.md`.

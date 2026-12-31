@@ -321,7 +321,7 @@
       h('div', h('label.np-pest-val', typed), P.key('Next', add, { look: 'go', big: true })));
   }
   function found() {
-    const known = Page.problemsAt(now.gardenId, now.day).find(x => x.code === now.code), name = Page.problemName(now.code), own = now.photos.at(-1)?.uri, src = own || Page.picOf(now.code, now.sign?.pic);
+    const known = Page.problemsAt(now.gardenId, now.day).find(x => x.code === now.code), name = Page.problemName(now.code), own = now.photos.at(-1)?.uri, src = own || (now.sign && !now.sign.pic ? '' : Page.picOf(now.code, now.sign?.pic));   // a sign with no true picture has words, not another crop's picture
     const pick = key => value => {
       now[key] = value;
       show();

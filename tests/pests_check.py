@@ -80,6 +80,11 @@ def run(page):
     check("and opened, it says how to look without calling itself an illustration", "yellow collar" in told and "Illustration" not in told and page.locator('[data-hook="pest-sign-open"] figure img').count() == 0, told); shot("sign-words")
     check("its words stand right under its name", js("document.querySelector('.np-pest-tell').getBoundingClientRect().top - document.querySelector('.np-pest-big figcaption').getBoundingClientRect().bottom") <= 40)
     page.keyboard.press("Escape"); page.wait_for_selector('[data-hook="pest-sign-open"]', state="detached")
+    formed = []
+    for sign in ("pepper-spots", "aphids"):
+        js("id => LRFPestForm.find(LRFPestLooks.LOOKS.find(x => x.id === id), [{ gardenId: 'g-house-a', bedIds: [] }])", sign); page.wait_for_timeout(300)
+        formed.append([page.locator(".np-pest-big img").count(), "Illustration" in words(".np-pest-big")]); hook("pest-close").click(); page.wait_for_timeout(300)
+    check("found, a sign with no true picture borrows none from another crop, and one with a picture says it is an illustration", formed == [[0, False], [1, True]], formed)
     js("LRFPestLooks.asked = window.pickedWas; void 0"); page.clock.set_system_time(f"{DAY}T14:05:00Z"); js("LRFPestsPage.draw()")
 
     # nothing there for one sign is no find: the Map marks no bed for it, another find keeps its mark, and no spray is for it
