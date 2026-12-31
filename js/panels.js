@@ -1440,9 +1440,10 @@
     return App.askedTwice().map(({ id, counted, pick }) => {
       const of = x => `${num(x.marketable, 3)} ${F.unitWord(x.marketable, x.unit)}`.trim(), culls = x => (x.culls ? ` and ${num(x.culls, 3)} culls` : ''), said = x => of(x) + culls(x);
       const both = { ...counted, marketable: counted.marketable + pick.marketable }, on = E.validDate(E.s2d(pick.date)) ? day(E.s2d(pick.date)) : pick.date;
+      const from = [counted.who, pick.who].filter(Boolean).map(who => `from ${who}`);
       const where = `${[counted.name, String(counted.space || '').replace(' · ', ' ')].filter(Boolean).join(', ')}, ${on}`;
       const answer = (which, words, detail) => ({ words, phone: words, run: () => App.answerTwice(id, which), done: { name: detail, detail: where } });
-      return { name: 'Possible duplicate harvest', detail: `${where}. Two entries${said(counted) === said(pick) ? ` of ${said(pick)} each` : `: ${said(counted)}, and ${said(pick)}`}.`,
+      return { name: 'Possible duplicate harvest', detail: `${where}. Two entries${said(counted) === said(pick) ? ` of ${said(pick)} each` : `: ${said(counted)}, and ${said(pick)}`}${from.length ? `, ${from.length > 1 ? from.join(' and ') : `one ${from[0]}`}` : ''}.`,
         crop: counted.cropId, variety: (App.state.engine.planting(counted.plantingId) || {}).varietyId, open: () => root.LRFHarvestForm.open({ date: pick.date }),
         answers: [answer('one', `Keep one: ${of(counted)}`, `One harvest: ${said(counted)}`), answer('both', `Keep both: ${of(both)}`, `Two harvests: ${of(both)}`)] };
     });
