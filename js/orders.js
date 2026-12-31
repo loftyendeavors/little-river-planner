@@ -1123,11 +1123,16 @@
           const some = [...crops].filter(c=>!c.gone).sort((a,b)=>Number(b.short)-Number(a.short)).slice(0,6);
           return {name:'',lines:some.map(c=>({sku:c.sku,kind:c.kind,name:c.name,variety:'',unit:c.unit,amount:1000,cents:prices.get(c.sku) || 0}))};
         },
-        async ask(input) {
-          // A plan that has gone up since the orders were read asks for them again first.
-          if (app.sync()?.chefBase?.()!==source.reviewed) data = await call({action:'list'});
+        async ask(input,quiet) {
+          // A plan that has gone up since the orders were read asks for them again first. Orders may be open by the time they come, so it is drawn from them.
+          if (app.sync()?.chefBase?.()!==source.reviewed) {
+            if (quiet) throw Error('The orders are read first.');
+            data = await call({action:'list'});
+            if (tab!=='names' && host.isConnected) paint();
+          }
           const next = await call(input);
-          data = next;
+          // The orders that came with the answer are left out: a press on an order counts on the book that is on the screen.
+          data.itemsMade = next.itemsMade;
           return next.names || {};
         },
         can:() => Array.isArray(data?.itemsMade),farm:() => app.state.plan?.settings?.farm || 'Your farm',line,cash,

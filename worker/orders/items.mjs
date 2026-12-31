@@ -19,7 +19,8 @@ function clean(sku,raw) {
   return name;
 }
 
-// The names the grower typed. The farm's own record: it stays when QuickBooks is disconnected or another company is signed in.
+// The names the grower typed, and `right`: the planner's own name for a crop that the grower said reads right. The farm's own record: it stays when
+// QuickBooks is disconnected or another company is signed in.
 async function typed(env) {
   const obj = await env.BOOK.get(file);
   return {etag:obj?.etag,data:obj ? await obj.json() : {names:{}}};
@@ -29,9 +30,10 @@ async function saveName(env,input) {
   const name = clean(input.sku,input.name);
   for (let n = 0; n < 4; n++) {
     const {etag,data} = await typed(env);
-    data.names[input.sku] = name;
-    need(Object.keys(data.names).length <= 1000,'Too many names are kept.');
-    if (await env.BOOK.put(file,JSON.stringify(data),{onlyIf:etag ? {etagMatches:etag} : new Headers({'if-none-match':'*'})})) return data.names;
+    const into = input.action === 'names-right' ? data.right ||= {} : data.names;
+    into[input.sku] = name;
+    need(Object.keys(into).length <= 1000,'Too many names are kept.');
+    if (await env.BOOK.put(file,JSON.stringify(data),{onlyIf:etag ? {etagMatches:etag} : new Headers({'if-none-match':'*'})})) return {saved:data.names,right:data.right || {}};
   }
   throw new OrderError('The names changed. Press Save again.',409);
 }
@@ -95,8 +97,12 @@ export async function freshItems(env,send=fetch) {
 export async function itemNames(env,input,send=fetch) {
   need(!env.QBO_MAP,'QuickBooks is set on the service itself.');
   // A name is kept whether or not QuickBooks answers.
-  if (input.action === 'names-save') return {saved:await saveName(env,input)};
-  const {names} = (await typed(env)).data, k = keys(env), snap = await load(env), {data} = snap, where = at(k,data), ctx = {...env,...k};
+  if (['names-save','names-right'].includes(input.action)) return saveName(env,input);
+  const {names,right = {}} = (await typed(env)).data;
+  return {right,...await inBooks(env,names,input,send)};
+}
+async function inBooks(env,names,input,send) {
+  const k = keys(env), snap = await load(env), {data} = snap, where = at(k,data), ctx = {...env,...k};
   const off = state => ({state,saved:names,made:Object.fromEntries(Object.entries(where && data.made || {}).map(([sku,m])=>[sku,{name:m.name,kind:m.kind || ''}])),general:{},taken:[]});
   const looking = input.action === 'names';
   let open = '';
@@ -211,7 +217,7 @@ async function make(env,ctx,where,snap,items,names,input,send) {
     for (const t of todo) {
       if (unsure.has(t.sku)) continue;
       // One that was not reached this time may still be on its way from the press before, so that press is remembered.
-      if (!sent.has(t.sku) && t.last) trying[t.sku] = t.last;
+      if (!sent.has(t.sku) && t.last && !next.data.made[t.sku]) trying[t.sku] = t.last;
       else delete trying[t.sku];
     }
     next.data.trying = trying;

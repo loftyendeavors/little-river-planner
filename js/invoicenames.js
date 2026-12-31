@@ -30,24 +30,24 @@
 
   /**
    * Every crop and unit sold, as the invoice would name it. rows: [{ sku, kind, planner, thing }] from the plan; names: what the order service said.
-   * short: its name in the plan has a note in brackets, so it is worth a look. look: nobody has said yet that it reads right. made: its item, and `now` where QuickBooks calls it something else.
+   * short: its name in the plan has a note in brackets, so it is worth a look. look: nobody has said yet that this very name reads right. made: its item, and `now` where QuickBooks calls it something else.
    * why: what keeps it from being made, in one line; use: the item in QuickBooks that has its name already.
    */
   function list(rows,names,refused = {}) {
-    const {saved = {},made = {},taken = []} = names, unit = sku => sku.split('|')[1];
+    const {saved = {},right = {},made = {},taken = []} = names, unit = sku => sku.split('|')[1];
     const first = rows.map(r=>({...r,unit:unit(r.sku),name:suggest(r.planner,r.kind,r.thing)}));
     // Two crops never read the same, even by different units: a kitchen would take them for one.
     const cropOf = c => c.sku.split('|')[0], clash = first.map(c=>first.some(x=>cropOf(x)!==cropOf(c) && low(x.name)===low(c.name)));
     const crops = first.map((c,i)=>({...c,name:saved[c.sku] ?? (clash[i] ? suggest(c.planner,c.kind,c.thing,true) : c.name),short:/\(/.test(c.planner),made:made[c.sku] || null}));
     // Made in an earlier season, and no longer in the plan: its name in QuickBooks is taken all the same.
     for (const [sku,m] of Object.entries(made)) if (!rows.some(r=>r.sku===sku)) crops.push({sku,kind:m.kind || 'veg',planner:'',unit:unit(sku),name:'',short:false,made:m,gone:true});
-    for (const c of crops) c.look = c.short && !c.made && saved[c.sku]==null;
+    for (const c of crops) c.look = c.short && !c.made && saved[c.sku]==null && right[c.sku]!==c.name;
     for (const c of crops) c.full = c.made ? c.made.now ?? c.made.name : `${c.name} (${c.unit})`;
     for (const c of crops) {
       if (c.made) continue;
       const twin = crops.find(x=>x!==c && low(x.full)===low(c.full)), theirs = taken.find(t=>low(t.name)===low(c.full));
       if (twin) c.why = `${twin.planner || 'An item from another season'} has this name too.`;
-      else if (theirs) Object.assign(c,{why:'QuickBooks already has an item with this name.',use:theirs.id});
+      else if (theirs) Object.assign(c,{why:'QuickBooks already has an item with this name.',...(['Category','Group'].includes(theirs.type) ? {} : {use:theirs.id})});
       else if (refused[c.sku]) c.why = refused[c.sku];
     }
     return crops;
@@ -71,7 +71,7 @@
 
   /**
    * The page. kit: { rows() from the plan, example(crops) an order as { name, lines: [{ sku, kind, name, variety, unit, amount, cents }] }, ask(input) the
-   * order service's answer, can() does the service know names, farm(), line(l,amount) in cents, cash(cents), books() opens QuickBooks, head() draws the
+   * order service's answer (quiet: not where the orders would have to be read again first), can() does the service know names, farm(), line(l,amount) in cents, cash(cents), books() opens QuickBooks, head() draws the
    * page's head again }.
    */
   function page(kit) {
@@ -90,7 +90,7 @@
       if (at.run || at.busy || !kit.can() || quiet && Date.now()-looked<300000) return;
       looked = Date.now();
       try {
-        names = await kit.ask({action:'names'});
+        names = await kit.ask({action:'names'},quiet);
         Object.assign(at,{error:'',unsure:false});
       } catch (e) {
         if (quiet) return;
@@ -220,9 +220,9 @@
         }),
         brief ? null : h('footer',h('b','Total'),h('strong',kit.cash(lines.reduce((n,l)=>n+kit.line(l,l.amount),0)))));
     }
-    /* Says that a name reads right as it stands: it is kept like a typed one, so every device knows it was looked at. */
+    /* Says that a name reads right as it stands, on every device. It still follows the plan, and is asked about again if it changes there. */
     const right = c => c.look ? h('button.np-cn-right',{type:'button','aria-label':`${c.full} reads right`,title:'Reads right',onclick:async()=>{
-      await press({action:'names-save',sku:c.sku,name:c.name});
+      await press({action:'names-right',sku:c.sku,name:c.name});
       host?.querySelector('button.np-cn-right')?.focus({preventScroll:true});
     }},h('i',P.icon('tick'))) :
       h('span.np-cn-right',{'data-done':'true',role:'img','aria-label':'Looked at'},h('i',P.icon('tick')));

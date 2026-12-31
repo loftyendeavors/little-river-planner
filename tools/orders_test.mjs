@@ -2216,10 +2216,12 @@ test('a name QuickBooks has already is refused and the others are made; the grow
 });
 test('a typed name is kept with QuickBooks off, takes no colon, and a name from an older page is not made',async()=>{
   const off = signedOut();
-  assert.deepEqual((await off.farm({action:'names-save',sku:'tomato|lb',name:' Beef:  tomatoes '})).names,{saved:{'tomato|lb':'Beef tomatoes'}});
+  assert.deepEqual((await off.farm({action:'names-save',sku:'tomato|lb',name:' Beef:  tomatoes '})).names,{saved:{'tomato|lb':'Beef tomatoes'},right:{}});
   assert.deepEqual([(await off.farm({action:'names'})).names.state,(await off.farm({action:'names'})).names.saved],['off',{'tomato|lb':'Beef tomatoes'}]);
   await assert.rejects(off.farm({action:'names-save',sku:'tomato|lb',name:'x'.repeat(97)}),/shorter/);
   await assert.rejects(off.farm({action:'names-save',sku:'tomato',name:'Tomatoes'}),/Refresh/);
+  assert.deepEqual((await off.farm({action:'names-right',sku:'onion|lb',name:'Onions'})).names,{saved:{'tomato|lb':'Beef tomatoes'},right:{'onion|lb':'Onions'}});
+  assert.deepEqual((await off.farm({action:'names'})).names.right,{'onion|lb':'Onions'});
   const {farm,make,sent,intuit,names} = await named();
   await farm({action:'names-save',sku:'tomato|lb',name:'Beef tomatoes'});
   await assert.rejects(make([crop('tomato','Tomatoes')]),/another device/);

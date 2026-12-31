@@ -34,7 +34,7 @@ ask(path="/kitchen", kitchen="harbor", input={"action": "submit", "id": str(uuid
     "items": [{"row": i, "variant": "", "unit": u, "amount": n * 1000, "cents": round(p * 100)} for i, _, u, p, n in CROPS]})
 ask(books="keys")
 listed = lambda: ask(listed=True)["items"][3:]   # after the three general items
-state = {"old": False, "lose": 0}
+state = {"old": False, "lose": 0, "held": None}
 
 with sync_playwright() as p:
     page = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"]).new_context(viewport={"width": WIDTH, "height": 844 if WIDTH < 600 else 900}, has_touch=WIDTH < 600).new_page()
@@ -44,6 +44,7 @@ with sync_playwright() as p:
     page.context.route(lambda u: not u.startswith("http://127.0.0.1"), lambda r: r.abort())
     def orders(route):
         body = json.loads(route.request.post_data)
+        if state["held"] == [] and body["input"]["action"] == "names": return state["held"].append(route)
         got = ask(path="/farm", input=body["input"], harvest=body["harvest"])
         if state["lose"] and body["input"]["action"] == "names-make" and len(listed()) >= state["lose"]:   # made, and the answer lost on its way to the page
             state["lose"] = 0; return route.abort()
@@ -66,7 +67,15 @@ with sync_playwright() as p:
 
     state["old"] = True; opened(); way_in.click(); page.wait_for_selector(".np-cn-row"); shot("0_older")
     check("while the older service answers, the page says what it can't do, and nothing can be typed or made", "needs its own update" in said() and cn.locator("button.np-cn-row, .np-cn-name").count() == 0 and key.is_disabled(), said()[:300])
-    state["old"] = False; opened()
+    state["old"] = False
+    if WIDTH >= 600:   # Invoices reads the names by itself; an order comes in elsewhere, and the names arrive when Orders is open again
+        state["held"] = []; opened(); page.wait_for_timeout(300); page.locator('#pageDrawer [data-page="orders"]').click(); approve = page.locator('.np-orders [data-go="reserve"]'); approve.wait_for()
+        ask(path="/kitchen", kitchen="harbor", input={"action": "submit", "id": str(uuid.uuid4()), "day": "2027-07-28", "note": "", "items": [{"row": "lettuce_head", "variant": "", "unit": "head", "amount": 1000, "cents": 275}]})
+        late, state["held"] = state["held"], None
+        for r in late: orders(r)
+        page.wait_for_timeout(300); approve.click(); page.wait_for_selector(".np-or-warn")
+        check("a press on an order counts on the book on the screen, though the names came with a newer one", len(late) == 1 and "Orders changed" in page.locator(".np-or-warn").inner_text(), [len(late), page.locator(".np-orders").inner_text()[:300]])
+    opened()
     check("Invoices says how many names need a look", "New Invoices Can Name Each Crop" in card.inner_text() and "need a look first" in card.inner_text(), card.inner_text())
     shot("1_way_in"); way_in.click(); page.wait_for_selector("button.np-cn-row"); ready()
     check("before QuickBooks is connected the names can be read, and the key waits", "Connect QuickBooks" in said() and key.is_disabled())

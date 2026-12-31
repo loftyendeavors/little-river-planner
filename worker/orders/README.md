@@ -31,8 +31,9 @@ Until it is packed, the grower may change an approved order: `{action:'change', 
 
 | Action | What it does |
 | --- | --- |
-| `names` | Reads the company's active items beside the farm's own names. Returns `state` (`off`, `confirm`, `signin`, `quiet` or `ready`), `saved`, `made`, `general` (what each kind bills under) and `taken` (every other item there). |
+| `names` | Reads the company's active items beside the farm's own names. Returns `state` (`off`, `confirm`, `signin`, `quiet` or `ready`), `saved`, `right`, `made`, `general` (what each kind bills under) and `taken` (every other item there). |
 | `names-save` `{sku,name}` | Keeps a name the grower typed, with QuickBooks connected or not. A colon is taken out, because it would make a sub-item. |
+| `names-right` `{sku,name}` | The planner's own name for a crop reads right to the grower. It is not kept as a typed name: the name still follows the plan, and one that changes there is asked about again. |
 | `names-make` `{company,items:[{sku,kind,name}]}` | Makes at most six. Account and tax are copied from the kind's general item; a kind whose general item has no income account makes none. Returns `refused` by SKU, and `stopped` when QuickBooks no longer answers. |
 | `names-use` `{company,sku,id,kind}` | Bills a crop under an item the company has already. Nothing is written to QuickBooks. |
 | `names-keep`, `names-back` `{company,sku,now}` | For a name changed in QuickBooks: takes it as the farm's, or writes the farm's name back over it. Writing back is refused outside the practice company until the trial below is done. `now` is the name the grower was looking at. |
