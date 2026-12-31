@@ -85,7 +85,15 @@
     };
   }
 
-  function reading(w) {
+  /** How far a house's vents are open, in percent: the widest of the roof's and the sides', each by the output its record says works it (Vent C
+   * in a house that does not say). null where one of them was not read and the other is not open, because it may stand open. */
+  function openPct(w, gear) {
+    const on = ['ridge', 'sides'].map(kind => gear?.[kind]?.by).filter(by => by === 'vent3' || by === 'vent4');
+    const read = (on.length ? on : ['vent3']).map(by => (by === 'vent4' ? w.ventD : w.ventC === undefined ? w.vent : w.ventC));   // vent is Vent D's where Vent C was not read
+    const widest = Math.max(0, ...read.filter(fin));
+    return widest > 0 || read.every(fin) ? widest : null;
+  }
+  function reading(w, gear) {
     const at = isObj(w) ? Date.parse(w.at) : NaN;
     if (!Number.isFinite(at) || !fin(w.t)) return null;
     const rh = humidity(w.rh), cool = Array.isArray(w.cool) && w.cool.length ? w.cool : null;
@@ -99,7 +107,7 @@
       stage: w.stage || null,
       heatOn: !!w.heat1 || !!w.heat2,
       coolOn: cool ? cool.some(Boolean) : null,
-      ventPct: fin(w.vent) ? w.vent : null,
+      ventPct: openPct(w, gear),
       alarm: said && w.alarm !== 'NONE' ? w.alarm : null,
       alarmKnown: said
     };
@@ -121,7 +129,7 @@
     const ids = [...known.keys(), ...Object.keys(now).filter(id => isObj(now[id]) && !known.has(id))];
     const houses = {}, days = {};
     ids.forEach((id, i) => {
-      const record = known.get(id) || { id, gas: null, plan: null }, w = now[id], read = reading(w);
+      const record = known.get(id) || { id, gas: null, plan: null }, w = now[id], read = reading(w, record.gear);
       days[id] = {};
       for (const [date, answer] of Object.entries(hours[id] || {})) {
         const d = day(answer, date, record.gas, clock);

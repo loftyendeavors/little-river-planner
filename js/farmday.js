@@ -72,6 +72,7 @@
   /** Such a job, with the hours to keep out of its bed, or of any bed of its garden where it names none. */
   function housed(t, day) {
     const { plan, engine: eng } = root.LRFApp.state, bed = t.bedId && eng.bedOf(t.bedId), id = bed ? bed.gardenId : t.gardenId, beds = bed ? [bed] : id ? [{ gardenId: id }, ...plan.beds.filter(b => b.gardenId === id)] : [];
+    if (t.house) return { name: t.act, place: kept(eng.plan.gardens.find(g => g.id === t.gardenId).name, root.LRFPestSay.keepOut(beds, day)), state: 'todo', due: t.due, inside: true };   // what to do goes on the page, and not how the house's air was
     return { name: called(t), place: kept(t.place, t.done ? '' : root.LRFPestSay.keepOut(beds, day)), state: t.done ? 'done' : t.late ? 'late' : 'todo', since: t.due, due: t.due || '', inside: t.kind === 'season' ? true : roofed(id ? [id] : []) };
   }
   /** The hour of the first delivery of a day that has not left the farm: what is picked for that day has to be ready by then. A request still to be answered is no delivery. */

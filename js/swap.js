@@ -322,7 +322,7 @@
   // Nothing is written until that button is pressed; then one step, with one Undo, and the answer stands where it was asked.
   let sheet = null, said = null;
   const LEFT_WORDS = {
-    sown: d => `Sown ${d}: left as it is`,
+    sown: d => (d ? `Sown ${d}: left as it is` : 'Picked already: left as it is'),
     standing: () => 'Standing in the ground: left as it is',
     tray: () => (root.LRFApp.feature('nursery') ? 'A live tray: change it in the Nursery' : 'A live tray: left as it is'),
     failed: () => 'Marked failed: left as it is',

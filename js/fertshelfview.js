@@ -18,8 +18,8 @@
   const pounds = lb => `${num(lb, lb < 10 ? 1 : 0)} lb`, exact = lb => `${num(lb, 2)} lb`;
   const analysis = p => ([p.n, p.p, p.k].every(v => v != null) ? [p.n, p.p, p.k].map(v => num(v, 2)).join('-') : '');
   const listed = names => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
-  /** A name inside a line: "17-5-17" as it is, "Potassium nitrate" without its capital. */
-  const inLine = name => (/^[A-Z][a-z]/.test(name) ? lower(name) : name);
+  /** A name inside a line: "17-5-17" and "Poultry Meal" as they are, "Potassium nitrate" without its capital. */
+  const inLine = name => (/^[A-Z][a-z]/.test(name) && !/ [A-Z]/.test(name) ? lower(name) : name);
   const picture = path => root.LRF_BUNDLED?.pictures?.[path] || new URL(path, document.baseURI).href;
 
   // ── the bags ──

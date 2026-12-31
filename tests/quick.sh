@@ -113,6 +113,8 @@ node $T/failed_test.cjs $APP $PLAN $OLD | named "failed, backup"   # Tasks part 
 node $T/failed_test.cjs $APP $SHIP $OLD | named "failed, compact"
 node $T/removal_test.cjs $APP $PLAN | named "day out, backup"   # #442: each planting's day out and what follows it, or that nothing does (js/engine.js removalOf); read only
 node $T/removal_test.cjs $APP $SHIP | named "day out, compact"
+node $T/picked_sown_test.cjs $APP $PLAN | named "picked was sown, backup"   # #1843: a harvest recorded with nothing ticked closes the sowing and nursery jobs before it, and its seed is no longer still to sow (js/engine.js harvestedOn)
+node $T/picked_sown_test.cjs $APP $SHIP | named "picked was sown, compact"
 node $T/put_off_test.cjs $APP $PLAN | named "put off"   # #1304: how long a job can wait, the crops that move for it, and what that does to the pickings (js/week.js)
 node $T/pull_out_test.cjs $APP $PLAN $OLD | named "pull out, backup"   # #443: Pull out rows on Tasks and Loose ends (js/week.js), heated houses and tunnels only; nothing moves until ticked or put off
 node $T/pull_out_test.cjs $APP $SHIP $OLD | named "pull out, compact"

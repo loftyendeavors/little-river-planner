@@ -1311,7 +1311,7 @@
       const r = eng.calc(p);
       if (!r || r.b.active === false || (r.g && r.g.active === false)) continue;
       const done = p.done || {};
-      const sown = SOWN_DONE_KINDS.some(k => typeof done[k] === 'string' && done[k]);
+      const sown = SOWN_DONE_KINDS.some(k => typeof done[k] === 'string' && done[k]) || !!eng.harvestedOn(p);
       if (sown) continue;
       const failed = !!(eng.failedOn && eng.failedOn(p)) || !!(p.workflow && p.workflow.outcome === 'failed');
       if (failed) continue;
