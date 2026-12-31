@@ -97,10 +97,9 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 |---|---|---|---|
 | #1720 | A house near freezing reaches a locked phone. The service is in (#1733). **Left:** the greenhouse service's own emergencies, once its readings are back, then the phone's side | the houses online | the first cold night with a crop in |
 | #1298 | Saving itself. In on farms with an address of their own: two devices joined (#1792), any day to go back to (#1797), no signal (#1799). **Left:** sign-in by a code (#1796), then the owner's plan changes over | the owner's choice of how the code is sent | the owner's plan changes over last |
-| #1305 | Successions. The Map plans an open bed week by week, with the harvest as hills (#1740). Successions now plans from a crop, for beds, towers and crates. **To build:** extra bench trays, kept Dec 31 (`docs/design/successions/bench-trays/round-2/`). **Left:** comparing a shorter planting and a crop not yet in the plan, which the older page still holds | a drawing for what is left | none set |
-| #1376 | Autopilot, every ask on one page | sending: #695 | |
+| #1305 | Successions. The Map plans an open bed week by week, with the harvest as hills (#1740). Successions now plans from a crop, for beds, towers and crates. **Left:** bench trays, overplanting, comparing a shorter planting and a crop not yet in the plan, which the older page still holds | a drawing | none set |
+| #1376 | Autopilot: every ask is on one page. **Left:** sending the approved water (#695), and a Hold that every device keeps | #695 | |
 | #1307 | Pests and diseases, the later steps: insects by degree days and the forecast, plant disorders, suggested spray and release dates | the owner's answer to the proposal | |
-| #1381 | Loose ends, Find, Print and the small windows. All in but one kind of Loose ends question answering by itself: a price to confirm (an open bed, the last picking day and two crops in one bed do: #1676, #1683) | nothing | |
 | #1378 | Which bed: finds in the fields marked on the Map's own beds | what #1551 shows is missing | |
 | #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | figures for about 100 crops | |
 | #1384 | Seed packets by photo: the codes are read; what is printed beside them (batch, germination, year) is left | the owner's 20 photos, #1092 | |
@@ -123,12 +122,11 @@ Part of "Done when" on every issue above.
 ## After this
 
 - **Soil temperature sets first planting dates** (owner's idea, Dec 19, 3:45 pm; `docs/IDEAS.md`). For 2027 only an in-season "soil ready" To do from the meters (e.g. "Front Field South: soil at 4 in above 50 °F for five mornings"); planning dates from each garden's own record from 2028. The owner plans a WH52 in every garden (Dec 19, 6:25 pm); for the 2027 To do they must be in the field gardens by mid-March, set at about 4 in. **With it, soil temperature in the feed model** (owner, Dec 19, 5:52 pm): how fast nitrogen is released from organic matter and fertilizer, and phosphorus held back in cold soil. Rules after #856.
-- **The rest of round 21's boards, as their own screen batch:** the map's lenses and layers (`TheMap`), placing Dosatrons, meters and valves (`Equipment`), the dashboard (`Dashboard`), the phone push (`PhonePush`). The house pages are #1306.
+- **The rest of round 21's boards, as their own screen batch:** the map's layers (`TheMap`), placing Dosatrons, meters and valves (`Equipment`), and the messages on the phone (`PhonePush`, drawn again and kept December 29, 2026: #1720). The map's lenses and the dashboard (`Dashboard`, now Rest of the farm on Today) are in the planner. The house pages are #1306.
 - A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
 - **How many beds of each crop next year** (#1762), from what sold, what was asked for and the hours it took: October and November 2027, after a whole recorded season. It needs the QuickBooks items remade (#348) before the first 2027 invoice. Its drawing is kept (Dec 29, 2026).
 - **Next year's plan started from this year's beds** (#1763), with this year kept to look back on. Not drawn: a drawing by September 2027, in the planner by November.
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
-- Fertility as a question on the Map, beside Water and Health, once it has soil tests, feedings and each field crop's nitrogen need. Its drawing is kept (Dec 29, 2026, `docs/design/map-water-health/round-9/`).
 
 ## Rules of this page
 
