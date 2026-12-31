@@ -185,6 +185,13 @@
 .np-su-squares > i { height: 40px; border-radius: var(--np-corner-8); background: var(--np-g2); }
 .np-su-squares > i[data-most=""] { background: var(--np-g3); }
 .np-su-gap { display: grid; align-content: center; justify-items: center; height: 48px; overflow: hidden; border-radius: var(--np-corner-12); background: var(--np-hot-soft); white-space: nowrap; }
+/* a gap of a few weeks is narrower than its words on one line: they stand under each other, and in a single week none fit */
+.np-su-gap { container-type: inline-size; }
+@container (max-width: 71px) {
+  .np-su-gap > :is(b, small) { text-align: center; white-space: normal; }
+  .np-su-gap > b { font-size: var(--np-type-13); line-height: 16px; }
+}
+@container (max-width: 35px) { .np-su-gap > :is(b, small) { display: none; } }
 .np-su-gap :is(b, small) { color: var(--np-hot-ink); }
 .np-su-gap small { font-size: var(--np-type-13); line-height: 16px; }
 .np-su-gap b { font: 600 var(--np-type-20)/20px var(--np-face); letter-spacing: -0.015em; }
