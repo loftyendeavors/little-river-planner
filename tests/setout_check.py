@@ -191,8 +191,9 @@ def presses(page):
     def lines(): today(); unfold(); return undo.count()
     check("a job recorded by two presses is two photos, each with its place", lines() == 2 and len({undo.nth(i).get_attribute("aria-label") for i in (0, 1)}) == 2, undo.count())
     page.screenshot(path=str(shots / f"undo-{WIDTH}.png"))
-    js("P('p0155').workflow.history.at(-1).who = 'Ana';"); lines()
-    says = [opened(i) for i in (0, 1)]
+    js("P('p0155').workflow.history.at(-1).who = 'Ana';")
+    says = []
+    for i in (0, 1): lines(); says.append(opened(i))   # on a phone an open record lies over the other photo
     check("where a helper made one of them, her name is on that record alone, beside its place", ["Ana" in x for x in says] == [False, True] and "A 2" in says[1] and "A 1" in says[0], says)
     js("delete P('p0155').workflow.history.at(-1).who;")
     for at, left in ((1, [True, False]), (0, [False, True])):
