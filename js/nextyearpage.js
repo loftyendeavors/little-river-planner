@@ -92,7 +92,8 @@
     if (over && few) return `${upper(wordOf(over))} ${plural(over, 'bed')} more than you sold, and ${wordOf(few)} too few.`;
     if (over) return `${upper(wordOf(over))} ${plural(over, 'bed')} more than you sold.`;
     if (few) return `Kitchens asked for ${wordOf(few)} more ${plural(few, 'bed')}.`;
-    if (!led.sales) return led.asked ? 'Kitchens asked for no more beds.' : 'No bed can be judged yet.';
+    if (!led.rows.length || (!led.sales && !led.asked)) return 'No bed can be judged yet.';
+    if (!led.sales) return 'Kitchens asked for no more beds.';
     return led.rows.length === 1 ? `${nameOf(led.rows[0])} sold about as grown.` : `${upper(wordOf(led.rows.length))} crops sold about as grown.`;
   }
   /** What the list leaves out, and why. */
@@ -121,6 +122,11 @@
     return h('section.np-ny-list', { 'aria-label': 'Crops to settle' }, h('h2.np-ny-ans', { 'data-own': true }, headline(led)),
       groups.map(([words, rows, line]) => [h('h3', words), h('div', rows.map(line))]), foot(led, says, done));
   }
+  /** The saved answers go, and with them the presses that made them: they would stand again as answers waiting to be saved. */
+  function takeBack(led) {
+    for (const x of led.list) if (pressed.get(pressKey(led, x))?.done) pressed.delete(pressKey(led, x));
+    App.setNextBeds(null);
+  }
   /** What the answers come to, and the key that saves them. Saved, they can be taken back until next year's plan is made. */
   function foot(led, says, done) {
     const next = led.year + 1, set = done.map(x => ({ row: x, ...split(says.get(x.key)) })), said = saidOf(led), now = led.list.map(x => ({ key: x.key, ...pressedOf(led, x) }));
@@ -130,7 +136,7 @@
     const sums = [less || more ? `${upper([less ? `${wordOf(less)} ${plural(less, 'bed')} less` : '', more ? `${wordOf(more)}${less ? '' : ` ${plural(more, 'bed')}`} more` : ''].filter(Boolean).join(', '))}.${gain >= 1 ? ` About ${usd(gain)} more to sell.` : ''}` : set.length ? 'Every bed stays.' : ''];
     if (!answers.set.length) sums.push('Nothing is settled now, but the saved answers stand.');
     if (kept) sums.push(`${upper(wordOf(kept))}${set.length ? ' more' : ''} ${kept === 1 ? 'answer stays' : 'answers stay'} as saved.`);
-    const keys = same || !answers.set.length ? P.key('Take them back', () => App.setNextBeds(null), { look: 'pale', hook: 'ny-back' }) : P.key(answers.set.length === 1 ? `Save this one for ${next}` : `Save these ${num(answers.set.length)} for ${next}`, () => App.setNextBeds(answers), { look: 'go', hook: 'ny-save' });
+    const keys = same || !answers.set.length ? P.key('Take them back', () => takeBack(led), { look: 'pale', hook: 'ny-back' }) : P.key(answers.set.length === 1 ? `Save this one for ${next}` : `Save these ${num(answers.set.length)} for ${next}`, () => App.setNextBeds(answers), { look: 'go', hook: 'ny-save' });
     if (keys) keys.dataset.key = 'ny-foot';
     return h('div.np-ny-foot', done.length || said ? [h('p', { dataset: { hook: 'ny-sums' } }, same ? h('b', `Your answers wait for the ${next} plan. `) : null, sums.filter(Boolean).join(' ')), keys] : h('p', `${rest(led)}${led.list.length ? ' Nothing changes until you say so.' : ''}`));
   }
