@@ -140,7 +140,7 @@
       if (!loc) return '';
       const syncObj = mods.save && mods.save.sync ? mods.save.sync() : null;
       const fromSync = syncObj && syncObj.chefOrigin ? syncObj.chefOrigin() : '';
-      if (loc.origin === 'https://loftyendeavors.github.io') return fromSync || Thumbs.STORE_ORIGIN;
+      if (['https://loftyendeavors.github.io', 'https://planner.farmerjosh.com'].includes(loc.origin)) return fromSync || Thumbs.STORE_ORIGIN;
       if (loc.protocol === 'https:' && fromSync) return fromSync;
       return '';
     }

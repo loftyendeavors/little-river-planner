@@ -234,6 +234,7 @@ def run_reload_checks(browser, site_dir, errors):
         else:
             state["build"] = "C"
             install_update_spy(page)
+            page.click('[data-hook="setup-had"]')   # a browser with no plan opens on a new farm's setup, which stands over the bar
             page.click("#dataBtn"); page.click("#buildChip")
             btn = page.locator('[data-hook="changes-newer"] button')
             btn.wait_for(state="visible", timeout=5000)

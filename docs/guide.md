@@ -21,8 +21,9 @@ Many pages are being drawn again, one at a time. This guide keeps to what stays 
 
 ## Starting
 
-1. Open the [planner](https://loftyendeavors.github.io/little-river-planner/). The first time, it shows a small sample, and a strip across the top says there is no plan in this browser yet.
-2. Bring a plan in with **Get it from the cloud** (if cloud sync is set up), **Load a copy** (a `.zip` or `.json` file) or, in Chrome and Edge, **Open my plan folder**.
+1. Open the [planner](https://loftyendeavors.github.io/little-river-planner/). With no plan in the browser it asks **Where is your farm?** Type your town or address, press your field on the picture, and check the name and the two frost days. They come from the nearest weather station, and you can change them.
+2. Say how big your first garden is: field, tunnel or greenhouse, how many beds, how wide and how long. **Save** puts it in the plan. **Another garden** makes the next one beside it. **Go on later** keeps everything so far, and Today shows the way back.
+   - Already have a plan? Press **I have a plan already**, then **Get it from the cloud** (if cloud sync is set up), **Load a copy** (a `.zip` or `.json` file) or, in Chrome and Edge, **Open my plan folder**. Until then a small sample shows.
 3. To keep it as an app, press the install button in the browser's address bar. After the first visit it opens with no connection.
 
 If a stored plan can't be opened, the strip says so. Nothing is saved over it, and **Download what is stored** gives it to you as a file.
@@ -193,7 +194,7 @@ A planting's harvest is what it is counted by (plants, feet of bed or trays), ti
 - **Weeks to fill** lists crops with a break in their harvest, and says when to sow for them.
 - **Asked** sets what restaurants have asked for beside what is left to sell, week by week, and says where you fall short.
 - **Picked** sets what was picked beside what the plan expected, and says what to do about a crop that is well off.
-- **Look Back** says how far ahead you can promise a crop. A bar for each week shows what was forecast one to seven weeks before, and how much of it you picked. Dark weeks came in as forecast, pale ones fell short. Press 7 to 1 to see the forecast grow truer. It needs three weeks of picking written down, and until then it says from which day it can tell.
+- **Look Back** says how far ahead you can promise a crop. A bar for each week shows what was forecast one to seven weeks before, and how much of it you picked. Dark weeks came in as forecast, pale ones fell short. Press 7 to 1 to see the forecast grow truer. It needs three weeks of picking written down, and until then it says from which day it can tell. For a crop that held only so far, **Promise 2 Weeks Ahead** (or as many as it held) gives kitchens its amounts from then on, and their page says “Likely” before that. **Leave It** keeps every week's amount on their page. Undo takes either back. A promise for a crop with nothing to look back on yet, as after a new year, stays in force and is listed under **Still promised**, with its Undo.
 - **Send a list** makes an availability list to copy, print or download. Quantities are rounded down, never up, and prices appear only if you ask for them.
 - No summer slowdown is taken off a crop's yield. What is planted to be picked in July counts in July.
 

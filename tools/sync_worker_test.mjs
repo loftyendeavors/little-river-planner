@@ -2,7 +2,7 @@
 import worker from '../worker/lrf-plan-sync.js';
 import { fakeBucket } from './fake_r2.mjs';
 
-const KEY = 'correct horse battery', SITE = 'https://loftyendeavors.github.io', base = 'https://sync.example/';
+const KEY = 'correct horse battery', SITE = 'https://loftyendeavors.github.io', SECOND = 'https://planner.farmerjosh.com', base = 'https://sync.example/';
 // The report is printed as the process ends, whatever happens on the way: a line that throws is one failed line, not a silent stop.
 process.on('exit', () => { console.log(results.join('\n')); console.log(results.filter(x => x.startsWith('ok')).length + ' of ' + results.length + ' passed'); });
 process.on('uncaughtException', error => { results.push('FAIL the test ran to its end ' + JSON.stringify(String(error && error.stack || error).slice(0, 300))); process.exitCode = 1; process.exit(); });
@@ -30,6 +30,8 @@ check('never shows the passphrase', !text.includes(KEY) && !(await (await ask(w,
 r = await ask(w, 'state', { e: { SYNC_KEY: KEY } }); check('does nothing until a bucket is bound', r.status === 503);
 r = await ask(w, 'state', { e: { PLAN: w.bucket } }); check('does nothing until a passphrase is set', r.status === 503);
 r = await ask(w, 'state', { origin: 'https://someone-else.example' }); check('refuses another website', r.status === 403);
+r = await ask(w, 'login', { method: 'POST', origin: SECOND, body: JSON.stringify({ key: KEY }), headers: { 'content-type': 'application/json' } }); check('a device signs in from the planner\'s second address too', r.status === 200 && r.headers.get('access-control-allow-origin') === SECOND, r.status);
+for (const origin of [SECOND.replace('https', 'http'), SECOND + '.example', 'https://farmerjosh.com']) { r = await ask(w, 'state', { origin }); check(`refuses ${origin}`, r.status === 403); }
 r = await ask(w, 'state', { origin: '' }); check('refuses a request that names no website', r.status === 403);
 r = await ask(w, 'plan', { method: 'OPTIONS' }); check('answers the browser\'s preflight', r.status === 204 && /x-lrf-base/.test(r.headers.get('access-control-allow-headers')) && /PUT/.test(r.headers.get('access-control-allow-methods')) && r.headers.get('access-control-allow-origin') === SITE);
 r = await ask(w, 'state'); check('refuses a request with no token', r.status === 401 && (await r.json()).error === 'signin');

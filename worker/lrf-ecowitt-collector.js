@@ -20,7 +20,7 @@
  *   GET /soil/readings    normalized observations and gaps for a bounded UTC time window (?since&until&gateway&channel)
  */
 const VERSION = 1;
-const PLANNERS = ['https://loftyendeavors.github.io'];
+const PLANNERS = ['https://loftyendeavors.github.io', 'https://planner.farmerjosh.com'];   // both open the same planner, and devices use either
 const PREFIX = 'ecowitt/';
 const LOCK_KEY = 'ecowitt/lock.json';
 const STATE_KEY = 'ecowitt/state.json';

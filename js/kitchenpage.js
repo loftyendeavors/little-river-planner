@@ -8,7 +8,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, P = root.LRFParts, K = root.LRFKitchenAsks, Links = root.LRFChefLinks;
+  const App = root.LRFApp, P = root.LRFParts, K = root.LRFKitchenAsks, Links = root.LRFChefLinks, Promised = root.LRFPromise;
   const { h, num, toast } = root.LRFUI;
   const LONGEST = 1200;   // letters in a note
   const KINDS = [['veg', 'Vegetables'], ['micro', 'Microgreens'], ['flower', 'Flowers']];
@@ -70,12 +70,12 @@
     if (d.mode !== 'live') return { crops: new Map(), trouble: '' };
     const key = JSON.stringify([st.id, d.share, sorted(d.hidden)]);
     if (kept && kept.id === st.id && kept.engine === engine && kept.key === key) return kept;
-    const crops = new Map(), told = [];
+    const crops = new Map(), told = [], promises = Promised.list(plan, engine);
     let trouble = '';
     try {
       const customers = plan.customers.map(c => (c.id === st.id ? { ...c, share: d.share } : c));
       const out = Links.buildSheet({ ...plan, customers }, engine, st.id, host.model(), { mode: 'live', hidden: d.hidden, kinds: KINDS.map(([id]) => id) }, told);
-      const lines = new Map([...out.crops, ...(out.trays?.mixes || []).map(m => ({ ...m, unit: 'tray', kind: 'micro' }))].map(c => [c.id, { ...c, mondays: out.mondays }]));
+      const lines = new Map([...out.crops, ...(out.trays?.mixes || []).map(m => ({ ...m, unit: 'tray', kind: 'micro' }))].map(c => [c.id, { ...c, mondays: out.mondays, ahead: Promised.ofLine(promises, c.id) }]));
       for (const { cropId, id, why } of told) {
         const got = crops.get(cropId) || { lines: [], why: '' };
         if (id) got.lines.push(lines.get(id));
@@ -90,7 +90,18 @@
     return kept;
   }
   const worth = line => line.price * line.weekly.reduce((a, b) => a + b, 0);
-  const amount = line => K.amountWords([Math.max(...line.weekly)], line.unit, line.kind);
+  /** The weeks the kitchen gets no amount for yet, because the crop is promised only so far ahead: their indexes. */
+  const likely = line => line.weekly.flatMap((n, i) => (n && Promised.likely(line.ahead, line.mondays[i], App.today()) ? [i] : []));
+  /** What the kitchen is told of a week at most, '' where no week has its amount yet. */
+  function amount(line) {
+    const later = new Set(likely(line));
+    return K.amountWords([Math.max(0, ...line.weekly.filter((_, i) => !later.has(i)))], line.unit, line.kind);
+  }
+  function sees(line) {
+    const most = amount(line), [from] = likely(line);
+    if (!most) return `They see “Likely” and no amount yet, ${season(line)}, at ${price(line.price)} ${PER[line.unit] || 'each'}.`;
+    return `They see up to ${most}, ${season(line)}, at ${price(line.price)} ${PER[line.unit] || 'each'}.${from == null ? '' : ` From the week of ${MON[+line.mondays[from].slice(5, 7) - 1]} ${+line.mondays[from].slice(8)} it says “Likely”, with no amount.`}`;
+  }
   function season(line) {
     const on = line.weekly.map((n, i) => (n ? line.mondays[i] : '')).filter(Boolean).map(key => MON[+key.slice(5, 7) - 1]), a = on[0], b = on[on.length - 1];
     return a === b ? a : `${a} to ${b}`;
@@ -277,7 +288,7 @@
   }
   function crop(c, d, held) {
     const live = d.mode === 'live', got = held.crops.get(c.id), line = got?.lines[0], shown = cropOn(c, d), n = varietiesOn(c, d), on = st.crop === c.id, name = plain(c.name);
-    const words = !shown ? 'Hidden from them' : live ? (line ? `Up to ${amount(line)}` : WHY[got?.why] || 'Too little to share') : !c.varieties.length ? (c.kind === 'micro' ? 'Microgreen' : 'One kind') : n === c.varieties.length ? plural(n, 'variety', 'varieties') : `${num(n)} of ${num(c.varieties.length)} varieties`;
+    const words = !shown ? 'Hidden from them' : live ? (line ? (amount(line) ? `Up to ${amount(line)}` : 'Likely, no amount yet') : WHY[got?.why] || 'Too little to share') : !c.varieties.length ? (c.kind === 'micro' ? 'Microgreen' : 'One kind') : n === c.varieties.length ? plural(n, 'variety', 'varieties') : `${num(n)} of ${num(c.varieties.length)} varieties`;
     return h('article.np-kt-crop', { 'data-off': !seen(c, d, held), 'data-on': on, dataset: { hook: 'kt-crop', crop: c.id } },
       h('button', { type: 'button', 'aria-expanded': String(on), 'aria-haspopup': 'dialog', dataset: { at: `crop/${c.id}`, hook: 'kt-crop-open' }, onclick: () => {
         if (on) {
@@ -302,7 +313,7 @@
     const own = (Object.keys(buyer().shares || {}).includes(c.id) && Number(buyer().shares[c.id]) > 0) ? Number(buyer().shares[c.id]) : 0;
     return over(plain(c.name), { hook: 'kt-varieties' },
       c.varieties.length ? h('ul', c.varieties.map(v => h('li', photo(c, 40, v.id), h('b', v.name), turn(`Show ${v.name}`, () => showVariety(c, v.id), cropOn(c, d) && !d.hidden.includes(v.id), `variety/${v.id}`)))) : h('p.np-kt-say', 'One kind, with no varieties to choose from.'),
-      cropOn(c, d) ? (got?.lines || []).map(line => h('p.np-kt-say', `They see up to ${amount(line)}, ${season(line)}, at ${price(line.price)} ${PER[line.unit] || 'each'}.`)) : null,
+      cropOn(c, d) ? (got?.lines || []).map(line => h('p.np-kt-say', sees(line))) : null,
       d.mode === 'live' && own ? h('p.np-kt-say', `This crop has a share of its own, ${num(own)}%.`) : null);
   }
 

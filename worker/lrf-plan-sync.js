@@ -62,6 +62,8 @@
  *   POST   /voice            { voice }  ->  the voice the grower keeps for her, on every device
  *   POST   /hear             ->  { ticket }: good for one live line, for half a minute
  *   GET    /hear             the live line (a WebSocket, with the ticket as its protocol): sound in, words out until the speaker has finished
+ *   GET    /history/waterings?from&to&zone   every watering kept in D1 for this farm across seasons
+ *   POST   /history/backfill                 fill D1 from this farm's monthly hw/log/ files and compare counts by month
  *   GET    /houses/status    the greenhouse controllers' service: when it last read, its errors, whether it may send changes
  *   GET    /houses/now       each house as last read; /houses/weather  the farm's forecast
  *   GET    /houses/hours?house=…&date=…   one house's day by the hour; /houses/night?house=…&date=…  its night
@@ -87,6 +89,10 @@
  * make by their own schedule; without one it knows only the runs the planner started. The key never leaves this Worker.
  * /hw/programs, /hw/schedule and /hw/waiting need a sign-in too: the secrets HYDRAWISE_USER, HYDRAWISE_PASSWORD and HYDRAWISE_APP. Without them
  * they answer 503. Only the stations named in HS.writes below have their schedule changed.
+ *
+ * The /history routes and lasting watering log need a D1 database bound as HISTORY (lrf-history). Without it, or when it is
+ * full, slow or failing, the plan, the clocks and the monthly files work unchanged, and a later run puts the missed rows in.
+ * Each farm's rows are isolated by the same bucket prefix the plans use.
  *
  * The /houses routes need a service binding named HOUSES to the Worker that reads the greenhouse controllers, at its
  * entrypoint PlannerReads. That entrypoint only reads, has no public address and needs no key, so this Worker holds none.
@@ -114,9 +120,9 @@
  *      stored here carries a number, a send that carries a lower one is refused, in a sentence the older page shows
  *      as it is. It is refused with 409, which leaves that page signed in. Fetching the plan is not refused.
  *
- * Browsers are answered only from the planner's own address. The plan is never logged.
+ * Browsers are answered only from the planner's own addresses. The plan is never logged.
  */
-const PLANNERS = ['https://loftyendeavors.github.io'];
+const PLANNERS = ['https://loftyendeavors.github.io', 'https://planner.farmerjosh.com'];   // both open the same planner, and devices use either
 const LIMITS = { plan: 8 * 1024 * 1024, file: 16 * 1024 * 1024, meta: 1800, days: 30, season: 400, hours: 48, autos: 20, snaps: 300, merges: 10, mergeHours: 24 };
 const GUARD = { key: 'guard', tries: 5, window: 15 * 60, lock: 15 * 60, longest: 24 * 3600, forget: 24 * 3600 };
 const TOKEN = { life: 180 * 24 * 3600, renew: 7 * 24 * 3600 };
@@ -653,19 +659,39 @@ const hwClose = (open, end) => ({ id: `${open.c}:${open.zone}:${open.start}`, c:
 async function hwKeep(bucket, done) {
   const months = new Map();
   for (const run of done) { const m = run.start.slice(0, 7); months.set(m, [...(months.get(m) || []), run]); }
+  const written = [];
   for (const [month, runs] of months) {
     let put = null;
+    let prevEtag = null;
+    let savedRuns = null;
     for (let turn = 0; turn < 8 && !put; turn++) {
       const obj = await bucket.get(HW.log + month);
       let kept = [];
       try { kept = obj ? JSON.parse(await obj.text()).runs : []; } catch (_) { kept = []; }
       if (!Array.isArray(kept)) kept = [];
       const known = new Set(kept.map(r => r.id)), fresh = runs.filter(r => !known.has(r.id));
-      if (!fresh.length) { put = true; break; }
+      prevEtag = obj ? obj.etag : null;
+      if (!fresh.length) {
+        put = obj || true;
+        savedRuns = kept;
+        break;
+      }
+      savedRuns = [...kept, ...fresh].slice(-HW.perMonth);
       put = await putIf(bucket, HW.log + month, JSON.stringify({ runs: [...kept, ...fresh].slice(-HW.perMonth) }), obj ? obj.etag : null, { httpMetadata: { contentType: 'application/json' } });
     }
     if (!put) throw hwProblem(503, 'The controllers’ record is busy. Try again shortly.');
+    // the first version kept of a run is the one that counts: two requests closing the same run can give it two lengths,
+    // so what goes on to the database is what the file holds, not what this request brought
+    const ids = new Set(runs.map(run => run.id));
+    written.push({
+      month,
+      prevEtag,
+      etag: put && typeof put === 'object' && put.etag ? put.etag : prevEtag,
+      runs: savedRuns.filter(run => ids.has(run.id)),
+      allRuns: savedRuns
+    });
   }
+  return written;
 }
 /** Read what is due to be read: the list of controllers a few times a day, each controller's stations no more than once a minute. */
 async function hwRefresh(env, now) {
@@ -698,6 +724,7 @@ async function hwRefresh(env, now) {
     // controllers first heard of in this read are read in it too
     if (list) { const known = new Set(((first && first.controllers) || []).map(c => c.id)), fresh = list.filter(c => !known.has(c.id)); if (fresh.length) await ask((await take(fresh)).out); }
   } catch (error) { if (!error.hw) throw error; note = error.message; fault = note; pause = !!error.pause; }
+  const keptMonths = [];
   const { state } = await hwChange(bucket, async state => {
     if (!list && !read.length && !fault) return false;
     const done = [];
@@ -714,9 +741,14 @@ async function hwRefresh(env, now) {
       hwTrack(state, controller, zones, now, done);
       state.status[controller.id] = { at: now, zones };
     }
-    if (done.length) await hwKeep(bucket, done);   // before the record: a run closed is in its month before the record forgets it was open
+    if (done.length) {
+      keptMonths.push(...await hwKeep(bucket, done));   // before the record: a run closed is in its month before the record forgets it was open
+    }
     return true;
   });
+  if (keptMonths.length) {
+    await historyKeep(env, '', keptMonths, now);
+  }
   return { state, note };
 }
 /** Whether a clock is connected, as the sign-in last read it (hsHear): nothing is said where that was not read in the last hour. The published key no longer tells. */
@@ -757,6 +789,7 @@ async function hwCommand(request, env, origin, now) {
   // requests writing it at once, or the bucket failing), the page is still told that the command went, never that it failed, so that nobody presses
   // Start a second time; the minute's read then finds the run for itself.
   let late = false;
+  const keptMonths = [];
   if (!refused) try { await hwChange(env.PLAN, async state => {
     // the planner's own runs are kept as it starts and stops them, so they are known with no schedule read in between
     const done = [], key = scope === 'zone' ? controller.id + ':' + zone.id : '';
@@ -770,8 +803,13 @@ async function hwCommand(request, env, origin, now) {
     if (action === 'stopall') halt(((state.status[controller.id] || {}).zones || []).map(z => controller.id + ':' + z.id).concat(Object.keys(state.open).filter(k => k.startsWith(controller.id + ':'))));
     if (state.status[controller.id]) state.status[controller.id].at = 0;   // the next read shows what the command did
     if (state.asked) delete state.asked[controller.id];
-    if (done.length) await hwKeep(env.PLAN, done);
+    if (done.length) {
+      keptMonths.push(...await hwKeep(env.PLAN, done));
+    }
   }); } catch (_) { late = true; }   // whatever went wrong with the record, a busy turn or the bucket itself
+  if (keptMonths.length) {
+    await historyKeep(env, '', keptMonths, now);
+  }
   return json(refused ? 409 : 200, refused ? { error: 'Hydrawise refused: ' + hwText(answer.message) } : { ok: true, message: hwText(answer.message), ...(late ? { note: 'Done. The record of it will catch up on the next read.' } : {}) }, origin);
 }
 // ── the schedule itself (#695): a clock's programs, changed on the owner's approval ──
@@ -1180,6 +1218,504 @@ async function irrigation(request, env, origin, path, url, now, seen) {
       try { if (obj) runs.push(...JSON.parse(await obj.text()).runs.filter(r => Date.parse(r.start) >= from)); } catch (_) { /* a month that cannot be read gives nothing */ }
     }
     return json(200, { runs }, origin);
+  }
+  return json(404, { error: 'Nothing is served at that address.' }, origin);
+}
+
+// ── watering history (Cloudflare D1, binding HISTORY) ──
+// Every closed watering run is written here beside its monthly R2 file (hw/log/YYYY-MM).
+// A missing, full, slow or failing database never blocks the plan, the clocks or the monthly files;
+// history_months tracks each synced month's R2 etag so a later run puts any missed rows in.
+const HISTORY = {
+  batch: 50,
+  maxRows: 5000,
+  readTimeout: 5000,
+  writeTimeout: 3000,
+  backfillTimeout: 10000
+};
+const HW_MONTH_KEY = /^hw\/log\/(\d{4}-\d{2})$/;
+const HISTORY_BY = new Set(['planner', 'schedule', 'controller']);
+const HISTORY_INSERT_SQL =
+  'INSERT OR IGNORE INTO waterings ' +
+  '(farm, id, source, month, started_at, seconds, planned_seconds, by, confirmed, ' +
+  'controller_id, controller_name, station, relay_id, zone, zone_name, ' +
+  'zone_id, beds_json, flow_json, feed_json, voided_at, replaces_id, recorded_at) ' +
+  'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, NULL, NULL, NULL, NULL, ?)';
+const HISTORY_MARK_SQL =
+  'INSERT INTO history_months (farm, month, etag, file_count, synced_at) VALUES (?, ?, ?, ?, ?) ' +
+  'ON CONFLICT(farm, month) DO UPDATE SET etag = excluded.etag, file_count = excluded.file_count, synced_at = excluded.synced_at';
+const HISTORY_ADVANCE_SQL =
+  'UPDATE history_months SET etag = ?, file_count = ?, synced_at = ? WHERE farm = ? AND month = ? AND etag = ?';
+
+function hasHistory(env) {
+  return !!(env && env.HISTORY && typeof env.HISTORY.prepare === 'function' && typeof env.HISTORY.batch === 'function');
+}
+function historyFarm(pathname) {
+  if (!pathname.startsWith('/f/')) {
+    return '';
+  }
+  const fm = /^\/f\/([a-z0-9][a-z0-9-]{1,31})(\/.*)?$/.exec(pathname);
+  return fm ? `farms/${fm[1]}/` : null;
+}
+function historyCleanId(value) {
+  return Array.from(String(value == null ? '' : value), ch => (ch.charCodeAt(0) < 32 ? '' : ch)).join('').trim();
+}
+async function historyWait(fn, ms) {
+  let timer = null;
+  const ctl = { stop: false };
+  const guarded = Promise.resolve().then(() => fn(ctl));
+  guarded.catch(() => {});
+  try {
+    const late = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        ctl.stop = true;
+        reject(new Error('late'));
+      }, ms);
+    });
+    return await Promise.race([guarded, late]);
+  } finally {
+    ctl.stop = true;
+    clearTimeout(timer);
+  }
+}
+function isValidCalendarDate(y, m, d) {
+  const check = new Date(Date.UTC(y, m - 1, d));
+  return check.getUTCFullYear() === y && check.getUTCMonth() === m - 1 && check.getUTCDate() === d;
+}
+function parseHistoryBound(raw, endOfDay) {
+  if (!raw) {
+    return { ok: true, value: null };
+  }
+  const dayOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (dayOnly) {
+    const y = Number(dayOnly[1]);
+    const m = Number(dayOnly[2]);
+    const d = Number(dayOnly[3]);
+    if (!isValidCalendarDate(y, m, d)) {
+      return { ok: false, value: null };
+    }
+    return { ok: true, value: endOfDay ? `${raw}T23:59:59.999Z` : `${raw}T00:00:00.000Z` };
+  }
+  const full = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.exec(raw);
+  if (!full) {
+    return { ok: false, value: null };
+  }
+  if (!isValidCalendarDate(Number(full[1]), Number(full[2]), Number(full[3]))) {
+    return { ok: false, value: null };
+  }
+  const ms = Date.parse(raw);
+  if (!Number.isFinite(ms)) {
+    return { ok: false, value: null };
+  }
+  return { ok: true, value: new Date(ms).toISOString() };
+}
+function historyRow(farm, run, now) {
+  if (!run || typeof run !== 'object') {
+    return null;
+  }
+  const rawId = historyCleanId(run.id);
+  if (!rawId) {
+    return null;
+  }
+  const ms = typeof run.start === 'string' ? Date.parse(run.start) : NaN;
+  if (!Number.isFinite(ms)) {
+    return null;
+  }
+  const secs = Number(run.seconds);
+  if (!Number.isFinite(secs) || secs <= 0) {
+    return null;
+  }
+  const id = (rawId.startsWith('hw:') ? rawId : 'hw:' + rawId).slice(0, 120);
+  const startedAt = new Date(ms).toISOString();
+  const month = startedAt.slice(0, 7);
+  const controllerId = hwWhole(run.c) || null;
+  const station = hwWhole(run.relay) || null;
+  const relayMatch = /^(?:hw:)?\d+:(\d+):\d+$/.exec(rawId);
+  const relayId = relayMatch ? (hwWhole(relayMatch[1]) || null) : null;
+  const zone = controllerId && station ? `${controllerId}:${station}` : '';
+  const plannedNum = Number(run.planned);
+  const plannedSeconds = Number.isFinite(plannedNum) && plannedNum > 0 ? Math.round(plannedNum) : 0;
+  const by = HISTORY_BY.has(run.by) ? run.by : 'controller';
+  return {
+    farm,
+    id,
+    source: 'hydrawise',
+    month,
+    started_at: startedAt,
+    seconds: Math.max(1, Math.round(secs)),
+    planned_seconds: plannedSeconds,
+    by,
+    confirmed: run.confirmed === false ? 0 : 1,
+    controller_id: controllerId,
+    controller_name: hwText(run.cn),
+    station,
+    relay_id: relayId,
+    zone,
+    zone_name: hwText(run.zn),
+    recorded_at: new Date(now * 1000).toISOString()
+  };
+}
+function historyCountUnique(farm, runs, now) {
+  const seen = new Set();
+  for (const run of runs || []) {
+    const row = historyRow(farm, run, now);
+    if (row) {
+      seen.add(row.id);
+    }
+  }
+  return seen.size;
+}
+async function historyInsertRuns(db, farm, runs, now, ctl) {
+  const rows = [];
+  for (const run of runs || []) {
+    const row = historyRow(farm, run, now);
+    if (row) {
+      rows.push(row);
+    }
+  }
+  if (!rows.length) {
+    return { valid: 0, inserted: 0 };
+  }
+  let inserted = 0;
+  for (let i = 0; i < rows.length; i += HISTORY.batch) {
+    if (ctl && ctl.stop) {
+      throw new Error('late');
+    }
+    const slice = rows.slice(i, i + HISTORY.batch);
+    const stmts = slice.map(r => db.prepare(HISTORY_INSERT_SQL).bind(
+      r.farm,
+      r.id,
+      r.source,
+      r.month,
+      r.started_at,
+      r.seconds,
+      r.planned_seconds,
+      r.by,
+      r.confirmed,
+      r.controller_id,
+      r.controller_name,
+      r.station,
+      r.relay_id,
+      r.zone,
+      r.zone_name,
+      r.recorded_at
+    ));
+    const results = await db.batch(stmts);
+    if (!Array.isArray(results) || results.length !== stmts.length) {
+      throw new Error('history batch failed');
+    }
+    for (const res of results) {
+      if (!res || res.success === false) {
+        throw new Error('history write failed');
+      }
+      if (res.meta && Number.isFinite(res.meta.changes)) {
+        inserted += res.meta.changes;
+      }
+    }
+  }
+  return { valid: rows.length, inserted };
+}
+async function historyMarkMonth(db, farm, month, etag, fileCount, syncedAt) {
+  const res = await db.prepare(HISTORY_MARK_SQL).bind(farm, month, etag, fileCount, syncedAt).run();
+  if (!res || res.success === false) {
+    throw new Error('history month update failed');
+  }
+}
+async function historyKeep(env, farm, writtenMonths, now) {
+  if (!hasHistory(env) || !writtenMonths.length) {
+    return false;
+  }
+  try {
+    await historyWait(async ctl => {
+      const syncedAt = new Date(now * 1000).toISOString();
+      for (const item of writtenMonths) {
+        if (ctl.stop) {
+          throw new Error('late');
+        }
+        await historyInsertRuns(env.HISTORY, farm, item.runs, now, ctl);
+        if (!item.etag) {
+          continue;
+        }
+        const fileCount = historyCountUnique(farm, item.allRuns, now);
+        if (!item.prevEtag) {
+          await historyMarkMonth(env.HISTORY, farm, item.month, item.etag, fileCount, syncedAt);
+          continue;
+        }
+        const adv = await env.HISTORY.prepare(HISTORY_ADVANCE_SQL).bind(
+          item.etag,
+          fileCount,
+          syncedAt,
+          farm,
+          item.month,
+          item.prevEtag
+        ).run();
+        const advanced = adv && adv.success !== false && adv.meta && adv.meta.changes > 0;
+        if (!advanced) {
+          await historyInsertRuns(env.HISTORY, farm, item.allRuns, now, ctl);
+          await historyMarkMonth(env.HISTORY, farm, item.month, item.etag, fileCount, syncedAt);
+        }
+      }
+    }, HISTORY.writeTimeout);
+    return true;
+  } catch (_) {
+    // a missing, full, slow or failing database changes nothing for the plan, the clocks or the monthly file
+    return false;
+  }
+}
+async function historyCatchUp(env, farm, bucket, now) {
+  if (!hasHistory(env)) {
+    return false;
+  }
+  try {
+    await historyWait(async ctl => {
+      const listed = await listAll(bucket, HW.log);
+      const files = [];
+      for (const obj of listed) {
+        const m = HW_MONTH_KEY.exec(obj.key);
+        if (m) {
+          files.push({ key: obj.key, month: m[1], etag: obj.etag || '' });
+        }
+      }
+      if (!files.length) {
+        return;
+      }
+      if (ctl.stop) {
+        throw new Error('late');
+      }
+      const seen = await env.HISTORY.prepare('SELECT month, etag FROM history_months WHERE farm = ?').bind(farm).all();
+      if (!seen || seen.success === false || !Array.isArray(seen.results)) {
+        throw new Error('history sync read failed');
+      }
+      const synced = new Map();
+      for (const row of seen.results) {
+        synced.set(row.month, row.etag);
+      }
+      const stale = files.filter(f => !f.etag || synced.get(f.month) !== f.etag);
+      if (!stale.length) {
+        return;
+      }
+      const syncedAt = new Date(now * 1000).toISOString();
+      for (const f of stale) {
+        if (ctl.stop) {
+          throw new Error('late');
+        }
+        const obj = await bucket.get(f.key);
+        if (!obj) {
+          continue;
+        }
+        let parsed = null;
+        try {
+          parsed = JSON.parse(await obj.text());
+        } catch (_) {
+          parsed = null;
+        }
+        const runs = parsed && Array.isArray(parsed.runs) ? parsed.runs : null;
+        if (!runs) {
+          continue;
+        }
+        await historyInsertRuns(env.HISTORY, farm, runs, now, ctl);
+        const fileCount = historyCountUnique(farm, runs, now);
+        await historyMarkMonth(env.HISTORY, farm, f.month, obj.etag || f.etag, fileCount, syncedAt);
+      }
+    }, HISTORY.backfillTimeout);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+async function historyBackfill(env, farm, bucket, origin, now) {
+  if (!hasHistory(env)) {
+    return json(503, { error: 'No watering history database is bound to this service (HISTORY).' }, origin);
+  }
+  try {
+    const summary = await historyWait(async ctl => {
+      const listed = await listAll(bucket, HW.log);
+      const files = [];
+      for (const obj of listed) {
+        const m = HW_MONTH_KEY.exec(obj.key);
+        if (m) {
+          files.push({ key: obj.key, month: m[1], etag: obj.etag || '' });
+        }
+      }
+      files.sort((a, b) => a.month.localeCompare(b.month));
+      const syncedAt = new Date(now * 1000).toISOString();
+      const fileIdsByMonth = new Map();
+      const unreadable = [];
+      let filesRead = 0;
+      let inserted = 0;
+      for (const f of files) {
+        if (ctl.stop) {
+          throw new Error('late');
+        }
+        const obj = await bucket.get(f.key);
+        if (!obj) {
+          continue;
+        }
+        let parsed = null;
+        try {
+          parsed = JSON.parse(await obj.text());
+        } catch (_) {
+          parsed = null;
+        }
+        const runs = parsed && Array.isArray(parsed.runs) ? parsed.runs : null;
+        if (!runs) {
+          unreadable.push(f.month);
+          continue;
+        }
+        filesRead += 1;
+        if (!fileIdsByMonth.has(f.month)) {
+          fileIdsByMonth.set(f.month, new Set());
+        }
+        for (const run of runs) {
+          const row = historyRow(farm, run, now);
+          if (!row) {
+            continue;
+          }
+          if (!fileIdsByMonth.has(row.month)) {
+            fileIdsByMonth.set(row.month, new Set());
+          }
+          fileIdsByMonth.get(row.month).add(row.id);
+        }
+        const res = await historyInsertRuns(env.HISTORY, farm, runs, now, ctl);
+        inserted += res.inserted;
+        const fileCount = historyCountUnique(farm, runs, now);
+        await historyMarkMonth(env.HISTORY, farm, f.month, obj.etag || f.etag, fileCount, syncedAt);
+      }
+      if (ctl.stop) {
+        throw new Error('late');
+      }
+      const counts = await env.HISTORY.prepare(
+        'SELECT month, COUNT(*) AS n FROM waterings WHERE farm = ? AND source = ? AND voided_at IS NULL GROUP BY month ORDER BY month ASC'
+      ).bind(farm, 'hydrawise').all();
+      if (!counts || counts.success === false || !Array.isArray(counts.results)) {
+        throw new Error('history count failed');
+      }
+      const dbByMonth = new Map();
+      for (const row of counts.results) {
+        dbByMonth.set(row.month, Number(row.n));
+      }
+      const allMonths = [...new Set([...fileIdsByMonth.keys(), ...dbByMonth.keys()])].sort();
+      const months = {};
+      let fileTotal = 0;
+      let total = 0;
+      let agree = unreadable.length === 0;
+      for (const m of allMonths) {
+        const fc = fileIdsByMonth.has(m) ? fileIdsByMonth.get(m).size : 0;
+        const dc = dbByMonth.has(m) ? dbByMonth.get(m) : 0;
+        months[m] = { files: fc, database: dc };
+        fileTotal += fc;
+        total += dc;
+        if (fc !== dc) {
+          agree = false;
+        }
+      }
+      return {
+        ok: true,
+        files: filesRead,
+        inserted,
+        total,
+        fileTotal,
+        agree,
+        months,
+        ...(unreadable.length ? { unreadable } : {})
+      };
+    }, HISTORY.backfillTimeout);
+    return json(200, summary, origin);
+  } catch (_) {
+    return json(502, { error: 'The watering history database could not be updated. Try again shortly.' }, origin);
+  }
+}
+function parseJsonColumn(raw) {
+  if (typeof raw !== 'string' || !raw) {
+    return null;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch (_) {
+    return null;
+  }
+}
+function historyView(row) {
+  return {
+    id: row.id,
+    source: row.source,
+    zone: row.zone || '',
+    zoneId: row.zone_id || null,
+    controller: row.controller_id == null ? null : Number(row.controller_id),
+    controllerName: row.controller_name || '',
+    station: row.station == null ? null : Number(row.station),
+    zoneName: row.zone_name || '',
+    start: row.started_at,
+    month: row.month,
+    seconds: Number(row.seconds),
+    planned: Number(row.planned_seconds || 0),
+    by: row.by,
+    confirmed: Number(row.confirmed) !== 0,
+    beds: parseJsonColumn(row.beds_json),
+    flow: parseJsonColumn(row.flow_json),
+    feed: parseJsonColumn(row.feed_json)
+  };
+}
+async function historyList(env, farm, origin, url) {
+  if (!hasHistory(env)) {
+    return json(503, { error: 'No watering history database is bound to this service (HISTORY).' }, origin);
+  }
+  const from = parseHistoryBound((url.searchParams.get('from') || '').trim(), false);
+  if (!from.ok) {
+    return json(400, { error: 'Give from as YYYY-MM-DD or an ISO timestamp with a timezone.' }, origin);
+  }
+  const to = parseHistoryBound((url.searchParams.get('to') || '').trim(), true);
+  if (!to.ok) {
+    return json(400, { error: 'Give to as YYYY-MM-DD or an ISO timestamp with a timezone.' }, origin);
+  }
+  if (from.value && to.value && from.value > to.value) {
+    return json(400, { error: 'from must not be after to.' }, origin);
+  }
+  const zone = (url.searchParams.get('zone') || '').trim().slice(0, 120);
+  const where = ['farm = ?', 'voided_at IS NULL'];
+  const binds = [farm];
+  if (from.value) {
+    where.push('started_at >= ?');
+    binds.push(from.value);
+  }
+  if (to.value) {
+    where.push('started_at <= ?');
+    binds.push(to.value);
+  }
+  if (zone) {
+    where.push('(zone = ? OR zone_id = ?)');
+    binds.push(zone, zone);
+  }
+  binds.push(HISTORY.maxRows + 1);
+  const sql =
+    'SELECT id, source, month, started_at, seconds, planned_seconds, by, confirmed, ' +
+    'controller_id, controller_name, station, relay_id, zone, zone_name, zone_id, ' +
+    'beds_json, flow_json, feed_json ' +
+    'FROM waterings WHERE ' + where.join(' AND ') +
+    ' ORDER BY started_at ASC, id ASC LIMIT ?';
+  let got;
+  try {
+    got = await historyWait(() => env.HISTORY.prepare(sql).bind(...binds).all(), HISTORY.readTimeout);
+  } catch (_) {
+    return json(502, { error: 'The watering history database could not be read. Try again shortly.' }, origin);
+  }
+  if (!got || got.success === false || !Array.isArray(got.results)) {
+    return json(502, { error: 'The watering history database could not be read. Try again shortly.' }, origin);
+  }
+  const truncated = got.results.length > HISTORY.maxRows;
+  const rows = (truncated ? got.results.slice(0, HISTORY.maxRows) : got.results).map(historyView);
+  return json(200, { waterings: rows, truncated }, origin);
+}
+async function history(request, env, bucket, origin, path, url, farm, now) {
+  if (farm === null) {
+    return json(404, { error: 'Nothing is served at that address.' }, origin);
+  }
+  const method = request.method;
+  if (path === '/history/waterings' && method === 'GET') {
+    return historyList(env, farm, origin, url);
+  }
+  if (path === '/history/backfill' && method === 'POST') {
+    return historyBackfill(env, farm, bucket, origin, now);
   }
   return json(404, { error: 'Nothing is served at that address.' }, origin);
 }
@@ -2622,6 +3158,10 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope) 
   if (path.startsWith('/hw/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : irrigation(request, env, origin, path, url, now, seen);
   // the messages are the owner's own phones': a friend's farm at /f/<slug> never reaches them
   if (path === '/messages' || path.startsWith('/messages/')) return url.pathname.startsWith('/f/') ? json(404, { error: 'Nothing is served at that address.' }, origin) : messages(request, env, origin, path);
+  // watering history in D1: each farm reads and backfills only its own prefix
+  if (path.startsWith('/history/')) {
+    return history(request, env, bucket, origin, path, url, historyFarm(url.pathname), now);
+  }
   if (path === '/fetch' && method === 'GET') return supplierPage(env, origin, url);
   if (path === '/place' && method === 'POST') return findPlace(request, origin);
   if (path === '/orders' && method === 'POST' && !url.pathname.startsWith('/f/')) {
@@ -2684,7 +3224,7 @@ export default {
         if (farm.path === '/farmday/mcp') return await farmdayConnector(request, ready && farm.key && !farm.unset ? scopeBucket(env.PLAN, farm.prefix) : null, origin);
       }
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
-      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nHydrawise sign-in set for schedules: ${env && hsSet(env) ? 'yes' : 'no (schedules are not changed from here)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\nMessages to phones bound as MESSAGES: ${env && env.MESSAGES ? 'yes' : 'no'}\nScout's AI bound as RIVER_AI: ${env && env.RIVER_AI ? 'yes' : 'no (Scout answers inside the planner only)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
+      if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nHydrawise sign-in set for schedules: ${env && hsSet(env) ? 'yes' : 'no (schedules are not changed from here)'}\nHistory database bound as HISTORY: ${hasHistory(env) ? 'yes' : 'no (watering history is off)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\nMessages to phones bound as MESSAGES: ${env && env.MESSAGES ? 'yes' : 'no'}\nScout's AI bound as RIVER_AI: ${env && env.RIVER_AI ? 'yes' : 'no (Scout answers inside the planner only)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
       // Intuit sends the grower's browser back here after his sign-in. The one-time state it carries is checked by the order service.
       if (url.pathname==='/quickbooks/callback' && request.method==='GET' && !origin && env.ORDERS) {
         const [code,state,realmId] = ['code','state','realmId'].map(k => url.searchParams.get(k) || '');
@@ -2767,5 +3307,6 @@ export default {
     try { await hwRefresh(env, Math.floor(Date.now() / 1000)); } catch (_) { /* the next minute reads again; nothing of the account is logged */ }
     try { await hsMorning(env, Math.floor(Date.now() / 1000)); } catch (_) { /* tried again in an hour */ }
     try { await hsListen(env, Math.floor(Date.now() / 1000)); } catch (_) { /* tried again in a quarter of an hour */ }
+    try { await historyCatchUp(env, '', env.PLAN, Math.floor(Date.now() / 1000)); } catch (_) { /* a failing database never touches the clocks or the monthly files */ }
   }
 };

@@ -1808,9 +1808,8 @@ try:
         join_btn.click()
         phone_join.wait_for_function("LRFApp.friendsFarm() && LRFApp.syncInfo().status === 'empty'")
         after_join_before_cancel = phone_join.evaluate(phone_cards)
-        start_cancel = phone_join.locator('[data-hook="start-dialog"] button:has-text("Cancel")')
-        if start_cancel.is_visible():
-            start_cancel.click()
+        if phone_join.locator('[data-hook="setup-had"]').is_visible():
+            phone_join.click('[data-hook="setup-had"]')   # the farm's setup, put away
         after_cancel = phone_join.evaluate(phone_cards)
         phone_join.evaluate("() => { const h2 = document.querySelector('#swWrap h1'); if (h2) h2._keep910 = true; }")
         phone_join.evaluate("() => LRFApp.sync().run('poll')")

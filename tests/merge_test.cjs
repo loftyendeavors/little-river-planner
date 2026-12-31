@@ -1804,6 +1804,13 @@ tryCase('next year’s beds settled on both devices are taken whole, one answer 
   const r = M.merge(FARM, A, B), one = M.merge(FARM, A, setP(FARM, X2, { note: 't' }));
   return [ok(r) && [A, B].some(x => same(r.plan.settings.nextBeds, x.settings.nextBeds)) && items(r, 'same-box').length === 1 && ok(one) && same(one.plan.settings.nextBeds, A.settings.nextBeds) && !one.report.items.length, [r.why, r.ok && r.plan.settings.nextBeds, r.report, one.why]];
 });
+tryCase('two crops promised on two devices are both promised; one crop promised twice is one of the two, and said', () => {
+  const say = told => ({ ...FARM, settings: { ...FARM.settings, promised: told } }), A = say({ 'kale|bunch': 2, 'pea|lb': 0 }), B = say({ 'basil|lb|Genovese no. 2': 3 }), C = say({ 'kale|bunch': 4 });
+  const both = M.merge(FARM, A, B), clash = M.merge(FARM, A, C), off = M.merge(A, FARM, setP(A, X2, { note: 't' })),
+    one = say({ 'basil|lb': 2 }), two = say({ 'basil|lb': 2, 'kale|bunch': 3 }), last = [M.merge(one, two, FARM), M.merge(one, FARM, two)];   // the last one taken back here, another made there
+  return [ok(both) && same(both.plan.settings.promised, { 'kale|bunch': 2, 'pea|lb': 0, 'basil|lb|Genovese no. 2': 3 }) && !both.report.items.length && ok(clash) && [2, 4].includes(clash.plan.settings.promised['kale|bunch']) && clash.plan.settings.promised['pea|lb'] === 0 && items(clash, 'same-box').length === 1
+    && ok(off) && !Object.keys(off.plan.settings.promised || {}).length && last.every(r => ok(r) && same(r.plan.settings.promised, { 'kale|bunch': 3 })), [both.why, both.ok && both.plan.settings.promised, both.report, clash.ok && clash.plan.settings.promised, clash.report, off.ok && off.plan.settings.promised, last.map(r => r.ok && r.plan.settings.promised)]];
+});
 tryCase('next year’s own yields answered on both devices are taken whole, one answer of the two, and said; answered on one they stand', () => {
   const say = to => ({ ...FARM, settings: { ...FARM.settings, ownYields: { year: 2026, set: [{ kind: 'crops', id: 'kale', env: 'field', was: 6, to }] } } }), A = say(7.8), B = say(5);
   const r = M.merge(FARM, A, B), one = M.merge(FARM, A, setP(FARM, X2, { note: 't' }));
