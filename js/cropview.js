@@ -1172,6 +1172,7 @@
   function goTo(id) {
     if (wait.items.size || wait.busy) { leave(() => goTo(id)); return; }
     ui.menu = false;
+    root.LRFKindsPage.shut();
     if (id === 'seeds') { goView('seeds'); return; }
     ui.table = id === 'one';
     ui.said = null;
@@ -1691,10 +1692,12 @@
     const subhead = cols.length > 1 ? h('div.np-cr-vh', { 'aria-hidden': 'true' }, colHead(), rows.length > 1 ? colHead('.np-cr-vh-2') : null) : null;
     const attrs = { dataset: { places: String(cols.length) }, style: { '--cols': String(cols.length) } };
     if (!all.length) {
-      return h('section.np-cr-g.np-cr-vs', attrs, h('h3', 'Varieties', varying.length ? h('small', 'growing days') : null), varying.length ? subhead : null, unnamed, h('p', 'None yet. Varieties are added in ', h('button.np-cr-link', { type: 'button', onclick: () => goView('seeds') }, 'Seeds'), '.'));
+      return h('section.np-cr-g.np-cr-vs', attrs, h('h3', 'Varieties', varying.length ? h('small', 'growing days') : null), varying.length ? subhead : null, unnamed, addKinds(m));
     }
-    return h('section.np-cr-g.np-cr-vs', attrs, h('h3', 'Varieties', h('small', 'growing days')), subhead, h('div.np-cr-vl', rows), rest ? h('button.np-key.np-cr-more', { type: 'button', 'data-look': 'quiet', dataset: { key: 'more' }, onclick: () => { ui.every = true; schedule(); } }, `${num(rest)} more, growing days`) : null);
+    return h('section.np-cr-g.np-cr-vs', attrs, h('h3', 'Varieties', h('small', 'growing days')), subhead, h('div.np-cr-vl', rows), rest ? h('button.np-key.np-cr-more', { type: 'button', 'data-look': 'quiet', dataset: { key: 'more' }, onclick: () => { ui.every = true; schedule(); } }, `${num(rest)} more, growing days`) : null, addKinds(m));
   }
+  /** The varieties are named on a page of their own (js/kindspage.js). */
+  const addKinds = m => key('Add Varieties', () => leave(() => root.LRFKindsPage.open(m.id)), { icon: 'plus' }, { key: 'kinds', hook: 'cd-kinds' });
   function seasonGroup(m) {
     if (!m.hc.micro) return null;
     const n = m.units.reduce((t, u) => t + u.total, 0);
@@ -2011,7 +2014,10 @@
 
   // ───────────────────────── going about ─────────────────────────
   /** Bring the page up: on a phone it is a page of its own, over the bar at the foot. */
-  const show = () => { if (App.state.view !== 'assume') root.LRFSowView.openPage('assume'); };
+  const show = () => {
+    root.LRFKindsPage.shut();
+    if (App.state.view !== 'assume') root.LRFSowView.openPage('assume');
+  };
   /** Open a crop, or 'farm' for the farm's defaults. Nothing in the plan changes. */
   function open(id, options = {}) {
     if (id !== 'farm' && !App.state.engine.crop(id)) return false;
