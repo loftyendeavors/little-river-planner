@@ -32,7 +32,6 @@
 })(typeof self !== 'undefined' ? self : this, function (E, F) {
   'use strict';
   const EPS = 1e-6, SELL = { use: 'commercial' };
-  const norm = s => String(s || '').trim().toLowerCase();
   // a flower with no unit of its own is asked for by the stem
   const counts = (row, unit) => !unit || unit === row.unit || (unit === 'stem' && row.group === 'flower' && row.unit === 'each');
 
@@ -40,8 +39,8 @@
   function promises(plan, row) {
     const next = plan.lrfNext || {}, kitchens = (plan.customers || []).filter(x => x && x.id && x.name), all = new Map();
     const of = (id, name) => {
-      const known = kitchens.find(k => k.id === id) || kitchens.find(k => name && norm(k.name) === norm(name)), key = known ? known.id : 'name/' + norm(name);
-      if (!known && !norm(name)) return null;
+      const known = F.accountOf(kitchens, id, name), key = known ? known.id : 'name/' + F.buyerKey(name);
+      if (!known && !F.buyerKey(name)) return null;
       if (!all.has(key)) all.set(key, { id: key, name: known ? known.name : String(name).trim(), quiet: !!known && (known.retail || known.kind === 'retail' || known.active === false), ordered: new Map(), said: new Map() });
       return all.get(key);
     };
