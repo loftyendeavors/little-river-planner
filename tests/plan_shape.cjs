@@ -1256,6 +1256,7 @@
     'lrfNext.sales[].customerId': 'text',
     'lrfNext.sales[].item': 'text',
     'lrfNext.sales[].sku': 'text',
+    'lrfNext.sales[].description': 'text',
     'lrfNext.sales[].product': 'text',
     'lrfNext.sales[].cropId': 'text',
     'lrfNext.sales[].unit': 'text',
@@ -1266,12 +1267,19 @@
     'lrfNext.sales[].syncToken': 'text',      // which read of the invoice: its SyncToken (a count the books raise at each edit) and its LastUpdatedTime
     'lrfNext.sales[].lastUpdated': 'text',
     'lrfNext.sales[].gone': 'text',           // a mark of a sale gone ('voided', 'deleted', 'taken off'): no sale, kept so an older copy cannot bring it back
-    'lrfNext.saleItems': 'records',     // #347: the table that places an item sold: its SKU or its spelling, and the planner's key it means
+    'lrfNext.saleItems': 'records',     // #347: the table that places an item sold: its SKU, its line's description or its spelling, the days it stands for, and the planner's key it means
     'lrfNext.saleItems[]': 'object whole',
     'lrfNext.saleItems[].id': 'text',
     'lrfNext.saleItems[].sku': 'text',
     'lrfNext.saleItems[].name': 'text',
+    'lrfNext.saleItems[].description': 'text',
     'lrfNext.saleItems[].product': 'text',
+    'lrfNext.saleItems[].from': 'text',
+    'lrfNext.saleItems[].to': 'text',
+    'lrfNext.saleBuyers': 'map',        // #347: who bought: a customer's number in the books, to its name (js/salesfile.js). Emptied, never taken away (js/merge.js, unsaid)
+    'lrfNext.saleBuyers.*': 'text',
+    'lrfNext.saleApart': 'map',         // #347: a crop left out of one year's sales beside the next year's plan (js/soldlast.js): the year and the crop, to the day it was left out. Emptied the same
+    'lrfNext.saleApart.*': 'text',
     'lrfNext.runs': 'records',          // a run of successions kept as one (E4, #90 section 9): joined run by run, each taken whole
     'lrfNext.runs[]': 'object whole',
     'lrfNext.runs[].bedIds': 'list',

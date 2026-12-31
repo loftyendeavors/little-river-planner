@@ -86,12 +86,16 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **Too little to say.** A crop is judged from three weeks at every distance, with at least two thirds of its due weeks written down. Until any crop is, the page gives the day the first one can be.
 - **Looking changes and saves nothing.** The one key that does is "Promise 2 Weeks Ahead", under a crop that held only so far (#1876, `js/promise.js`). It is the grower's to press or to leave, can be undone, and is asked again only when a promise reaches further than the crop has held. Beyond the promise a kitchen sees "Likely" and no amount ([Restaurants](restaurants.md), "A likely week").
 
-**What sold last year stands beside this year's plan** (kept December 31, 2026, not built: #347, `docs/design/last-year-sold/round-2/`). **Sold**, a side of the Forecast, has a row for each crop: last year's sales over this year's plan, which fills with what has sold so far. A crop pressed opens its months and the kitchens that bought it.
+**What sold last year stands beside this year's plan** (#347, `js/soldlast.js`, `js/soldpage.js`). **Sold**, a side of the Forecast, has a row for each crop: last year's sales over this year's plan, which fills with what has sold so far. A crop pressed opens its months and the kitchens that bought it.
 
 - **Dollars, not amounts,** while a year in it has invoices without units, as 2026 has. A higher price then also reads as more to sell.
-- **What sold is the least that kitchens wanted.** The page never calls a plan too much.
-- **Tomatoes of 2026 are left out,** and any crop can be. A crop left out counts in no sum.
-- **It needs the sales in the plan first:** the invoices read, and last year's product names matched to the planner's crops.
+- **What sold is the least that kitchens wanted.** The page never calls a plan too much. A crop counts as more or less from $500 on.
+- **Tomatoes of 2026 are left out,** and any crop can be, for one year's sales at a time. A crop left out counts in no sum.
+- **A sale that is no crop of the plan is never spread over crops.** Its sum is said under the list.
+- **Nothing is said to have sold so far until a sale of this year is read.** None known is not none sold.
+- **Last year comes in as one file, once,** by the key "Bring In Last Year's Sales" (`js/salesfile.js`). Before that the page shows what the plan has to sell, month by month, beside the key. It asks first, with the year's sum and its months, keeps the plan as it was under Earlier versions, and is one step to undo. The same file again changes nothing. It holds customers and prices, so it is kept with the farm's private notes, never in this repository.
+- **It saves four records and moves nothing planned:** the sales, the names on the invoices and their crops, who bought, and the crops left out.
+- **"Send Kitchens These"** opens the list to send with those crops chosen, and sends nothing by itself.
 
 **What kitchens asked for is kept each week** (#1761, `js/asklog.js`), beside what the plan had to sell, so that a season's end can tell what ran out, when and by how much. "How many beds of each crop next year", below, reads it.
 

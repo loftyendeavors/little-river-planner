@@ -28,7 +28,7 @@ FAULTS = [
  ("wanting more is added on top", K, "Math.max(p.amount, p.more)", "p.amount + p.more", "take the place of the list"),
  ("a plan from an older page is read", K, "entry && entry.current ? fromPlan", "entry ? fromPlan", "an older page"),
  ("two devices make half an answer each", M, "    'lrfNext.kitchenAnswers.*': joinAnswer,", "    'lrfNext.kitchenAnswers.*': joinKept,", "never half of each"),
- ("an older planner takes the answers away", M, "'crew', 'kitchenAnswers'].reduce(", "'crew'].reduce(", "an older planner takes none away"),
+ ("an older planner takes the answers away", M, "'crew', 'kitchenAnswers', 'pickedTwice', 'saleBuyers', 'saleApart']", "'crew', 'pickedTwice', 'saleBuyers', 'saleApart']", "an older planner takes none away"),
  ("a sent answer goes when the other device takes it back", M, "    if (last && t === undefined) return m;\n    if (last && m === undefined) return t;\n", "", "never lost to an answer"),
  ("a sent answer goes under one not sent", M, "{ ...bare(stands), was: bare(last) }", "bare(stands)", "never lost to an answer"),
  ("a paused page frees what it was told", K, "if (of === year && k.read) {", "if (of === year) {", "while its page is paused"),

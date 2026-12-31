@@ -192,6 +192,7 @@ node $T/advice_record_test.cjs $APP $PLAN | named "advice record"   # #317: the 
 node $T/pest_products_test.cjs $APP | named "pest products"   # #1551: what is offered to spray and release in a place, by its label and its crop
 node $T/pest_record_test.cjs $APP $PLAN | named "pest record"   # #1551: looks, sprays and releases: when a house and a bed open again, the next release, the shape, the notes and the join
 node $T/forecast_log_test.cjs $APP $PLAN | named "forecast log"   # what the Forecast said each week: made once, never changed, shaped, noted, joined from two devices and carried with a whole plan
+node $T/soldlast_test.cjs $APP $PLAN | named "last year's sales"   # #347: last year's sales beside this year's plan, crop by crop, and a file of a year's invoices read into the plan: twice is once
 node $T/lookback_test.cjs $APP $PLAN | named "look back at the forecast"   # #1701: which weeks are judged, how far ahead a crop can be promised, and when it is the yield that is wrong
 node $T/pestlooks_test.cjs $APP $PLAN | named "what to look for today"   # #1307: the signs a day asks for by what stands where, what was written down and which insect flies; a season of them on the plan (js/pestlooks.js)
 node $T/insectheat_test.cjs $APP $PLAN $REPO | named "insects by heat"   # #1307: the day five field insects are due by the season's heat, the forecast and past seasons at Hyannis, and the plantings they feed on (js/insectheat.js)

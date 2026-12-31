@@ -109,6 +109,11 @@
     ['lrfNext.saleItems', plan => (isObj(plan.lrfNext) ? plan.lrfNext.saleItems : undefined)],
     ['lrfNextKeep.keep.saleItems', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.saleItems : undefined)],
   ];
+  /** The names of who bought (js/salesfile.js), and the crops left out of a year's comparison (js/soldlast.js): one text under each key. */
+  const SALE_TEXTS = [['saleBuyers', 'names of buyers'], ['saleApart', 'crops left out of a year']].flatMap(([key, words]) => [
+    [`lrfNext.${key}`, plan => (isObj(plan.lrfNext) ? plan.lrfNext[key] : undefined), words],
+    [`lrfNextKeep.keep.${key}`, plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep[key] : undefined), words],
+  ]);
   const BUYER_DEMAND = [
     ['lrfNext.buyerDemand', plan => (isObj(plan.lrfNext) ? plan.lrfNext.buyerDemand : undefined)],
     ['lrfNextKeep.keep.buyerDemand', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.buyerDemand : undefined)],
@@ -288,7 +293,7 @@
         out.push({ level: 'hold', where: `${where}.${usable(badCheck.id) ? badCheck.id : list.indexOf(badCheck)}.${badCheckKey(badCheck)}`, what: 'has fertility checks with a field that is not text' });
       }
     }
-    const saleTextKeys = ['source', 'invoiceId', 'lineId', 'invoice', 'date', 'customerId', 'item', 'sku', 'product', 'cropId', 'unit', 'thing', 'held', 'syncToken', 'lastUpdated', 'gone'];
+    const saleTextKeys = ['source', 'invoiceId', 'lineId', 'invoice', 'date', 'customerId', 'item', 'sku', 'description', 'product', 'cropId', 'unit', 'thing', 'held', 'syncToken', 'lastUpdated', 'gone'];
     for (const [where, of] of SALES) {
       const list = of(plan);
       if (list == null) {
@@ -303,7 +308,7 @@
         out.push({ level: 'hold', where: `${where}.${usable(badSale.id) ? badSale.id : list.indexOf(badSale)}.${badKeyIn(badSale, saleTextKeys)}`, what: 'has sales with a field that is not text' });
       }
     }
-    const saleItemKeys = ['sku', 'name', 'product'];
+    const saleItemKeys = ['sku', 'name', 'description', 'product', 'from', 'to'];
     for (const [where, of] of SALE_ITEMS) {
       const list = of(plan);
       if (list == null) {
@@ -317,6 +322,12 @@
       if (badItem) {
         out.push({ level: 'hold', where: `${where}.${usable(badItem.id) ? badItem.id : list.indexOf(badItem)}.${badKeyIn(badItem, saleItemKeys)}`, what: 'has sale items with a field that is not text' });
       }
+    }
+    for (const [where, of, words] of SALE_TEXTS) {
+      const held = of(plan);
+      if (held == null) continue;
+      const bad = isObj(held) ? Object.keys(held).find(key => typeof held[key] !== 'string') : null;
+      if (bad !== undefined) out.push({ level: 'hold', where: bad === null ? where : `${where}.${bad}`, what: `has ${words} that are not text` });
     }
     if (isObj(plan.settings) && isNonTextObj(plan.settings.farm)) {
       out.push({ level: 'hold', where: 'settings.farm', what: 'has a farm name that is not text' });

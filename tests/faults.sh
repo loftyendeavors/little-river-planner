@@ -95,6 +95,7 @@ farmsetup
 firstplan
 forecastlog
 lookback
+soldlast
 insectheat
 pestlooks
 nextyear
@@ -245,6 +246,7 @@ script() {
     firstplan) SCRIPT=$T/mutate_firstplan.py; ARGS="$APP $F $T" ;;   # a new farm's first plan: its days, its beds, what waits and the names (node); its three pages (page)
     farmsetup) SCRIPT=$T/mutate_farmsetup.py; ARGS="$APP $F $T" ;;   # a new farm's setup: the weather station, the address and the name (node); its steps on a page
     forecastlog) SCRIPT=$T/mutate_forecast_log.py; ARGS="$APP $F $T $PLAN" ;;   # what the Forecast said each week: its rules, shape, notes and join (node); when it is written and what keeps it (page)
+    soldlast) SCRIPT=$T/mutate_soldlast.py; ARGS="$APP $F $T $PLAN" ;;   # #347: last year's sales beside the plan, and a file of invoices read twice (node)
     lookback) SCRIPT=$T/mutate_lookback.py; ARGS="$APP $F $T $PLAN" ;;   # #1701: which weeks are judged, how far ahead a crop is promised, when it is the yield (node)
     pestlooks) SCRIPT=$T/mutate_pestlooks.py; ARGS="$APP $F $T $PLAN" ;;   # #1307: which sign, where, how often, what answers it, and what is left alone (node)
     insectheat) SCRIPT=$T/mutate_insectheat.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # #1307: the season's heat, what is read, forecast and usual, and whose crops (node)

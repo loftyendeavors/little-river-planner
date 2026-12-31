@@ -478,7 +478,7 @@
       ...((next && next.lrfNext) || {}),
       ...(incomingKeep && typeof incomingKeep === 'object' ? incomingKeep : {})
     };
-    for (const key of ['sales', 'saleItems']) {
+    for (const key of ['sales', 'saleItems', 'saleBuyers', 'saleApart']) {
       const local = mine[key];
       const incoming = nextOwn[key];
       const hasLocal = Array.isArray(local) ? local.length > 0 : !!(local && typeof local === 'object' && Object.keys(local).length > 0);

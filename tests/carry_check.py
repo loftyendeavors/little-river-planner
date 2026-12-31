@@ -232,6 +232,26 @@ with sync_playwright() as pw:
     check("a harvest kept beside one alike outlasts a cloud plan from an older planner, and is not put into another plan",
           was_held == same_plan == [["am"], ["pm"]] and another == [["other"], []], [was_held, same_plan, another])
 
+    # Who bought, and the crops not compared with last year: the same for an older planner's plan of this farm, and never for a plan of another farm
+    page.evaluate("""() => LRFApp.commit('Buyers', [{ kind: 'own', key: 'saleBuyers', before: {}, after: { 7: 'Customer A' } }, { kind: 'own', key: 'saleApart', before: {}, after: { '2026|kale': '2027-01-02' } }], { unchecked: true })""")
+    buyers = "[(S.plan.lrfNext || {}).saleBuyers || {}, (S.plan.lrfNext || {}).saleApart || {}]"
+    open_json_backup(CLOUD % "{}", "cloud-plan.json", "none", "{ exact: true, asked: true, quiet: true, entry: 'cloud' }")
+    kept_buyers = js(buyers)
+    ok_other, _ = open_json_backup("(() => { const plan = " + CLOUD % "{}" + "; plan.settings = { ...plan.settings, farm: 'Another Farm' }; plan.plantings = []; return plan; })()", "cloud-plan.json", "none", "{ exact: true, asked: true, quiet: true, entry: 'cloud' }")
+    check("who bought and the crops left out outlast a cloud plan from an older planner, and never go into another farm's",
+          kept_buyers == [{"7": "Customer A"}, {"2026|kale": "2027-01-02"}] and ok_other is True and js(buyers) == [{}, {}], [kept_buyers, ok_other, js(buyers)])
+
+    # The same for a file of another farm, opened by hand: it keeps what it holds of its own and gets nothing sold here
+    page.evaluate("""() => LRFApp.commit('Sold', [{ kind: 'own', key: 'sales', before: [], after: [{ id: 'north', cropId: 'kale', amount: 10, price: 4, date: '2026-07-10', customerId: '7' }] }, { kind: 'own', key: 'saleBuyers', before: {}, after: { 7: 'Customer A' } }, { kind: 'own', key: 'saleApart', before: {}, after: { '2026|okra': '2027-01-02' } }], { unchecked: true })""")
+    ok_south, asks_south = open_json_backup("""(() => {
+      const plan = LRFPlanIO.join(LRFApp.state.plan, { v: 1, rest: {}, varieties: {} });
+      plan.settings = { ...plan.settings, farm: 'South Farm' };
+      plan.lrfNextKeep = { v: 1, savedAt: '2027-06-01T00:00:00.000Z', keep: { saleBuyers: { 7: 'Customer B' } } };
+      return plan;
+    })()""", "south.json", "accept", "{ quiet: true }")
+    south = js("[((S.plan.lrfNext || {}).sales || []).length, (S.plan.lrfNext || {}).saleBuyers || {}, (S.plan.lrfNext || {}).saleApart || {}]")
+    check("a file of another farm keeps its own buyers and gets none of what sold here, and the question says so", ok_south is True and "what sold here is not carried" in (asks_south or "") and south == [0, {"7": "Customer B"}, {}], [ok_south, asks_south, south])
+
     # 6. Sales and saleItems carry seam through importBackup: app backups merge by id and empty arrays do not wipe local records
     page.evaluate("""async () => {
       const plan = LRFPlanIO.join(LRFApp.state.plan, { v: 1, rest: {}, varieties: {} });

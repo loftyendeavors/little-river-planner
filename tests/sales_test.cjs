@@ -135,11 +135,68 @@ check('the table\'s SKU places a line whose name it does not know', one.records.
 check('a row of the table whose SKU differs does not place a line by spelling alone',
   S.place({ item: 'Pack', sku: 'SKU-999' }, items, products) === null && S.place({ item: 'Mixed box', sku: 'SKU-200' }, items, products).product === K2);
 
+// 5b. a farm that bills under a few general items and writes the crop in the line's description
+const says = (id, n, item, description, qty, price) => ({ ...line(id, n, item, qty, price), ...(description ? { Description: description } : {}) });
+const LB = `${crops[0].id}|lb`, HEAD = `${crops[0].id}|head`, TRAY = 'made-up-micro|tray';
+const words = [
+  { id: 'w-1', name: 'Greenhouse goods', description: 'Curly greens', product: TRAY },
+  { id: 'w-2', description: 'curly greens', product: K2 },
+  { id: 'w-3', name: 'Field goods', description: 'Butter leaf', product: HEAD, to: day(6, 14) },
+  { id: 'w-4', name: 'Field goods', description: 'Butter leaf', product: LB, from: day(6, 15) },
+  { id: 'w-5', name: 'Flat box', product: K1 },
+  { id: 'w-6', sku: 'SKU-300', description: 'Red stems', product: K2 }
+];
+const general = [
+  invoice('201', '2001', day(6, 14), 'c1', [says('1', 1, 'Greenhouse goods', 'curly  GREENS', 2, 20), says('2', 2, 'Field goods', 'Curly greens', 3, 4), says('3', 3, 'Field goods', 'Butter leaf', 30, 2), says('4', 4, 'Field goods', 'Never heard of', 1, 9)]),
+  invoice('202', '2002', day(6, 15), 'c2', [says('1', 1, 'Field goods', 'Butter leaf', 11.5, 6), says('2', 2, 'Flat box', 'Butter leaf', 1, 30), says('3', 3, 'Field goods', '', 5, 3)])
+];
+const read2 = S.read([], general, words, { products });
+const at = (invId, l) => read2.records.find(r => r.id === S.idOf(invId, l));
+check('a line under a general item is placed by its description', at('201', '2').product === K2 && at('201', '2').amount === 3 && !at('201', '2').held, at('201', '2'));
+check('the same words under two items are two crops: the row that names the item stands first',
+  at('201', '1').product === TRAY && at('201', '2').product === K2 &&
+  S.place({ item: 'Greenhouse goods', description: 'Curly greens' }, [...words].reverse(), products).product === TRAY, [at('201', '1'), at('201', '2')]);
+check('a row that names an item places none of another item\'s lines, whatever they say', at('202', '2').product === K1, at('202', '2'));
+check('a crop sold by the head and later by the pound takes each unit on its own days, the last day and the first included',
+  at('201', '3').product === HEAD && at('201', '3').unit === 'head' && at('202', '1').product === LB && at('202', '1').unit === 'lb', [at('201', '3'), at('202', '1')]);
+check('a row that goes by a description takes no line by its item or its SKU alone',
+  at('202', '3').held === 'unplaced' && S.place({ item: 'Pack', sku: 'SKU-300', description: 'Green stems' }, words, products) === null, at('202', '3'));
+check('a held line keeps its description, so that it can be told from the others under its item',
+  at('201', '4').held === 'unplaced' && at('201', '4').description === 'Never heard of' && at('201', '4').item === 'Field goods' && !at('201', '4').product, at('201', '4'));
+check('a line that is placed keeps none of its free text', read2.records.filter(r => !r.held).every(r => r.description === undefined));
+const put = (row, ...table) => S.place(row, table, products);
+const stems = { item: 'Greenhouse goods', sku: 'SKU-B', description: 'Red stems' };
+check('a row with a description and an SKU needs both: the same words under another SKU are not its line',
+  put(stems, { sku: 'SKU-A', description: 'Red stems', product: K1 }) === null &&
+  put(stems, { sku: 'SKU-A', description: 'Red stems', product: K1 }, { sku: 'SKU-B', description: 'Red stems', product: K2 }).product === K2);
+check('the table is read by SKU, then by description, then by the item\'s name alone, in whatever order its rows stand', [t => t, t => [...t].reverse()].every(turn => {
+  const table = turn([{ sku: 'SKU-B', product: K1 }, { description: 'Red stems', product: K2 }, { name: 'Greenhouse goods', product: TRAY }]);
+  return put(stems, ...table).product === K1 && put({ ...stems, sku: '' }, ...table).product === K2 && put({ ...stems, sku: '', description: 'Peas' }, ...table).product === TRAY;
+}));
+// the row for heads was left open when the row for pounds was added, or came back open when two devices were joined
+const open = [{ name: 'Field goods', description: 'Butter leaf', product: HEAD }, { name: 'Field goods', description: 'Butter leaf', product: LB, from: day(6, 15) }];
+const leaf = d => ({ item: 'Field goods', description: 'Butter leaf', date: d });
+check('a line that two rows place on two products is held, whichever row stands first; two rows that agree place it',
+  put(leaf(day(6, 20)), ...open) === null && put(leaf(day(6, 20)), ...[...open].reverse()) === null && put(leaf(day(6, 1)), ...open).product === HEAD &&
+  put({ item: 'Box' }, { name: 'Box', product: K1 }, { name: 'Box', product: K2 }) === null && put({ item: 'Box' }, { name: 'Box', product: K1 }, { name: 'box', product: K1 }).product === K1);
+check('a row whose day does not read as one, or a line with no day, is not guessed at',
+  S.place({ item: 'A', date: day(6, 1) }, [{ id: 'x', name: 'A', product: K1, to: 'June' }], products) === null &&
+  S.place({ item: 'A' }, [{ id: 'x', name: 'A', product: K1, to: day(12, 31) }], products) === null &&
+  S.place({ item: 'A', date: day(6, 1) }, [{ id: 'x', name: 'A', product: K1, from: day(1, 1) }], products).product === K1);
+const again2 = S.read(read2.records, general, words, { products });
+check('lines placed by their descriptions, read twice, are one set', JSON.stringify(again2.records) === JSON.stringify(read2.records) && again2.added === 0 && again2.changed === 0);
+
 // 6. held to the plan's shape, as the planner keeps it and as a file holds it
 const withSales = (plan, sales, table = items) => ({ ...plan, lrfNext: { ...(plan.lrfNext || {}), sales, saleItems: table } });
 const asFile = sales => ({ ...farm, lrfNextKeep: { v: 1, savedAt: 'x', device: 'phone', keep: { sales, saleItems: items } } });
 check('the records, a sale\'s mark and the table fit the plan\'s shape', [withSales(farm, voided.records), asFile(voided.records)].every(p => { const r = SH.check(p); return !r.unknown.length && !r.wrong.length; }),
   SH.check(withSales(farm, voided.records)));
+const described = withSales(farm, read2.records.filter(r => r.cropId !== 'made-up-micro'), words);
+check('a description, and the days a row stands for, fit the plan\'s shape; one that is not text holds the plan',
+  !SH.check(described).unknown.length && !SH.check(described).wrong.length && PS.check(described).length === PS.check(farm).length &&
+  PS.check(withSales(farm, [{ ...at('201', '2'), description: {} }])).length > PS.check(farm).length &&
+  ['description', 'from', 'to'].every(k => PS.check(withSales(farm, [], [{ ...words[2], [k]: {} }])).length > PS.check(farm).length),
+  { sh: SH.check(described), ps: PS.check(described).slice(PS.check(farm).length) });
 
 // 7. two devices
 const base = withSales(farm, one.records);

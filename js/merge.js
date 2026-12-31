@@ -2785,13 +2785,14 @@
    *                                                        it (`kept`): that sowing's seed stays used. It may be the very sowing the other
    *                                                        side recorded, which then drew seed twice: that is for the grower to say
    */
-  const UNSAID = ['houses', 'gapsHidden', 'crew', 'kitchenAnswers', 'pickedTwice'];
+  const UNSAID = ['houses', 'gapsHidden', 'crew', 'kitchenAnswers', 'pickedTwice', 'saleBuyers', 'saleApart'];
   /**
    * #1046: a planner from before the houses' equipment was saved leaves the whole key out of what it sends. Nothing takes the key away
    * (it is only ever emptied: js/climateview.js), so a side without it says nothing of it: it holds what the start held. The same holds
    * for the weeks with none hidden on purpose (#1374): the page that shows one again leaves the record, emptied. And for what the crew
    * sent (#482): without the number of the last record taken in, those the plan holds would be asked for again. And for the answers given to
-   * kitchens (#1308), emptied when the last one is taken back, and the pickings kept until the grower says what they were.
+   * kitchens (#1308), emptied when the last one is taken back, and the pickings kept until the grower says what they were, and for who bought and
+   * the crops not compared with last year (#347), emptied the same.
    */
   function unsaid(start, side) {
     const at = [p => p.lrfNext, p => p.lrfNextKeep?.keep], put = [(p, v) => ({ ...p, lrfNext: v }), (p, v) => ({ ...p, lrfNextKeep: { ...p.lrfNextKeep, keep: v } })];
@@ -2981,9 +2982,11 @@
     ...['crates', 'trayStart', 'trays', 'groups', 'facts', 'waiting', 'supplies', 'runs', 'gapsHidden', 'houses.*.gear', 'houses.*.free'].map(key => 'lrfNext.' + key),
     ...['zones', 'tanks', 'recipes', 'products', 'constantFeed', 'targets', 'cropTargets', 'tapes', 'regulators', 'injectors', 'setups', 'standard', 'dosatrons', 'feedInjectors', 'fedBy'].map(key => 'lrfNext.waterFeed.' + key)]);
   const STAYS = new Set([
-    ...['harvestEntries', 'pickedTwice', 'sales', 'saleItems', 'buyerDemand', 'kitchenAnswers', 'crew', 'houses.*.log'].map(key => 'lrfNext.' + key),
+    ...['harvestEntries', 'pickedTwice', 'sales', 'saleItems', 'saleBuyers', 'saleApart', 'buyerDemand', 'kitchenAnswers', 'crew', 'houses.*.log'].map(key => 'lrfNext.' + key),
     ...['reports', 'receipts', 'requests', 'voids', 'accepted', 'review', 'cancelled', 'soil', 'soilDays', 'probePlacements', 'labs', 'labReports', 'labTests', 'labSamples', 'waters', 'fertilityChecks', 'walks', 'weeks', 'tasks',
       'pests', 'forecasts', 'asks'].map(key => 'lrfNext.waterFeed.' + key)]);
+  /** Records that are one text under a key: who bought, and the crops left out of a year. They come back with the sales they belong to. */
+  const TEXTS = new Set(['lrfNext.saleBuyers', 'lrfNext.saleApart']);
   const PLACES = [...GOES_BACK, ...STAYS], holdsPlaces = pat => PLACES.some(p => p.startsWith(pat + '.'));
   /** Marks on another record, by its id or its job: that it is struck, or which of two reports of one job counts. */
   const MARKS = ['voids', 'accepted', 'review', 'cancelled'];
@@ -3018,7 +3021,7 @@
     const holds = holdsRecords(pat), at = x => [x.updatedAt, wholeAt(pat) ? '' : x.at].filter(v => typeof v === 'string').sort().pop() || '';
     if (!holds && (at(then) > at(now) || (pat === 'lrfNext.sales[]' && laterRead(then, now) > 0))) return undefined;
     if (!holds && ![joinKept, joinDayParts].includes(ruleAt(pat))) return then;   // one record, or one part of it that is read as one
-    const own = (key, value) => holds && now[key] === undefined && value !== null && typeof value === 'object' && (holdsRecords(`${pat}.${esc(key)}`) || !namedPart(`${pat}.${esc(key)}`));
+    const own = (key, value) => holds && now[key] === undefined && value !== null && (typeof value === 'object' || TEXTS.has(pat)) && (holdsRecords(`${pat}.${esc(key)}`) || !namedPart(`${pat}.${esc(key)}`));
     return Object.fromEntries(Object.entries(then).filter(([key, value]) => !own(key, value)).map(([key, value]) => [key, shared(value, now[key], `${pat}.${esc(key)}`)]).filter(([, value]) => value !== undefined));
   }
   /** Every key and text in a record, for whether it names another. */

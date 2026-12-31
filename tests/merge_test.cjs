@@ -2120,6 +2120,11 @@ tryCase('weeks with none hidden on purpose: a plan sent by an older planner, whi
   const a = M.merge(start, start, older), b = M.merge(start, older, start), c = M.merge(start, hide({}), setP(start, X2, { note: 't' }));
   return [ok(a) && ok(b) && ok(c) && [a, b].every(r => r.plan.lrfNext?.gapsHidden?.['beet|lb|2027-08-02'] === '2027-08-29' && planting(r.plan, X2).note === 'from the older one') && !Object.keys(c.plan.lrfNext.gapsHidden || {}).length, [a, b, c].map(r => r.plan?.lrfNext?.gapsHidden ?? null)];
 });
+tryCase('who bought, and the crops not compared with last year: an older planner takes none away, one set on each device both stay, and one taken in again goes', () => {
+  const held = own => ({ ...FARM, lrfNext: { ...FARM.lrfNext, ...own } }), start = held({ saleBuyers: { 7: 'Customer A' }, saleApart: { '2026|kale': '2027-01-02' } }), older = setP(FARM, X2, { note: 'from the older one' }), of = r => [r.plan?.lrfNext?.saleBuyers, r.plan?.lrfNext?.saleApart];
+  const a = M.merge(start, start, older), b = M.merge(start, older, start), c = M.merge(start, held({ saleBuyers: { 7: 'Customer A', 8: 'Customer B' }, saleApart: {} }), held({ saleBuyers: { 7: 'Customer A' }, saleApart: { '2026|kale': '2027-01-02', '2026|okra': '2027-01-03' } }));
+  return [[a, b, c].every(ok) && [a, b].every(r => same(of(r), of({ plan: start }))) && same(of(c), [{ 7: 'Customer A', 8: 'Customer B' }, { '2026|okra': '2027-01-03' }]), [a, b, c].map(of)];
+});
 tryCase('houses: a change undone on one device (the record emptied) goes on the other', () => {
   const r = M.merge(EQUIPPED, equipped(FARM, {}), setP(EQUIPPED, X2, { note: 't' }));
   return [ok(r) && !Object.keys(r.plan.lrfNext.houses || {}).length && !r.report.items.length, r.report];
@@ -2140,6 +2145,7 @@ tryCase('houses: a change undone on one device (the record emptied) goes on the 
   // one record of every kind that stays, by its place: { a list } or { a map }, with `at` where the kind has one
   const seen = (id, at) => ({ id, at, value: 3 });
   const KINDS = { harvestEntries: id => [{ id, plantingId: X1, date: '2027-06-08', thing: 'head', unit: 'lb', marketable: id === 'old' ? 4 : 6, culls: 0, use: 'commercial' }], sales: id => [{ id, invoiceId: id, syncToken: '1', quantity: 2 }], saleItems: id => [{ id, sku: id }],
+    saleBuyers: id => ({ [id]: 'Customer ' + id }), saleApart: id => ({ ['2026|' + id]: '2027-01-02' }),
     buyerDemand: id => [{ id, buyer: id, week: WEEK, amount: 5 }], kitchenAnswers: id => ({ [id]: { answer: 'yes', weeks: { [WEEK]: 4 }, told: '2027-06-08' } }), 'houses.*.log': id => ({ [id]: seen(id, '2027-06-08T10:00:00Z') }),
     labReports: id => [{ id, date: id === 'old' ? '2027-06-01' : '2027-06-08', sample: id }], labTests: id => [{ id, date: '2027-06-08', sample: id }], fertilityChecks: id => [{ id, date: '2027-06-08', bedId: id }],
     pickedTwice: id => ({ ['like-' + id]: { kept: id, pick: { id: 'like-' + id, plantingId: X1, date: '2027-06-08', thing: 'head', unit: 'lb', marketable: 6, culls: 0 }, answer: 'one', at: '2027-06-08T10:00:00Z' } }),

@@ -204,10 +204,14 @@
       const split = IO.split(parsed.plan), attic = split.attic, info = IO.summary(split.core), replacing = !isSample();
       // The plan comes from the backup. What was established here about the farm is put back on it.
       // (Not for a snapshot or the cloud's plan: those are this app's own plan at another moment, and are opened exactly as they were.)
-      const carried = extra.exact ? { plan: split.core, keep: {}, notes: [], gone: [], replacedWater: null } : IO.carry(state.plan, split.core, ownKeep);
+      // What sold here, and to whom, goes only into a plan of this farm.
+      const ours = sameFarm(state.plan, split.core) || sharesPlanting(state.plan, split.core), { sales, saleItems, saleBuyers, saleApart, ...unsold } = state.plan.lrfNext || {};
+      const from = ours ? state.plan : { ...state.plan, lrfNext: unsold };
+      const carried = extra.exact ? { plan: split.core, keep: {}, notes: [], gone: [], replacedWater: null } : IO.carry(from, split.core, ownKeep);
       // A planner from before the houses' equipment, the weeks left empty on purpose, the answers to kitchens or the harvests to ask about were saved leaves them out of what it sends to the cloud: that says nothing of them.
+      // Nor of who bought and the crops not compared with last year.
       if (extra.entry === 'cloud' && !isSample()) {
-        for (const key of ['houses', 'gapsHidden', 'kitchenAnswers']) if (!ownKeep[key] && (state.plan.lrfNext || {})[key]) carried.keep[key] = state.plan.lrfNext[key];
+        for (const key of ['houses', 'gapsHidden', 'kitchenAnswers', ...(ours ? ['saleBuyers', 'saleApart'] : [])]) if (!ownKeep[key] && (state.plan.lrfNext || {})[key]) carried.keep[key] = state.plan.lrfNext[key];
         // Of the harvests to ask about, only those the cloud's plan still holds: it may be another plan, as after a backup was opened on the other device, and a harvest it doesn't have is not put into it.
         const list = new Set((ownKeep.harvestEntries || []).map(x => x.id)), beside = ownKeep.pickedTwice ? [] : Object.entries((state.plan.lrfNext || {}).pickedTwice || {}).filter(([id, x]) => list.has(x.kept) || list.has(id));
         if (beside.length) carried.keep.pickedTwice = Object.fromEntries(beside);
@@ -235,7 +239,7 @@
         }
         const ok = await UI.confirm({
           title: 'Replace the plan in this app?',
-          body: `The copy holds ${info.plantings} plantings in ${info.beds} growing spaces across ${info.gardens} gardens for ${info.year || 'an unknown year'}. Plantings, tray demand and seed stock are replaced by the copy’s, including what was changed here. ${kept.length ? `Kept from this copy: ${kept.join('; ')}. ` : ''}${waterWarning}${leftBehind ? `The ${leftBehind} planting${leftBehind === 1 ? '' : 's'} still to place here ${leftBehind === 1 ? 'is' : 'are'} not in that file and will be gone. ` : ''}${carried.gone.length ? `${carried.gone.length} variet${carried.gone.length === 1 ? 'y' : 'ies'} here ${carried.gone.length === 1 ? 'is' : 'are'} not in the backup and will be gone (${carried.gone.slice(0, 3).join(', ')}${carried.gone.length > 3 ? '…' : ''}). ` : ''}The file itself is not changed.`,
+          body: `The copy holds ${info.plantings} plantings in ${info.beds} growing spaces across ${info.gardens} gardens for ${info.year || 'an unknown year'}. Plantings, tray demand and seed stock are replaced by the copy’s, including what was changed here. ${kept.length ? `Kept from this copy: ${kept.join('; ')}. ` : ''}${waterWarning}${leftBehind ? `The ${leftBehind} planting${leftBehind === 1 ? '' : 's'} still to place here ${leftBehind === 1 ? 'is' : 'are'} not in that file and will be gone. ` : ''}${!ours && (sales || []).length ? 'It isn’t read as this farm’s plan, so what sold here is not carried into it. ' : ''}${carried.gone.length ? `${carried.gone.length} variet${carried.gone.length === 1 ? 'y' : 'ies'} here ${carried.gone.length === 1 ? 'is' : 'are'} not in the backup and will be gone (${carried.gone.slice(0, 3).join(', ')}${carried.gone.length > 3 ? '…' : ''}). ` : ''}The file itself is not changed.`,
           confirmLabel: 'Replace plan', danger: true
         });
         if (!ok) return false;
@@ -260,7 +264,7 @@
       const keptIds = new Set(planOnly ? core.varieties.map(v => v.id) : []);
       const resolvedKeep = { ...carried.keep, ...ownKeep };
       if (!extra.exact && replacing) {
-        for (const key of ['sales', 'saleItems', 'waterFeed']) {
+        for (const key of ['sales', 'saleItems', 'saleBuyers', 'saleApart', 'waterFeed']) {
           if (key in carried.keep) {
             resolvedKeep[key] = carried.keep[key];
           } else {
@@ -1064,7 +1068,7 @@
       return record && record.name;
     }
     const WORDS = { seedInventory: 'seed on hand', assumptions: 'the assumptions', beds: 'the layout', gardens: 'the layout', map: 'the layout', containers: 'the layout', varieties: 'the crop library', crops: 'the crop library', cropUnits: 'the crop library',
-      nursery: 'the nursery', liveTrayPlans: 'tray demand', settings: 'the farm’s settings', customers: 'customers', planningPreferences: 'planning settings', 'own.waiting': 'what waits to be placed', 'own.runs': 'successions', 'own.supplies': 'supplies', 'own.waterFeed': 'water and feed', 'own.harvestEntries': 'harvest records', 'own.pickedTwice': 'harvest records', 'own.houses': 'greenhouse equipment', 'own.sales': 'sales', 'own.saleItems': 'the items sold', 'own.buyerDemand': 'buyer demand', 'own.crew': 'what the crew sent', 'own.kitchenAnswers': 'answers to kitchens' };
+      nursery: 'the nursery', liveTrayPlans: 'tray demand', settings: 'the farm’s settings', customers: 'customers', planningPreferences: 'planning settings', 'own.waiting': 'what waits to be placed', 'own.runs': 'successions', 'own.supplies': 'supplies', 'own.waterFeed': 'water and feed', 'own.harvestEntries': 'harvest records', 'own.pickedTwice': 'harvest records', 'own.houses': 'greenhouse equipment', 'own.sales': 'sales', 'own.saleItems': 'the items sold', 'own.saleBuyers': 'the names of buyers', 'own.saleApart': 'the crops not compared with last year', 'own.buyerDemand': 'buyer demand', 'own.crew': 'what the crew sent', 'own.kitchenAnswers': 'answers to kitchens' };
     /** What was taken in, as a line: "1 sowing recorded, 2 plantings changed". */
     function takenLine(t) {
       const parts = [], n = (count, one, many) => `${UI.num(count)} ${count === 1 ? one : many}`;

@@ -13,9 +13,9 @@
  *   Sales.idOf(invoiceId, lineId)                  -> a sale's identity
  *
  * An invoice is read in the shape QuickBooks gives it: { Id, DocNumber, TxnDate, CustomerRef: { value }, Line: [{ Id, LineNum,
- * DetailType, SalesItemLineDetail: { ItemRef: { value, name }, Qty, UnitPrice, Sku? } }], SyncToken, MetaData: { LastUpdatedTime } },
+ * DetailType, Description?, SalesItemLineDetail: { ItemRef: { value, name }, Qty, UnitPrice, Sku? } }], SyncToken, MetaData: { LastUpdatedTime } },
  * with `status: 'Deleted'` or `'Voided'` (or `voided: true`) when it no longer stands. Only the customer's id is kept: no
- * name, address or total. Each record keeps which read of its invoice it came from: the invoice's SyncToken (an edit count
+ * name, address or total. A line's description is free text, so it is kept on a held line only, where the grower needs it. Each record keeps which read of its invoice it came from: the invoice's SyncToken (an edit count
  * the books raise at each change) and its LastUpdatedTime. Two devices that read one invoice at different times are joined
  * by it: the later read stands (js/merge.js joinSale).
  *
@@ -29,8 +29,14 @@
  *      `{ id, source, invoiceId, lineId, gone, syncToken, lastUpdated }`, so that an older copy on another device cannot
  *      bring the sale back. A mark is no sale: it has no crop, amount or price, and live() and heldOf() leave it out.
  *   4. A line is placed by its item's SKU where the SKU is a key of the planner (crop|unit, or crop|unit|thing), then by a
- *      row of the table kept in the planner (`lrfNext.saleItems`: an SKU or an item's spelling, and the key it means).
- *      A line nothing places is held, not guessed: kept with its item's name and no key, and listed once.
+ *      row of the table kept in the planner, `lrfNext.saleItems`: { id, sku or name or description, product, from?, to? }.
+ *      A row's SKU is read first, then its description, then its item's name alone. A farm that bills everything under a few
+ *      general items writes the crop in the line's description, so a row can go by that. Marigold is a flower under one item
+ *      and a tray of microgreens under another, so a row with a description needs its item's name and its SKU, where it has
+ *      them, to be the line's too, and stands before a row with the description alone.
+ *      A crop sold by the head in spring and by the pound in summer has a row for each, told apart by the invoice's day:
+ *      `from` is the first day a row stands for and `to` the last. A line nothing places, or that two rows place on two
+ *      products, is held, not guessed: kept with its item's name, its description and no key, and listed once.
  *   5. A record moves nothing in the plan. No date, yield, price, forecast or task reads `lrfNext.sales`; a change to a
  *      figure is an offer the grower accepts, made elsewhere (tests/sales_test.cjs holds this on the made-up farm).
  */
@@ -86,17 +92,36 @@
     return out;
   }
 
-  /** Where a line belongs: by its SKU as the planner's own key, then by the table's SKU, then by the table's spelling. */
+  /** Whether a row of the table stands for a line of this day. A row with a day that does not read as one stands for none. */
+  function stands(row, date) {
+    const from = text(row.from), to = text(row.to);
+    if (!from && !to) return true;
+    if (!validDay(date) || (from && !validDay(from)) || (to && !validDay(to))) return false;
+    return (!from || date >= from) && (!to || date <= to);
+  }
+
+  /**
+   * Where a line belongs: by its SKU as the planner's own key, then by the table's SKU, its description, its item's name.
+   * line: { item, sku, description, date }.
+   */
   function place(line, items, products) {
     const known = products instanceof Set ? products : new Set(products || []);
-    const sku = text(line.sku), name = spelling(line.item);
+    const sku = text(line.sku), name = spelling(line.item), words = spelling(line.description);
     if (sku && known.has(sku)) return keyParts(sku);
-    const rows = Array.isArray(items) ? items : [];
-    const bySku = sku ? rows.find(r => r && text(r.sku) && text(r.sku) === sku) : null;
-    if (bySku) return keyParts(bySku.product);
-    const byName = name ? rows.find(r => r && spelling(r.name) && spelling(r.name) === name) : null;
-    if (byName) return keyParts(byName.product);
-    return null;
+    const rows = (Array.isArray(items) ? items : []).filter(r => r && stands(r, text(line.date)));
+    // a row with a description is never read by its SKU or its item's name alone: it would take every line billed under them
+    const general = rows.filter(r => !spelling(r.description));
+    const said = rows.filter(r => words && spelling(r.description) === words && (!text(r.sku) || text(r.sku) === sku) && (!spelling(r.name) || spelling(r.name) === name));
+    const bare = r => !text(r.sku) && !spelling(r.name);
+    const steps = [
+      general.filter(r => sku && text(r.sku) === sku),
+      said.filter(r => !bare(r)),
+      said.filter(bare),
+      general.filter(r => name && spelling(r.name) === name)
+    ];
+    // the order of the list is no answer: two devices' rows are joined in either order, and a row left open runs into the next
+    const found = steps.find(step => step.length) || [];
+    return new Set(found.map(r => text(r.product))).size === 1 ? keyParts(found[0].product) : null;
   }
 
   /** The sale lines of one invoice, a group's lines taken out with scoped sub-line ids; any other line (a subtotal, a discount) is not a sale. */
@@ -129,10 +154,10 @@
   /** One record for one line of one invoice. */
   function recordOf(inv, l, items, products) {
     const d = l.SalesItemLineDetail || {}, ref = d.ItemRef || {};
-    const line = { item: text(ref.name), sku: text(d.Sku || l.Sku) };
+    const rawDate = text(inv.TxnDate);
+    const line = { item: text(ref.name), sku: text(d.Sku || l.Sku), description: text(l.Description), date: rawDate };
     const amount = num(d.Qty);
     const price = num(d.UnitPrice);
-    const rawDate = text(inv.TxnDate);
     const hasDate = validDay(rawDate);
     const rec = { id: idOf(text(inv.Id), text(l.Id)), source: SOURCE, invoiceId: text(inv.Id), lineId: text(l.Id) };
     if (hasDate) rec.date = rawDate;
@@ -146,18 +171,10 @@
     if (Number.isFinite(price) && price >= 0) rec.price = price === 0 ? 0 : price;
     const badPrice = Number.isFinite(price) && price < 0;
     const where = place(line, items, products);
-    if (!where) {
-      rec.held = 'unplaced';
-      return rec;
-    }
-    if (!(amount > 0) || !hasDate) {
-      rec.held = 'no amount or day';
-      return rec;
-    }
-    if (badPrice) {
-      rec.held = 'negative price';
-      return rec;
-    }
+    const hold = why => Object.assign(rec, { held: why }, line.description ? { description: line.description } : {});
+    if (!where) return hold('unplaced');
+    if (!(amount > 0) || !hasDate) return hold('no amount or day');
+    if (badPrice) return hold('negative price');
     return Object.assign(rec, where);
   }
 
