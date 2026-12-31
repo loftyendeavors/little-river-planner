@@ -538,13 +538,13 @@ with sync_playwright() as pw:
     page2.screenshot(path=str(shots / "season-390-down.png"))
     context2.close()
 
-    # asking again: every five minutes while watched, never while not
+    # asking again: every five minutes while watched, never while not. Counted from here: the phone page just closed may have asked once for Today's card and once for Houses
     now = count("/houses/now")
     page.clock.run_for(4 * 60000)
     early = count("/houses/now")
     page.clock.run_for(70000)
     wait(page, "All read at")
-    check("the houses are asked for again after five minutes, not before", now == 1 and early == 1 and count("/houses/now") == 2, [now, early, count("/houses/now")])
+    check("the houses are asked for again after five minutes, not before", early == now and count("/houses/now") == now + 1, [now, early, count("/houses/now")])
     page.evaluate("() => LRFApp.setView('map')")
     was = len(service["calls"])
     page.clock.run_for(20 * 60000)
