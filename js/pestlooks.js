@@ -60,7 +60,7 @@
     { id: 'cucumber-downy', code: 'downyMildew', title: 'Cucumber leaves, early', pic: 'c-dm', say: 'Yellow, boxed in by the veins. Gray-purple fuzz underneath, early in the day.', on: CUCUMBER, windows: [{ in: EVERYWHERE, from: '07-15', to: '10-31' }] },
     { id: 'cucumber-powdery', code: 'powderyMildew', title: 'Older cucumber leaves', pic: 'c-pm', say: 'White powder on both sides that rubs off. Boxed in by veins would be downy.', on: CUCUMBER, windows: [{ in: EVERYWHERE, from: '07-01', to: '10-31' }] },
     { id: 'basil-downy', code: 'downyMildew', title: 'Under basil leaves', pic: 'n-downy', say: 'Yellow between the veins on top, gray dust underneath.', on: BASIL, windows: [{ in: EVERYWHERE, from: '07-15', to: '10-31' }] },
-    { id: 'pepper-spots', code: 'bactSpot', title: 'Pepper leaves', pic: 'p-bact', say: 'Small greasy spots. Spotted leaves yellow and fall.', on: PEPPER, windows: [{ in: EVERYWHERE }] },
+    { id: 'pepper-spots', code: 'bactSpot', title: 'Pepper leaves', pic: '', say: 'Small greasy spots. Spotted leaves yellow and fall.', on: PEPPER, windows: [{ in: EVERYWHERE }] },
     { id: 'septoria', code: 'septoria', title: 'Oldest leaves', pic: 't-sept', say: 'Gray centers with black dots. Lowest leaves first.', on: TOMATO, windows: [{ in: EVERYWHERE, from: '07-15', to: '10-01' }] }
   ].map(x => ({ every: WEEK, after: SETTLED, ...x, events: (x.flights || []).map(id => ({ id, on: x.on || event(x.insect, id).on })) }));
   /* An insect with no published sum has a usual day in words of its own. */

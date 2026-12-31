@@ -29,6 +29,8 @@
 | European corn borer | Light brown frass by the cap: as UMass says. The hole is drawn in the open; UMass and UConn have it under the edge of the cap, so the words say that |
 | Onion maggot | A rotted base with maggots. UMass says the larvae feed in the bulb and not what they look like, so this one is only partly checked |
 
-A seventh, of the cucumber beetle, was taken out: its collar was black, and a real one's is bright yellow (University of Florida). That sign has words and no picture. No real photo was found that is clearly free to use: Bugwood, where most are, asks for the photographer's permission for commercial use. The walk's own pictures were not checked here.
+A seventh, of the cucumber beetle, was taken out: its collar was black, and a real one's is bright yellow (University of Florida). That sign has words and no picture. No real photo was found that is clearly free to use: Bugwood, where most are, asks for the photographer's permission for commercial use.
+
+Ten more were made earlier for the farm walk and are shown here too. They were held against published words the same way. Nine fit: thrips, aphids, bacterial spots on tomato, cucumber powdery and downy mildew, leaf mold, Septoria and tomato powdery mildew against UMass, and gray mold on a stem against UConn. Bacterial spot on a pepper leaf does not: each of its spots stands in a yellow ring, and the University of Minnesota says a pepper's spots have none. It is not shown here, so that sign has words and no picture. The walk's other pictures, and its label, are a change of their own.
 
 It changes `docs/product/houses.md`.
