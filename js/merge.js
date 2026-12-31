@@ -876,11 +876,12 @@
         const said = [x, beside(m)[id], beside(t)[id]].filter(isObj), last = said.filter(y => y.kept === x.kept).at(-1);
         if (inList.has(x.kept) && inList.has(id) && !beside(own)[id] && !said.some(y => y.answer === 'both') && same(inList.get(id), x.pick)) own = { ...own, pickedTwice: { ...own.pickedTwice, [id]: said.find(y => y.answer) || last } };
       }
-      // an answer given on one device, while on the other the record it stands behind changed: behind the one that is still there
+      // one put behind a record on one device, or answered there, while the other took that record back: behind the one that took its place
       if (isObj(own) && isObj(own.pickedTwice)) {
         const there = new Set([...listOf(own, 'harvestEntries').map(x => x.id), ...Object.keys(own.pickedTwice)]);
         for (const [id, x] of Object.entries(own.pickedTwice)) {
-          const now = there.has(x.kept) ? null : [m, t].map(side => (((side || {}).pickedTwice || {})[id] || {}).kept).find(kept => there.has(kept));
+          if (there.has(x.kept)) continue;
+          const now = [beside(m)[id], beside(t)[id]].map(y => (y || {}).kept).find(kept => there.has(kept)) || [s, m, t].flatMap(side => Object.entries(beside(side))).filter(([other, y]) => y.kept === x.kept && inList.has(other)).map(([other]) => other).sort()[0];
           if (now) own = { ...own, pickedTwice: { ...own.pickedTwice, [id]: recording().behind(x, now) } };
         }
       }

@@ -1300,6 +1300,11 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const rs = [[joined, fixed(joined), took(joined, 'b')], [joined, took(joined, 'b'), fixed(joined)], [said, fixed(said), helper], [said, helper, fixed(said)]].map(x => M.merge(...x));
     return [rs.every(r => ok(r) && sum(r.plan) === 12) && same(rs.map(r => asked(r.plan).length), [1, 1, 0, 0]), rs.map(r => [r.why, r.plan && ownOf(r.plan)])];
   });
+  tryCase('one device takes back the one that counts while a third record comes in behind it: one counts, one is asked', () => {
+    const joined = M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan, more = M.merge(S0, with_(S0, [pick('c')]), joined).plan, less = took(joined, 'b');
+    const rs = [M.merge(joined, less, more), M.merge(joined, more, less)];
+    return [rs.every(r => ok(r) && sum(r.plan) === 10 && asked(r.plan).length === 1), rs.map(r => [r.why, r.plan && ownOf(r.plan)])];
+  });
   tryCase('each device takes back another of the two: one harvest is left, the same on both', () => {
     const joined = M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan, one = took(joined, 'b'), other = { ...joined, lrfNext: { ...joined.lrfNext, pickedTwice: {} } }, rs = [M.merge(joined, one, other), M.merge(joined, other, one)];
     return [rs.every(r => ok(r) && sum(r.plan) === 10), rs.map(r => [r.why, r.plan && ownOf(r.plan)])];
