@@ -14,7 +14,7 @@ const FORM = {
   browser: /^(other|(chrome|chrome-ios|edge|firefox|firefox-ios|safari|iphone|ipad) \d{1,4})$/,
   kind: /^(Error|NotLoaded|AggregateError|DataError|EvalError|InvalidStateError|NotFoundError|QuotaExceededError|RangeError|ReferenceError|SecurityError|SyntaxError|TypeError|URIError)$/,
 };
-const PAGES = new Set('start map timeline succession sowings sow pick orders seeds trays crops assume fields harvest kitchens water equipment climate pests plan farm towers crates short'.split(' '));
+const PAGES = new Set('start map timeline succession sowings sow pick orders seeds trays crops assume fields harvest kitchens water equipment climate pests plan farm towers crates short autopilot'.split(' '));
 const PLACE = /^js\/pack-[0-9a-f]{6}\.js:\d{1,7}:\d{1,8}$/;   // the site is put up packed (tools/pack.cjs)
 
 /** The report as it is kept, or null when any part of it is not of its form. */
