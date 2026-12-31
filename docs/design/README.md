@@ -54,6 +54,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Seed count, by hand and by voice | `library/rating-board-3/count/` | **Kept** | #1261, #1262 |
 | The farm walk | branch `design/walk-round-12`, `round-13`, `round-14` | **Approved**; round 13 "the walk is nice"; stem size being simplified (10:31 pm) | The stem wheel; #1013 |
 | The chef's way through, orders, chef inbox, invoices | branch `design/chef-and-orders-round-1` | **Kept** (9:54 pm). Nothing changes before December 26 | #1308 |
+| A kitchen says where its invoices go, on its own page | `kitchen-invoice-card/round-1/` | Three rough forms (Dec 31, 2026) | The owner's pick; #1052 |
 | Print-outs: every sheet | branch `design/print-outs-round-1`, `round-3` | **Kept** (10:03 pm); the field sheet's table needs a clean-up and its own pages (10:36 pm) | Field sheet round 4, then #1310 |
 
 ## Houses, water, crop health, figures
