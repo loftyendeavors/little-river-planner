@@ -61,6 +61,16 @@ def run(page):
     check("Found It goes on to the beds, and keeps the sign with the day to look again", len(row) == 1 and row[0]["code"] == where and not row[0].get("none") and row[0]["again"] == "2027-07-05" and len(row[0]["places"][0]["bedIds"]) <= 1, row)
     js("LRFApp.undo(); LRFPestsPage.draw()")
 
+    # a sign that the farm walk found today is ticked, and still opens: its photo and how to look, with nothing left to answer
+    js("""() => { const P = LRFPestsPage; window.recordWas = P.record;
+        const look = LRFPestLooks.LOOKS.find(x => x.id === document.querySelector('[data-hook="pest-sign"]').dataset.look);
+        P.record = () => [...recordWas(), { id: 'w', walk: 'w', kind: 'look', day: LRFApp.today(), code: look.code, places: LRFApp.state.plan.gardens.map(g => ({ gardenId: g.id, bedIds: [] })) }]; P.draw(); }""")
+    ticked = page.locator('[data-hook="pest-sign"][data-done="found"]'); seen = ticked.count()
+    if seen: ticked.first.click(); page.wait_for_timeout(300)
+    check("a photo that the farm walk answered opens, with no keys to answer it again", seen > 0 and hook("pest-sign-open").count() == 1 and hook("pest-sign-found").count() == 0, seen)
+    if hook("pest-sign-open").count(): page.keyboard.press("Escape"); page.wait_for_selector('[data-hook="pest-sign-open"]', state="detached")
+    js("LRFPestsPage.record = window.recordWas; LRFPestsPage.draw()")
+
     # nothing there for one sign is no find: the Map marks no bed for it, another find keeps its mark, and no spray is for it
     js("(async () => { LRFSowView.openPage('map'); await LRFMapPage.whenReady(); LRFSowView.openPage('pests'); })()"); hook("pest-sign").first.wait_for()
     js("""() => { const A = LRFApp, L = LRFPestLog, at = [{ gardenId: 'g-house-a', bedIds: [] }], again = '2027-07-04';

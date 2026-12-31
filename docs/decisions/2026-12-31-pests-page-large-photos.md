@@ -18,6 +18,6 @@
 
 **Still to come:** the reminder to cover a bed before a maggot's flight, and Covered. It is saved in the plan, so it is a change of its own. No source found says how many days before the peak the cover goes on; UMass says as soon as the transplants are set.
 
-**The photos** of six signs were made with Figma AI from the descriptions of UMass and Cornell, as the walk's were. They are pictures of the sign, not photographs from the farm.
+**The photos** of seven signs were made with Figma AI from the descriptions of UMass and Cornell, as the walk's were. They are pictures of the sign, not photographs from the farm.
 
 It changes `docs/product/houses.md`.
