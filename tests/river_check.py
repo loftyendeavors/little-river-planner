@@ -1,5 +1,5 @@
 """Scout on the fixed farm, with a local stand-in for the AI service.
-usage: python3 -I river_check.py <app> [run] [guide] [moves]     no part named: all of them
+usage: python3 -I river_check.py <app> [run] [guide] [picks] [moves]     no part named: all of them
 """
 import datetime
 import functools
@@ -1778,6 +1778,135 @@ def guide(browser, width):
         check("no sentence she said holds a customer", len(spoken[2]) > len(listed) and not any(w in t for t in spoken[2] for w in ("Hartwood", "Bistro")))
 
 
+PICK_BOOK = """() => {
+  const A = LRFApp, { base } = A.linkService(), week = '2027-06-14', day = '2027-06-15';
+  const asks = [['lettuce_head', 'Lettuce', 'head', 32], ['broccoli', 'Broccoli', 'lb', 28], ['beet', 'Beets', 'bunch', 8]];
+  window.view = { orders: [{ id: 'o1', name: 'Hartwood Bistro', state: 'reserved', week, day, lines: asks.map(([row, name, unit, n]) => ({ row, name, unit, variant: '', approved: n * 1000, requested: n * 1000 })) }],
+    stock: asks.map(([row, , unit, n]) => ({ week, row, unit, picked: 0, byDay: { [day]: { demand: n * 1000, stock: 0 } } })) };
+  const real = A.sync();
+  A.sync = () => ({ ...real, chefOrigin: () => base, ordersEnabled: () => true, chefBase: () => 'plan-1', run: async () => {} });
+}"""   # one delivery tomorrow: 32 heads, 28 lb and 8 bunches
+
+
+def picks(browser, width):
+    """What is ordered and still to pick, asked for by its amount (js/scoutpick.js)."""
+    page = day_page(browser, width)
+    ev, hook = page.evaluate, lambda h: page.locator(f'[data-hook="{h}"]')
+    name = lambda text: f"{text}, {width} wide"
+    ask, lead, block = hook("guide-ask"), hook("guide-lead"), hook("today-asked")
+    page.route("**/orders", lambda r: r.fulfill(status=200, content_type="application/json", headers={"access-control-allow-origin": "*", "access-control-allow-headers": "*"}, body=json.dumps(ev("window.view"))))
+    ev(PICK_BOOK)
+    page.wait_for_function("LRFHarvestPage.freshOrders().then(() => LRFHarvestPage.deliveries().days.length > 0)")
+
+    def said_to_end():
+        n = ev("_lines.length")
+        ev("spoke()")
+        page.wait_for_function("n => _lines.length === n + 1", arg=n)
+
+    def reply(text):
+        said_to_end()
+        n = ev("_film.length")
+        ev("t => hears(t)", text)
+        page.wait_for_function("n => _film.length > n", arg=n)
+
+    log = lambda: ev("LRFApp.harvestEntries().map(h => ({ id: h.id, crop: h.cropId, n: h.marketable, date: h.date, bed: LRFApp.state.engine.planting(h.plantingId)?.bedId, unit: h.unit }))")
+    line = lambda crop: ev("c => { const x = LRFHarvestPage.toPick().lines.find(l => l.cropId === c); return { need: x.need, have: x.have, done: x.done }; }", crop)
+    spoken = lambda: ev("_film.at(-1).text")
+    # 8 of the 28 lb are in the log before she starts
+    ev("""() => LRFHarvestPage.write(LRFHarvestPage.toPick().lines.find(x => x.cropId === 'broccoli'), 8)""")
+    had = log()
+    order = ev("""() => LRFScoutGuide.day().list.map(q => { const v = q.look(), key = (v.rows || [])[0] || '', job = LRFSowView.tasks().find(t => t.key === key);
+      return { pick: key.startsWith('pick:'), garden: key.startsWith('pick:') ? q.garden : job && LRFSowView.areaOf(job)?.id, late: !!q.late, rows: v.rows }; })""")
+    first = [next(i for i, q in enumerate(order) if q["garden"] == g and not q["late"]) for g in {q["garden"] for q in order if q["pick"]}]
+    check(name("each crop that is ordered is asked for once, before the other work of its garden and after the late jobs"),
+          sum(q["pick"] for q in order) == 3 and all(order[i]["pick"] for i in first) and not any(q["late"] for q in order[order.index(next(q for q in order if q["pick"])):]), order)
+    hook("guide-start").click()
+    page.wait_for_function("_film.length === 1")
+    check(name("she says how many crops there are to pick"), "three crops to pick as well" in ev("_film[0].text"), ev("_film[0].text"))
+    for _ in range(60):
+        if "broccoli" in lead.inner_text().lower() or "broccoli" in (block.inner_text().lower() if block.count() else ""): break
+        reply("Not yet.")
+    page.wait_for_function("document.querySelector('[data-hook=\"today-asked\"]')?.textContent.includes('broccoli')")
+    at = log()
+    check(name("not yet to a picking records nothing"), at == had and any("stays on the Harvest page" in t for t in ev("_film.map(f => f.text)")), len(at))
+    shown = " ".join(block.inner_text().split())
+    check(name("the picking is large on Today: what is still to go, where, and what is picked"), "Pick broccoli" in shown and "20 lb" in shown and "8 lb picked" in shown and "20 to go" in shown and "bed" in shown, shown)
+    check(name("she asks how much, and says what is still needed and by when"), ask.inner_text() == "How many pounds?" and "twenty more pounds of broccoli by tomorrow" in spoken() and hook("guide-yes").inner_text() == "All 20 lb", [ask.inner_text(), spoken(), hook("guide-yes").inner_text()])
+    if sys.argv[-1].endswith("shots"):
+        page.screenshot(path=f"{sys.argv[-1]}/pick-{width}.png")
+    box, row = page.locator("#pguide .sg-card").bounding_box(), block.bounding_box()
+    check(name("her card doesn't cover the picking"), row["y"] + row["height"] <= box["y"] or box["y"] + box["height"] <= row["y"] or row["x"] + row["width"] <= box["x"], [box, row])
+    for words in ("Yes.", "Twenty of the thirty.", "Eight bunches."):
+        reply(words)
+        check(name(f"no amount in it, so nothing is saved: {words}"), log() == at and ask.inner_text() == "How many pounds?", [ask.inner_text()])
+        if words == "Twenty of the thirty.":   # she waits after three in a row
+            ev("""() => document.querySelector('[data-hook="guide-pause"]')?.click()""")
+            hook("guide-go").click()
+            page.wait_for_function("() => _film.at(-1).text.startsWith('Welcome back')")
+    reply("I picked twelve and a half pounds.")
+    check(name("the amount is said back and nothing is saved before a yes"), log() == at and ask.inner_text() == "12.5 lb, is that right?" and "12.5 pounds of broccoli" in spoken() and hook("guide-yes").inner_text() == "Yes, save 12.5 lb", [ask.inner_text(), spoken()])
+    if sys.argv[-1].endswith("shots"):
+        page.screenshot(path=f"{sys.argv[-1]}/back-{width}.png")
+    reply("No, eleven.")
+    check(name("another amount is said back in its turn"), log() == at and ask.inner_text() == "11 lb, is that right?", ask.inner_text())
+    reply("No.")
+    check(name("no to it asks how much again"), log() == at and ask.inner_text() == "How many pounds?", ask.inner_text())
+    reply("Twelve and a half.")
+    reply("Yes.")
+    new = log()[len(at):]
+    check(name("the yes records it once, today, and the harvest before it stays"), log()[:len(at)] == at and round(sum(h["n"] for h in new), 2) == 12.5 and {(h["crop"], h["date"]) for h in new} == {("broccoli", "2027-06-14")}, new)
+    check(name("she says how much is left, and the Harvest sheet has the same"), "7.5 to go" in spoken() and line("broccoli")["need"] == 7.5 and line("broccoli")["have"] == 20.5, [spoken(), line("broccoli")])
+    reply("Undo.")
+    check(name("undo takes back that picking alone and asks it again"), log() == at and ask.inner_text() == "How many pounds?" and line("broccoli")["need"] == 20, [len(log()), ask.inner_text()])
+    reply("Five pounds yesterday.")
+    reply("Yes.")
+    check(name("a day is said back with the amount, and one of the week before, which this delivery can't count, is sent to the Harvest page"), any("five pounds of broccoli, picked yesterday" in t for t in ev("_film.map(f => f.text)")) and log() == at and "Harvest page" in spoken() and ask.inner_text() == "How many pounds?", [spoken(), len(log())])
+    reply("Five pounds tomorrow.")
+    reply("Yes.")
+    check(name("a day that hasn't come is refused, and asked again"), log() == at and "hasn’t come" in lead.inner_text() and ask.inner_text() == "How many pounds?", [lead.inner_text(), ask.inner_text()])
+    hook("guide-photo").click()
+    there = ev("LRFApp.state.view") == "pick" and "broccoli" in page.locator("#pickWrap").inner_text().lower() and hook("guide-wait").is_visible()
+    save, bar = hook("pick-save").bounding_box(), hook("guide-wait").bounding_box()
+    check(name("while she waits there, her bar leaves the key that records it free"), save["y"] + save["height"] <= bar["y"] or bar["y"] + bar["height"] <= save["y"] or save["x"] + save["width"] <= bar["x"], [save, bar])
+    if sys.argv[-1].endswith("shots"):
+        page.screenshot(path=f"{sys.argv[-1]}/there-{width}.png")
+    hook("guide-go").click()
+    page.wait_for_function("() => document.querySelector('[data-hook=\"today-asked\"]')?.textContent.includes('broccoli')")
+    check(name("its picture opens the crop on the Harvest sheet while she waits, and Go on comes back to it"), there and ev("LRFApp.state.view") == "sow" and ask.inner_text() == "How many pounds?" and log() == at, there)
+    reply("Six pounds.")
+    ev("""() => LRFHarvestPage.write(LRFHarvestPage.toPick().lines.find(x => x.cropId === 'broccoli'), 4)""")   # someone else records in the meantime
+    page.wait_for_function("document.querySelector('[data-hook=\"guide-yes\"]').textContent === 'All 16 lb'")
+    check(name("what was picked meanwhile makes it a new question"), len(log()) == len(at) + 1 and ask.inner_text() == "How many pounds?", [ask.inner_text(), lead.inner_text()])
+    ev("LRFApp.undo()")
+    page.wait_for_function("document.querySelector('[data-hook=\"guide-yes\"]').textContent === 'All 20 lb'")
+    # by pressing
+    page.wait_for_selector('#pguide[data-ready="yes"]')
+    hook("guide-yes").click()
+    check(name("a press for all of it is said back too"), log() == at and ask.inner_text() == "20 lb, is that right?", ask.inner_text())
+    page.wait_for_selector('#pguide[data-ready="yes"]')
+    hook("guide-yes").click()
+    page.wait_for_function("LRFHarvestPage.toPick().lines.find(x => x.cropId === 'broccoli').done")
+    check(name("the second press records all of it"), round(sum(h["n"] for h in log()[len(at):]), 2) == 20 and line("broccoli")["done"], log()[len(at):])
+    texts = ev("_film.map(f => f.text)")
+    # what is not hers to ask about
+    ev("""() => { const m = document.querySelector('[data-hook="guide-pause"]'); m?.click(); }""")
+    asks = lambda: ev("LRFScoutPick.questions().length")
+    left = asks()
+    ev("LRFHarvestPage.setDay('2027-06-14')")
+    turned = asks()
+    page.clock.set_fixed_time(datetime.datetime(2027, 6, 15, 16, tzinfo=datetime.timezone.utc))
+    had = log()
+    got = ev("() => { const q = LRFScoutPick.questions()[0]; return q.save(q.look(), '2027-06-14', null, 3); }")
+    new = log()[len(had):]
+    check(name("said on Tuesday, a picking of Monday is recorded on Monday"), sum(h["n"] for h in new) == 3 and {h["date"] for h in new} == {"2027-06-14"} and "yesterday" in got["said"] and got["part"], [got, new])
+    page.clock.set_fixed_time(datetime.datetime(2027, 6, 14, 16, tzinfo=datetime.timezone.utc))
+    ev("""() => { const o = window.view.orders[0]; o.day = '2027-06-17'; window.view.stock.forEach(s => { s.byDay = { '2027-06-17': s.byDay['2027-06-15'] }; }); return LRFOrders.readBook(LRFApp, LRFForecast); }""")
+    far = [asks(), ev("LRFHarvestPage.toPick({ next: true }).day")]
+    check(name("the page turned to another day changes nothing, and a delivery three days off has no question"), left > 0 and turned == left and far == [0, "2027-06-17"], [left, turned, far])
+    check(name("she never says whose order it is, or a price"), not any(w in t for t in texts for w in ("Hartwood", "Bistro", "$", "dollar")))
+    page.close()
+
+
 def moves(browser, width):
     """A planting moved in words (#1159): shown first, moved only by the press, and put back to the letter."""
     page = day_page(browser, width, datetime.date(2027, 2, 15))
@@ -1968,7 +2097,7 @@ def corrects(browser, width):
 with sync_playwright() as pw:
     chromium = as_typed(pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"]))
     for size in [1440, 390]:
-        for part, what in [(run, "Scout"), (guide, "the day's jobs"), (moves, "moving a planting"), (corrects, "correcting a harvest")]:
+        for part, what in [(run, "Scout"), (guide, "the day's jobs"), (picks, "what is to pick"), (moves, "moving a planting"), (corrects, "correcting a harvest")]:
             if sys.argv[2:] and part.__name__ not in sys.argv[2:]: continue
             try:
                 part(chromium, size)

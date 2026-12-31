@@ -2727,10 +2727,12 @@
   function point(keys) {
     ui.asked = new Set(keys);
     const t = byKey(keys[0]), now = App.today();
-    if (!t) return render();
+    if (!t && !root.LRFScoutPick.up(keys)) return render();
     if (App.state.view !== 'sow') App.setView('sow');
-    if (ui.scope !== 'all') ui.scope = t.half;
-    ui.tab = t.half;
+    if (t) {
+      if (ui.scope !== 'all') ui.scope = t.half;
+      ui.tab = t.half;
+    }
     show(now, T.monday(now));
     for (const el of [$('tkRows'), $('swWrap').parentElement]) if (el) el.scrollTop = 0;
   }
