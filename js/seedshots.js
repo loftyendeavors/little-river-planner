@@ -58,10 +58,11 @@
     canvas.getContext('2d', { willReadFrequently: true }).drawImage(from, 0, 0, canvas.width, canvas.height);
     return canvas;
   }
-  async function fromFile(file) {
+  /** A photo as large as it was taken, up to `side`: a label's code needs more of it than seed does. */
+  async function fromFile(file, side = SIDE) {
     const bitmap = await createImageBitmap(file);
     try {
-      return drawn(bitmap, bitmap.width, bitmap.height, SIDE);
+      return drawn(bitmap, bitmap.width, bitmap.height, side);
     } finally {
       bitmap.close();
     }
@@ -87,9 +88,24 @@
       for (const job of held) job(null);
     };
   }
-  /** What is in a photo: js/seedeye.js's answer, its marks as shares of the photo's width and height. */
-  async function count(canvas) {
-    const image = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), { width, height } = image;
+  /** A copy of a photo with the codes on its labels painted over in the color round them: the small squares of a code look like seed. */
+  function bare(canvas, spots) {
+    const copy = drawn(canvas, canvas.width, canvas.height, Infinity), pen = copy.getContext('2d');
+    for (const at of spots) {
+      const mid = [0, 1].map(i => at.reduce((sum, q) => sum + q[i], 0) / at.length), ring = k => at.map(q => [0, 1].map(i => Math.round((mid[i] + (q[i] - mid[i]) * k) * (i ? copy.height : copy.width))));
+      const round = ring(1.24).filter(([x, y]) => x >= 0 && y >= 0 && x < copy.width && y < copy.height).map(([x, y]) => pen.getImageData(x, y, 1, 1).data);
+      const middle = i => round.map(c => c[i]).sort((a, b) => a - b)[Math.floor(round.length / 2)];
+      if (!round.length) continue;
+      pen.fillStyle = `rgb(${middle(0)} ${middle(1)} ${middle(2)})`;
+      pen.beginPath();
+      ring(1.18).forEach(([x, y]) => pen.lineTo(x, y));
+      pen.fill();
+    }
+    return copy;
+  }
+  /** What is in a photo: js/seedeye.js's answer, its marks as shares of the photo's width and height. spots: the corners of the codes in it, which are no seed. */
+  async function count(photo, spots = []) {
+    const canvas = spots.length ? bare(photo, spots) : photo, image = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), { width, height } = image;
     let found = null;
     try {
       if (!worker) hire();
@@ -190,7 +206,9 @@
   }
   const kept = lotId => keeping.then(() => base('readonly', lots => lots.get(lotId))).then(found => found || null, () => null);
 
-  const api = { steady, fromFile, count, canSee, look, keep, kept };
+  const less = canvas => (Math.max(canvas.width, canvas.height) > SIDE ? drawn(canvas, canvas.width, canvas.height, SIDE) : canvas);
+
+  const api = { steady, fromFile, less, count, canSee, look, keep, kept };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.LRFSeedShots = api;
 })(typeof window === 'undefined' ? globalThis : window);

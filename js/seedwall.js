@@ -1,23 +1,26 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* The seed wall: every crop's seed as a bin on a wall, and a bin counted by eye. The sealed packets of a bin are kept at what their
- * labels hold on one yes. Then its opened and old lots come one at a time: a lot is tipped out, the photo of it is counted
- * (js/seedshots.js), and a yes or a better number brings up the next.
+ * labels hold on one yes: known by the codes on them (js/packetread.js), and where a label has none, marked by the grower. Then its opened
+ * and old lots come one at a time: a lot is tipped out, the photo of it is counted (js/seedshots.js), and a yes or a better number brings
+ * up the next.
  *
  * What is counted is the count in hand (js/seedcount.js, countList in js/seedlib.js): the wall is another way through it, and saves nothing
  * of its own but the photos, on this device. A number read from a photo is saved as an estimate.
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, SL = root.LRFSeedLib, T = root.LRFThumbs, Parts = root.LRFParts, Shots = root.LRFSeedShots, Talk = root.LRFSeedTalk, Count = root.LRFSeedCount;
+  const App = root.LRFApp, UI = root.LRFUI, SL = root.LRFSeedLib, T = root.LRFThumbs, Parts = root.LRFParts, Shots = root.LRFSeedShots, Talk = root.LRFSeedTalk, Count = root.LRFSeedCount, Packet = root.LRFPacketRead;
   const { own, $, h, s, clear, num } = UI;
   const wide = root.matchMedia('(min-width: 1000px)');
   const pictureOf = name => root.LRF_BUNDLED?.pictures?.[`pictures/${name}.webp`] || `pictures/${name}.webp`;
   /** More than this in a packet is not tipped out to be counted: it is judged by how full the packet is, or weighed. */
   const TIPPED = 600;
+  /** The longest side a photo is read for labels at: a code on a packet is a few hundredths of a table wide. */
+  const CODES = 4096;
   const EYES = 'lrf-next:seed-eyes';
   const page = () => $('wallPage');
   const isOpen = () => !page().hidden;
-  const fresh = () => ({ page: 'wall', bin: '', lot: '', sealed: null, queue: [], shot: null, typing: false, steps: [], left: new Map(), pick: false, meant: false, aside: new Map(), heard: null });
+  const fresh = () => ({ page: 'wall', bin: '', lot: '', sealed: null, queue: [], shot: null, typing: false, steps: [], left: new Map(), pick: false, own: new Set(), aside: new Map(), heard: null, sheets: [], sheet: 0, fix: '', more: new Set(), flip: new Set(), sizes: new Map() });
   let ears = 'no';   // whether Scout's microphone can be used
   let ui = fresh(), list = null, bins = [], back = null, eye = null, asked = 0, busy = false;
 
@@ -166,6 +169,11 @@
     ui.shot = null;
     ui.typing = false;
     ui.pick = false;
+    putBack();
+    ui.fix = '';
+    ui.flip.clear();
+    ui.more.clear();
+    ui.sizes.clear();
     if (wide.matches && !ui.queue.length) {
       ui.page = 'wall';
       const first = toDo(bin)[0] || bin.lots[0];
@@ -174,21 +182,23 @@
       return;
     }
     if (asks(bin)) ui.page = 'gone';
-    else if (!toDo(bin).length) ui.page = 'done';
+    else if (done(bin) && !ui.queue.length) ui.page = 'done';
     else {
-      sort();
+      unpack();
       return;
     }
     draw();
   }
   /** The first look at a bin on the table: which of its packets are still sealed. One the list has as full is taken for sealed until the grower says it isn't. */
-  function sort() {
-    const open = toDo(binOf(ui.bin)).filter(r => full(r) > 0);
-    if (!open.length || bins.find(b => b.id === ui.bin).lots.some(counted)) {
+  function sort(labeled) {
+    const open = toDo(binOf(ui.bin)).filter(r => full(r) > 0), sealed = open.filter(r => r.lot.quantity >= full(r));
+    ui.shot = null;
+    // after their labels, only a packet the list has as full and no label was read for is still to be asked about
+    if (wide.matches || (labeled ? !sealed.length : !open.length || binOf(ui.bin).lots.some(counted))) {
       next();
       return;
     }
-    ui.sealed = new Set(open.filter(r => r.lot.quantity >= full(r)).map(r => r.key));
+    ui.sealed = new Set(sealed.map(r => r.key));
     ui.page = 'sort';
     draw();
   }
@@ -214,20 +224,20 @@
     ui.lot = key;
     ui.typing = false;
     ui.heard = null;
-    ui.shot = ui.aside.get(key) || null;
+    ui.shot = ui.aside.has(key) ? { ...ui.aside.get(key), known: true } : null;
     ui.aside.delete(key);
     ui.pick = false;
     ui.page = wide.matches ? 'wall' : seen ? 'lot' : 'level';
     asked++;
     if (eye && !onward) eye.again();
-    if (ui.shot) ui.meant = true;
-    else if (counted(r)) showKept(r);
-    else if (seen && ui.queue.length) fromQueue();
+    // a photo already taken for it waits for its yes
+    if (!ui.shot && counted(r)) showKept(r);
+    else if (!ui.shot && seen && ui.queue.length) fromQueue();
     draw();
   }
   /** What was found once the grower has begun to type waits: a page drawn again would put another number in the box. */
   const landed = () => {
-    if (!ui.typing) draw();
+    if (!ui.typing && !(document.activeElement && document.activeElement.matches('.np-sw-type input'))) draw();
   };
   let keptUrl = '';
   function dropKept() {
@@ -245,10 +255,13 @@
     });
   }
   function fromQueue() {
-    const file = ui.queue.shift(), turn = asked;
-    ui.shot = { busy: true };
-    Shots.fromFile(file).then(canvas => {
-      if (turn === asked && isOpen()) take(canvas);
+    const file = ui.queue.shift(), turn = asked, ours = ui.own.has(file), named = ui.lot;
+    ui.shot = { busy: true, known: ours };
+    readFile(file).then(({ canvas, codes, spots }) => {
+      if (turn !== asked || !isOpen()) return;
+      const own = !ours && !ui.typing && ui.lot === named && codes.length === 1 && lotByCode(codes[0]);   // seed tipped out beside its own packet
+      if (own) ui.lot = own.key;
+      take(canvas, { known: ours || !!own, spots });
     }, () => {
       if (turn !== asked || !isOpen()) return;
       ui.shot = null;
@@ -256,12 +269,12 @@
       landed();
     });
   }
-  /** Count what is in a photo. A look through the camera that shows no seed is no answer: she goes on looking. */
-  async function take(canvas, live) {
+  /** Count what is in a photo. live: a look through the camera, which is no answer when it shows no seed: she goes on looking. known: which lot the photo is of is settled. spots: where codes stand in the photo, where it was read for them. */
+  async function take(canvas, { live, known, spots } = {}) {
     const turn = ++asked;
-    ui.shot = { canvas, url: '', width: canvas.width, height: canvas.height, marks: [], busy: true, live };
-    if (!live) draw();
-    const found = await Shots.count(canvas);
+    ui.shot = { canvas, url: '', width: canvas.width, height: canvas.height, marks: [], busy: true, live, known };
+    if (!live) landed();
+    const found = await Shots.count(canvas, spots || (await Packet.codes(canvas) || { spots: [] }).spots);
     if (turn !== asked || !isOpen()) return;
     if (live && found.why) {
       ui.shot = { why: found.why, live };
@@ -307,6 +320,154 @@
     draw();
   }
 
+  // ── new packets, by their labels ──
+  const camera = () => !wide.matches && eyes() === 'phone' && !ui.blind && Shots.canSee();
+  /** What the codes seen on the table mean for the stock as it is now. */
+  const packets = () => Packet.match(Packet.gather(ui.sheets.map(s => s.codes)), { rows: list.rows, inventory: App.inventoryNow(), varieties: App.state.plan.varieties.filter(v => v.active !== false), sizes: ui.sizes, more: ui.more, flip: ui.flip });
+  /** Whether a kind of packet is to be taken in: all of them but one the list has as started, until the grower presses it. */
+  const chosen = p => p.takes > 0 && p.open === ui.flip.has(p.id);
+  /** A photo with the codes in it that are a packet's. The codes are read from it as it was taken; it is shown and counted smaller. */
+  async function readFile(file) {
+    if (!Packet.can()) return { canvas: await Shots.fromFile(file), codes: [], spots: [] };
+    const all = await Shots.fromFile(file, CODES), seen = await Packet.codes(all) || { codes: [], spots: [] };
+    return { canvas: Shots.less(all), ...seen };
+  }
+  function lotByCode({ text }) {
+    const p = Packet.read(text), fits = code => !code || code === p.code || code === p.base;   // one lot is sold in packets of several sizes, and another size is another packet
+    const same = toDo(binOf(ui.bin)).filter(r => byEye(r) && p.lot && String(r.lot.lotNumber || '').trim().toUpperCase() === p.lot && fits(String(r.lot.productCode || '').trim().toUpperCase()));
+    return same.length === 1 ? same[0] : null;
+  }
+  /**
+   * Whether a photo with one label in it is of an old lot's seed, tipped out beside its own packet. The list says so first: it has that very
+   * lot, with seed gone from it. The seed counter alone can't tell, since it takes a packet's print for seed; any other photo with a label is
+   * shown as a new packet, and the grower says whether it is one.
+   */
+  async function ofOldLot({ canvas, codes, spots }) {
+    const own = codes.length === 1 && lotByCode(codes[0]);
+    if (!own || !(own.lot.quantity < full(own))) return false;
+    const { count, why } = await Shots.count(canvas, spots);
+    return count > 0 && count <= full(own) && why !== 'mixed';
+  }
+  /** A bin begins with its new packets: the camera looks for labels, or the first photos of the pile are of them. */
+  function unpack() {
+    if (!Packet.can() || !(ui.queue.length || camera())) {
+      sort();
+      return;
+    }
+    ui.page = 'new';
+    if (ui.queue.length) readPile();
+    else draw();
+  }
+  async function readPile() {
+    const turn = ++asked;
+    ui.shot = { busy: true };
+    draw();
+    while (ui.queue.length) {
+      const got = await readFile(ui.queue[0]).catch(() => null);
+      if (turn !== asked || !isOpen()) return;
+      const packed = got && got.codes.length > 0 && !await ofOldLot(got);
+      if (turn !== asked || !isOpen()) return;
+      if (!packed) break;
+      see({ ...got, file: ui.queue.shift() });
+    }
+    ui.shot = null;
+    if (ui.sheets.length) draw();
+    else sort();
+  }
+  const pictured = () => ui.sheets.filter(s => s.canvas);
+  const see = sheet => {
+    // of the camera's looks, one that shows nothing the next doesn't is not kept to be looked through; what it read still counts
+    const now = new Map(Packet.gather([sheet.codes]).map(p => [p.id, p.n]));
+    if (sheet.live) for (const old of ui.sheets) if (Packet.gather([old.codes]).every(p => p.n <= (now.get(p.id) || 0))) old.canvas = null;
+    ui.sheets.push(sheet);
+    ui.sheet = pictured().length - 1;
+  };
+  /** The camera's still picture. A phone held closer to one end of the table and then the other sees them all. */
+  async function lookLabels(canvas) {
+    const turn = ++asked, { codes } = await Packet.codes(canvas) || { codes: [] };
+    if (turn !== asked || !isOpen() || ui.page !== 'new') return;
+    if (codes.length) see({ canvas, codes, live: true });
+    ui.shot = codes.length ? null : { why: ui.shot && ui.shot.live ? 'labels' : '', live: true };   // the first look is often at an empty table
+    landed();
+  }
+  const photoOfNew = () => askPhotos(async files => {
+    const turn = ++asked;
+    let read = false;
+    ui.shot = { busy: true };
+    draw();
+    for (const file of files) {
+      const got = await readFile(file).catch(() => null);
+      if (turn !== asked || !isOpen() || ui.page !== 'new') return;
+      if (got && got.codes.length) {
+        see(got);
+        read = true;
+      }
+    }
+    ui.shot = read ? null : { why: 'labels' };
+    draw();
+  }, !wide.matches);
+  function lookAgain() {
+    ui.sheets = [];
+    ui.shot = null;
+    ui.fix = '';
+    ui.flip.clear();
+    ui.more.clear();
+    ui.sizes.clear();
+    asked++;
+    if (eye) eye.again();
+    draw();
+  }
+  /** A press on a packet opens what was read from its label, to put right or leave out. One taken for counted already is another one after all. */
+  function turnPacket(p) {
+    if (p.why === 'out') ui.sizes.delete(p.code);
+    else if (p.why === 'counted') {
+      ui.more.add(p.id);
+      takeIn(p.id, true);
+    } else ui.fix = p.id;
+    draw();
+  }
+  function takeIn(id, on) {
+    const p = packets().find(x => x.id === id);
+    if (p && p.takes && chosen(p) !== on && !ui.flip.delete(id)) ui.flip.add(id);
+  }
+  function leaveOut(p) {
+    ui.fix = '';
+    if (p.ask) ui.sizes.set(p.code, 0);
+    else if (ui.more.delete(p.id)) ui.flip.delete(p.id);
+    else takeIn(p.id, false);
+    draw();
+  }
+  function sayPacks(p, n) {
+    if (!Number.isInteger(n) || n < 1) {
+      UI.toast('Type the number of seeds on the label, such as 50.');
+      return;
+    }
+    ui.fix = '';
+    ui.sizes.set(p.code, n);
+    if (!p.ask) takeIn(p.id, true);
+    draw();
+  }
+  function keepNew() {
+    const some = packets().filter(chosen), n = some.reduce((sum, p) => sum + p.takes, 0), bin = binOf(ui.bin);
+    if (n && !quietly(() => App.editStock(`${n} new packet${n === 1 ? '' : 's'} added`, (lib, ctx) => Packet.take(lib, some, ctx), bin.name))) return;
+    if (n) ui.steps.push({ step: top(), bin: ui.bin, lot: '' });
+    // one label alone that was not taken in may lie beside an old lot's seed: that photo is still to be counted
+    const took = new Set(some.map(p => p.id));
+    ui.sheets = ui.sheets.filter(({ codes: [one, ...others] }) => !others.length && !took.has(Packet.idOf(one.text)));
+    read();
+    leaveNew();
+  }
+  /** On to the old lots. Photos in which nothing was new go back to the pile: they may be of old lots beside their packets. */
+  function leaveNew() {
+    putBack();
+    sort(true);
+  }
+  function putBack() {
+    ui.fix = '';
+    ui.queue.unshift(...ui.sheets.map(s => s.file).filter(Boolean));
+    ui.sheets = [];
+  }
+
   // ── photos and the camera ──
   const eyes = () => {
     try {
@@ -331,24 +492,26 @@
     input.click();
   }
   const addPhotos = () => askPhotos(files => {
+    asked++;   // an older pile still being read is let go
+    ui.sheets = [];
     ui.queue = files;
-    ui.meant = false;
     ui.pick = true;
     ui.page = 'wall';
     ui.lot = '';
     ui.shot = null;
     draw();
   });
+  /** Photos taken for the lot she named; a pile that waits goes on waiting behind them. */
   const photoOfLot = one => askPhotos(files => {
-    ui.queue = files;
-    ui.meant = true;
+    ui.queue.unshift(...files);
+    for (const file of files) ui.own.add(file);
     fromQueue();
     draw();
   }, one);
   /** A photo in hand, counted or still being counted. The camera's own look is none: she looks again. */
   const inHand = () => !!(ui.shot && !ui.shot.live && !ui.shot.kept && (ui.shot.busy || ui.shot.canvas));
   /** One from a pile of them: which lot it shows is the grower's to say. */
-  const loose = () => inHand() && !ui.meant;
+  const loose = () => inHand() && !ui.shot.known;
   const stray = () => loose() && !ui.shot.busy;
   function nextPhoto() {
     ui.shot = null;
@@ -373,7 +536,8 @@
     };
     Shots.look(video, {
       ready: canvas => {
-        if (ui.page === 'lot' && ui.lot && !(ui.shot && (ui.shot.busy || ui.shot.count)) && !ui.typing) take(canvas, true);
+        if (ui.page === 'new') lookLabels(canvas);
+        else if (ui.page === 'lot' && ui.lot && !(ui.shot && (ui.shot.busy || ui.shot.count)) && !ui.typing) take(canvas, { live: true });
       },
       lost: () => {
         eye = null;
@@ -390,7 +554,11 @@
       draw();
     });
   }
-  const live = () => !wide.matches && ui.page === 'lot' && eyes() === 'phone' && !ui.blind && !ui.queue.length && Shots.canSee() && !(ui.shot && ui.shot.canvas && !ui.shot.live);
+  const live = () => {
+    if (!camera() || ui.queue.length) return false;
+    if (ui.page === 'new') return !(ui.shot && ui.shot.busy) && ui.sheets.every(s => s.live);
+    return ui.page === 'lot' && !(ui.shot && ui.shot.canvas && !ui.shot.live);
+  };
 
   // ── the pages ──
   const crest = () => document.querySelector('#pmark svg').cloneNode(true);
@@ -408,6 +576,62 @@
       box.append(h('div.np-sw-stage', { style: { '--wide': w / t } }, pic, s('svg', { viewBox: `0 0 ${w} ${t}`, class: 'np-sw-dots', 'aria-hidden': 'true' }, shot.marks.map(([x, y, r], i) => s('circle', { cx: x * w, cy: y * t, r: Math.max(r * w * 1.35, w / 90), style: { '--i': Math.min(i, 120) } })))));
     } else if (!live()) box.append(h('div.np-sw-blank', key(wide.matches ? 'Add its photo' : 'Take its photo', () => photoOfLot(!wide.matches), 'white', { shut: !!(shot && shot.busy) })));
     return box;
+  }
+  const LEFT = { product: 'Not listed', grams: 'Kept in grams', part: 'Not all here', unlike: 'Not as listed', counted: 'Counted', out: 'Left out' };
+  /** The new packets as they lie in the photo, each code marked and under it what it is taken for: a press leaves one out, or takes it in. */
+  function labels() {
+    const sheet = pictured()[ui.sheet], box = h('div.np-sw-view', { dataset: { hook: 'wall-labels' } });
+    if (!sheet) {
+      if (!live()) box.append(h('div.np-sw-blank', key('Take a photo', photoOfNew, 'white', { shut: !!(ui.shot && ui.shot.busy) })));
+      return box;
+    }
+    const { canvas, codes } = sheet, w = canvas.width, t = canvas.height, all = new Map(packets().map(p => [p.id, p]));
+    canvas.classList.add('np-sw-pic');
+    const seen = codes.map(c => {
+      const p = all.get(Packet.idOf(c.text)), mid = [0, 1].map(i => c.at.reduce((sum, q) => sum + q[i], 0) / 4);
+      return { p, mid, low: Math.max(...c.at.map(q => q[1])), ring: c.at.map(q => [0, 1].map(i => (mid[i] + (q[i] - mid[i]) * 1.3) * (i ? t : w)).join(' ')).join(' ') };
+    });
+    box.append(h('div.np-sw-stage', { style: { '--wide': w / t } }, canvas, s('svg', { viewBox: `0 0 ${w} ${t}`, class: 'np-sw-codes', 'aria-hidden': 'true' }, seen.map(({ p, ring }) => s('polygon', { points: ring, class: chosen(p) ? 'on' : '' }))),
+      seen.map(({ p, mid, low }) => {
+        const place = { style: { left: `${mid[0] * 100}%`, top: `${Math.min(0.94, low + 0.02) * 100}%` } }, size = p.size;
+        if (!p.takes && !p.ask && !['counted', 'out'].includes(p.why) && !(p.why === 'unlike' && ui.sizes.has(p.code))) return h('span.np-sw-tag', place, h('b', LEFT[p.why]));
+        return h('button.np-sw-tag', { type: 'button', ...place, 'aria-pressed': String(chosen(p)), 'aria-label': `${p.variety.name}${size ? `, ${num(size)} seeds` : ''}`, dataset: { code: p.id }, onclick: () => turnPacket(p) }, h('b', chosen(p) ? tick() : null, LEFT[p.why] || (size ? num(size) : p.variety.name)));
+      })));
+    return box;
+  }
+  /** The packets about to be taken in, as their labels were understood: "2 Mocha of 50, 1 Marmango of 15". A wrong one is seen before the yes. */
+  function namesOf(some) {
+    const by = new Map();
+    for (const p of some) {
+      const of = `${p.variety.name} of ${num(p.size)}`;
+      by.set(of, (by.get(of) || 0) + p.takes);
+    }
+    return [...by].map(([of, n]) => `${n} ${of}`).join(', ');
+  }
+  /** What Scout asks about the new packets, in words and in keys: { ask, note, keys, size }. */
+  function newAsks() {
+    const all = packets(), some = all.filter(chosen), n = some.reduce((sum, p) => sum + p.takes, 0), size = all.find(p => p.id === ui.fix) || all.find(p => p.ask) || null, count = f => all.filter(f).reduce((sum, p) => sum + p.n, 0);
+    if (ui.shot && ui.shot.busy) return { ask: 'Reading the labels', note: '', keys: [] };
+    if (size) return { ask: size.ask ? `How many seeds does the ${size.variety.name} packet say?` : `Is this ${size.variety.name}, ${num(size.size)} seeds?`, note: [size.code, size.lot && `lot ${size.lot}`, size.open && 'may be started'].filter(Boolean).join(', '), keys: [], size };
+    const none = key(ui.sheets.length ? 'Go on' : 'None are new', leaveNew, 'white'), again = key('Look again', live() || !ui.sheets.length ? lookAgain : photoOfNew, 'white');
+    if (!ui.sheets.length) return ui.shot && ui.shot.why ? { ask: 'No label read', note: 'Bring the camera closer, or take a photo', keys: [none, key('Take a photo', photoOfNew, 'white')] } : { ask: 'Lay out the new packets', note: 'Labels up, then hands away', keys: [none, key('Take a photo', photoOfNew, 'white')] };
+    const off = count(p => p.why === 'product'), open = count(p => p.open && !chosen(p) && p.takes), had = count(p => p.why === 'counted'), rest = count(p => ['grams', 'part', 'unlike'].includes(p.why));
+    const note = [namesOf(some), off ? `${off} not on your list` : '', open ? `${open} may be started` : '', had ? `${had} counted already` : '', rest ? `${rest} left for you to check` : ''].filter(Boolean).join(', ');
+    return n ? { ask: `${n} new packet${n === 1 ? '' : 's'}. Add ${n === 1 ? 'it' : 'them'}?`, note, n, keys: [again, key(`Add ${n}`, keepNew)] } : { ask: 'No new packet here', note, keys: [again, none] };
+  }
+  /** The seeds in a packet: the one thing a code doesn't say, and what is put right where it was said wrong. The sizes its seller has are offered; any other can be typed. */
+  function sizeCard(p) {
+    const sizes = [...new Set(App.packsFor(p.variety).list.map(x => x.seeds).filter(x => Number.isInteger(x) && x > 0))].sort((a, b) => a - b).slice(0, 6);
+    const typed = h('input.np-cell', { type: 'text', inputmode: 'numeric', placeholder: 'Seeds', 'aria-label': `Seeds in the ${p.variety.name} packet`, autocomplete: 'off', value: p.size ? String(p.size) : '', dataset: { hook: 'wall-size' } }), save = () => sayPacks(p, Number(typed.value.replace(/[,\s]/g, '') || NaN));
+    typed.addEventListener('keydown', e => {
+      if (e.key === 'Enter') save();
+    });
+    return [sizes.length ? h('div.np-sw-sizes', sizes.map(n => key(num(n), () => sayPacks(p, n), 'white', { big: false }))) : null, h('div.np-sw-type', typed, key('That many', save, null, { big: false }), key('Leave out', () => leaveOut(p), 'white', { big: false }))];
+  }
+  function newCard() {
+    const { ask, note, keys, size } = newAsks(), card = scout({ ask, note }, ...keys);
+    if (size) card.append(...sizeCard(size).filter(Boolean));
+    return card;
   }
   /** Scout's card. A count stands in it as large as the page allows, over the question it belongs to, so both are read in one look from standing. */
   function scout({ ask, count = null, note = '' }, ...keys) {
@@ -547,7 +771,7 @@
     ui.page = 'wall';
     draw();
   };
-  const HOW = [['1', 'Take a bin off the wall and press it here.'], ['2', 'Mark the packets that are still sealed.'], ['3', 'Tip out an old lot on a plain sheet, then hands away.'], ['4', 'Say yes to the number, and the next lot comes up.']];
+  const HOW = [['1', 'Take a bin off the wall and press it here.'], ['2', 'Lay out its new packets, labels up, and say yes.'], ['3', 'Tip out an old lot on a plain sheet, then hands away.'], ['4', 'Say yes to the number, and the next lot comes up.']];
   const WORDS = [['Yes', 'keeps the count'], ['Make it 90', 'puts it right'], ['Count again', 'looks once more'], ['Undo', 'takes it back'], ['Bin is done', 'reads you the bin']];
   /** On a phone that can hear: that glasses and headphones do for talking, which a page can't see for itself, and the answers she knows. */
   const words = () => [h('div.np-sw-hear', s('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, s('path', { d: 'M4 14v-2a8 8 0 0 1 16 0v2M4 14.5A1.5 1.5 0 0 1 5.5 13H7v6H5.5A1.5 1.5 0 0 1 4 17.5ZM20 14.5a1.5 1.5 0 0 0-1.5-1.5H17v6h1.5a1.5 1.5 0 0 0 1.5-1.5Z' })), h('div', h('b', 'You talk with Scout'), h('small', 'Through glasses or headphones too'))),
@@ -557,6 +781,14 @@
     const some = bins.filter(b => b.lots.length);
     return [some.filter(done).length, some.length];
   };
+  /** Several photos of labels are gone through one by one. */
+  function turnSheet() {
+    const many = pictured().length;
+    return many > 1 ? key(`Photo ${ui.sheet + 1} of ${many}`, () => {
+      ui.sheet = (ui.sheet + 1) % many;
+      draw();
+    }, 'white', { big: false }) : null;
+  }
   const pages = {
     wall() {
       const [n, of] = progress(), photos = ui.queue.length;
@@ -568,6 +800,9 @@
       Talk.agree();
       goOn();
     }))],
+    new() {
+      return [Parts.phoneHead(binOf(ui.bin).name, { ...HEAD(), note: 'New packets', keys: turnSheet() }), labels(), newCard()];
+    },
     sort() {
       const bin = binOf(ui.bin), n = ui.sealed.size;
       return [Parts.phoneHead(own(bin.name), { ...HEAD(), note: `${bin.lots.length} lot${bin.lots.length === 1 ? '' : 's'} on the list` }),
@@ -643,6 +878,7 @@
   }
   function shelf() {
     const bin = binOf(ui.bin), r = lotOf(ui.lot);
+    if (bin && ui.page === 'new') return h('section.np-sw-open.new', { 'aria-label': bin.name }, pictured().length > 1 ? h('header', turnSheet()) : null, labels(), newCard());
     if (!bin) return h('section.np-sw-open.empty', h('p', ui.pick ? 'Press the bin these photos are of.' : 'Press a bin to open it.'));
     const old = bin.lots.filter(x => !(counted(x) && !x.lot.about && x.lot.quantity >= full(x) && full(x) > 0)), sealed = bin.lots.filter(x => !old.includes(x));
     return h('section.np-sw-open', { 'aria-label': bin.name }, h('div.np-sw-shot', r ? [byEye(r) || (ui.shot && ui.shot.kept) ? [view(), shelfShot(r)] : [levelCard(r)]] : shortList(bin)),
@@ -697,6 +933,14 @@
     if (ui.typing) return null;
     if (ui.page === 'wall' && ui.pick) return { id: `pick|${ui.steps.length}`, say: 'Which bin is on your table?', names: names(waiting.map(b => b.name)), hear: use({}, byName) };
     if (ui.page === 'done') return waiting.length ? { id, say: `${binAloud(bin)} Which bin is next?`, again: 'Which bin is next?', names: names(waiting.map(b => b.name)), hear: use({ done: toWall }, byName) } : { id, say: `${binAloud(bin)} That was the last one. Every bin is counted.`, pressed: true, again: 'Every bin is counted. Say undo, or stop.', hear: use({ done: toWall, yes: toWall }) };
+    if (ui.page === 'new') {
+      const { ask, n, size } = newAsks(), leave = { none: leaveNew, done: leaveNew, skip: leaveNew, again: live() || !ui.sheets.length ? lookAgain : () => 'Press Look again to add a photo.' }, told = n ? `${namesOf(packets().filter(chosen))}. ` : '';
+      if (ui.shot && ui.shot.busy) return { id: `${id}|busy` };
+      if (size && !size.ask) return { id: `${id}|${size.id}|${size.size}`, say: ask, again: 'Say yes, no to leave it out, or the number of seeds.', hear: use({ yes: () => sayPacks(size, size.size), no: () => leaveOut(size), none: () => leaveOut(size) }, said => (said.number > 0 ? sayPacks(size, said.number) : false)) };
+      if (size) return { id: `${id}|${size.id}`, say: ask, again: 'Say the number of seeds on the label, or say none.', hear: use(leave, said => (said.number > 0 ? sayPacks(size, said.number) : false)) };
+      if (!ui.sheets.length) return { id: `${id}|out`, say: 'Lay out the new packets, labels up. Or say none.', hear: use({ ...leave, no: leaveNew }) };
+      return n ? { id: `${id}|${n}|${told}`, say: `${told}${ask}`, again: 'Say yes, look again, or none.', hear: use({ ...leave, yes: keepNew, no: () => 'Press the one that is wrong, and put it right. Or say none.' }) } : { id: `${id}|0`, say: 'I see no new packet here. Shall we go on?', hear: use({ ...leave, yes: leaveNew, no: leave.again }) };
+    }
     if (ui.page === 'sort') {
       const n = ui.sealed.size;
       return { id, say: n ? `${bin.name}. ${n === 1 ? 'One packet is' : `${n} packets are`} down as still sealed. Is that right?` : `${bin.name}. Are any of these packets still sealed?`, again: 'Press the ones that are sealed, or say none.', hear: use({
@@ -755,7 +999,7 @@
       eyeBox = null;
       put(el, ...(wide.matches ? desk() : pages[ui.page]()).filter(Boolean));
     } else {
-      const [head, seen, card] = pages.lot();
+      const [head, seen, card] = pages[ui.page]();
       if (!eyeBox || !el.contains(eyeBox)) {
         const video = h('video', { playsinline: true, muted: true, 'aria-label': 'What the camera sees' });
         eyeBox = h('div.np-sw-eye', video);
@@ -767,7 +1011,7 @@
       }
       const over = eyeBox.querySelector('.np-sw-view');
       if (over) over.remove();
-      if (ui.shot && ui.shot.canvas) eyeBox.append(seen);
+      if (ui.page === 'new' ? ui.sheets.length : ui.shot && ui.shot.canvas) eyeBox.append(seen);
     }
     const heardAloud = Talk.isOn() ? '' : say;   // Scout says it herself
     if (tell.textContent !== heardAloud) tell.textContent = heardAloud;
@@ -787,6 +1031,7 @@
     ui.shot = null;
     ui.pick = false;
     ui.queue = [];
+    ui.sheets = [];
     ui.typing = false;
     ui.aside.clear();
     asked++;
@@ -830,7 +1075,7 @@
       if (ui.page === 'gone' && ui.bin && binOf(ui.bin) && !toDo(binOf(ui.bin)).length) ui.page = 'done';   // counted on another device meanwhile
       // another device may have taken the bin or the lot in hand away
       if ((ui.bin && !binOf(ui.bin)) || (ui.lot && !lotOf(ui.lot))) toWall();
-      else if (!ui.typing) draw();
+      else landed();
     });
     App.on('view', close);
     for (const b of document.querySelectorAll('header.np-bar [data-view-btn]')) b.addEventListener('click', close);
