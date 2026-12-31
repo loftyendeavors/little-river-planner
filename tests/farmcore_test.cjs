@@ -2053,6 +2053,60 @@ t('leak dismissal widens only one subsequent fill and never silences later fills
   assert.equal(metered.read().items.length, 1);
   assert.equal(metered.read().items[0].draw.measured, true);
 });
+// #984. One meter on the drip: each run is [day, points it raised the meter], 20 minutes at noon, on House A's first valve.
+function response(runs, { moved = null, seatedAgain = null, remarked = null, more = [], ...leak } = {}) {
+  const Q = req('equipment.js'), x = drip([]), readings = [];
+  x.book.probePlacements.p.startAt = x.time(-20);
+  for (const [i, gain] of runs) {
+    x.run(i, 20);
+    readings.push(x.point(i, 11, 50), x.point(i, 13, 50 + gain));
+  }
+  readings.push(...more.map(p => x.point(...p)));
+  if (leak.found) x.book.walks = { w: { gardenId: A, date: x.time(leak.found[0]).slice(0, 10), leaks: { east: { id: 'split', result: 'found', zoneId: 'east', bedId: x.beds[0], kind: 'tape', foundAt: x.time(...leak.found), fixedAt: leak.fixed ? x.time(...leak.fixed) : null } } } };
+  const meter = x.book.probePlacements.p;
+  if (moved) x.book.probePlacements = { p: { ...meter, endAt: x.time(...moved) }, p2: { ...meter, id: 'p2', startAt: x.time(...moved), priorPlacementId: 'p' } };
+  if (seatedAgain) x.book = Q.reseatProbe(Q.stepOutProbe(x.book, 'p', { since: x.time(seatedAgain[0], seatedAgain[1] - 1), why: 'Poor contact' }, { now: x.time(seatedAgain[0], seatedAgain[1] - 1) }).book, 'p', { now: x.time(...seatedAgain) }).book;
+  if (remarked) {   // read as the sensor's own figure on a scale of 0 to 100, its full mark set again on that day
+    const mark = (kind, reading, at) => { x.book = Q.markMeter(x.book, 'p', kind, { reading, at }, { now: x.time(12) }).book; };
+    mark('full', 100, x.time(-15)); mark('refill', 0, x.time(-15)); mark('full', 99, x.time(...remarked));
+    for (const r of readings) { r.value = r.pctUsable; delete r.pctUsable; }
+  }
+  const { items, states } = F.leakReport(withWater(x.book), DATE, { readings });
+  return { items, states, said: items.map(i => [i.verdict, i.signs.map(s => s.kind).join()]) };
+}
+const HEALTHY = [[-9, 9], [-8, 10], [-7, 8]], SPLIT = { found: [3, 15], fixed: [4, 15] };
+t('a meter keeps its usual response after a drip repair: two weak runs after Mark fixed are a possible leak again (#984)', () => {
+  assert.deepEqual(response([...HEALTHY, [6, 1], [7, 1]]).said, [['Possible', 'weak']], 'with no repair');
+  const after = response([...HEALTHY, [6, 1], [7, 1]], SPLIT);
+  assert.deepEqual(after.said, [['Possible', 'weak']], 'after the repair');
+  assert.equal(after.items[0].signs[0].expected, 9);
+  assert.equal(after.states.east.open, undefined);
+  assert.deepEqual(response([...HEALTHY, [6, 9], [7, 1]], SPLIT).said, []);
+  assert.deepEqual(response([...HEALTHY, [6, 9], [7, 10]], SPLIT).said, []);
+});
+t('the count of weak runs starts over at Mark fixed, and what the meter did while the drip was broken is left out (#984)', () => {
+  for (const day of [-5, 3]) assert.deepEqual(response([...HEALTHY, [day, 1], [6, 1]], SPLIT).said, [], 'one weak run before the repair and one after are not two running');
+  assert.deepEqual(response([...HEALTHY, [4, 1], [6, 1]], { found: [3, 15], fixed: [5, 15] }).said, []);
+  // four strong runs while water stood by a split would make the mended drip look weak
+  assert.deepEqual(response([...HEALTHY, [4, 30], [5, 30], [6, 30], [7, 30], [9, 9], [10, 9]], { found: [3, 15], fixed: [8, 15] }).said, []);
+  assert.deepEqual(response([...HEALTHY, [4, 30], [5, 30], [6, 30], [7, 30], [9, 1], [10, 1]], { found: [3, 15], fixed: [8, 15] }).items[0].signs[0].expected, 9);
+  // the split was there for days before a walk found it: what the meter did that week is no guide, whichever way it went
+  const late = { found: [6, 15], fixed: [7, 15] }, wet = [[3, 30], [4, 30], [5, 30], [6, 30]], thirsty = [[3, 4], [4, 4], [5, 4], [6, 4]];
+  assert.deepEqual(response([...HEALTHY, ...wet, [9, 9], [10, 9]], late).said, [], 'a sound repair');
+  assert.deepEqual(response([...wet, [9, 9], [10, 9]], late).said, [], 'a meter that only ever read the split');
+  assert.deepEqual(response([...HEALTHY, ...thirsty, [8, 9], [9, 2.5], [10, 2.5]], late).said, [['Possible', 'weak']], 'a repair that failed');
+  // a rise that began before the repair is the leak's own
+  assert.deepEqual(response(HEALTHY, { ...SPLIT, more: [[4, 14, 50], [4, 17, 70]] }).said, []);
+  assert.deepEqual(response(HEALTHY, { ...SPLIT, more: [[4, 16, 50], [4, 19, 70]] }).said, [['Likely', 'rise']]);
+});
+t('a meter moved, seated again or marked again starts its usual response fresh (#984)', () => {
+  const weak = [[6, 1], [7, 1]];
+  assert.deepEqual(response([...HEALTHY, ...weak], { ...SPLIT, moved: [5, 8] }).said, []);
+  assert.deepEqual(response([...HEALTHY, ...weak], { ...SPLIT, seatedAgain: [5, 8] }).said, []);
+  assert.deepEqual(response([...HEALTHY, ...weak], { ...SPLIT, remarked: [5, 8] }).said, []);
+  assert.deepEqual(response([...HEALTHY, ...weak], { ...SPLIT, remarked: [-15, 14] }).said, [['Possible', 'weak']], 'on the same marks all along');
+  assert.deepEqual(response([...HEALTHY, [6, 9], [7, 9], [8, 1], [9, 1]], { ...SPLIT, seatedAgain: [5, 8] }).said, [['Possible', 'weak']]);
+});
 t('leak run rate keeps stored flow snapshot first, then garden tape or missing rate, then typed run rate', () => {
   const W = req('waterfeed.js');
   const bed = bedOfCrop(A, 'tomato');
