@@ -57,13 +57,13 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Water | #695, step 0 | Prove a clock change on clock 205 zone 4, which is empty. The service side is live (#1020, #1027); the test is the owner's: test sheet of Dec 22 on the issue, no sign-in needed | T3 | the owner at the clock, switched on, its water shut off; station 4 resumed first (the clocks are suspended to Mar 15) | Jan 8 |
 | Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0 | Mar 12 |
 | Water | #1688 | The service that keeps the soil meters' and canopy sensors' readings is put up. It is written and tested (#1189) | T3 | the owner's keys, typed into Cloudflare | Mar 1 |
-| Forecast | #1701 | What the Forecast says is kept once a week, so the farm can see how good it was. **Done** December 29, and Look Back shows it. **Left:** promising a crop to kitchens only so far ahead, with a "likely" week on their page, drawn first | T3 | a drawing | none set |
+| Forecast | #1701 | What the Forecast says is kept once a week, and Look Back shows how good it was. **Done** December 31, with the grower's promise by weeks and a "likely" week on the kitchens' page (#1876) | T3 | nothing | done |
 | Forecast | #1761 | What kitchens asked for is kept each week beside what there was to sell. **Done** December 30. Next year, under Crops, reads it (#1762) | T3 | a season's weeks | none set |
 | Climate | the controls test | Every vent, fan and heater, in all three houses. **Done Dec 22** (House A and the Glass GH tried with the owner there; House B wired like House A, on the owner's word). Not to be asked again | done | done | done |
 | Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |
 | Scout | **#1016** | Scout explains the house's week: built. **Left:** its nine questions for the AI, scored on the live service with those of #1160 | T3 | the owner's sign-in | Feb 26 |
 | Scout | #1160 | Follow-ups are in. **Left:** the 40 test questions, 8 of them follow-ups, scored on the live service signed in as the owner | T3 | the owner's sign-in | none set |
-| Scout | #1161, #1162, #1163 | A new grower sets up a farm with Scout, then on a phone. Behind the farm's own work: no tester before #343 says yes | T3, T3, T2 | one another | none set |
+| Scout | #1092, #1105 | Scout looks at the walk's photos of a problem the grower can't name. The service is in. **Left:** the page | T3, T2 | nothing | none set |
 
 **March 8 to 12, a dress rehearsal:** the whole loop on the made-up farm and on the owner's phone in House A, before planting.
 
@@ -96,12 +96,12 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | Issue | What | Waits on | Needed by |
 |---|---|---|---|
 | #1720 | A house near freezing reaches a locked phone. The service is in (#1733). **Left:** the greenhouse service's own emergencies, once its readings are back, then the phone's side | the houses online | the first cold night with a crop in |
-| #1298 | Saving itself. In on farms with an address of their own: two devices joined (#1792), any day to go back to (#1797), no signal (#1799). **Left:** sign-in by a code (#1796), then the owner's plan changes over | the owner's choice of how the code is sent | the owner's plan changes over last |
-| #1305 | Successions. The Map plans an open bed week by week, with the harvest as hills (#1740). Successions now plans from a crop, for beds, towers and crates. **Left:** bench trays, overplanting, comparing a shorter planting and a crop not yet in the plan, which the older page still holds | a drawing | none set |
+| #1298 | Saving itself. In on farms with an address of their own: two devices joined (#1792), any day to go back to (#1797), no signal (#1799). **Left:** sign-in by a code (#1796): its page is kept (December 31) and its first of four steps is being merged, switched off; then the owner's plan changes over | the build | the owner's plan changes over last |
+| #1305 | Successions plans from a crop, for beds, towers and crates, with extra bench trays (#1878). A crop not in the plan yet and part of a bed are being merged (#1886). **Left:** moving the rest of a succession along with one of its sowings, then taking the older page away | a drawing | none set |
 | #1376 | Autopilot: every ask is on one page. **Left:** sending the approved water (#695), and a Hold that every device keeps | #695 | |
-| #1307 | Pests and diseases, the later steps: insects by degree days and the forecast, plant disorders, suggested spray and release dates | the owner's answer to the proposal | |
+| #1307 | Pests and diseases. In: insects by the season's heat, the Pests page in large pictures, and covers before the maggots fly (steps 1 and 2). **Next:** disease risk from the houses' nights (step 3), then plant disorders and suggested spray and release dates | nothing: the order of its five steps is settled (`docs/product/houses.md`) | |
 | #1378 | Which bed: finds in the fields marked on the Map's own beds | what #1551 shows is missing | |
-| #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | figures for about 100 crops | |
+| #1383 | A new farm's crop library. In: figures for 100 more crops, the wall a new farm picks from, Add Varieties, and the same figures in Add a Crop and on Seeds. **Left:** which varieties, and photos for the last crops | nothing | |
 | #1384 | Seed packets by photo: the codes are read; what is printed beside them (batch, germination, year) is left | the owner's 20 photos, #1092 | |
 
 ### Rules for every page
@@ -123,10 +123,12 @@ Part of "Done when" on every issue above.
 
 - **Soil temperature sets first planting dates** (owner's idea, Dec 19, 3:45 pm; `docs/IDEAS.md`). For 2027 only an in-season "soil ready" To do from the meters (e.g. "Front Field South: soil at 4 in above 50 °F for five mornings"); planning dates from each garden's own record from 2028. The owner plans a WH52 in every garden (Dec 19, 6:25 pm); for the 2027 To do they must be in the field gardens by mid-March, set at about 4 in. **With it, soil temperature in the feed model** (owner, Dec 19, 5:52 pm): how fast nitrogen is released from organic matter and fertilizer, and phosphorus held back in cold soil. Rules after #856.
 - **The rest of round 21's boards, as their own screen batch:** the map's layers (`TheMap`), placing Dosatrons, meters and valves (`Equipment`), and the messages on the phone (`PhonePush`, drawn again and kept December 29, 2026: #1720). The map's lenses and the dashboard (`Dashboard`, now Rest of the farm on Today) are in the planner. The house pages are #1306.
-- A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
+- A new grower's first hour. The blank-farm walk (#343) was done December 31 and says not ready yet. Mended since: dates already past (#1862), the empty crop list and the bed names (#1874). A farm is now set up with Scout, on a computer or a phone, down to its first plan and first job (#1161 to #1163). Accounts are still to come (#1796), and the walk is done again before any tester is invited.
 - **How many beds of each crop next year** (#1762) is built, and waits for a season to read: October and November 2027. What it still needs before then is sales in the planner (#347), with the QuickBooks items remade (#348) before the first 2027 invoice.
 - **Next year's plan started from this year's beds** (#1763), with this year kept to look back on. Not drawn: a drawing by September 2027, in the planner by November.
-- QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
+- QuickBooks: the page that remakes the items is built (#348); the names are tried in a practice company before the first 2027 invoice. Last year's sales beside this year's plan (#347): built, the Sold page on the Forecast.
+- A kitchen's own invoice card (#1052): the services and Orders are in. **Left:** the card on the kitchens' page.
+- **Waterings kept for every season** (#601): each clock's waterings, and the typed ones, tank refills and soil meters' days, are in a database of their own. **Left:** the plan keeps only weekly totals, once a season's rows are proved equal.
 
 ## Rules of this page
 

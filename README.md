@@ -66,8 +66,8 @@ In use for planning the 2027 season on one farm. It is not offered to the public
 | Works today | Being built | Planned |
 |---|---|---|
 | Map, on a laptop and on a phone, over the farm's own land | The new look, on the pages still to come | |
-| Timeline, Successions, crop figures | Sign-in with an email address and a code | Insects by degree days, and suggested spray and release dates |
-| Nursery, jobs, harvest sheet, seed stock and orders, pest records, every suggestion that waits for a yes on one page | | Approved watering sent to the irrigation clocks |
+| Timeline, Successions, crop figures | Sign-in with an email address and a code | Suggested spray and release dates |
+| Nursery, jobs, harvest sheet, seed stock and orders, pest records and what to look for today, every suggestion that waits for a yes on one page | | Approved watering sent to the irrigation clocks |
 | Forecast, restaurant links, kitchens, orders | | The house's weekly move sent to the greenhouse |
 | On an invited farm, work that saves itself: two devices joined, any day of the season to go back to, no signal needed. The first farm changes over last | | Next year's plan, started from this year's beds |
 | How many beds of each crop to grow next year, once a season is recorded | | |
