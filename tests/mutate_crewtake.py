@@ -71,6 +71,7 @@ FAULTS = [
  ("two pickings of one helper are taken for one", A, "y.who !== x.who && ", "", "two pickings alike by one helper"),
  ("two of a helper's stand behind one of the grower's", A, " && !met(y)", "", "two pickings alike by one helper"),
  ("the grower's question is put on the helper's own phone", T, "o.asks ? {", "true ? {", "on the helper’s own phone"),
+ ("what a picking gave stays when its helper takes it back", A, "back[key], was.pick[key])) delete back[key];", "back[key], was.pick[key])) continue;", "records it again from other rows"),
  ("a planner that does not know the crew's records loses them", M, "['houses', 'gapsHidden', 'crew', 'kitchenAnswers', 'pickedTwice']", "['houses', 'gapsHidden', 'kitchenAnswers', 'pickedTwice']", "one answered on the phone"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)

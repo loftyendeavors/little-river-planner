@@ -218,6 +218,14 @@ check('two pickings alike by one helper are two; beside the grower’s one, one 
   const a = pick(), b = pick(), alone = take(FARM, [a, b], ASKS).plan, beside = take(mineIs({}), [a, b], ASKS).plan, sam = take(FARM, [a, { ...b, name: 'Sam', by: 'bbbbbbbb' }], ASKS).plan;
   return [listed(alone).length === 2 && !behind(alone).length && same(listed(beside), ['own-1', idOf(b)]) && same(behind(beside), [[idOf(a), 'own-1']]) && same(listed(sam), [idOf(a)]) && same(behind(sam), [[idOf(b), idOf(a)]]), [listed(alone), listed(beside), behind(beside), behind(sam)]];
 });
+check('a helper takes a pick back and records it again from other rows: the first leaves nothing on the grower’s record, and it is one picking still', () => {
+  const p = FARM.plantings.find(x => R.rows(eng, x) && R.rows(eng, x).rows > 1 && R.products(eng, x).length === 1 && !W.pickDays(eng, x).from && !W.pickDays(eng, x).to) || FARM.plantings.find(x => R.rows(eng, x) && R.rows(eng, x).rows > 1 && R.products(eng, x).length && !R.pickRefusal(eng, x, TODAY, say));
+  const x = R.products(eng, p)[0], of = row => pick({}, { plantingId: p.id, thing: x.thing, unit: x.unit, marketable: 6, culls: 0, part: [{ row, from: 0, to: 2 }] });
+  const h1 = of(1), un = rec('undo', { of: h1.id }), h2 = of(2), { rec: _r, who: _w, at: _a, seq: _s, part: _p, ...own } = take(FARM, [h1]).plan.lrfNext.harvestEntries[0];
+  const farm = { ...FARM, lrfNext: { ...(FARM.lrfNext || {}), harvestEntries: [{ ...own, id: 'own-1' }] } }, first = take(farm, [h1], ASKS).plan, less = take(first, [un], ASKS).plan, got = take(less, [h2], ASKS).plan, heard = [M.merge(first, first, less, order), M.merge(first, less, first, order), M.merge(farm, first, less, order), M.merge(farm, less, first, order)];
+  return [!!first.lrfNext.harvestEntries[0].part && !less.lrfNext.harvestEntries[0].part && same(listed(got), ['own-1']) && same(behind(got), [[idOf(h2), 'own-1']]) && heard.every(j => !j.why && same(listed(j.plan), ['own-1']) && !behind(j.plan).length && !j.plan.lrfNext.harvestEntries[0].part),
+    [first, less, got, ...heard.map(j => j.plan || j)].map(z => z.lrfNext ? [z.lrfNext.harvestEntries, behind(z)] : z.why)];
+});
 check('another amount, or a day of its own, is a picking of its own; and on the helper’s own phone every record counts', () => {
   const r = pick(), more = take(mineIs({ marketable: 1.5 }), [r], ASKS).plan, phone = take(mineIs({}), [r]).plan, day = take(mineIs({ date: due }), [r], ASKS).plan;
   return [[more, phone, day].every(x => listed(x).length === 2 && !behind(x).length), [listed(more), listed(phone), listed(day)]];

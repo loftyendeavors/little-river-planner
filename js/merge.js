@@ -861,9 +861,8 @@
     const clean = (own, s, m, t, path) => {
       const back = picksTakenBack(s, m, t);
       if (back.size && isObj(own)) {
-        own = { ...own };
+        own = { ...recording().withdraw(own, [...back]) };
         if (Array.isArray(own.harvestEntries)) own.harvestEntries = own.harvestEntries.filter(x => !(isObj(x) && back.has(x.id)));
-        if (isObj(own.pickedTwice)) own.pickedTwice = Object.fromEntries(Object.entries(own.pickedTwice).filter(([id]) => !back.has(id)));
       }
       // the one that counted was put right on one device and taken back on the other, where one kept beside it took its place: it stays, so that
       // one goes back behind it, with what was said of it

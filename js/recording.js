@@ -236,6 +236,23 @@
     const { gave, ...rest } = x;
     return { ...rest, kept };
   }
+  /** A record without what it took over from one that stood behind it: it says again only what was said of it when it was recorded. */
+  function withoutGiven(x, was) {
+    const back = { ...x };
+    for (const key of was.gave || []) if (alike(back[key], was.pick[key])) delete back[key];
+    return back;
+  }
+  /**
+   * The planner's own records without those `ids` beside the list, which were taken back. What each had given the record that counts goes with
+   * it: rows nobody stands behind would tell that one apart from the same picking recorded again.
+   */
+  function withdraw(own, ids) {
+    const twice = twiceIn(own), gone = ids.filter(id => twice[id]);
+    if (!gone.length) return own;
+    const given = gone.map(id => twice[id]).filter(x => x.answer !== 'both' && (x.gave || []).length);
+    const list = given.length ? listIn(own).map(x => given.filter(y => y.kept === x.id).reduce(withoutGiven, x)) : null;
+    return { ...own, pickedTwice: Object.fromEntries(Object.entries(twice).filter(([id]) => !gone.includes(id))), ...(list ? { harvestEntries: list } : {}) };
+  }
   /**
    * The planner's own records (lrfNext) with each such harvest settled: one record of it in the list, and every other out of it and standing
    * behind that very one. Where the one that counted has gone, another takes its place and is an ordinary harvest from then on, answered or
@@ -252,7 +269,10 @@
     if (step) {
       const from = new Set((step.from || []).map(x => x.id)), to = new Set((step.to || []).map(x => x.id)), out = id => from.has(id) && !to.has(id);
       const gone = Object.keys(twice).filter(id => twice[id].answer !== 'both' && (out(id) || (!step.undo && twice[id].answer === 'one' && out(twice[id].kept))));
-      if (gone.length) twice = without(twice, gone);
+      if (gone.length) {
+        const left = withdraw(own, gone);
+        [twice, list] = [twiceIn(left), left.harvestEntries === own.harvestEntries ? list : listIn(left)];
+      }
     }
     for (const [lead, ids] of sameHarvest(twice)) {
       const counts = has(lead) && !ids.includes(lead) ? lead : ids.find(has) || ids[0];
@@ -282,11 +302,10 @@
     if (!asked) return null;
     const was = twiceIn(own)[id], twice = { ...twiceIn(own), [id]: { ...was, answer, at } };
     if (answer !== 'both') return { ...own, pickedTwice: twice };
-    const { counted } = asked, back = { ...counted };
-    for (const key of was.gave || []) if (alike(back[key], was.pick[key])) delete back[key];   // each is again as it was recorded
+    const { counted } = asked, back = withoutGiven(counted, was);   // each is again as it was recorded
     const pick = was.pick.use === undefined && counted.use !== undefined ? { ...was.pick, use: counted.use } : was.pick;
     return { ...own, pickedTwice: twice, harvestEntries: [...listIn(own).map(x => (x === counted ? back : x)), pick] };
   }
 
-  return { samePick, sameGround, groundOf, standBehind, takePicks, settleTwice, behind, askedTwice, answerTwice, jobs, jobWork, jobStays, movesPicked, products, rows, pickRefusal, pick, correct };
+  return { samePick, sameGround, groundOf, standBehind, takePicks, withdraw, settleTwice, behind, askedTwice, answerTwice, jobs, jobWork, jobStays, movesPicked, products, rows, pickRefusal, pick, correct };
 });
