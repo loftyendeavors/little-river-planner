@@ -153,7 +153,7 @@
     { id: 'sweet_potatoes', name: 'Sweet potatoes', family: 'Convolvulaceae', photo: 'sweet_potatoes', method: 'TP', material: 'plant', frost: ['tender', 'neg/sweet-potato'],
       inRow: [[8, 12, 'neg/sweet-potato'], [12, 12, 'sare/sweet-potatoes'], [12, 18, 'ny']], rowSp: [[32, 42, 'neg/sweet-potato'], [30, 36, 'sare/sweet-potatoes'], [36, 36, 'ny']],
       days: [[90, 150, 'bed', 'neg/sweet-potato'], [90, 150, 'bed', 'rock']], crop: ['lb', [1.2, 1.2, 'ft', 'sare/sweet-potatoes'], [15, 20, '10ft', 'ny']], note: 'Planted as slips (rooted cuttings).' },
-    { id: 'turnip_storage', name: 'Turnips', family: 'Brassica', photo: '', method: 'DS', frost: ['hardy', 'um/growing-turnips-and-rutabagas'],
+    { id: 'turnip_storage', name: 'Turnips', family: 'Brassica', photo: 'turnips', method: 'DS', frost: ['hardy', 'um/growing-turnips-and-rutabagas'],
       inRow: [[2, 3, 'neg/rutabaga-and-turnip'], [3, 8, 'ts'], [3, 3, 'ny'], [3, 6, 'um/growing-turnips-and-rutabagas']], rowSp: [[14, 18, 'neg/rutabaga-and-turnip'], [12, 16, 'ts'], [18, 18, 'ny'], [18, 30, 'um/growing-turnips-and-rutabagas']], seedsFt: [[12, 35, 'sare/turnips'], [6, 12, 'um/growing-turnips-and-rutabagas']],
       days: [[45, 70, 'bed', 'neg/rutabaga-and-turnip'], [42, 42, 'bed', 'tmu'], [45, 65, 'unsaid', 'ts'], [40, 60, 'unsaid', 'rock']], weeks: [[2, 2, 'tmu']], crop: ['lb', [50, 50, '100ft', 'jds'], [40, 40, '100ft', 'ts'], [15, 20, '10ft', 'ny']], note: 'The storage kind. The New England guide gives 35 to 50 days for a small salad turnip.' },
     { id: 'parsnips', name: 'Parsnips', family: 'Umbel', photo: 'parsnips', method: 'DS', frost: ['hardy', 'neg/carrot-and-parsnip'],
