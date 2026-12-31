@@ -1,8 +1,8 @@
 """A new grower starts a plan of their own, in a real browser.
 Until 0.92 the first screen offered three ways to bring an existing plan in and none to begin: no empty plan, no farm name,
 no year (found on the walk of Nov 29, where a farm was built from nothing only after a backup file was edited by hand).
-"Start a new plan…" asks the farm's name, the year and the two frosts, works the three field dates from the frosts, and
-opens an empty plan of the grower's own with Edit layout on. It is offered only while the sample is showing.
+The farm's setup asks its name, the year and the two frosts, works the three field dates from the frosts, and opens an empty
+plan of the grower's own at its first garden. It is offered only while the sample is showing.
 The page is opened with no plan (the app folder's own plan is kept from it); the farm started here is made up.
 usage: python3 -I start_plan_check.py <app-dir-or-built-site> <shots-dir> [backup.zip]     env: WIDTH=1280, STOP_AT_FAIL=1
 """
@@ -46,56 +46,52 @@ with sync_playwright() as pw:
         page.goto(url); page.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000); page.wait_for_timeout(500)
         first = page.evaluate(STATE)
         check("a browser with no plan shows the sample, and its first screen offers “Start a new plan…” beside the ways to bring one in", first["sample"] and first["strip"] and first["start"], first)
-        page.click("#firstStart"); page.wait_for_timeout(300)
-        page.fill(hook("start-farm"), FARM); page.wait_for_timeout(100)
-        held = page.evaluate("() => ({ go: document.querySelector('[data-hook=\"start-go\"]').disabled, hint: (document.querySelector('[data-hook=\"start-frost-hint\"]') || {}).textContent })")
-        check("a name alone does not start a plan: both frosts are asked for, with a line on where to find them", held["go"] is True and "extension office" in (held["hint"] or ""), held)
-        page.fill(hook("start-farm"), ""); page.wait_for_timeout(100)
-        dlg = page.evaluate("""() => { const d = document.querySelector('[data-hook="start-dialog"]'), q = n => d && d.querySelector('[data-hook="' + n + '"]');
-          return d ? { open: d.open, go: q('start-go').disabled, year: q('start-year').value, says: q('start-says').textContent, lf: q('start-frostLast').value, ff: q('start-frostFirst').value } : null; }""")
-        check("it asks the farm's name, the year and the two frosts; the year offered is the season's, the frosts are empty (no day is offered), and nothing can be started without a name and both frosts", bool(dlg) and dlg["open"] and dlg["go"] is True and dlg["year"] == "2027" and dlg["says"] == ""
-              and dlg["lf"] == "" and dlg["ff"] == "", dlg)
-        page.fill(hook("start-farm"), FARM); page.fill(hook("start-frostLast"), "2027-10-12"); page.fill(hook("start-frostFirst"), "2027-05-10"); page.wait_for_timeout(150)
-        bad = page.evaluate("() => ({ go: document.querySelector('[data-hook=\"start-go\"]').disabled, says: document.querySelector('[data-hook=\"start-says\"]').textContent })")
-        check("a first fall frost before the last spring frost is refused in words, and nothing can be started", bad["go"] is True and "after the last spring frost" in bad["says"], bad)
-        page.fill(hook("start-frostLast"), "2027-10-01"); page.fill(hook("start-frostFirst"), "2027-10-15"); page.wait_for_timeout(150)
-        close = page.evaluate("""() => ({ go: document.querySelector('[data-hook="start-go"]').disabled, says: document.querySelector('[data-hook="start-says"]').textContent })""")
-        check("frosts in order that leave no season are refused in words about the frosts, not about dates nobody typed", close["go"] is True and "two frosts" in close["says"] and "Outdoor planting" not in close["says"], close)
-        page.fill(hook("start-frostLast"), "2027-05-10"); page.fill(hook("start-frostFirst"), "2027-10-12"); page.fill(hook("start-year"), "2028"); page.wait_for_timeout(150)   # a year other than the one offered
-        shown = page.evaluate("""() => [document.querySelector('[data-hook="start-frostLast"]').value, document.querySelector('[data-hook="start-frostFirst"]').value]""")
-        check("the frosts are shown as days of the year typed", shown == ["2028-05-10", "2028-10-12"], shown)
+        # the setup (js/farmsetup.js) stands open by itself where no plan is; its steps are farmsetup_check.py's, and what it asks for is this one's
+        page.click(hook("setup-without"))
+        READ = """() => ({ go: document.querySelector('[data-hook="setup-yes"]').disabled, why: document.querySelector('[data-hook="setup-why"]').textContent, station: document.querySelector('[data-hook="setup-station"]').textContent,
+          farm: document.querySelector('[data-hook="setup-farm"]').value, year: document.querySelector('.np-setup-rows output').textContent, last: document.querySelector('[data-hook="setup-last"]').value, first: document.querySelector('[data-hook="setup-first"]').value })"""
+        def typed(which, day):
+            page.fill(hook(which), day); page.evaluate("() => document.activeElement.blur()")
+        def year(by):
+            page.click('[aria-label="Year of the plan"] button:%s-child' % ("last" if by > 0 else "first"))
+        asked = page.evaluate(READ)
+        check("it asks the farm's name, the year and the two frosts; the year offered is the season's, no frost day is made up, and nothing can be started without them", asked["go"] is True and "name" in asked["why"] and asked["year"] == "2027" and asked["last"] == "" and asked["first"] == "" and asked["farm"] == "", asked)
+        page.fill(hook("setup-farm"), FARM)
+        held = page.evaluate(READ)
+        check("a name alone does not start a plan: both frosts are asked for, with a line on where to find them", held["go"] is True and "frosts" in held["why"] and "extension office" in held["station"], held)
+        typed("setup-last", "2027-10-12"); typed("setup-first", "2027-05-10")
+        bad = page.evaluate(READ)
+        check("a first fall frost before the last spring frost is refused in words, and nothing can be started", bad["go"] is True and "after the last spring frost" in bad["why"], bad)
+        typed("setup-last", "2027-10-01"); typed("setup-first", "2027-10-15")
+        close = page.evaluate(READ)
+        check("frosts in order that leave no season are refused in words about the frosts, not about dates nobody typed", close["go"] is True and "two frosts" in close["why"] and "Outdoor planting" not in close["why"], close)
+        year(1)   # a year other than the one offered
+        typed("setup-last", "2028-05-10"); typed("setup-first", "2028-10-12")
+        shown = page.evaluate(READ)
+        check("the frosts are shown as days of the year chosen", [shown["year"], shown["last"], shown["first"]] == ["2028", "2028-05-10", "2028-10-12"], shown)
         # Feb 29 typed for a year that has one, the year changed to one that has not, and back: the day typed is not lost
-        page.fill(hook("start-frostLast"), "2028-02-29"); page.fill(hook("start-year"), "2027"); page.wait_for_timeout(120)
-        none = page.evaluate("""() => ({ v: document.querySelector('[data-hook="start-frostLast"]').value, go: document.querySelector('[data-hook="start-go"]').disabled, says: document.querySelector('[data-hook="start-says"]').textContent })""")
-        page.fill(hook("start-year"), "2028"); page.wait_for_timeout(120)
-        back = page.evaluate("""() => document.querySelector('[data-hook="start-frostLast"]').value""")
-        check("Feb 29 is a frost of 2028 and not of 2027, where it is refused in words; with the year back at 2028 the day typed is in its field again", none["v"] == "" and none["go"] is True and "A day of 2027" in none["says"] and back == "2028-02-29", [none, back])
-        page.fill(hook("start-frostLast"), "2028-05-10"); page.wait_for_timeout(120)
+        typed("setup-last", "2028-02-29"); year(-1)
+        none = page.evaluate(READ)
+        year(1)
+        back = page.evaluate(READ)["last"]
+        check("Feb 29 is a frost of 2028 and not of 2027, where it is refused in words; with the year back at 2028 the day typed is in its field again", none["last"] == "" and none["go"] is True and "A day of 2027" in none["why"] and back == "2028-02-29", [none, back])
+        typed("setup-last", "2028-05-10")
         worked = page.evaluate("() => { const L = LRFLibrary.defaults, FD = LRFFarmDates, d = FD.fromFrosts(LRFLibrary, '05-10', '10-12', 2028), day = md => new Date('2027-' + md + 'T12:00:00'), apart = (a, b) => Math.round((day(a) - day(b)) / 864e5);"
                                " return { dates: FD.KEYS.map(k => d[k]), cool: apart(d.firstCoolField, d.frostLast) === apart(L.firstCoolField || '04-15', L.frostLast), warm: apart(d.firstWarmField, d.frostLast) === apart(L.firstWarmField || '05-01', L.frostLast),"
-                               " end: apart(d.lastOutdoorField, d.frostFirst) === apart(L.lastOutdoorField || '10-01', L.frostFirst), words: FD.KEYS.slice(2).map(k => FD.word(d[k])),"
-                               " go: document.querySelector('[data-hook=\"start-go\"]').disabled, says: document.querySelector('[data-hook=\"start-says\"]').textContent }; }")
-        check("with the frosts in order it says the three field dates it works from them, each as far from its frost as the built-in date stands from the built-in frost", worked["go"] is False and worked["cool"] and worked["warm"] and worked["end"]
-              and all(w in worked["says"] for w in worked["words"]) and "Season" in worked["says"], worked)
-        page.screenshot(path=str(shots / "start-dialog.png"))
-        page.focus(hook("start-farm")); page.keyboard.press("Enter")   # Enter in a field starts it, as the button does
-        try: page.wait_for_function("!LRFApp.isSample()", timeout=6000); entered = True
-        except Exception:
-            entered = False
-            if page.locator(hook("start-go")).count(): page.click(hook("start-go"))
-            else: page.evaluate("void LRFApp.startPlan({ farm: 'Hollow Oak Farm', year: 2028, frostLast: '05-10', frostFirst: '10-12' }).then(ok => { if (ok) LRFMapEdit.open(); })")
-            page.wait_for_function("!LRFApp.isSample()", timeout=20000)
-        page.wait_for_timeout(1500)
+                               " end: apart(d.lastOutdoorField, d.frostFirst) === apart(L.lastOutdoorField || '10-01', L.frostFirst) }; }")
+        page.wait_for_function("() => !document.querySelector('[data-hook=setup-yes]').disabled")   # the photo has come to rest
+        ready = page.evaluate(READ)
+        check("with the frosts in order it can be started, and the three field dates are worked from them, each as far from its frost as the built-in date stands from the built-in frost", ready["go"] is False and ready["why"] == "" and worked["cool"] and worked["warm"] and worked["end"], [ready, worked])
+        page.click(hook("setup-yes"))
+        page.wait_for_function("!LRFApp.isSample()", timeout=20000)
+        page.wait_for_selector("#gmKeep")
         try: page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=6000)   # a new plan is stored a second time a moment after it opens
         except Exception: pass   # the line below says what the header shows instead
-        check("Enter in a field starts the plan, as the button does", entered)
         now = page.evaluate(STATE)
         check("Start the plan: the plan is the grower's own, with the name and year typed, the two frosts typed and the three dates worked from them, all five its own", not now["sample"] and now["farm"] == FARM and now["year"] == 2028 and now["dates"] == worked["dates"] and now["own"], now)
         check("it holds no ground, no planting and no variety of the sample's", now["n"] == [0, 0, 0, 0], now["n"])
-        check("the first screen's strip is gone, the map is open in Edit layout, and the header says the plan is saved", not now["strip"] and now["edit"] and now["view"] == "map" and now["save"] == "saved" and not page.evaluate("!!document.querySelector('[data-hook=\"start-dialog\"]')"), now)
-        toast = page.evaluate("""document.querySelector('[data-hook="toast"]').textContent""")
-        check("and the page says what to do first, by the control's own name", FARM in toast and "Make a garden" in toast and page.locator("#leNew").text_content() == "Make a garden", toast)
-        page.screenshot(path=str(shots / "start-started.png"))
+        check("the first screen's strip is gone, the map is open for its first garden, and the header says the plan is saved", not now["strip"] and now["edit"] and now["view"] == "map" and now["save"] == "saved", now)
+        page.click(hook("setup-later")); page.wait_for_selector("#farmSetup", state="detached")
         # a new plan carries no farm's own figures, opens on Jan 1 of its year (it is empty and not that year), and its name and year can be changed
         kept = page.evaluate("() => { const s = LRFApp.state.plan.settings, d = LRFApp.state.date; return { owner: ['prodBase', 'trayCost', 'soilN', 'benchTrays', 'compostCost'].filter(k => k in s), day: d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() }; }")
         check("the new plan holds none of the library farm's product, cost, soil or bench figures, and opens on January 1 of its year", kept["owner"] == [] and kept["day"] == "2028-1-1", kept)
@@ -151,13 +147,6 @@ with sync_playwright() as pw:
         two = w2.evaluate("({ only: !!LRFApp.windowState(), can: LRFApp.canStartPlan(), offered: !document.getElementById('firstStart').hidden })")
         check("in a second window of the browser, which only shows the plan, a new plan is not offered", two["only"] and not two["can"] and not two["offered"], two)
         c6.close()
-        page.set_viewport_size({"width": 390, "height": 800}); page.wait_for_timeout(400)
-        c5, phone = other("void 0;"); phone.set_viewport_size({"width": 390, "height": 800}); phone.wait_for_timeout(500)
-        small = phone.evaluate("({ phone: document.body.classList.contains('phone'), strip: !document.getElementById('firstRun').hidden, offered: !document.getElementById('firstStart').hidden })")
-        phone.set_viewport_size({"width": WIDTH, "height": 900}); phone.wait_for_timeout(500)
-        wide = phone.evaluate("!document.getElementById('firstStart').hidden")
-        check("on the phone's page the strip stands without it, and it is back when the window is wide again", small["phone"] and small["strip"] and not small["offered"] and wide, [small, wide])
-        c5.close()
         # ── #911: joining an empty cloud farm via invite on a phone vs desktop ──
         invite_url = page.evaluate("() => LRFInvite.make('http://127.0.0.1:9/f/cedar', 'two words twice', 'Cedar Hill Farm')")
         def empty_cloud(route):
@@ -173,7 +162,7 @@ with sync_playwright() as pw:
                 route.fulfill(status=200, content_type="application/json", headers=hdrs, body=json.dumps({"etag": "e1", "savedAt": "2027-02-01T10:00:00Z"}))
             else:
                 route.fulfill(status=200, content_type="application/json", headers=hdrs, body=json.dumps({"plan": None, "files": {}}))
-        # Phone (390x844): joining an empty cloud farm connects without opening Start a new plan or Edit layout
+        # Phone (390x844): joining an empty cloud farm connects, and its setup asks where it is, with the invite's name
         c_ph = browser.new_context(viewport={"width": 390, "height": 844}, locale="en-US"); c_ph.add_init_script(FAKE)
         p_ph = c_ph.new_page(); p_ph.on("pageerror", lambda e: errors.append(str(e)[:300])); p_ph.set_default_timeout(20000)
         p_ph.route("**/data/**", lambda r: r.abort()); p_ph.route("http://127.0.0.1:9/**", empty_cloud)
@@ -186,79 +175,27 @@ with sync_playwright() as pw:
         except Exception:
             pass
         p_ph.wait_for_timeout(400)
-        ph_join = p_ph.evaluate("""() => ({
-          phone: document.body.classList.contains('phone'),
-          sync: LRFApp.syncInfo(),
-          sample: LRFApp.isSample(),
-          startDlg: !!document.querySelector('[data-hook="start-dialog"]'),
-          edit: LRFMapEdit.on(),
-          view: LRFApp.state.view,
-          firstStartHidden: document.getElementById('firstStart').hidden,
-          firstNew: (document.getElementById('firstNew') || {}).textContent || '',
-          toast: (document.querySelector('[data-hook="toast"]') || {}).textContent || ''
-        })""")
-        check("#911: on a 390x844 phone, joining an empty cloud farm connects without opening Start a new plan, toasts to start at a computer, and leaves Edit layout off",
-              ph_join["phone"] and ph_join["sync"].get("configured") and ph_join["sync"].get("status") == "empty"
-              and ph_join["sample"] and not ph_join["startDlg"] and not ph_join["edit"] and ph_join["view"] == "sow"
-              and ph_join["firstStartHidden"] and "computer" in ph_join["toast"].lower() and "follow" in ph_join["toast"].lower()
-              and "Make a garden" not in ph_join["toast"], ph_join)
-        # Phone (390x844): even if Start a new plan is submitted in phone mode, Edit layout never opens and no map-layout toast is shown
-        if ph_join["startDlg"]:
-            p_ph.evaluate("() => { const d = document.querySelector('[data-hook=\"start-dialog\"]'); if (d) d.close(); }")
-            p_ph.wait_for_timeout(150)
-        p_ph.evaluate("() => LRFStart.open(false, 'Cedar Hill Farm')"); p_ph.wait_for_timeout(150)
-        p_ph.fill(hook("start-frostLast"), "2027-05-10"); p_ph.fill(hook("start-frostFirst"), "2027-10-12")
-        p_ph.click(hook("start-go"))
-        try: p_ph.wait_for_function("!LRFApp.isSample()", timeout=8000)
-        except Exception: pass
-        p_ph.wait_for_timeout(400)
-        ph_start = p_ph.evaluate("""() => ({
-          phone: document.body.classList.contains('phone'),
-          sample: LRFApp.isSample(),
-          farm: LRFApp.state.plan.settings.farm,
-          edit: LRFMapEdit.on(),
-          view: LRFApp.state.view,
-          toast: (document.querySelector('[data-hook="toast"]') || {}).textContent || ''
-        })""")
-        check("#911: submitting Start a new plan in phone mode never opens Edit layout and omits map-layout instructions from the toast",
-              ph_start["phone"] and not ph_start["sample"] and ph_start["farm"] == "Cedar Hill Farm"
-              and not ph_start["edit"] and ph_start["view"] == "sow"
-              and "Press Make a garden" not in ph_start["toast"]
-              and "computer" in ph_start["toast"].lower(), ph_start)
+        ph_join = p_ph.evaluate("({ phone: document.body.classList.contains('phone'), sync: LRFApp.syncInfo(), sample: LRFApp.isSample(), step: document.body.dataset.setup || '', offered: !document.getElementById('firstStart').hidden })")
+        check("#911: on a 390x844 phone, joining an empty cloud farm connects and opens the farm's setup, and nothing is started before it is answered",
+              ph_join["phone"] and ph_join["sync"].get("configured") and ph_join["sync"].get("status") == "empty" and ph_join["sample"] and ph_join["step"] == "where" and ph_join["offered"], ph_join)
+        def started_there(q):
+            q.click(hook("setup-without")); called = q.locator(hook("setup-farm")).input_value()
+            for which, day in (("setup-last", "2027-05-10"), ("setup-first", "2027-10-12")): q.fill(hook(which), day)
+            q.evaluate("() => document.activeElement.blur()"); q.click(hook("setup-yes")); q.wait_for_selector("#gmKeep")
+            return {"called": called, **q.evaluate("({ phone: document.body.classList.contains('phone'), sample: LRFApp.isSample(), farm: LRFApp.state.plan.settings.farm, edit: LRFMapEdit.on(), step: document.body.dataset.setup })")}
+        ph_start = started_there(p_ph)
+        check("#911: there the farm is started under the invite's name and its first garden asked for on the phone's own page", ph_start == {"called": "Cedar Hill Farm", "phone": True, "sample": False, "farm": "Cedar Hill Farm", "edit": False, "step": "garden"}, ph_start)
         c_ph.close()
-        # Desktop (1440x900): joining an empty cloud farm still opens Start a new plan pre-filled and then Edit layout on Map
+        # Desktop (1440x900): joining an empty cloud farm opens the same setup, and its garden on the ground of Edit layout
         c_dt = browser.new_context(viewport={"width": 1440, "height": 900}, locale="en-US"); c_dt.add_init_script(FAKE)
         p_dt = c_dt.new_page(); p_dt.on("pageerror", lambda e: errors.append(str(e)[:300])); p_dt.set_default_timeout(20000)
         p_dt.route("**/data/**", lambda r: r.abort()); p_dt.route("http://127.0.0.1:9/**", empty_cloud)
         p_dt.goto(invite_url); p_dt.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000)
         join_dt = p_dt.locator("dialog.dialog", has=p_dt.locator("h2", has_text="Join Cedar Hill Farm?"))
-        dt_opened, dt_farm_in = False, ""
-        try:
-            join_dt.wait_for(timeout=8000)
-            join_dt.locator("button", has_text="Join").click()
-            p_dt.locator(hook("start-dialog")).wait_for(timeout=8000)
-            dt_opened = True
-            dt_farm_in = p_dt.locator(hook("start-farm")).input_value()
-            p_dt.fill(hook("start-frostLast"), "2027-05-10"); p_dt.fill(hook("start-frostFirst"), "2027-10-12")
-            p_dt.click(hook("start-go"))
-            p_dt.wait_for_function("!LRFApp.isSample()", timeout=8000)
-        except Exception:
-            pass
-        p_dt.wait_for_timeout(400)
-        dt_after = p_dt.evaluate("""() => ({
-          phone: document.body.classList.contains('phone'),
-          sample: LRFApp.isSample(),
-          farm: LRFApp.state.plan.settings.farm,
-          edit: LRFMapEdit.on(),
-          view: LRFApp.state.view,
-          toast: (document.querySelector('[data-hook="toast"]') || {}).textContent || ''
-        })""")
-        check("#911: at 1440x900 desktop, joining an empty cloud farm still opens Start a new plan pre-filled and starts into Edit layout on Map",
-              not dt_after["phone"] and dt_opened and dt_farm_in == "Cedar Hill Farm"
-              and not dt_after["sample"] and dt_after["farm"] == "Cedar Hill Farm"
-              and dt_after["edit"] and dt_after["view"] == "map"
-              and "Cedar Hill Farm" in dt_after["toast"] and "Make a garden" in dt_after["toast"],
-              {"opened": dt_opened, "farm_in": dt_farm_in, **dt_after})
+        join_dt.wait_for(timeout=8000); join_dt.locator("button", has_text="Join").click()
+        p_dt.wait_for_function("LRFApp.syncInfo().configured && LRFApp.syncInfo().status === 'empty'", timeout=8000)
+        dt_start = started_there(p_dt)
+        check("#911: at 1440x900 the same, on the ground of Edit layout", dt_start == {"called": "Cedar Hill Farm", "phone": False, "sample": False, "farm": "Cedar Hill Farm", "edit": True, "step": "garden"}, dt_start)
         c_dt.close()
         page.set_viewport_size({"width": 1366, "height": 820}); page.wait_for_timeout(300)
         # ── #487: two gardens made one after the other, and a farm photo, on a new plan ──
@@ -302,7 +239,7 @@ with sync_playwright() as pw:
         ctx2.add_init_script(plan_store.refuse_init_js())
         full = ctx2.new_page(); full.on("pageerror", lambda e: errors.append(str(e)[:300])); full.set_default_timeout(20000); full.route("**/data/**", lambda r: r.abort())
         full.goto(url); full.wait_for_function("window.LRFApp && LRFApp.state.ready", timeout=40000); full.wait_for_timeout(400)
-        full.click("#firstStart"); full.fill(hook("start-farm"), FARM); full.fill(hook("start-frostLast"), "2027-05-10"); full.fill(hook("start-frostFirst"), "2027-10-12"); full.click(hook("start-go")); full.wait_for_function("!LRFApp.isSample()", timeout=20000); full.wait_for_timeout(1500)
+        full.click(hook("setup-without")); full.fill(hook("setup-farm"), FARM); full.fill(hook("setup-last"), "2027-05-10"); full.fill(hook("setup-first"), "2027-10-12"); full.click(hook("setup-yes")); full.wait_for_function("!LRFApp.isSample()", timeout=20000); full.wait_for_timeout(1500)
         unkept = full.evaluate("""({ toast: document.querySelector('[data-hook="toast"]').textContent, save: document.getElementById('saveState').dataset.state, farm: LRFApp.state.plan.settings.farm })""")
         check("where the browser cannot write the plan it is opened, said plainly not to be saved, with what to do, and the header says so too", unkept["farm"] == FARM and "could not be saved" in unkept["toast"] and "Download a copy" in unkept["toast"] and "kept in this browser" not in unkept["toast"] and unkept["save"] == "error", unkept)
         ctx2.close()

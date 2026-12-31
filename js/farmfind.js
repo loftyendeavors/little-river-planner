@@ -61,7 +61,34 @@
   /** Whether what was typed starts with a house number: a town never does. */
   const isAddress = text => /^\s*\d+\S*\s+\S/.test(text);
 
-  const api = { towns, near, address, isAddress, townOf };
+  /**
+   * What was typed, looked up: { list, street, why }. street: the places are addresses, or stand for one. Without the sync service a street
+   * address is found as far as its town, where one is named: the photo is moved from there. why: words for the grower, '' where all is well.
+   */
+  async function look(text, service) {
+    if (!isAddress(text)) {
+      const list = await towns(text);
+      return { list, street: false, why: list.length ? '' : 'No town by that name. Add the state, as in Dover, DE.' };
+    }
+    if (service) {
+      const list = await address(text, service);
+      return { list, street: true, why: list.length ? '' : 'Nothing by that address. Type your town, then move the photo.' };
+    }
+    const town = text.split(',').slice(1).join(',').replace(/\b\d{5}(-\d{4})?\b/, '').trim().replace(/,$/, '');
+    if (!town) return { list: [], street: false, why: 'Add your town and state after the street, as in 40 Oak Road, Dover, DE.' };
+    const list = await towns(town);
+    return { list, street: false, why: list.length ? '' : 'No town by that name. Add the state, as in Dover, DE.' };
+  }
+  const ROAD = /^\s*\d+\S*\s+(?:(?:north|south|east|west|[nsew])\.?\s+)?([\p{L}][\p{L}' -]*)\s+(?:road|rd|street|st|lane|ln|avenue|ave|drive|dr|way|court|ct|circle|cir|trail|trl|place|pl|path|terrace|ter)\b/iu;
+  /** A name for the farm from its road: "40 Hollow Oak Road" is Hollow Oak Farm. '' for a road whose name says nothing of the place, or none. */
+  function farmOf(text) {
+    const road = ROAD.exec(text.split(',')[0]);
+    if (!road || /^(main|county|state|first|second|third)$/i.test(road[1])) return '';
+    const typed = road[1], flat = typed === typed.toLowerCase() || typed === typed.toUpperCase();   // O'Hara keeps its own capitals
+    return `${flat ? typed.toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase()) : typed} Farm`;
+  }
+
+  const api = { towns, near, address, isAddress, townOf, look, farmOf };
   root.LRFFarmFind = api;
   if (typeof module === 'object' && module.exports) module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

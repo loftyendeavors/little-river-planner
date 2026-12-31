@@ -124,7 +124,7 @@ The restaurant page lives on its own branch, `chef-link/stage-1`, and the greenh
 
 ## For developers
 
-To look at the app, serve the folder and open it. It starts on a small sample plan.
+To look at the app, serve the folder and open it. With no plan in the browser it starts by setting up a farm; **I have a plan already** closes that and shows a small sample plan.
 
 ```sh
 python3 -m http.server 8000      # then open http://localhost:8000

@@ -629,7 +629,8 @@
   const underEl = () => h('div.np-under', harvestKey(), App.crew ? null : act('This season’s records', { act: 'more', hook: 'tasks-more' }, { look: 'quiet' }));
   /** Climate's headline over the day while it calls for the grower now, a storm before all else: the work can wait, open vents cannot. */
   function leadEl(m) {
-    const got = m.live && !App.crew ? root.LRFClimateView.leadToday() : null;
+    const got = m.live && !App.crew ? root.LRFClimateView.leadToday() : null, setup = m.live && !got ? root.LRFFarmSetup.card() : null;
+    if (setup) return h('div.np-lead', setup);
     return h('div.np-lead', got ? h('section.np-card', { 'aria-label': 'What matters most now', dataset: { hook: 'today-lead' } }, h('p', { role: 'status' }, h('b', got.text), got.more ? h('small', got.more) : null),
       P.key('Not today', got.away, { look: 'quiet', label: 'Not today. It comes back when something else matters more, or tomorrow.', hook: 'today-lead-away' }), P.key('Open Climate', () => root.LRFSowView.openPage('climate'), { look: 'white', hook: 'today-lead-open' })) : null);
   }

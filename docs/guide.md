@@ -21,8 +21,9 @@ Many pages are being drawn again, one at a time. This guide keeps to what stays 
 
 ## Starting
 
-1. Open the [planner](https://loftyendeavors.github.io/little-river-planner/). The first time, it shows a small sample, and a strip across the top says there is no plan in this browser yet.
-2. Bring a plan in with **Get it from the cloud** (if cloud sync is set up), **Load a copy** (a `.zip` or `.json` file) or, in Chrome and Edge, **Open my plan folder**.
+1. Open the [planner](https://loftyendeavors.github.io/little-river-planner/). With no plan in the browser it asks **Where is your farm?** Type your town or address, press your field on the picture, and check the name and the two frost days. They come from the nearest weather station, and you can change them.
+2. Say how big your first garden is: field, tunnel or greenhouse, how many beds, how wide and how long. **Save** puts it in the plan. **Another garden** makes the next one beside it. **Go on later** keeps everything so far, and Today shows the way back.
+   - Already have a plan? Press **I have a plan already**, then **Get it from the cloud** (if cloud sync is set up), **Load a copy** (a `.zip` or `.json` file) or, in Chrome and Edge, **Open my plan folder**. Until then a small sample shows.
 3. To keep it as an app, press the install button in the browser's address bar. After the first visit it opens with no connection.
 
 If a stored plan can't be opened, the strip says so. Nothing is saved over it, and **Download what is stored** gives it to you as a file.

@@ -79,6 +79,7 @@ node $T/gardenset_test.cjs $APP $PLAN | named "a garden's settings, backup"   # 
 node $T/gardenset_test.cjs $APP $SHIP | named "a garden's settings, compact"
 node $T/gardenmaker_test.cjs $APP $PLAN | named "making a garden, backup"   # #1413: one line of words, the block's figures, changes kept as one step, beds taken out with crops in them, a plan changed underneath
 node $T/gardenmaker_test.cjs $APP $SHIP | named "making a garden, compact"
+node $T/farmsetup_test.cjs $APP | named "a new farm’s setup"   # the weather station near it, what a typed address becomes, the farm's name from its road
 node $T/land_test.cjs $APP | named "heights of the land"   # read once from a made-up survey, from the right tiles, kept on the device, dropped when the farm moves
 node $T/gap_test.cjs $APP $PLAN | named "weeks with none"   # #1374: which open bed fills them, the last day to sow, what it gives; one bed each, sized to the usual week, no place without a yield of its own
 node $T/ownyields_test.cjs $APP $PLAN | named "own yields next year"   # #1605: which yields a season's records say are wrong, and when the answer comes into use

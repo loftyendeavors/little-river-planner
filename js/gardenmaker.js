@@ -12,6 +12,7 @@
  *   LRFGardenMaker.draw(panel), paint()   the panel, and the block on the ground
  *   LRFGardenMaker.press, drag, letGo     a gesture on the ground, from js/mapedit.js
  *   LRFGardenMaker.undo, redo, steps      what was set, one step back or on
+ *   LRFGardenMaker.guide(by), line(hint), leave, redraw  a new farm's setup (js/farmsetup.js) leads it: by is { title, back, kept, line, top }, or null
  *
  * The block's arithmetic and the reader of words are js/gardenblock.js.
  */
@@ -27,7 +28,9 @@
 
   // G: the garden in hand: { spec, at: { x, y, rot } its middle in map pixels, laid: the grower has put it there, type, name, named, pots: null | { ct, count, columns }, touched, why, said }
   // past, ahead: what it was before each change, for Undo and Redo. page: the phone's page, { el, step, back }
-  let G = null, past = [], ahead = [], page = null;
+  // guide: what a new farm's setup says and does round it: { title, small: its title on a phone; back(); kept(garden) once it is in the plan; line: the
+  //        line of words stands outside the panel; top(): the keys over the phone's page }
+  let G = null, past = [], ahead = [], page = null, guide = null;
 
   // ── the garden in hand ──
   const perFoot = () => 1 / M.feetPerPx();
@@ -88,11 +91,21 @@
     const near = T.allPlacedShapes().filter(o => !o.round).map(o => ({ o, d: Math.hypot(o.x - x, o.y - y) })).filter(o => o.d < 250 * perFoot()).sort((a, b) => a.d - b.d)[0];
     return near ? Geo.upright(near.o.rot) : 0;
   }
+  const BESIDE = 20;   // feet between a new farm's gardens: a tractor turns there
+  /** Beside the garden made last, its heads in line, so that a farm set up garden by garden lies in a row. Null where none lies there yet. */
+  function besideLast(g) {
+    const [last] = T.plan().gardens.toSorted((a, b) => b.order - a.order), beds = last ? T.allPlacedShapes().filter(x => T.bedOf(x.id).gardenId === last.id) : [];
+    if (!beds.length) return null;
+    const k = perFoot(), rot = Geo.upright(beds[0].rot || 0), box = Geo.boxAll(beds, rot), { wide, long } = sizeOf(g);
+    const [x, y] = Geo.outOf(rot, box.u1 + (BESIDE + wide / 2) * k, box.v0 + long / 2 * k);
+    return { x, y, rot };
+  }
   function begin() {
     const t = Edit.typical(), rect = $('map').getBoundingClientRect(), middle = M.toWorld(rect.left + rect.width / 2, rect.top + rect.height / 2), first = !T.plan().gardens.length;
     G = { spec: Block.fit({ beds: 12, w: t.bedFt, l: t.longFt, path: t.pathFt }), at: { x: middle[0], y: middle[1], rot: linesNear(middle) }, laid: false, type: 'field', name: '', named: false, pots: null, touched: false, why: '', said: '', first };
     G.name = freshName(G.type);
-    G.at = openGround(G, middle);
+    const beside = guide && besideLast(G);
+    G.at = openGround(beside ? Object.assign(G, { at: beside }) : G, beside ? [beside.x, beside.y] : middle);
     past = [];
     ahead = [];
   }
@@ -168,9 +181,10 @@
     if (!T.commit(`Make ${garden.name}`, ops)) return false;
     G = null;
     if (T.state.tool === 'make') Edit.setTool('make');
-    if (alone) Edit.save();
+    if (alone) Edit.save({ quiet: !!guide });
     Edit.pickGarden(garden.id);
-    M.fitSpaces(Edit.picked(), true, 0.28);
+    if (guide) guide.kept(garden);
+    else M.fitSpaces(Edit.picked(), true, 0.28);
     return true;
   }
   /** Let go: the whole farm comes back. */
@@ -317,21 +331,25 @@
   function flipPots() {
     set(resized({ pots: G.pots ? null : { ct: T.plan().containers[0].id, count: 24, columns: 4 } }), G.pots ? 'Beds' : 'Pots or crates');
   }
+  /** Field, tunnel or greenhouse; null where a farm has only fields. */
+  function kindKeys() {
+    const offered = kindsNow(), kinds = offered.length > 1 ? Parts.segment('What it is', offered, G.type, setType) : null;
+    if (!kinds) return null;
+    kinds.id = 'gmKind';
+    [...kinds.children].forEach((b, i) => {
+      b.dataset.value = offered[i][0];
+    });
+    return kinds;
+  }
   function draw(panel) {
     if (!G) return;
-    const alone = !Edit.now().lines.length, bad = !!liesOn(G), offered = kindsNow(), kinds = offered.length > 1 ? Parts.segment('What it is', offered, G.type, setType) : null, pots = App.shows().crates && (T.plan().containers || []).length > 0;
+    const alone = !Edit.now().lines.length, bad = !!liesOn(G), kinds = kindKeys(), pots = App.shows().crates && (T.plan().containers || []).length > 0;
     if (G.pots && !pots) G.pots = null;
-    if (kinds) {
-      kinds.id = 'gmKind';
-      [...kinds.children].forEach((b, i) => {
-        b.dataset.value = offered[i][0];
-      });
-    }
     const name = h('label.np-lay-word', h('input', { type: 'text', id: 'gmName', value: G.name, maxlength: 60, autocomplete: 'off', spellcheck: false, 'aria-label': 'Name', onchange: e => set({ name: e.target.value.trim(), named: !!e.target.value.trim() }, 'Its name') }));
-    Panel.refill(panel, [h('div.np-lay-body', { dataset: { hook: 'maker' } }, h('header.np-lay-title', h('p', h('b', G.first ? 'Your first garden' : 'A new garden'))), G.pots ? null : sayLine(Block.EXAMPLE), kinds,
+    Panel.refill(panel, [h('div.np-lay-body', { dataset: { hook: 'maker' } }, h('header.np-lay-title', h('p', h('b', guide ? guide.title : G.first ? 'Your first garden' : 'A new garden'))), G.pots || guide ? null : sayLine(Block.EXAMPLE), kinds,
       h('div.np-lay-rows', Panel.row('Name', name), G.pots ? potRows() : rows(false), Panel.row('Direction', h('div.np-lay-two', Panel.key('Turn a quarter', () => turnBy(90), { id: 'gmQuarter' }), Panel.key('Turn a little', () => turnBy(LITTLE), { id: 'gmLittle' })))),
       sum(), pots ? h('div.np-lay-end', Panel.key(G.pots ? 'Beds instead' : 'Pots or crates instead', flipPots, { id: 'gmPots', look: 'quiet', icon: G.pots ? 'field' : 'crate' })) : null),
-    h('footer.np-lay-foot', Panel.key('Cancel', cancel, { id: 'gmCancel' }), Panel.key(UI.own(G.name, alone ? 'Keep ' : 'Add '), keep, { id: 'gmKeep', look: 'go', shut: bad }))]);
+    h('footer.np-lay-foot', guide ? Panel.key('Back', guide.back, { id: 'gmCancel' }) : Panel.key('Cancel', cancel, { id: 'gmCancel' }), Panel.key(UI.own(G.name, guide ? 'Save ' : alone ? 'Keep ' : 'Add '), keep, { id: 'gmKeep', look: 'go', shut: bad }))]);
   }
   function redraw() {
     if (page) drawPage();
@@ -389,6 +407,7 @@
     const el = h('section.np.np-maker', { id: 'gardenMaker', 'aria-label': 'Make a garden' }, h('div.np-maker-body'));
     page = { el, step: 'size', back, home: $('layoutGround').parentNode, next: $('layoutGround').nextSibling };
     el.prepend($('layoutGround'));
+    if (guide) el.prepend(guide.top());
     document.body.append(el);
     M.lock(true, null, T.boxes);
     begin();
@@ -407,6 +426,12 @@
   const ARROWS = [['left', -1, 0, 'Move it left'], ['down', 0, 1, 'Move it down'], ['up', 0, -1, 'Move it up'], ['right', 1, 0, 'Move it right']];
   function drawPage() {
     const body = page.el.querySelector('.np-maker-body'), on = liesOn(G), foot = (words, back, go, shut) => h('footer.np-maker-foot', Panel.key('Back', back, { look: 'white', big: true, hook: 'maker-back' }), Panel.key(words, go, { look: 'go', big: true, shut, hook: 'maker-go' }));
+    if (page.step === 'size' && guide) {
+      const { wide, long, sqft } = sizeOf(G), alone = !App.state.mapImageUrl && !T.plan().gardens.length;   // on bare ground with nothing beside it, one place is as good as another
+      Panel.refill(body, [h('h1', guide.small), kindKeys(), h('div.np-maker-rows', rows(true)), h('p', { id: 'gmSum', role: 'status' }, `${Block.feet(wide)} by ${Block.feet(long)}, ${num(sqft)} sq ft of beds`), guide.line ? sayLine('Or say it') : null,
+        h('footer.np-maker-foot', { 'data-one': true }, Panel.key(UI.own(G.name, 'Save '), () => (alone ? save() : show('lie')), { id: 'gmKeep', look: 'go', big: true, hook: 'maker-go' }))]);
+      return;
+    }
     if (page.step === 'size') {
       Panel.refill(body, [h('h1', { 'data-own': true }, G.name), h('div.np-maker-rows', rows(true)), sayLine('Or say it'), foot(`Keep ${G.name}`, leavePage, () => show('lie'))]);
       return;
@@ -431,6 +456,10 @@
       return;
     }
     shut();
+    if (guide) {
+      guide.kept(garden);
+      return;
+    }
     App.setView('map');
     UI.toast(`${garden.name} is on the Map.`, { label: 'Undo', run: App.undo });
   }
@@ -475,5 +504,7 @@
     if (page) M.redraw();   // the ground it is laid on, as another device has changed it
   });
 
-  root.LRFGardenMaker = { open, start, stop, phone, waiting, keep, draw, paint, press, drag, letGo, name: () => (G ? G.name : ''), undo: () => goBack(past, ahead), redo: () => goBack(ahead, past), steps: () => ({ undo: past, redo: ahead }), now: () => G && { ...keepOf(G), ...sizeOf(G), on: liesOn(G) } };
+  root.LRFGardenMaker = { open, start, stop, phone, waiting, keep, draw, paint, press, drag, letGo, guide: by => {
+    guide = by;
+  }, line: hint => (G && !G.pots ? sayLine(hint) : null), leave: leavePage, redraw: () => page && drawPage(), name: () => (G ? G.name : ''), undo: () => goBack(past, ahead), redo: () => goBack(ahead, past), steps: () => ({ undo: past, redo: ahead }), now: () => G && { ...keepOf(G), ...sizeOf(G), on: liesOn(G) } };
 })(window);

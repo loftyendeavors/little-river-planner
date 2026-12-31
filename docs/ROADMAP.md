@@ -64,7 +64,7 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |
 | Scout | **#1016** | Scout explains the house's week: built. **Left:** its nine questions for the AI, scored on the live service with those of #1160 | T3 | the owner's sign-in | Feb 26 |
 | Scout | #1160 | Follow-ups are in. **Left:** the 40 test questions, 8 of them follow-ups, scored on the live service signed in as the owner | T3 | the owner's sign-in | none set |
-| Scout | #1161, #1162, #1163 | A new grower sets up a farm with Scout, then on a phone. Behind the farm's own work: no tester before #343 says yes | T3, T3, T2 | one another | none set |
+| Scout | #1162, #1163 | A new grower sets up a farm with Scout, on a computer and a phone. In: where it is, its two frosts from the weather station near it, and its gardens (#1161). **Left:** the crops, a first plan and the first job | T3, T2 | #1383's figures | none set |
 
 **March 8 to 12, a dress rehearsal:** the whole loop on the made-up farm and on the owner's phone in House A, before planting.
 

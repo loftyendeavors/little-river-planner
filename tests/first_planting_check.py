@@ -75,13 +75,15 @@ with sync_playwright() as pw:
         wait(400)
 
         # Start a blank farm with May 10 / Oct 10 frosts
-        page.click("#firstStart")
-        wait(200)
-        page.fill('[data-hook="start-farm"]', "Hollow Oak Farm")
-        page.fill('[data-hook="start-frostLast"]', "2027-05-10")
-        page.fill('[data-hook="start-frostFirst"]', "2027-10-10")
-        page.click('[data-hook="start-go"]')
-        page.wait_for_function("!LRFApp.isSample()", timeout=20000)
+        page.click('[data-hook="setup-without"]')
+        page.fill('[data-hook="setup-farm"]', "Hollow Oak Farm")
+        page.fill('[data-hook="setup-last"]', "2027-05-10")
+        page.fill('[data-hook="setup-first"]', "2027-10-10")
+        page.click('[data-hook="setup-yes"]')
+        page.wait_for_selector("#gmKeep")
+        page.click('[data-hook="setup-later"]')
+        page.wait_for_selector("#farmSetup", state="detached")
+        page.evaluate("LRFMapEdit.open()")
         wait(600)
 
         # Add a field garden (2 beds) and a heated greenhouse (1 bed), then exit Edit layout.

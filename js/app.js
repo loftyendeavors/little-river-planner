@@ -856,8 +856,9 @@
    * A plan of one's own, started from nothing: the farm's name, its year and its two frosts (the three field dates are worked
    * from them, FD.fromFrosts, and are changed under Season…). Only where no plan of the grower's is in this browser: the
    * sample showing, and no stored plan held unread. It is opened as a loaded plan is, by the same steps, and saved.
+   * quiet: the page that starts it says itself what comes next; a plan that could not be kept is always said.
    */
-  async function startPlan(input) {
+  async function startPlan(input, { quiet } = {}) {
     if (!isSample() || state.unreadable) return refuse('A plan is already in this browser. Download a copy of it before starting another.');
     if (elsewhere()) return refuse(elsewhere());
     // a device set up for Cloud sync has a plan to fetch: an empty plan is not started over that. Where the cloud holds none, there is nothing to fetch and the new plan is the first sent
@@ -870,7 +871,7 @@
     let kept = shared.store.backend !== 'memory';
     if (kept) try { await shared.store.saveNow(state.plan); } catch (_) { kept = false; }
     const phone = document.body.classList.contains('phone');
-    toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser.${phone ? ' Make your first garden from the farm’s page, and plan your crops at a computer.' : ' Press Make a garden to lay out your first beds.'}`
+    if (!kept || !quiet) toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser.${phone ? ' Make your first garden from the farm’s page, and plan your crops at a computer.' : ' Press Make a garden to lay out your first beds.'}`
       : `${start.farm}, ${start.year}: the plan is started but could not be saved in this browser. Download a copy before closing the page.`);
     return true;
   }
