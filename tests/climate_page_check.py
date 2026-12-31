@@ -32,6 +32,8 @@ NOW = datetime.fromisoformat("2027-01-12T09:30:00-05:00")
 passed, failed, errors = [], [], []
 service = {
     "mode": "",
+    "slow": "",   # paths that begin so are held back, in "waiting"
+    "waiting": [],
     "calls": [],
     "sent": [],
     "age": 5,
@@ -236,6 +238,8 @@ def reply(route, path, query=""):
         return route.fulfill(status=200, content_type="application/json", body=json.dumps(body))
     if service["mode"] == "down":
         return route.abort()
+    if service["slow"] and path.startswith(service["slow"]):   # not answered until the check lets it go
+        return service["waiting"].append(route)
     ask = dict(x.split("=") for x in query.split("&") if x)
     body = {}
     if path == "/houses/status":
@@ -589,9 +593,43 @@ with sync_playwright() as pw:
             told = page.evaluate("() => [...document.querySelectorAll('[data-hook=climate-need]')].map(e => e.innerText)")
             check("the trouble the headline tells of is not told again beside it", not any("No reading" in t for t in told), told)
         if name.startswith("the greenhouse service"):
-            check("a farm whose service is not joined is shown no house of another's", "House A" not in page.evaluate(TEXT) and count("/houses/now") == 0, None)
+            check("a farm whose service is not joined is shown no house of another's", "House A" not in page.evaluate(TEXT) and not page.evaluate("() => LRFClimateView.equipment().houses.some(h => !h.bare)"), None)
         context.close()
     service.update({"mode": "", "age": 5, "leave": None})
+
+    # while nothing has answered yet, and while only the settings have not
+    for width, height in ((1280, 800), (390, 844)):
+        service.update({"slow": "/houses/", "changes": True})
+        context, page = opened(width, height)
+        page.evaluate("() => (document.body.classList.contains('phone') ? LRFSowView.openPage('climate') : LRFApp.setView('climate'))")
+        reads = wait(page, "Reading the greenhouses")
+        stands = page.evaluate("() => { const v = document.querySelector('#climateView'), seen = e => !!e && e.getClientRects().length > 0, said = v.querySelector('[data-hook=climate-note]'); return { pages: seen(v.querySelector('#clPages')), down: said && said.getBoundingClientRect().top - v.getBoundingClientRect().top }; }")
+        check(f"a page that is still reading says so at its top, with nothing afloat under it ({width})", reads and not stands["pages"] and stands["down"] is not None and stands["down"] < 160, stands)
+        check(f"the readings are asked for beside the status, not after it ({width})", count("/houses/status") == count("/houses/now") > 0, service["calls"])   # a phone opens on Today, which may have begun a reading of its own
+        service["slow"] = "/houses/settings"
+        held, service["waiting"] = service["waiting"], []
+        for route in held:
+            answer(route)
+        drawn = until(page, "() => /high today\\s*60°|60°\\s*high today/i.test(document.querySelector('#climateView').innerText)") if width > 1000 else wait(page, "48°")
+        check(f"the houses' days are drawn before the settings have come ({width})", drawn and len(service["waiting"]) == 3, [len(service["waiting"]), page.evaluate(TEXT)[:600]])
+        service["slow"] = ""
+        held, service["waiting"] = service["waiting"], []
+        for route in held:
+            answer(route)
+        check(f"and the settings are taken in when they do ({width})", until(page, "() => !LRFClimateView.reading()"), None)
+        context.close()
+        # opened from Today, which has read the houses for its card: what it read stands while the page reads again
+        context, page = opened(width, height)
+        page.evaluate("() => (document.body.classList.contains('phone') ? LRFSowView.openPage('') : LRFApp.setView('sow'))")
+        had = until(page, "() => LRFClimateView.equipment().houses.some(h => !h.bare) && !LRFClimateView.reading()")
+        service["slow"] = "/houses/"
+        page.evaluate("() => (document.body.classList.contains('phone') ? LRFSowView.openPage('climate') : LRFApp.setView('climate'))")
+        page.wait_for_timeout(100)
+        kept = page.evaluate("() => [document.querySelector('#clPages')?.getClientRects().length || 0, /48°/.test(document.querySelector('#climateView').innerText)]")
+        check(f"opened from Today, Houses shows what Today read while it reads again ({width})", had and kept == [0, True], [had, kept])
+        service.update({"slow": "", "waiting": []})
+        context.close()
+    service["changes"] = False
 
     # nothing to press until the service says it takes changes
     context, page = opened()
