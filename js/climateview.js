@@ -80,12 +80,12 @@
     await Promise.all(jobs);
   }
   async function readDays(gen) {
-    const now = Date.now(), days = H.dates(now), today = days[days.length - 1], jobs = [];
-    const part = (path, take) => jobs.push(get(path).then(answer => { if (gen === asked) take(answer); }, () => null));   // one that fails costs only itself, and is asked again
+    const now = Date.now(), days = H.dates(now), today = days[days.length - 1], jobs = [], slow = [];
+    const part = (path, take, list = jobs) => list.push(get(path).then(answer => { if (gen === asked) take(answer); }, () => null));   // one that fails costs only itself, and is asked again
     for (const id of Object.keys(live.now)) {
       const q = `?house=${encodeURIComponent(id)}&date=`;
       readHours(part, id, days, now);
-      if (live.status.changes === true) part(`/houses/settings?house=${encodeURIComponent(id)}`, answer => { live.settings[id] = { ...answer, askedAt: now }; });
+      if (live.status.changes === true) part(`/houses/settings?house=${encodeURIComponent(id)}`, answer => { live.settings[id] = { ...answer, askedAt: now }; }, slow);
       const night = live.night[id];
       if (!night || night.date !== today || night.complete === false) part(`/houses/night${q}${today}`, answer => { live.night[id] = answer; });
       /* #1133: the backup's finished days, asked only of a service that counts them, which its reading of the house says */
@@ -99,6 +99,9 @@
     }
     if (now - live.weatherAt > WEATHER_EVERY) part('/houses/weather', answer => { live.weather = answer; live.weatherAt = now; });
     await Promise.all(jobs);
+    // the settings are asked of HeadGrower itself and can take seconds: the days are drawn without waiting for them
+    if (slow.length && gen === asked) render();
+    await Promise.all(slow);
   }
   let under = null;         // the reading under way, for who waits for it
   /** Read the houses, at most every 5 minutes unless asked to (the "Read" pill); and again in 5 minutes while the page is watched. */
@@ -129,15 +132,18 @@
     }
     const gen = ++asked;
     busy = true;
+    if (shown()) render();   // before anything has answered: what was read before, by Today's card too, or that it reads
     try {
-      if (!live.status || Date.now() - live.statusAt > STATUS_EVERY) {
+      const due = !live.status || Date.now() - live.statusAt > STATUS_EVERY, reading = due || live.status.configured === true ? get('/houses/now') : null;
+      reading?.catch(() => {});   // asked beside the status, so the page waits for one answer and not two in a row; what became of it is looked at only once the status says that the houses are joined
+      if (due) {
         const status = await get('/houses/status');
         if (gen !== asked) return;
         live.status = status;
         live.statusAt = Date.now();
       }
       if (live.status.configured === true) {
-        const now = await get('/houses/now');
+        const now = await reading;
         if (gen !== asked) return;
         live.now = now;
         render();
@@ -476,7 +482,7 @@
       // under the shade cloth the crop gets less of that light, on a day it is on (#1118)
       const cut = h.crop ? root.LRFCore.clothCut(h.id, saved(), H.dateKey(Date.now())) : 0;
       if (cut) h.crop = { ...h.crop, sun: root.LRFClimate.underCloth(h.crop.sun, cut) };
-      h.outputs = w ? { h1: !!w.heat1, h2: !!w.heat2, ...Object.fromEntries((w.cool || []).map((on, i) => ['c' + (i + 1), !!on])), vent3: w.ventC ?? w.vent, vent4: w.ventD } : {};   // a vent in percent open
+      h.outputs = w ? { h1: w.heat1 ?? null, h2: w.heat2 ?? null, ...Object.fromEntries((w.cool || []).map((on, i) => ['c' + (i + 1), on ?? null])), vent3: w.ventC ?? w.vent, vent4: w.ventD } : {};   // true or false, and a vent in percent open; null is not read, never off
       SET.read(h);
       h.backup = backupOf(h);
       h.backupCounted = !!h.backup;
