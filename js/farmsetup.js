@@ -575,7 +575,7 @@
     if (!el || busy) return;
     // a plan came from elsewhere, a copy or the cloud, while the farm was being asked for
     if (started() && (step === 'where' || (step === 'is' && asking))) shut();
-    else if (step === 'is') catchUp();
+    else if (step === 'is' && started()) catchUp();
     else if (step === 'gardens' && !gardens().length) go('garden');
     else if (step === 'garden' || step === 'gardens') draw();
   });

@@ -355,6 +355,8 @@ def changed(browser):
     ctx, page = new_browser(browser, 1280)
     opened(page)
     dover(page, "DE", "Dover")
+    turned = page.evaluate("() => { try { LRFApp.emit('plan'); return document.querySelectorAll('.np-setup-day b')[0].textContent; } catch (e) { return String(e); } }")
+    check("the day turning over a farm not started yet leaves its page as it is", turned == "Apr 12", turned)
     page.fill(hook("setup-farm"), "Two Dovers Farm")
     page.click(hook("setup-yes"))
     page.wait_for_selector("#gmKeep")
