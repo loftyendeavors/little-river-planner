@@ -19,8 +19,8 @@
   };
   const typed = () => live.forEach(([el, make]) => el.replaceChildren(...[make()].flat(Infinity).filter(Boolean)));
 
-  function open(id, { show = 'got', entry = '', zoneId, station, meter, shelf, tests, leave }) {
-    Object.assign(at, { id, show, entry, all: false, more: false, goals: null, card: show === 'write' ? fresh(id, zoneId) : null, zone: show === 'zone' || station ? root.LRFZoneView.fresh(id, { zoneId, station }) : null, meter: show === 'meters' ? root.LRFSoilMeterView.fresh(id, { meter }) : null, shelf: show === 'shelf' ? root.LRFFertShelfView.fresh(shelf) : null, tests: show === 'tests' ? root.LRFTestsView.fresh(tests) : null, leave, from: show, to: station ? 'zone' : 'write' });
+  function open(id, { show = 'got', entry = '', zoneId, station, meter, shelf, tests, leave, day }) {
+    Object.assign(at, { id, show, entry, all: false, more: false, goals: null, card: show === 'write' ? fresh(id, zoneId, day) : null, day, zone: show === 'zone' || station ? root.LRFZoneView.fresh(id, { zoneId, station }) : null, meter: show === 'meters' ? root.LRFSoilMeterView.fresh(id, { meter }) : null, shelf: show === 'shelf' ? root.LRFFertShelfView.fresh(shelf) : null, tests: show === 'tests' ? root.LRFTestsView.fresh(tests) : null, leave, from: show, to: station ? 'zone' : 'write' });
   }
   const isOpen = () => !!at.show;
   function shut() {
@@ -321,11 +321,11 @@
 
   // ── writing down a watering ──
   /** A card as it opens: the last watering's minutes, just now, on the valve it was last watered by. ran: its minutes too, where gallons are what is said. */
-  function fresh(id, zoneId) {
+  function fresh(id, zoneId, day) {
     const book = App.state.plan.lrfNext?.waterFeed || {}, last = W.groups(book, 'run').filter(g => g.chosen.gardenId === id && g.chosen.status !== 'Skipped').at(-1)?.chosen, zones = W.values(book.zones).filter(z => z.gardenId === id);
     const zone = zones.find(z => z.id === zoneId) || zones.find(z => z.id === last?.zoneId) || (zones.length === 1 ? zones[0] : null);
     // with several valves and none run before, which one it was is asked, never taken for granted
-    return { zoneId: zone ? zone.id : zones.length > 1 && !last ? null : '', by: 'minutes', minutes: last?.elapsed > 0 ? last.elapsed : 30, gallons: '', ran: '', when: 'now', morning: '07:00', earlier: '', off: new Set(), fed: null, dosatron: '', ratio: '', part: false, treated: '', status: 'Completed', planned: '', source: 'Grower observation', estimate: true, more: false, wrong: '', same: false };
+    return { zoneId: zone ? zone.id : zones.length > 1 && !last ? null : '', by: 'minutes', minutes: last?.elapsed > 0 ? last.elapsed : 30, gallons: '', ran: '', when: day ? 'earlier' : 'now', morning: '07:00', earlier: day ? `${day}T07:00` : '', off: new Set(), fed: null, dosatron: '', ratio: '', part: false, treated: '', status: 'Completed', planned: '', source: 'Grower observation', estimate: true, more: false, wrong: '', same: false };
   }
   const canSay = value => value !== '' && value > 0;
   /** What the card says as it stands: the watering ready to be kept, or why it isn't one yet. */
@@ -555,7 +555,7 @@
     const last = new Map(W.groups(v.book, 'run').map(g => [g.chosen.gardenId, g.chosen.at])), when = id => (W.hasTime(last.get(id) || '') ? `Watered ${monthDay(E.farmDayOf(last.get(id), E.farmTimeZone(App.state.plan)))}` : '');
     const list = v.ctx.gardens().sort((a, b) => String(last.get(b.id) || '').localeCompare(String(last.get(a.id) || '')));
     return [h('section.np-card.np-w-pick', { 'aria-label': 'Which garden' }, h('h3', 'Which garden?'), list.map(g => h('button', { type: 'button', dataset: { hook: 'gw-garden', garden: g.id }, onclick: () => {
-      Object.assign(at, { id: g.id, show: at.to }, at.to === 'zone' ? { zone: root.LRFZoneView.fresh(g.id, { station: at.zone.from }) } : { card: fresh(g.id) });
+      Object.assign(at, { id: g.id, show: at.to }, at.to === 'zone' ? { zone: root.LRFZoneView.fresh(g.id, { station: at.zone.from }) } : { card: fresh(g.id, '', at.day) });
       v.ctx.redraw();
     } }, h('b', nameOf(g.id)), h('small', when(g.id)), P.icon('right'))))];
   }

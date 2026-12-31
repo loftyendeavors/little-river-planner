@@ -305,7 +305,30 @@
     return kept;
   }
 
-  const api = { mondayOf, groundOf, season, need, valvesOf, thisWeek, weeksBefore, jobId, amountOf, entries, tankLeft, accept, apart, without, wholeGarden, unsaid, flowOf, runsOf, placesOf, run, clockRun, startsWith, entered };
+  /**
+   * What a watering's amount can be put right by, where one report typed by the grower is all there is of it: { report, what: 'elapsed' or
+   * 'meter' }. Null for the clock's own run, for two reports that both count, and where more than one figure was typed: those are settled
+   * on the watering's own page, which shows them all.
+   */
+  function typedAlone(book, group) {
+    const r = group.chosen, what = r.meter != null ? 'meter' : 'elapsed';
+    if (r.kind !== 'run' || group.pending.length !== 1 || group.overlap || group.id !== r.job || book.review?.[r.id] === 'separate') return null;
+    if (r.source !== 'Grower observation' || group.reports.some(x => String(x.id).startsWith('hw:')) || r.planned != null || (r.meter != null && r.elapsed != null) || !(r[what] > 0) || r.feed?.mode === 'part') return null;
+    return { report: r, what };
+  }
+  /**
+   * The book with a watering's minutes or gallons put right: { after, undo }, or null where it is no longer there to correct. The first
+   * report stays and the new one counts in its place, as with any two reports. undo is the book before it, with the new report voided,
+   * so that a copy of it that arrives late from another device counts for nothing.
+   */
+  function corrected(book, groupId, amount, { id, entered }) {
+    const group = W.groups(book, 'run').find(g => g.id === groupId), typed = group && typedAlone(book, group);
+    if (!typed || !(amount > 0) || !Number.isFinite(amount)) return null;
+    const put = W.put(book, 'reports', { ...typed.report, id, entered, [typed.what]: amount });
+    return { after: accept(put, group, id), undo: { ...put, voids: { ...put.voids, [id]: true } } };
+  }
+
+  const api = { mondayOf, groundOf, season, need, valvesOf, thisWeek, weeksBefore, jobId, amountOf, entries, tankLeft, accept, apart, without, wholeGarden, unsaid, flowOf, runsOf, placesOf, run, clockRun, startsWith, entered, dayOfRun, typedAlone, corrected };
   if (node) module.exports = api;
   else root.LRFGardenWater = api;
 })(typeof self !== 'undefined' ? self : globalThis);

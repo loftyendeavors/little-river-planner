@@ -85,7 +85,15 @@ DRAWN = """day => {
     out.set(row.dataset.line, { id: row.dataset.line, kind: row.dataset.kind || '', name: said(row.querySelector('.np-do-name b')), amount: said(row.querySelector('.np-do-n')), under: said(row.querySelector('.np-do-name small')), state: /done|skipped/.test(row.dataset.state) ? 'done' : 'open', late: /days? late/.test(said(row.querySelector('.np-do-how'))) });
   } };
   read();
-  for (const hook of ['tasks-done-fold', 'tasks-late']) { const key = document.querySelector(`#swWrap [data-hook="${hook}"]`); if (key) { key.click(); read(); key.click(); } }
+  for (const hook of ['tasks-late']) { const key = document.querySelector(`#swWrap [data-hook="${hook}"]`); if (key) { key.click(); read(); key.click(); } }
+  // what is done is on the day's photos, each opened for what the job is called
+  V.show(day); document.querySelector('#swWrap [data-hook="tasks-done-open"]')?.click();
+  for (const id of [...document.querySelectorAll('[data-hook="done-photo"]')].map(x => x.dataset.rec).filter(id => /^(job|house)[|]/.test(id))) {
+    const tile = [...document.querySelectorAll('[data-hook="done-photo"]')].find(x => x.dataset.rec === id); tile.click();
+    const card = document.querySelector('[data-hook="done-record"]'), key = id.startsWith('job|') ? id.slice(4, id.lastIndexOf('|')) : id.slice(6);
+    out.set(key, { id: key, kind: id.startsWith('job|') ? (V.tasks().find(t => t.key === key) || {}).id || '' : 'house', name: card.getAttribute('aria-label'), amount: '', under: said(tile.querySelector('small')), state: 'done', late: false });
+  }
+  V.show(day);
   return [...out.values()];
 }"""
 

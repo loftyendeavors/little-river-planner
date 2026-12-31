@@ -57,9 +57,39 @@ def run(page):
     page.wait_for_timeout(700)
     did = js("const t = job(arg); return { state: t.state, on: t.on, now, listed: keys().includes(arg) };", first)
     check("a press on a job's ring records it as done today, and it leaves the open jobs", did["state"] == "done" and did["on"] == did["now"] and not did["listed"], did)
-    press("tasks-done-fold")
-    press("tasks-undo", line(first))
-    check("Undo beside the done job puts it back among the open ones", js("return job(arg).state;", first) == "open" and first in js("return keys();"))
+    press("tasks-done-open")
+    page.evaluate("key => [...document.querySelectorAll('[data-hook=\"done-photo\"]')].find(x => x.dataset.rec.startsWith(`job|${key}|`)).click()", first)
+    press("done-back")
+    js("V.show(now);")
+    settle()
+    check("Take back on the done job's photo puts it back among the open ones", js("return job(arg).state;", first) == "open" and first in js("return keys();"))
+    undo_all()
+
+    # a watering alone, with no job done and nothing picked
+    lone = lambda: js("const l = document.querySelector('[data-hook=\"tasks-done-open\"]'); l?.click(); const seen = [...document.querySelectorAll('[data-hook=\"done-photo\"]')].map(x => x.dataset.rec.split('|')[0]); V.show(now); return { line: !!l, seen };")
+    check("with nothing recorded today there is no line to the day's photos", not lone()["line"])
+    js("""const bed = S.plan.beds[0], zone = { id: 'z-lone', gardenId: bed.gardenId, beds: [bed.id], name: 'Zone 1' }, at = now + 'T12:00:00.000Z';
+      const b = { ...(S.plan.lrfNext?.waterFeed || {}) }; b.zones = { ...(b.zones || {}), 'z-lone': zone };
+      A.saveWaterFeed(LRFWaterFeed.put(b, 'reports', LRFWaterFeed.run(zone, { id: 'lone-1', at, entered: at, elapsed: 45, status: 'Completed', source: 'Grower observation' })), 'Watering');""")
+    settle()
+    seen = lone()
+    check("a watering alone brings the line to the day's photos, with the watering in them", seen["line"] and seen["seen"] == ["water"], seen)
+
+    # an amount put right on its photo, saved, and given back by the photo's own Undo
+    js("""const ok = S.plan.plantings.some(p => { const g = A.harvestProducts(p)?.[0]; return g && g.unit === 'lb' && A.recordHarvest({ id: 'lone-2', plantingId: p.id, date: now, thing: g.thing, unit: g.unit, marketable: 12, culls: 0 }); });
+      if (!ok) throw Error('no harvest');""")
+    settle()
+    PICKED = "return A.harvestEntries().filter(x => x.date === now).map(x => [x.marketable, x.culls]);"
+    WATERED = "return LRFWaterFeed.groups(S.plan.lrfNext.waterFeed, 'run').filter(g => LRFGardenWater.dayOfRun(S.engine, g) === now).map(g => g.elapsed ?? g.chosen.elapsed);"
+    for kind, was, to, read in (("pick", 12, 9, PICKED), ("water", 45, 35, WATERED)):
+        js("V.show(now);"); press("tasks-done-open"); before = js(read)
+        page.locator(f'[data-hook="done-photo"][data-rec^="{kind}|"]').first.click(); settle()
+        box = hook("done-n"); shown = box.input_value(); box.fill(str(to)); press("done-save"); after = js(read)
+        press("done-undo"); again = js(read)
+        want = lambda n: [[n, 0]] if kind == "pick" else [n]
+        check(f"a {'harvest' if kind == 'pick' else 'watering'} put right on its photo counts once, by the new amount, and Undo there gives the first back",
+              shown == str(was) and before == want(was) and after == want(to) and again == want(was), [shown, before, after, again])
+    js("V.show(now);")
     undo_all()
 
     # a job's card: the seed that was typed is the seed that comes off stock
@@ -273,6 +303,15 @@ def screens(page):
     due = js("""const E = LRFEngine, a = E.d2s(E.addDays(E.s2d(LRFTrays.monday(now)), 7)), z = E.d2s(E.addDays(E.s2d(a), 6));
       return [V.standing().filter(t => (t.state === 'open' || t.state === 'part') && t.due >= a && t.due <= z).length, document.querySelectorAll('[data-hook="tasks-next-week"] [data-line]').length];""")
     check("and every job of the week to come under the day's", due[0] == due[1] and due[0] > 0, due)
+    page.clock.set_fixed_time("2027-09-22T10:00:00-04:00")
+    js("A.setView('sow'); V.show(now);")
+    for width in (1400, 1440):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.wait_for_timeout(300)
+        over = js("const w = document.querySelector('#swWrap'); return w.scrollWidth - w.clientWidth;")
+        check(f"the longest date and every key of Today run off no side of a laptop {width} wide", over <= 0, over)
+    page.clock.set_fixed_time("2027-05-05T10:00:00-04:00")
+    js("A.setView('sow'); V.show(now);")
     page.set_viewport_size({"width": WIDTH, "height": 844})
     page.wait_for_timeout(500)
 
@@ -507,13 +546,13 @@ def lowered(page):
     go(hook("walk-next"))
     rest = kept()
     check("Yes there does the rest, today, and the job is off the list", len(rest) == 2 and rest[1][0] == "2027-07-06" and len(rest[1][1]) == 4 and row.count() == 0 and walk.count() == 0, rest)
-    fold = page.locator('[data-hook="tasks-done-fold"]')
-    if fold.get_attribute("aria-expanded") == "false": go(fold)
-    go(page.locator(f'#tkRows [data-line="lower|{house}"] [data-hook="tasks-house-open"]'))
+    go(page.locator('[data-hook="tasks-done-open"]'))
+    go(page.locator(f'[data-rec="house|lower|{house}"]'))
+    go(page.locator('[data-hook="done-record"] [data-act="house"]'))
     said = walk.locator(".np-walk-words").last.inner_text()
     check("the finished job tells the rows done today from the ones done the day before", "4 rows today" in said and "2 rows 1 day ago" in said, said)
     go(hook("walk-next"))
-    js("A.undo();")
+    js("A.undo(); V.show(A.today());")
     page.wait_for_timeout(400)
     check("one Undo, and the four rows are back", kept() == two and row.count() == 1, kept())
 

@@ -135,7 +135,7 @@
     const from=App.state.view;
     close();
     if(from!=='water') {if(document.body.classList.contains('phone')) root.LRFSowView.openWater(); else App.setView('water');}
-    GV.open(id,{...opts,leave:()=>(from==='water'?render():document.body.classList.contains('phone')?root.LRFSowView.openPage(from):App.setView(from))});
+    GV.open(id,{...opts,leave:()=>{if(from==='water') render(); else if(document.body.classList.contains('phone')) root.LRFSowView.openPage(from); else App.setView(from); opts?.back?.();}});
     render();
     document.getElementById('waterView').scrollTop=0;
   }
@@ -637,10 +637,10 @@
   function openGarden(id, opts={}) {
     if(!id || gardens().some(g=>g.id===id)) openPage(id,opts);
   }
-  /** Writing down a watering, in the garden it is asked for, the farm's one garden, or the one the grower picks. */
-  function writeWatering(id='', zoneId='') {
+  /** Writing down a watering, in the garden it is asked for, the farm's one garden, or the one the grower picks. day: a day gone by that it was given on. back: what to do once its page is left. */
+  function writeWatering(id='', zoneId='', { day, back }={}) {
     const all=gardens(), only=id || (all.length===1?all[0].id:'');
-    openGarden(only,{show:only?'write':'pick',zoneId});
+    openGarden(only,{show:only?'write':'pick',zoneId,day,back});
   }
   /** Set up a zone, from a station of a clock: the zone that names it (the first, where two do) in a garden the farm shows, or the garden it waters, which the grower picks. */
   function setUpStation(clock, relay, { zone, clash } = {}, gardenId='') {
@@ -1672,5 +1672,5 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,forToday,forFields,needsYou,emptyTanks,clocksRead,openClock,openPart,bedShapes,openShelf,openTests,openGarden,gardenSoil,setUpStation,openDosatrons,pageNow,turnTo,on,wordsNow,wordNow};
+  root.LRFWaterView={init,render,tasks,forToday,forFields,needsYou,emptyTanks,clocksRead,openClock,openPart,bedShapes,openShelf,openTests,openGarden,writeWatering,gardenSoil,setUpStation,openDosatrons,pageNow,turnTo,on,wordsNow,wordNow};
 })(window);

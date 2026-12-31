@@ -302,7 +302,7 @@ with sync_playwright() as pw:
     count = js("return S.undo.length") - pick["undo"]
     kept = js("return S.plan.plantings.filter(p => p.done && (p.done.sow || p.done.field)).length")
     page.reload(); ready(); go(page, 'sow'); page.wait_for_timeout(500)
-    again = js("return { done: S.plan.plantings.filter(p => p.done && (p.done.sow || p.done.field)).length, day: LRFSowView.where().day === LRFApp.today(), fold: (document.querySelector('[data-hook=tasks-done-fold]') || {}).textContent || '', save: document.getElementById('saveState').textContent.trim() }")
+    again = js("return { done: S.plan.plantings.filter(p => p.done && (p.done.sow || p.done.field)).length, day: LRFSowView.where().day === LRFApp.today(), fold: (document.querySelector('[data-hook=tasks-done-open]') || {}).textContent || '', save: document.getElementById('saveState').textContent.trim() }")
     check("recorded sowings are still there after the page is reloaded, and the page opens on today", again["done"] == kept and kept > 0 and again["day"] and "done today" in again["fold"], {"again": again, "kept": kept})
     wide = js("return { x: document.documentElement.scrollWidth > window.innerWidth, list: [...document.querySelectorAll('.view-sow .np-week, .view-sow .np-day-col')].some(e => e.scrollWidth > e.clientWidth + 1) }")
     check("nothing runs off the side at 1280 wide", not wide["x"] and not wide["list"], wide)

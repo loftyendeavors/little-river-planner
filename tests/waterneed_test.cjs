@@ -1548,6 +1548,24 @@ t('two reports of one watering: one of them stands, or both do as two waterings;
   assert.equal(GW.apart(clocked, W.groups(clocked, 'run')[0]), null);
   assert.equal(W.groups(GW.without(book, group), 'run').length, 0);
 });
+t('a watering typed in with no other report can be put right: the new amount counts alone, undo counts the first alone, and a late copy of the undone one stays out', () => {
+  const at = '2027-07-13', id = g => g.id, amount = book => { const [g, ...more] = W.groups(book, 'run'); assert.deepEqual([more.length, g.unsettled.length], [0, 0]); return [g.chosen.elapsed, g.chosen.meter ?? null]; };
+  const typed = { ...written(at), job: 'j', source: 'Grower observation' }, gallons = { ...typed, elapsed: null, meter: 60 }, wrote = { id: 'new', entered: '2027-07-13T20:00:00.000Z' };
+  for (const [first, to, was, now] of [[typed, 35, [45, null], [35, null]], [gallons, 80, [null, 60], [null, 80]]]) {
+    const book = bookOf([first]), { after, undo } = GW.corrected(book, id(W.groups(book, 'run')[0]), to, wrote);
+    assert.deepEqual(amount(after), now);
+    assert.deepEqual(amount(undo), was);
+    assert.deepEqual(amount({ ...undo, reports: { ...undo.reports, ...after.reports } }), was);
+    assert.ok(after.reports[first.id], 'the first report is kept');
+    const twice = GW.corrected(after, id(W.groups(after, 'run')[0]), to + 5, { ...wrote, id: 'newer', entered: '2027-07-13T21:00:00.000Z' });
+    assert.ok(twice, 'corrected once, it can be corrected again');
+    assert.deepEqual(amount(twice.after).filter(Boolean), [to + 5]);
+    for (const n of [0, -5, NaN, Infinity]) assert.equal(GW.corrected(book, id(W.groups(book, 'run')[0]), n, wrote), null);
+  }
+  // what the clock wrote is not changed here, and neither are two reports that disagree
+  const clock = bookOf([{ ...typed, id: 'hw:1:a', source: 'Controller record' }]), two = bookOf([typed, { ...typed, id: 'b', elapsed: 20 }]);
+  for (const book of [clock, two]) assert.equal(GW.corrected(book, id(W.groups(book, 'run')[0]), 35, wrote), null);
+});
 t('a typed watering and the clock’s own run of it, whichever was entered first, both count as two waterings, the run once however many devices added it', () => {
   const eng = E.create(examplePlan(), Lib), gallons = book => W.groups(book, 'run').reduce((n, g) => n + (W.water(g).gallons ?? NaN), 0);
   const typed = written('2027-07-13', { elapsed: 30, entered: '2027-07-13T17:00:00.000Z' }), run = { ...written('2027-07-13'), id: 'hw:9:a', at: '2027-07-13T15:02:00.000Z', job: 'clock run', source: 'Controller' };
