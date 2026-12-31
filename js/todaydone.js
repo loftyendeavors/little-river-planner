@@ -206,12 +206,12 @@
   /** A harvest's amount and culls, or a watering's minutes or gallons, typed over. */
   function amountEl(x) {
     const pick = x.kind === 'pick', counted = pick && F.counted(x.unit), was = { n: x.n ?? 0, culls: pick ? x.x.culls || 0 : 0 }, why = h('p.np-hot', { role: 'status' });
-    const box = (name, label) => {
-      const el = h('input', { type: 'number', min: 0, step: counted ? 1 : 'any', inputmode: 'decimal', placeholder: '0', 'aria-label': label, dataset: { box: name, hook: `done-${name}` } });
+    const box = (name, label, named) => {
+      const el = h('input', { type: 'number', min: 0, step: counted ? 1 : 'any', inputmode: 'decimal', placeholder: '0', 'aria-label': label, dataset: { box: name, ...named } });
       el.value = at.typed[name] ?? (was[name] ? String(was[name]) : '');
       return el;
     };
-    const n = box('n', pick ? 'Amount picked' : x.unit === 'gal' ? 'Gallons' : 'Minutes of water'), culls = pick ? box('culls', 'Culls') : null, boxes = [n, culls].filter(Boolean), unit = pick ? F.unitWord(2, x.unit) : x.unit, save = P.key('Save', go, { look: 'go', hook: 'done-save' });
+    const n = box('n', pick ? 'Amount picked' : x.unit === 'gal' ? 'Gallons' : 'Minutes of water', { hook: 'done-n' }), culls = pick ? box('culls', 'Culls', { hook: 'done-culls' }) : null, boxes = [n, culls].filter(Boolean), unit = pick ? F.unitWord(2, x.unit) : x.unit, save = P.key('Save', go, { look: 'go', hook: 'done-save' });
     const asked = () => ({ n: n.valueAsNumber || 0, culls: culls?.valueAsNumber || 0 });
     function look() {
       const now = asked(), typed = boxes.every(el => el.validity.valid), most = Math.max(Water().MAX_RUN_MINUTES[1], was.n), over = !pick && x.unit === 'min' && now.n > most, some = now.n + now.culls > 0;
