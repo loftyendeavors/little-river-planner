@@ -75,9 +75,10 @@ def run(page):
     page.clock.set_system_time("2027-05-28T14:00:00Z")
     js("""() => { const A = LRFApp, C = A.state.plan; window.pickedWas = LRFPestLooks.asked; const look = LRFPestLooks.LOOKS.find(x => !x.pic);
         LRFPestLooks.asked = () => ({ list: [{ look, places: [{ gardenId: 'g-house-a', bedIds: [] }], left: [{ gardenId: 'g-house-a', bedIds: [] }], found: [], clean: [] }], more: 0 }); LRFPestsPage.draw(); }""")
-    page.wait_for_timeout(300); check("a sign with no true picture shows its mark and its words, and no broken picture", js(broken) == 0 and hook("pest-sign").locator("svg").count() == 1, js(broken))
+    page.wait_for_timeout(300); check("a sign with no true picture shows its mark and its words, and no broken picture", js(broken) == 0 and hook("pest-sign").locator("svg").count() == 1 and "Illustrations" not in words("#pestsWrap"), js(broken))
     hook("pest-sign").first.click(); page.wait_for_timeout(300); told = words('[data-hook="pest-sign-open"]')
     check("and opened, it says how to look without calling itself an illustration", "yellow collar" in told and "Illustration" not in told and page.locator('[data-hook="pest-sign-open"] figure img').count() == 0, told); shot("sign-words")
+    check("its words stand right under its name", js("document.querySelector('.np-pest-tell').getBoundingClientRect().top - document.querySelector('.np-pest-big figcaption').getBoundingClientRect().bottom") <= 40)
     page.keyboard.press("Escape"); page.wait_for_selector('[data-hook="pest-sign-open"]', state="detached")
     js("LRFPestLooks.asked = window.pickedWas; void 0"); page.clock.set_system_time(f"{DAY}T14:05:00Z"); js("LRFPestsPage.draw()")
 

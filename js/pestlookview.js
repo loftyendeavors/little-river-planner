@@ -116,7 +116,7 @@
   }
   function looks(m) {
     const ctx = farm(), { list, more } = Looks.asked(ctx), then = list.length ? null : nextOf(ctx);
-    const body = list.length ? [h('div.np-pest-signs', list.map(x => tile(x, m))), h('p.np-pest-made', 'Illustrations, not photos. A real plant can look different.')]
+    const body = list.length ? [h('div.np-pest-signs', list.map(x => tile(x, m))), list.some(x => src(x.look)) ? h('p.np-pest-made', 'Illustrations, not photos. A real plant can look different.') : null]
       : h('p.np-pest-quiet', h('b', 'Nothing to look for today.'), then ? h('small', `The next look is on ${long(then.day)}: ${Page.low(then.look.title)}, for ${Page.low(pestOf(then.look))}.`) : null);
     return h('section.np-card.np-pest-looks', { 'aria-label': 'Look On Your Walk', dataset: { hook: 'pest-looks' } }, h('header', h('h3', 'Look On Your Walk'), more ? h('small', `${more} more soon`) : null), body);
   }

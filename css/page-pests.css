@@ -201,7 +201,7 @@
 .np-pest-win[data-phone]:not([data-up]) .np-card { padding: var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 .np-pest-win[data-phone]:not([data-up]) .np-pest-foot { bottom: -16px; margin: auto calc(-1 * var(--np-space-16)) calc(-1 * var(--np-space-16)); padding: var(--np-space-16); border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; box-shadow: none; }
 .np-pest-win[data-phone]:not([data-up]) .np-pest-tiles { flex: 1; grid-template-columns: 1fr 1fr; grid-auto-rows: minmax(120px, 1fr); }
-.np-pest-win[data-phone]:not([data-up]) .np-pest-big { flex: 1 0 200px; height: auto; margin: 0; }
+.np-pest-win[data-phone]:not([data-up]) .np-pest-big:not([data-none]) { flex: 1 0 200px; height: auto; margin: 0; }
 .np-pest-win[data-phone]:not([data-up]) .np-pest-tell { padding: 0; }
 .np-pest-win[data-up] { width: 100%; margin: auto 0 0; padding: 0 var(--np-space-16) var(--np-space-16); border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; }
 .np-pest-win[data-up] > header { padding-top: var(--np-space-16); }
