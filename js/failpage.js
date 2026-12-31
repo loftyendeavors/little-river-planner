@@ -13,7 +13,7 @@
   const dayWords = d => `${MONTHS[d.getMonth()]} ${d.getDate()}`, plural = (n, one) => `${num(n)} ${one}${n === 1 ? '' : 's'}`;
   const title = text => text.replace(/(^|[\s-])[a-z]/g, c => c.toUpperCase());
   const cropWords = crop => UI.cropName(crop.name).split(' · ')[0], inWords = crop => W.nameInSentence(crop.name).split(' · ')[0];
-  const onDay = d => (E.d2s(d) <= App.today() ? 'today' : `on ${dayWords(d)}`), dayName = d => (E.d2s(d) <= App.today() ? 'Today' : dayWords(d));
+  const dayName = d => (E.d2s(d) <= App.today() ? 'Today' : dayWords(d));
   const starts = x => x.sow || x.field;
   let box = null, st = null;
   const weeksOf = n => plural(n, 'week');
