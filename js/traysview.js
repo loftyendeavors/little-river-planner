@@ -94,7 +94,6 @@
     const go = (id, words) => root.LRFParts.key(words, () => setTab(id), { look: 'white' });
     const el = root.LRFParts.head((own && own.title) || name, { keys: own ? own.keys : [UI.help(SETUP, () => $('trWrap')), go('benches', 'Done')] });
     el.querySelector('h1').id = 'nuTitle';
-    el.querySelectorAll('nav button').forEach((b, i) => { b.dataset.tab = TABS[i][0]; b.id = `nuTab-${TABS[i][0]}`; });
     host.append(el);
   }
 

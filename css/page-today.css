@@ -363,7 +363,6 @@
 @media (min-width: 1400px) and (max-width: 1559px) {
   .np-today > .np-head { flex-wrap: wrap; }
   .np-today > .np-head h1 { margin-right: 0; }
-  .np-today > .np-head nav { gap: var(--np-space-16); }
   .np-today > .np-head .np-key { padding: 0 var(--np-space-12); }
 }
 /* below 1400 the third column has left, whole: its cards are on Rest of the farm */
