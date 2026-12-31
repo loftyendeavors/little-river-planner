@@ -22,7 +22,7 @@ NODE = [
  ("a bed for personal use is planted", CS, "const sells = bed => !F.useOfBed(eng, bed).personal;", "const sells = () => true;"),
  ("the gardens stand as they come, not its own first", CS, ".sort((a, b) => b.own - a.own)", ""),
  ("a sowing left out goes in", CS, "drop: ask.out, today", "today"),
- ("sowings are laid from another day than today", CS, "drop: ask.out, today, ...", "drop: ask.out, today: '2026-01-01' }"),
+ ("sowings are laid from another day than today", CS, "drop: ask.out, today, ...", "drop: ask.out, today: '2026-01-01', ..."),
  ("a bed set by hand is not looked at", CS, "      byHand(c, ask, numbers);\n", ""),
  ("one set by hand leaves its succession", CS, "p: { ...x.p, run: p.run }", "p: x.p"),
  ("it doesn't say why a bed was refused", CS, "else s.why = why;", ""),
