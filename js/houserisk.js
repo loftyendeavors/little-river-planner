@@ -264,6 +264,7 @@
   async function lookBack({ r, g }, last, st, draw) {
     const rec = await recordOf(r.id), place = { ...r, name: g.name }, from = shift(last, -SHOWN - WINDOW), history = [], high = [];
     for (let end = last; end >= from; end = shift(end, -AT_ONCE)) {
+      if (lately[r.id] !== st) return;   // another farm was signed in to: its nights are not this one's
       const first = shift(end, 1 - AT_ONCE) < from ? from : shift(end, 1 - AT_ONCE);
       for (let d = first; d <= end; d = shift(d, 1)) if (!rec.kept.has(d)) [d, shift(d, 1)].forEach(rec.day);
       history.push(...(await R.loadHistory(place, first, end, rec.day, { cache: rec.cache, nowMs: Date.now() })).days);

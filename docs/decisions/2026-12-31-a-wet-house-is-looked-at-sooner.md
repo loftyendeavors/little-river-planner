@@ -6,7 +6,7 @@
 
 - **Gray mold is looked for on the third to the fifth day after the wet night,** not the next morning. That is how long `js/diseaserisk.js` gives it to show. A look the next morning would find nothing of that night, and its Nothing There would keep the sign away while the mold came up.
 - **Wet night after wet night, it is asked for every third day,** never daily.
-- **Leaf mold comes forward once,** when its two-week average first reaches High after a week below. From then on the weekly look is enough, because a round takes 10 to 12 days.
+- **Leaf mold comes forward once,** when its two-week average first reaches High after a week below. From then on the weekly look is enough, because a round takes 10 to 12 days. Damp alone is not High for it: the house must have had it last year, or it must be reported near. That is House A for now.
 - **A sign so brought forward stands before the others,** also before an insect on its flight: gray mold has three days to be seen in, an insect three weeks or more.
 - **Only these two.** Septoria has no High line, and the downy mildews never reach High by the weather alone. A house or tunnel with no humidity reading keeps its weekly looks.
 
