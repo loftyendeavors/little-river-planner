@@ -64,6 +64,9 @@
  *   GET    /hear             the live line (a WebSocket, with the ticket as its protocol): sound in, words out until the speaker has finished
  *   GET    /history/waterings?from&to&zone   every watering kept in D1 for this farm across seasons
  *   POST   /history/backfill                 fill D1 from this farm's monthly hw/log/ files and compare counts by month
+ *   GET    /history/book[?month=YYYY-MM]     the plan's own water records kept here: a count and a sum for each month, or one month's [id, sum]
+ *   PUT    /history/records  { records: [text, …] } or { left: [id, …] }: what the plan holds, or no longer holds; refused unless from the plan stored here
+ *   GET    /history/records?from&to[&after]  those records whole, with what the plan says of each, by days of the times as written (UTC)
  *   GET    /houses/status    the greenhouse controllers' service: when it last read, its errors, whether it may send changes
  *   GET    /houses/now       each house as last read; /houses/weather  the farm's forecast
  *   GET    /houses/hours?house=…&date=…   one house's day by the hour; /houses/night?house=…&date=…  its night
@@ -1706,6 +1709,143 @@ async function historyList(env, farm, origin, url) {
   const rows = (truncated ? got.results.slice(0, HISTORY.maxRows) : got.results).map(historyView);
   return json(200, { waterings: rows, truncated }, origin);
 }
+// The plan's own water records (table water_records): waterings typed by hand or taken from a clock, tank refills and soil meters' days. The planner
+// sends them once the plan they are in is stored here, so a record made offline waits in the plan, on the device. A record is kept as the text
+// that came, and the planner finds what is missing by the count and the sums of each month.
+const BOOK = { body: 1024 * 1024, records: 200, text: 60000, id: 1000, page: 1000 };
+const BOOK_MONTH = /^(?:\d{4}-\d{2}|none)$/;
+const BOOK_KEEP_SQL =
+  'INSERT INTO water_records (farm, id, kind, month, at, garden_id, zone_id, taken_back, body, sum, plan_at, left_at, recorded_at) ' +
+  "SELECT ?1, value ->> 'id', value ->> 'kind', value ->> 'month', value ->> 'at', value ->> 'garden', value ->> 'zone', value ->> 'back', " +
+  "value ->> 'body', value ->> 'sum', ?3, NULL, ?4 FROM json_each(?2) WHERE true " +
+  'ON CONFLICT(farm, id) DO UPDATE SET kind = excluded.kind, month = excluded.month, at = excluded.at, garden_id = excluded.garden_id, ' +
+  'zone_id = excluded.zone_id, taken_back = excluded.taken_back, body = excluded.body, sum = excluded.sum, plan_at = excluded.plan_at, ' +
+  'left_at = NULL, recorded_at = excluded.recorded_at WHERE excluded.plan_at >= water_records.plan_at';
+const BOOK_LEFT_SQL =
+  'UPDATE water_records SET left_at = ?4, plan_at = ?3 WHERE farm = ?1 AND left_at IS NULL AND plan_at <= ?3 AND id IN (SELECT value FROM json_each(?2))';
+/** The planner's own checksum of a record's text (js/waterfeed.js, textSum). */
+function bookSum(text) {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  }
+  return h >>> 0;
+}
+/** A record's row, or null where the text is no water record. */
+function bookRow(text) {
+  if (typeof text !== 'string' || text.length > BOOK.text) {
+    return null;
+  }
+  let sent = null;
+  try {
+    sent = JSON.parse(text);
+  } catch (_) {
+    return null;
+  }
+  const r = isPlain(sent) && isPlain(sent.r) ? sent.r : null, m = r && isPlain(sent.m) ? sent.m : null;
+  if (!m || typeof r.id !== 'string' || !r.id || r.id.length > BOOK.id || !(sent.kind === 'soil-day' || (['run', 'refill'].includes(sent.kind) && r.kind === sent.kind))) {
+    return null;
+  }
+  const at = String(sent.kind === 'soil-day' ? r.date : r.at), own = m.review === 'separate' ? r.id : r.job;
+  return {
+    id: r.id,
+    kind: sent.kind,
+    month: /^\d{4}-\d{2}/.test(at) ? at.slice(0, 7) : 'none',
+    at: at.slice(0, 40),
+    garden: String(r.gardenId || ''),
+    zone: String(r.zoneId || ''),
+    back: m.voided === true || (Array.isArray(m.cancelled) && m.cancelled.includes(own)) ? 1 : 0,
+    body: text,
+    sum: bookSum(text)
+  };
+}
+const bookOff = origin => json(503, { error: 'No watering history database is bound to this service (HISTORY).' }, origin);
+const bookFailed = origin => json(502, { error: 'The farm’s water history could not be reached. Try again shortly.' }, origin);
+async function bookAll(statement) {
+  const got = await historyWait(() => statement.all(), HISTORY.readTimeout);
+  if (!got || got.success === false || !Array.isArray(got.results)) {
+    throw new Error('history read failed');
+  }
+  return got.results;
+}
+async function bookSums(env, farm, origin, url) {
+  if (!hasHistory(env)) {
+    return bookOff(origin);
+  }
+  const month = url.searchParams.get('month');
+  if (month !== null && !BOOK_MONTH.test(month)) {
+    return json(400, { error: 'Give month as YYYY-MM.' }, origin);
+  }
+  try {
+    if (month !== null) {
+      const rows = await bookAll(env.HISTORY.prepare('SELECT id, sum FROM water_records WHERE farm = ? AND left_at IS NULL AND month = ?').bind(farm, month));
+      return json(200, { rows: rows.map(r => [r.id, Number(r.sum)]) }, origin);
+    }
+    const rows = await bookAll(env.HISTORY.prepare('SELECT month, COUNT(*) AS n, SUM(sum) AS s FROM water_records WHERE farm = ? AND left_at IS NULL GROUP BY month').bind(farm));
+    return json(200, { months: Object.fromEntries(rows.map(r => [r.month, [Number(r.n), Number(r.s)]])) }, origin);
+  } catch (_) {
+    return bookFailed(origin);
+  }
+}
+async function bookKeep(request, env, bucket, farm, origin, now) {
+  if (!hasHistory(env)) {
+    return bookOff(origin);
+  }
+  const bytes = await body(request, BOOK.body);
+  if (!bytes) {
+    return json(413, { error: 'The water records are empty or more than this service takes at once.' }, origin);
+  }
+  let sent = null;
+  try {
+    sent = JSON.parse(new TextDecoder().decode(bytes));
+  } catch (_) { /* refused below */ }
+  const list = key => (isPlain(sent) && Array.isArray(sent[key]) ? sent[key] : []), records = list('records'), left = list('left').filter(id => typeof id === 'string');
+  if (!(records.length || left.length) || records.length > BOOK.records || left.length > BOOK.records) {
+    return json(400, { error: 'Send from 1 to ' + BOOK.records + ' water records.' }, origin);
+  }
+  // Only what the plan stored here says: a device that is behind would put a record back as it was before it was corrected.
+  const plan = await bucket.head('plan');
+  if (!plan || plan.etag !== request.headers.get('x-lrf-base')) {
+    return json(412, { error: 'changed', plan: stamp(plan) }, origin);
+  }
+  const rows = records.map(bookRow).filter(Boolean), planAt = new Date(plan.uploaded).toISOString(), at = new Date(now * 1000).toISOString(), work = [];
+  if (rows.length) {
+    work.push(env.HISTORY.prepare(BOOK_KEEP_SQL).bind(farm, JSON.stringify(rows), planAt, at));
+  }
+  if (left.length) {
+    work.push(env.HISTORY.prepare(BOOK_LEFT_SQL).bind(farm, JSON.stringify(left), planAt, at));
+  }
+  try {
+    const done = work.length ? await historyWait(() => env.HISTORY.batch(work), HISTORY.readTimeout) : [];
+    if (!Array.isArray(done) || done.length !== work.length || done.some(d => !d || d.success === false)) {
+      throw new Error('history write failed');
+    }
+  } catch (_) {
+    return bookFailed(origin);
+  }
+  return json(200, { ok: true, kept: rows.length, refused: records.length - rows.length }, origin);
+}
+async function bookList(env, farm, origin, url) {
+  if (!hasHistory(env)) {
+    return bookOff(origin);
+  }
+  const day = name => (/^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get(name) || '') && parseHistoryBound(url.searchParams.get(name), false).ok ? url.searchParams.get(name) : null), from = day('from'), to = day('to');
+  if (!from || !to || from > to) {
+    return json(400, { error: 'Give from and to as YYYY-MM-DD, the earlier first.' }, origin);
+  }
+  // A soil meter's day is a bare date and sorts before the times of that day, so the end is the day after, left out.
+  const end = new Date(Date.parse(to + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10), after = Number(url.searchParams.get('after')) || 0;
+  try {
+    const rows = await bookAll(env.HISTORY.prepare('SELECT kind, taken_back, left_at, body FROM water_records WHERE farm = ? AND at >= ? AND at < ? ORDER BY at, id LIMIT ? OFFSET ?').bind(farm, from, end, BOOK.page + 1, Math.max(0, Math.floor(after))));
+    const records = rows.slice(0, BOOK.page).map(row => {
+      const { r, m } = JSON.parse(row.body);
+      return { kind: row.kind, record: r, marks: m, takenBack: Number(row.taken_back) === 1, left: row.left_at || null };
+    });
+    return json(200, { records, ...(rows.length > BOOK.page ? { after: Math.max(0, Math.floor(after)) + BOOK.page } : {}) }, origin);
+  } catch (_) {
+    return bookFailed(origin);
+  }
+}
 async function history(request, env, bucket, origin, path, url, farm, now) {
   if (farm === null) {
     return json(404, { error: 'Nothing is served at that address.' }, origin);
@@ -1716,6 +1856,15 @@ async function history(request, env, bucket, origin, path, url, farm, now) {
   }
   if (path === '/history/backfill' && method === 'POST') {
     return historyBackfill(env, farm, bucket, origin, now);
+  }
+  if (path === '/history/book' && method === 'GET') {
+    return bookSums(env, farm, origin, url);
+  }
+  if (path === '/history/records' && method === 'PUT') {
+    return bookKeep(request, env, bucket, farm, origin, now);
+  }
+  if (path === '/history/records' && method === 'GET') {
+    return bookList(env, farm, origin, url);
   }
   return json(404, { error: 'Nothing is served at that address.' }, origin);
 }
@@ -3176,7 +3325,7 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope) 
     const wrote = crew && await bucket.head(CREW.log);   // so a device that asks how the plan stands also hears that the crew wrote something
     return json(200, { v: VERSION, itself: savesItself(url, env), chefOrigin: url.pathname.startsWith('/f/') ? undefined : chefPage(url, env),
       ...(env.RIVER_AI && url.pathname === '/state' && PLANNERS.includes(origin) ? { river:true, voice:true } : {}),
-      ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), ...(crew ? { crew: { people: metaOf(crew).n || 0, seq: (wrote && metaOf(wrote).n) || 0 } } : {}), ...(day ? { farmday: true } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
+      ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), ...(crew ? { crew: { people: metaOf(crew).n || 0, seq: (wrote && metaOf(wrote).n) || 0 } } : {}), ...(day ? { farmday: true } : {}), ...(hasHistory(env) ? { history: true } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
   }
   if (path === '/plan' && method === 'GET') { const obj = await bucket.get('plan'); return obj ? send(obj, origin) : json(404, { error: 'No plan is stored here yet.' }, origin); }
   if (path === '/plan' && method === 'PUT') return putPlan(request, bucket, origin, now, savesItself(url, env) > 0);

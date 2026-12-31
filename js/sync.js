@@ -95,6 +95,8 @@
  *         ready()   reads that again; refused where it can't be read, and then nothing is sent.
  *   farmday: { ready(), key(), page() }   the page of jobs for the grower's own iPhone (js/farmday.js), sent as the crew's copy is and only once it is
  *                   turned on: key() says what of it does not come from the plan, page() is its text.
+ *   waterings()     the plan's water records, [{ id, month, sum, text }] (js/waterfeed.js, historyRows), kept season after season by a service
+ *                   that has a database for them. Left out: none are sent.
  */
 (function (root) {
   'use strict';
@@ -102,6 +104,8 @@
   const timing = { push: 4000, poll: 300000, near: 60000, focus: 60000, timeout: 45000, retry: 30000, retryMost: 300000, kept: 8000, idle: 1500, offer: 120000 };
   /** How much of a plan's book-keeping this planner knows: 1, lines and joined plans. The service refuses a send from a planner that knows less than the plan stored. */
   const KNOWS = 1;
+  /** The most water records, and characters of them, in one send: well under what the service takes at once. */
+  const HISTORY = { records: 100, chars: 300000 };
 
   /** What to do, from what each side holds. base: the cloud stamp this browser is in step with; cloud: the stamp there now. */
   function decide({ base, cloud, dirty, sample, behind, invite }) {
@@ -147,7 +151,7 @@
     const listeners = [];
     let cfg = {};
     try { cfg = JSON.parse(store.get() || '{}') || {}; } catch (_) { cfg = {}; }
-    const st = { status: cfg.url && cfg.token ? 'checking' : cfg.url ? 'signin' : 'off', cloud: null, files: null, first: false, error: '', until: null, checkedAt: 0, busy: false, snoozed: null, loads: 0, tries: 0, photoNote: '', refused: null, waitFrom: 0, kept: undefined, keptNote: '', keptTried: null, keptOff: false, joinNote: '', apart: false, crew: null, crewNote: '', crewSendNote: '' };
+    const st = { status: cfg.url && cfg.token ? 'checking' : cfg.url ? 'signin' : 'off', cloud: null, files: null, first: false, error: '', until: null, checkedAt: 0, busy: false, snoozed: null, loads: 0, tries: 0, photoNote: '', refused: null, waitFrom: 0, kept: undefined, keptNote: '', keptTried: null, keptOff: false, joinNote: '', apart: false, crew: null, crewNote: '', crewSendNote: '', history: false, historyNote: '' };
     // the plan as the cloud held it when this browser was last in step (js/kept.js); null where the browser keeps no database
     const kept = env.kept !== undefined ? env.kept : root.LRFKept && root.indexedDB ? root.LRFKept.create('') : null;
     let timer = null, again = null, running = null;
@@ -226,7 +230,7 @@
       return { supported: env.supported !== undefined ? !!env.supported : supported(), configured: configured(), url: cfg.url || '', label: cfg.label || '', status: st.status, cloud: st.cloud, first: st.first, error: st.error, until: st.until,
         savedAt: cfg.savedAt || null, failedAt: cfg.failedAt || null, unfit: !!st.unfit, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
         kept: !!cfg.base && st.kept === cfg.base, keptNote: st.keptNote, holdFirst: !!cfg.holdFirst,
-        join: joins(), itself: itself(), canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, crewNote: st.crewNote || st.crewSendNote || '', crew: (st.crew && st.crew.people) || 0, day: st.day ?? null, dayNote: st.dayNote || '', cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
+        join: joins(), itself: itself(), canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, crewNote: st.crewNote || st.crewSendNote || '', crew: (st.crew && st.crew.people) || 0, day: st.day ?? null, dayNote: st.dayNote || '', historyNote: st.historyNote, cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
     }
     /** What the browser's database answers, or a refusal if it has not answered in time: some browsers have left a page waiting for good. */
     const answered = promise => { let t; return Promise.race([promise, new Promise((_, reject) => { t = later(() => { st.keptOff = true; reject(new Error('The browser’s database did not answer.')); }, timing.kept); })]).finally(() => cancel(t)); };
@@ -276,6 +280,7 @@
       st.chefOrigin = remote?.chefOrigin || '';
       st.orders = remote?.orders === true;
       st.day = remote?.farmday === true;
+      st.history = remote?.history === true;
       st.crew = Number.isInteger(remote?.crew?.seq) ? { people: remote.crew.people || 0, seq: remote.crew.seq } : null;
       st.river = remote?.river === true && from === cfg.url ? from : '';
     };
@@ -735,6 +740,59 @@
       st.dayNote = note;
       emit();
     }
+    /**
+     * The water records of the plan the cloud holds, put beside those of the seasons before. The plan itself is where a record made offline
+     * waits: once this browser is in step, what the plan holds is compared with what the service has kept, a count and a sum for each month,
+     * and only what differs is sent. So a send that failed, or one another device never made, is made good by any device at a later look.
+     */
+    async function sendHistory() {
+      if (!host.waterings || !st.history || !inStep() || cfg.historySent === cfg.base) return;
+      const base = cfg.base, same = () => inStep() && cfg.base === base, put = body => call('PUT', '/history/records', { body: JSON.stringify(body), headers: { 'content-type': 'application/json', 'x-lrf-base': base } });
+      try {
+        const rows = host.waterings(), here = new Set(rows.map(r => r.id)), mine = new Map();
+        for (const r of rows) {
+          const [n, sum] = mine.get(r.month) || [0, 0];
+          mine.set(r.month, [n + 1, sum + r.sum]);
+        }
+        const unlike = async () => {
+          const { months } = await call('GET', '/history/book');
+          return [...new Set([...mine.keys(), ...Object.keys(months)])].filter(m => String(mine.get(m) || [0, 0]) !== String(months[m] || [0, 0]));
+        };
+        let months = await unlike();
+        if (months.length) {
+          const held = new Map();
+          for (const m of months) {
+            for (const [id, sum] of (await call('GET', '/history/book?month=' + m)).rows) held.set(id, sum);
+          }
+          const parts = [[]];
+          let size = 0;
+          for (const r of rows.filter(x => months.includes(x.month) && held.get(x.id) !== x.sum)) {
+            if (parts.at(-1).length === HISTORY.records || (size && size + r.text.length > HISTORY.chars)) {
+              parts.push([]);
+              size = 0;
+            }
+            parts.at(-1).push(r.text);
+            size += r.text.length;
+          }
+          for (const records of parts.filter(p => p.length)) {
+            if (!same()) return;
+            await put({ records });
+          }
+          const left = [...held.keys()].filter(id => !here.has(id));
+          for (let i = 0; i < left.length; i += HISTORY.records) {
+            if (!same()) return;
+            await put({ left: left.slice(i, i + HISTORY.records) });
+          }
+          months = await unlike();
+        }
+        if (!same()) return;
+        keep({ historySent: base });   // also when some would not go: they are tried again with the next plan, not at every look
+        st.historyNote = months.length ? 'Some water records could not be copied to the farm’s history. They are still in the plan.' : '';
+      } catch (error) {
+        // the cloud moved on meanwhile: the next look sends that plan's
+        if (!error || error.kind !== 'changed') st.historyNote = (error && error.message) || 'The water records could not be copied to the farm’s history.';
+      }
+    }
     /** Beside the looks and sends of the grower's own plan, which never wait for it. One at a time: what changes meanwhile goes after it. `ended`: when none is on its way. */
     function beside(send) {
       let going = null, asked = null;   // asked: a look has ended while a copy was on its way
@@ -756,7 +814,7 @@
       };
       return Object.assign(out, { ended: () => going || Promise.resolve() });
     }
-    const crewOut = beside(sendCrew), dayOut = beside(sendDay);
+    const crewOut = beside(sendCrew), dayOut = beside(sendDay), historyOut = beside(sendHistory);
     /**
      * The plan's fingerprint leaves the photos out. One that is only on this device is sent before the plan it stands beside is
      * replaced. False while it can't be. Nothing is sent where the cloud's farm photo has been changed too: one of the two would be
@@ -927,7 +985,7 @@
           else if (act === 'newer') { if (!(await openNewer(reason === 'connect'))) set('newer'); }
           else { st.first = act === 'ask-first'; set('conflict'); }
           await crewIn();
-      }).then(() => crewOut(reason === 'people')).then(() => { dayOut(reason === 'people'); }).then(info);   // what waits for a look, as Save now does, never waits for the page of jobs
+      }).then(() => crewOut(reason === 'people')).then(() => { dayOut(reason === 'people'); historyOut(); }).then(info);   // what waits for a look, as Save now does, never waits for the page of jobs or the water records
     }
     const what = cloud => { const m = (cloud && cloud.meta) || {}; return `saved ${when(m.savedAt)}${m.label ? ` on ${m.label}` : ''}${Number.isFinite(m.plantings) ? `, ${m.plantings} plantings` : ''}`; };
     const when = iso => { const d = new Date(iso); if (!Number.isFinite(+d)) return 'at an unknown time'; const today = new Date().toDateString() === d.toDateString(); return `${today ? 'today' : d.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${clock(iso)}`; };
@@ -1057,7 +1115,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, inStep, linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew, farmday };
+    return { info, inStep, historyEnded: () => historyOut.ended(), linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew, farmday };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

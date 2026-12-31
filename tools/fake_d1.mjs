@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 
 const MAX_PARAMS = 100;
-const MIGRATION_PATH = new URL('../worker/migrations/0001_waterings.sql', import.meta.url);
+const MIGRATIONS = ['0001_waterings.sql', '0002_water_records.sql'].map(name => new URL('../worker/migrations/' + name, import.meta.url));
 
 function checkParam(value, index) {
   if (value === undefined) {
@@ -30,7 +30,7 @@ function isWriteSql(sql) {
 /**
  * Create an in-memory D1 database stand-in.
  * @param {object} [options]
- * @param {boolean} [options.migrate=true]  Apply worker/migrations/0001_waterings.sql automatically.
+ * @param {boolean} [options.migrate=true]  Apply the tables in worker/migrations/ automatically. A number applies only that many files.
  */
 export function fakeD1(options = {}) {
   const sqlite = new DatabaseSync(':memory:');
@@ -40,7 +40,9 @@ export function fakeD1(options = {}) {
     delayMs: 0
   };
   if (options.migrate !== false) {
-    sqlite.exec(readFileSync(MIGRATION_PATH, 'utf8'));
+    for (const file of MIGRATIONS.slice(0, typeof options.migrate === 'number' ? options.migrate : undefined)) {
+      sqlite.exec(readFileSync(file, 'utf8'));
+    }
   }
 
   async function maybeFault(sql) {
