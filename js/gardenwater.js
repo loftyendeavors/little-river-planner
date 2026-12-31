@@ -253,6 +253,33 @@
     return r;
   }
   /**
+   * How a clock's run is kept (js/hydrawise.js add): for a zone and its start, { zone, flow, feed }. The flow is that of the beds planted that
+   * day. The feed is what the Dosatron of those beds held then, and it is left unsaid where they are on more than one thing, or nobody has said
+   * what feeds them or what is mixed.
+   */
+  function clockRun(eng, book) {
+    const grounds = new Map(), planted = (id, day) => {
+      if (!grounds.has(id)) grounds.set(id, groundOf(eng, gardenOf(eng, id)));
+      return grounds.get(id).planted(day);
+    };
+    return (zone, at) => {
+      const beds = (zone.beds || []).filter(id => eng.bedOf(id)), live = { ...zone, beds }, day = Q.farmDayOf(at, Q.farmTimeZone(eng.plan));
+      const flow = flowOf(eng, book, live, beds, day), inGround = gardenOf(eng, zone.gardenId) ? planted(zone.gardenId, day) : [];
+      const wet = beds.length ? beds.filter(id => inGround.includes(id)) : inGround, fed = wet.length ? wet : beds;
+      const source = D.sourceOfAll(book, eng.plan.beds.filter(b => b.gardenId === zone.gardenId && b.active !== false && (!fed.length || fed.includes(b.id))));
+      return { zone: { ...live, rate: flow.typed }, flow: flow.on && beds.length ? W.storedFlow(flow.on, W.flowBasis(flow.kit)) : null, feed: source && carried(book, source, at) };
+    };
+  }
+  /** What a watering carried by what feeds its beds: plain water once every tank had run out, null where what is mixed has not been said. */
+  function carried(book, source, at) {
+    if (source.plain || D.ranDry(book, source.dosatron, at)) return W.injectedFeed(null, null, 'plain');
+    try {
+      return D.fed(book, source.dosatron, 'whole', D.scaleThen(book, source.dosatron, at), null, at);
+    } catch {
+      return null;
+    }
+  }
+  /**
    * The feed left in a Dosatron's tanks: what its last fill made, less what the waterings since have drawn. A pair is drawn down side by side,
    * so the lower of the two is said: { gallons, of }, of: what the fill made. Null where a tank isn't marked full, or a watering since took an
    * amount that isn't known.
@@ -301,7 +328,7 @@
     return { after: accept(put, group, id), undo: { ...put, voids: { ...put.voids, [id]: true } } };
   }
 
-  const api = { mondayOf, groundOf, season, need, valvesOf, thisWeek, weeksBefore, jobId, amountOf, entries, tankLeft, accept, apart, without, wholeGarden, unsaid, flowOf, run, startsWith, entered, dayOfRun, typedAlone, corrected };
+  const api = { mondayOf, groundOf, season, need, valvesOf, thisWeek, weeksBefore, jobId, amountOf, entries, tankLeft, accept, apart, without, wholeGarden, unsaid, flowOf, run, clockRun, startsWith, entered, dayOfRun, typedAlone, corrected };
   if (node) module.exports = api;
   else root.LRFGardenWater = api;
 })(typeof self !== 'undefined' ? self : globalThis);

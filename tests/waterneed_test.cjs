@@ -1443,6 +1443,24 @@ t('what is left in a tank is its last fill less what the waterings since drew, a
   water('13', { minutes: 20, estimate: false });
   assert.equal(GW.tankLeft(book, dosatron), null);
 });
+t('a run added from a clock keeps the flow of its beds and what its Dosatron held, so its gallons and nitrogen are known by bed', () => {
+  const D = req('dosatrons.js'), H = req('hydrawise.js'), eng = E.create(examplePlan(), Lib), zone = { ...VALVE, beds: ['b-tom', 'b-2'], rate: null, controller: 'Fields', station: 1 };
+  let book = bookOf([], { zones: { z: zone }, setups: { 'g-field': { gardenId: 'g-field', tape: W.STANDARD.tapes } } });
+  book = D.save(W.put(book, 'products', W.product('grower', { name: '17-5-17', bag: 25, n: 17, p: 5, k: 17 })), 'd', { name: 'South', ratio: 100, tanks: { a: { gallons: 30 } }, productId: 'grower', ppm: 100 });
+  const at = '2027-07-13T15:00:00.000Z', run = { id: '1', c: 1, cn: 'Fields', relay: 1, start: at, seconds: 3600, planned: 3600, by: 'schedule', confirmed: true };
+  const add = b => H.add(b, H.pending(b, [zone], [run]).ready, GW.clockRun(eng, b), 'mine').book, one = b => W.groups(b, 'run')[0];
+  assert.equal(W.feedDelivery(one(add(book))), null, 'nobody has said what feeds it');
+  book = D.feedPlace(book, 'garden', 'g-field', 'd');
+  const typed = GW.run(eng, book, { zone, beds: zone.beds, at, minutes: 60, planned: 60, feed: { id: 'd' } }), group = one(add(book)), gallons = W.water(group).gallons;
+  assert.ok(gallons > 0);
+  assert.deepEqual([gallons, W.runBeds(group), W.feedDelivery(group).totals], [W.water({ chosen: typed, reports: [typed] }).gallons, W.runBeds({ chosen: typed, reports: [typed] }), W.feedDelivery({ chosen: typed, reports: [typed] }).totals]);
+  near(W.feedDelivery(group).totals.n, gallons * 3.785411784 * 100 / 453592.37, 1e-6);   // 100 parts of nitrogen in a million of its water
+  const dry = '2027-07-13T09:00:00.000Z';
+  assert.equal(W.feedDelivery(one(add(D.empty(book, 'd', 'a', { id: 'dry', at: dry, entered: dry })))).plain, true);
+  // the grower wrote the same watering down as plain water: that word stands, and the clock's run doesn't put it in doubt
+  const said = GW.entered(book, GW.run(eng, book, { zone, beds: zone.beds, at, minutes: 60, planned: 60, feed: { plain: true } }), { id: 'mine', at }), both = one(add(W.put(book, 'reports', said)));
+  assert.deepEqual([both.reports.length, both.unsettled.length, W.feedDelivery(both).plain], [2, 0, true]);
+});
 t('a week with no weather has no need and no share; a day without any takes the nearest day’s, as This week does', () => {
   const eng = E.create(examplePlan(), Lib), sky = skyFor(eng, 1.1);
   const none = GW.thisWeek(eng, bookOf([written('2027-07-12')]), 'g-field', '2027-07-15');

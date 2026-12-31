@@ -452,7 +452,6 @@
   }
   // ── H0: drip tape, regulators and injectors; a garden's tape; flow from the plantings in the ground ──
   const dayOfStamp = stamp => root.LRFEngine.s2d(local(new Date(stamp)).slice(0,10));
-  const gardenFlow = gardenId => W.gardenFlow(book(),gardenId);
   /** The runs as they were recorded: a run's flow is stored when it is recorded (or worked again on the grower's word), never on reading. */
   const runGroups = (b=book()) => W.groups(b,'run');
   /** What a garden's past runs were worked with, against its tape now: said, never changed here: only the grower's yes on Set up a zone changes them. */
@@ -992,13 +991,6 @@
   function hwStop(row, all) {
     hwAsk('/hw/command', H.command(all ? 'stopall' : 'stop', row.controller, all ? null : row.station)).then(() => { UI.toast(all ? 'All stations stopped · ' + row.controller.name : 'Watering stopped · ' + (row.zone ? row.zone.name : hwName(row))); setTimeout(() => hwLoad(true), 4000); }, ex => UI.toast(ex.message));
   }
-  /** A zone as a run of it is recorded: its rated flow worked out, and its flow from the beds planted that day where its garden has a tape. */
-  function hwPrep(zone, at) {
-    const tape = zone.beds?.length ? gardenFlow(zone.gardenId) : null;
-    const liveBeds = tape ? zone.beds.filter(bid => App.state.engine.bedOf(bid)) : zone.beds;
-    const on = tape ? W.zoneFlowOn(App.state.engine, { beds: liveBeds }, tape.gpm, dayOfStamp(at)) : null;
-    return { zone: { ...zone, beds: liveBeds, rate: W.zoneRate(zone, App.state.plan.beds) }, flow: on ? W.storedFlow(on, W.flowBasis(tape.kit)) : null };
-  }
   const hwRunLine = x => line(h('b', x.zone ? gardenName(x.zone.gardenId) + ' · ' + x.zone.name : x.run.cn + ' · station ' + x.run.relay), when(x.run.start), num(H.minutes(x.run.seconds), 1) + ' min',
     x.run.by === 'planner' ? 'Started from the planner' : x.run.by === 'schedule' ? 'Scheduled run' : 'Started at the controller');
   function hwRuns(found) {
@@ -1009,7 +1001,7 @@
       found.ready.length ? 'Add ' + countOf(found.ready.length, 'watering') : 'Done', found.ready.length ? () => {
         const b = book(), fresh = H.pending(b, rows('zones'), found.ready.map(x => x.run)).ready;
         if (!fresh.length) return true;
-        const { book: next, added, undo } = H.add(b, fresh, hwPrep);
+        const { book: next, added, undo } = H.add(b, fresh, G.clockRun(App.state.engine, b));
         return save(next, countOf(added.length, 'controller run') + ' added', undo);
       } : null, 'wf-wide');
   }

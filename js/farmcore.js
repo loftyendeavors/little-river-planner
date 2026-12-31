@@ -1270,7 +1270,7 @@
       if (!zone || !finite(ms) || farmDay(ms) > date || (!group.workConflict && r.status === 'Skipped')) continue;
       const minutes = group.elapsed ?? r.elapsed;
       const allowed = group.planned ?? minutes;
-      const feed = group.pending.find(x => x.feed)?.feed;
+      const feed = W.feedReports(group.pending)[0]?.feed;
       const rate = r.flow
         ? r.flow.gpm
         : ((W.gardenFlow(book, zone.gardenId) || !finite(r.rate))
