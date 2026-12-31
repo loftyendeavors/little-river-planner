@@ -120,10 +120,10 @@
   const COUNTABLE_TAIL = /^(.*?\b)?(tomato|potato|radish|strawberry|raspberry|blackberry|cucumber|pepper|eggplant|turnip|onion|scallion|leek|bean|pea|zinnia|sunflower|dahlia|snapdragon|tulip)$/i;
   const IRREGULAR_PLURAL = { tomato: 'tomatoes', potato: 'potatoes', radish: 'radishes', strawberry: 'strawberries', raspberry: 'raspberries', blackberry: 'blackberries' };
 
-  /** A crop's name as it stands inside a sentence: "summer squash", and "Swiss chard" with its capital. */
+  /** A crop's name as it stands inside a sentence: "summer squash", "pak choi", and "Swiss chard" with its capital. */
   function nameInSentence(name) {
     const base = cropName(name);
-    return PROPER_START.test(base) ? base : base.charAt(0).toLowerCase() + base.slice(1);
+    return PROPER_START.test(base) ? base : (base.charAt(0).toLowerCase() + base.slice(1)).replace(/^(pak|bok) cho[iy]\b/i, both => both.toLowerCase());
   }
   /** Loose ends prompt for a crop still in a heated house or tunnel past its pull-out day. */
   function leftInPrompt(name, place, dueDate) {
