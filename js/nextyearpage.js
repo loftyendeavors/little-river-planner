@@ -10,7 +10,7 @@
   const { h, num } = UI, WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
   // the crop on screen; open: on a phone, a crop is open; every: all its beds are listed there
   const state = { key: '', open: false, every: false };
-  const settle = new Set(), pressed = new Map();   // the crops counted as sold out before their time, and what is pressed for a crop: { marks, done, add, entry, off }, both by year and crop: `entry` is the answer as it was given, `off` that the saved one was taken back
+  const settle = new Set(), pressed = new Map();   // the crops counted as sold out before their time, and what is pressed for a crop: { marks, done, add, entry, off, over }, both by year and crop: `entry` is the answer as it was given, `off` that the saved one was taken back, `over` the one that was saved then
   let kept = null;
 
   const total = (list, of) => list.reduce((n, x) => n + of(x), 0), wordOf = n => WORDS[n] || num(n), upper = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -54,9 +54,15 @@
     const b = App.state.engine.bedOf(bed.bedId), g = b && App.state.engine.gardenOf(b);
     return b ? `${g ? g.name + ' ' : ''}${b.bed}` : 'A bed';
   }
+  const savedOf = (led, x) => (saidOf(led)?.set || []).find(s => s.key === x.key);
+  /** What is pressed for a crop, as long as its saved answer is the one it was pressed over: once that is saved anew, here or on another device, the plan's stands. */
+  const pressedOf = (led, x) => {
+    const now = pressed.get(pressKey(led, x));
+    return now && now.over === JSON.stringify(savedOf(led, x)) ? now : null;
+  };
   /** What stands for a crop: { marks, done, add }. `add` are its beds to add, and the marks the ones of all its beds that change: as pressed, or as saved, or as the season says. */
   function sayOf(led, x) {
-    const now = pressed.get(pressKey(led, x)), said = (saidOf(led)?.set || []).find(s => s.key === x.key);
+    const now = pressedOf(led, x), said = savedOf(led, x);
     if (now) return { ...now, bars: barsOf(x, now.add) };
     if (!said) return { ...asRead(x), bars: barsOf(x, x.add) };
     const add = said.add.map(b => Next.bedOn(led, x, b)), bars = barsOf(x, add);
@@ -69,7 +75,7 @@
   const draw = key => root.LRFCropView.focusNext(key);
   function put(led, x, say, focus) {
     const { marks, done, add, off } = say;
-    pressed.set(pressKey(led, x), { marks, done, add, off, entry: done ? Next.answer(led.year, [{ row: x, ...split(say) }]).set[0] : null });
+    pressed.set(pressKey(led, x), { marks, done, add, off: !done && off, over: JSON.stringify(savedOf(led, x)), entry: done ? Next.answer(led.year, [{ row: x, ...split(say) }]).set[0] : null });
     if (done) state.every = false;
     draw(focus);
   }
@@ -117,7 +123,7 @@
   }
   /** What the answers come to, and the key that saves them. Saved, they can be taken back until next year's plan is made. */
   function foot(led, says, done) {
-    const next = led.year + 1, set = done.map(x => ({ row: x, ...split(says.get(x.key)) })), said = saidOf(led), now = led.list.map(x => ({ key: x.key, ...pressed.get(pressKey(led, x)) }));
+    const next = led.year + 1, set = done.map(x => ({ row: x, ...split(says.get(x.key)) })), said = saidOf(led), now = led.list.map(x => ({ key: x.key, ...pressedOf(led, x) }));
     // a saved answer stands word for word until the crop is answered again or its answer is taken back: a bed only pressed, or out of sight, changes nothing in it
     const answers = Next.keeping(said, { year: led.year, set: now.filter(x => x.done).map(x => x.entry) }, new Set(now.filter(x => x.off).map(x => x.key))), same = Next.sameAnswer(said, answers), kept = answers.set.length - set.length;
     const less = total(set, s => s.out.length), more = total(set, s => s.add.length), gain = total(set, s => total(s.add, b => b.amount) * s.row.price);
