@@ -1,6 +1,6 @@
 /* the Map on a phone (js/mapfarm.js): the farm as a tile a garden with a list under it, and a garden as its beds */
 .np-fm { position: absolute; inset: 76px 0 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; outline: 0; font-family: var(--np-face); color: var(--np-ink); }
-.np-fm[hidden], .np-fm [hidden] { display: none; }
+.np-fm[hidden], .np-fm [hidden], .np-map[data-none] .np-fm { display: none; }   /* a farm with no garden: the key that makes one stands here */
 .np-fm::-webkit-scrollbar { display: none; }
 .np-map[data-busy] .np-fm { padding-bottom: 148px; }   /* what is in hand stands over its last lines */
 .np-fm :is(button, .np-key) { touch-action: manipulation; }

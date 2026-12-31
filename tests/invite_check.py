@@ -74,10 +74,9 @@ with sync_playwright() as pw:
         page.wait_for_function('LRFApp.syncInfo().configured')
         sample = page.evaluate('LRFApp.isSample()')
         if sample:
-            dialog(page, 'Start a new plan').wait_for()
-            check('the farm holds no plan yet: Start a new plan opens', dialog(page, 'Start a new plan').count() == 1)
-            farm_in = page.locator('[data-hook="start-farm"]').input_value()
-            check('Start a new plan fills in the invite’s farm name', farm_in == 'Test Farm', farm_in)
+            page.click('[data-hook="setup-without"]')
+            farm_in = page.locator('[data-hook="setup-farm"]').input_value()
+            check('the farm holds no plan yet: its setup is open, with the invite’s farm name', farm_in == 'Test Farm', farm_in)
         stored = page.evaluate("(() => { let all = ''; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); all += k + (localStorage.getItem(k) || ''); } return all; })()")
         check('the passphrase is kept nowhere in the browser', KEY not in stored and KEY.replace(' ', '') not in stored)
         # a second invite in a browser already connected changes nothing

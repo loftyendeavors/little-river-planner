@@ -2131,27 +2131,67 @@
     dialog.showModal();
     name.select();
   }
-  /** Add a crop: one the planner knows that is not in the list yet, or a new name. It is in the list, and in no bed. */
+  /** Add a crop: one the planner knows that is not in the list yet, a common one with its published figures, or a new name. It is in the
+   * list, and in no bed. A common crop nobody publishes days for asks for them first: the engine would count it as 30. */
   function adder(text) {
-    const eng = App.state.engine, mine = new Set(crops().list.map(m => m.id)), norm = root.LRFSeedLib.norm;
+    const eng = App.state.engine, Add = root.LRFCropAdd, mine = new Set(crops().list.map(m => m.id));
     const find = h('input', { type: 'search', id: 'cdAddName', value: text, placeholder: 'Name a crop, or pick one the planner knows', 'aria-label': 'Name of the crop', autocomplete: 'off', oninput: () => fill() }), list = h('div.np-cr-al', { role: 'list' });
     const shut = () => { dialog.close(); dialog.remove(); };
-    const listed = id => {
-      const before = App.state.plan.settings || {}, was = before.cropTypeList && before.cropTypeList.v === 1 ? before.cropTypeList : { v: 1, added: [], removed: [], deleted: [] };
-      return { kind: 'settings', before, after: { ...before, cropTypeList: { ...was, added: [...new Set([...(was.added || []), id])], removed: (was.removed || []).filter(x => x !== id) } } };
-    };
-    const take = (c, name) => {
+    const put = (pick, name, more) => {
       shut();
-      const fresh = c ? null : root.LRFSeedLib.newCrop({ name, family: '', method: 'TP', material: 'seed' }, 'c_' + App.uid()), id = c ? c.id : fresh.id;
-      act(() => App.revise(`${c ? c.name : name} added to your crops`, [...(fresh ? [{ kind: 'crop', before: null, after: fresh }] : []), listed(id)], { still: true, more: fresh ? 'set its figures here; it is not planted yet' : 'it is not planted yet' })).then(done => { if (done) { const said = ui.said; ui.query = ''; ui.show = ''; open(id); ui.said = said; schedule(); } });
+      const id = pick.fresh ? pick.fresh.id : pick.id;
+      act(() => App.revise(`${name} added to your crops`, Add.steps(App.state.plan, pick), { still: true, more })).then(done => {
+        if (!done) return;
+        const said = ui.said;
+        ui.query = '';
+        ui.show = '';
+        open(id);
+        ui.said = said;
+        schedule();
+      });
     };
+    const fresh = name => put({ fresh: root.LRFSeedLib.newCrop({ name, family: '', method: 'TP', material: 'seed' }, 'c_' + App.uid()) }, name, 'set its figures here; it is not planted yet');
+    const take = x => {
+      if (x.common && !x.days) askDays(x);
+      else put(x, x.name, x.common ? `with published figures; ${toSet(x)}` : 'it is not planted yet');
+    };
+    // with no weeks of picking the engine counts one day, and frees the bed after it
+    const toSet = x => (root.LRFCommonCrops.gaps(x.id).includes('hw') ? 'set its price and its harvest period here, or it counts as picked on one day' : 'set its price here');
+    const record = x => (x.common ? root.LRFCommonCrops.record(x.id) : eng.crop(x.id));
+    const how = x => `${HOW[D.howOf(record(x))].toLowerCase()}${x.common ? `, ${x.days ? `picked after ${num(x.days)} days` : 'days not known'}` : ''}`;
+    function askDays(x) {
+      const c = record(x), from = c.plantingMaterial ? 'planting' : c.method === 'TP' ? 'setting out' : 'sowing';
+      const box = h('input', { type: 'number', id: 'cdAddDays', min: 1, step: 1, inputmode: 'numeric', required: true, 'aria-describedby': 'cdAddWhy' });
+      const go = e => {
+        e.preventDefault();
+        const days = Add.daysOf(+box.value);
+        if (days) put({ ...x, days }, x.name, `with your days; ${toSet(x)}`);
+        else box.focus();
+      };
+      const back = () => {
+        ask.replaceWith(pick);
+        find.focus();
+      };
+      const ask = h('form.np-cr-newp', { onsubmit: go }, h('h2', `Add ${x.name}`), h('label.field', h('span', `Days from ${from} to its first picking`), box), h('p', { id: 'cdAddWhy' }, 'No growing guide gives them. The days can be changed later.'),
+        h('div.sheet-foot', h('button.btn', { type: 'button', onclick: back }, 'Back'), h('button.btn.primary', { type: 'submit' }, 'Add')));
+      pick.replaceWith(ask);
+      box.focus();
+    }
     const fill = () => {
-      const q = find.value.trim(), L = eng.crops().filter(c => !mine.has(c.id) && String(c.name).toLowerCase().includes(q.toLowerCase())).sort((a, b) => String(a.name).localeCompare(String(b.name))), taken = eng.crops().some(c => norm(c.name) === norm(q));
-      UI.add(clear(list), L.map(c => h('button', { type: 'button', role: 'listitem', dataset: { add: c.id }, onclick: () => take(c) }, h('b', c.name), h('small', HOW[D.howOf(c)].toLowerCase()))),
-        q && !taken ? h('button', { type: 'button', role: 'listitem', dataset: { add: 'new' }, onclick: () => take(null, q) }, h('b', `Add “${q}”`), h('small', 'a new crop')) : null, !L.length && (!q || taken) ? h('p.np-cr-none', q ? 'Already in your list.' : 'Every crop the planner knows is in your list. Type a new name.') : null);
+      const q = find.value.trim(), L = Add.offers(eng, mine, q, UI.cropName), taken = q ? Add.taken(eng, q, UI.cropName) : null;
+      UI.add(clear(list), L.map(x => h('button', { type: 'button', role: 'listitem', dataset: { add: x.id }, onclick: () => take(x) }, h('b', x.name), h('small', how(x)))),
+        q && !taken ? h('button', { type: 'button', role: 'listitem', dataset: { add: 'new' }, onclick: () => fresh(q) }, h('b', `Add “${q}”`), h('small', 'a new crop')) : null, taken && mine.has(taken.id) ? h('p.np-cr-none', `${UI.cropName(taken.name)}: in your list already.`) : null, !L.length && !q ? h('p.np-cr-none', 'Every crop the planner knows is in your list. Type a new name.') : null);
     };
-    const dialog = h('dialog.dialog.np-cr-adder', { id: 'cdAdder', oncancel: e => { e.preventDefault(); shut(); } }, h('h2', 'Add a crop'), find, list, h('div.sheet-foot', h('button.btn', { type: 'button', onclick: shut }, 'Cancel')));
-    find.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); const b = list.querySelector('button'); if (b) b.click(); } });
+    const pick = h('div.np-cr-pick', h('h2', 'Add a crop'), find, list, h('div.sheet-foot', h('button.btn', { type: 'button', onclick: shut }, 'Cancel')));
+    const dialog = h('dialog.dialog.np-cr-adder', { id: 'cdAdder', oncancel: e => { e.preventDefault(); shut(); } }, pick);
+    // Enter takes the crop whose whole name is typed; where the name is only part of one, it goes to the list to choose
+    find.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      const rows = [...list.querySelectorAll('button')], q = find.value.trim(), taken = q && Add.taken(eng, q, UI.cropName), sure = rows.find(b => (taken ? b.dataset.add === taken.id : rows.length === 1 && b.dataset.add === 'new'));
+      if (sure) sure.click();
+      else if (rows.length) rows[0].focus();
+    });
     document.body.append(dialog);
     dialog.showModal();
     fill();

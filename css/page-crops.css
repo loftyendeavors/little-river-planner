@@ -360,7 +360,8 @@ p.np-cr-add { margin-top: var(--np-space-8); }
 }
 /* what opens over the page: a crop added, its name, another product */
 .np-cr-adder { width: min(520px, calc(100vw - 24px)); }
-.np-cr-adder[open] { display: flex; flex-direction: column; gap: var(--np-space-16); max-height: min(640px, calc(100dvh - 48px)); }
+.np-cr-adder[open] { display: flex; flex-direction: column; max-height: min(640px, calc(100dvh - 48px)); }
+.np-cr-pick { display: flex; flex-direction: column; gap: var(--np-space-16); min-height: 0; }
 .np-cr-adder input { flex: none; width: 100%; height: var(--np-key); padding: 0 var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-ink); font: 400 var(--np-type-16)/20px var(--np-face); }
 .np-cr-al { display: grid; align-content: start; min-height: 120px; overflow: auto; scrollbar-width: thin; }
 .np-cr-al button { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); min-height: var(--np-key); padding: 0 var(--np-space-16); border: 0; border-radius: var(--np-corner-12); background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
