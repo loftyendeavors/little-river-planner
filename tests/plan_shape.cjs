@@ -1698,6 +1698,18 @@
     'settings.houseKeeps': 'bool',
     'settings.lastOutdoorField': 'text',
     'settings.microV2': 'bool',
+    'settings.nextBeds': 'object whole',          // the beds of each crop settled for the year after `year`; it moves no planting (js/nextyear.js)
+    'settings.nextBeds.year': 'number',
+    'settings.nextBeds.set': 'list',
+    'settings.nextBeds.set[]': 'object',
+    'settings.nextBeds.set[].key': 'text',        // the forecast's own: crop|unit
+    'settings.nextBeds.set[].beds': 'number',
+    'settings.nextBeds.set[].out': 'list',        // the plantings to leave out
+    'settings.nextBeds.set[].out[]': 'text',
+    'settings.nextBeds.set[].add': 'list',        // the beds to add, each by its first and last day of picking in the season `year`
+    'settings.nextBeds.set[].add[]': 'object',
+    'settings.nextBeds.set[].add[].from': 'text',
+    'settings.nextBeds.set[].add[].to': 'text',
     'settings.overheadFt': 'number',
     'settings.ownYields': 'object whole',         // the yields agreed to for the year after `year`, until the plan is turned to it (js/ownyields.js)
     'settings.ownYields.year': 'number',

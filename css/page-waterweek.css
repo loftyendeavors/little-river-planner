@@ -107,6 +107,8 @@
 .np-ww-legend > span:last-child { margin-left: auto; }
 .np-ww-legend i { width: 12px; height: 12px; border-radius: var(--np-corner-round); background: #4f9f7a; }
 .np-ww-legend i[data-shade="dry"] { background: #d5561f; }
+.np-ww-legend i[data-shade="meter"] { background: var(--np-hill-water); }
+.np-ww-legend i[data-shade="forecast"] { background: var(--np-foot-more); }
 .np-ww-legend i[data-shade="line"] { width: 16px; height: 1px; border-radius: 0; background: var(--np-ink); opacity: 0.5; }
 .np-ww-big .np-ww-week { height: 184px; gap: var(--np-space-12); }
 .np-ww-big .np-ww-week > span { position: relative; flex: 1 1 0; min-width: 0; }
@@ -124,6 +126,8 @@
 .np-ww-totals { display: flex; justify-content: space-between; gap: var(--np-space-8); padding: var(--np-space-8) 0; }
 .np-ww-totals :is(b, small) { display: block; }
 .np-ww-totals b { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; white-space: nowrap; }
+.np-ww-feel { padding-top: var(--np-space-12); border-top: 1px solid var(--np-line); }
+.np-ww-feel :is(b, small) { display: block; }
 .np-ww-stand { color: var(--np-tone, var(--np-mut)); }
 div.np-ww-stand { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-8); font-weight: 600; }
 .np-ww-stand > p { display: flex; gap: var(--np-space-8); }
