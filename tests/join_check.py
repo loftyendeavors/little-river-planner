@@ -581,6 +581,34 @@ with sync_playwright() as pw:
         check('the other device widened the demand plan a week further; undo of this device\'s own widening leaves the plan as the other device left it, and the week this device added keeps every batch, since the plan still lists it',
               bool(t0) and len(had) > 1 and after_undo['through'] == further and after_undo['week'] == had and after_undo['week2'] > 0, [had, after_undo] if t0 else None)
 
+        # extra bench trays follow the kitchens' weeks: added on one device while the other takes a crop out of the summer, the joined plan has none in a week no kitchen takes it
+        EXTRAS = '''() => { const T = LRFTrays, s = LRFApp.state.plan, y = LRFApp.planYear(), taken = new Set(T.wantedOf(T.kitchensOf(s, y)).flatMap(c => c.weeks.map(w => c.cropId + w.week)));
+          const x = s.plantings.filter(p => T.isSpare(p)); return [x.length, x.filter(p => !taken.has(p.cropId + p.liveTray.week)).length, taken.size]; }'''
+        extras = None
+        if t0:
+            for D in (A, B): D.evaluate("() => { LRFSync.timing.push = 600000; const T = LRFTrays, settle = T.settle; T.settle = (p, how) => settle(p, { ...how, today: LRFApp.planYear() + '-01-01' }); }")
+            # made as on the year's first day: this check's clock stands at its end, when no sowing day is left to add to
+            A.evaluate("() => { const T = LRFTrays, y = LRFApp.planYear(), s = LRFApp.state.plan, each = Object.fromEntries(T.wantedOf(T.kitchensOf(s, y)).map(c => [c.cropId, 1])); LRFApp.commit('Extras', T.ops(s, T.setExtras(s, y, each, { today: y + '-01-01', records: {} })), { unchecked: true }); }")
+            settle(A)
+            before_take = A.evaluate(EXTRAS)
+            B.evaluate("async () => { const p = LRFTrays.kitchensOf(LRFApp.state.plan, LRFApp.planYear())[0]; await LRFApp.saveTrays('No summer', { ...p, through: LRFTrays.add(p.through, 7), rows: p.rows.map((r, i) => (i ? r : { ...r, summer: 0 })) }); }")
+            settle(B)
+            A.wait_for_function("!LRFApp.syncInfo().busy", timeout=40000)
+            A.evaluate("() => LRFApp.sync().run('change')"); settled(A, 'in-step')
+            B.wait_for_function("!LRFApp.syncInfo().busy", timeout=40000)
+            B.evaluate("() => LRFApp.sync().run('change')"); settled(B, 'in-step', 60000)
+            look(A)
+            extras = [before_take, A.evaluate(EXTRAS), B.evaluate(EXTRAS)]
+            in_step = A.evaluate("LRFApp.contentKey()") == B.evaluate("LRFApp.contentKey()")
+            A.evaluate("LRFApp.undo()"); settle(A)
+            gone = A.evaluate(EXTRAS)
+            A.wait_for_function("!LRFApp.syncInfo().busy", timeout=40000)
+            A.evaluate("() => LRFApp.sync().run('change')"); settled(A, 'in-step'); look(B)
+            for D in (A, B): D.evaluate("LRFSync.timing.push = 250")
+        check('and an Undo of the extras then takes all of them out, those of the week the other device added too', bool(extras) and gone[0] == 0 and gone[2] == extras[1][2] and B.evaluate(EXTRAS) == gone, extras and gone)
+        check('extra bench trays added on one device while the other takes a crop out of the summer: joined, both devices hold the same plan, with an extra in every week a kitchen takes a crop and in no other',
+              bool(extras) and extras[0][0] > extras[1][0] > 0 and extras[1] == extras[2] and extras[1][1] == 0 and extras[1][0] == extras[1][2] and in_step, extras)
+
         # ── 6. turned off: the question it always was ──
         where = 'off'
         B.evaluate("() => LRFApp.sync().setJoin(false)")

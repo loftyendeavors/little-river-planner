@@ -203,6 +203,7 @@ for n in "$@"; do
     crate-page) python3 -I $T/crates_check.py $APP $S/crate-page 2>&1 | tally crate-page ;;   # #1322: flowers put into the same crates, planted and undone; how the crates stand; on a phone, planted crate by crate
     short-weeks) python3 -I $T/shortweeks_check.py $APP $S/short-weeks 2>&1 | tally short-weeks ;;   # #1305: the short weeks of a tower and a crate crop filled, one and all, and undone
     sowings) python3 -I $T/sowings_check.py $APP $S/sowings 2>&1 | tally sowings ;;   # #1305: the weeks a crop runs out filled and undone, a sowing planned already moved and taken out; WIDTH=390 for a phone
+    bench-trays) python3 -I $T/benchtrays_check.py $APP $S/bench-trays 2>&1 | tally bench-trays ;;   # extra bench trays offered, refused where they do not fit, added, counted and undone; the hill by keyboard; WIDTH=390 for a phone
     crop-add) python3 -I $T/cropadd_check.py $APP $S/crop-add 2>&1 | tally crop-add ;;   # #1383: a common crop added with its figures, one asked for its days, a new name; WIDTH=390 for a phone
     kinds) python3 -I $T/kinds_check.py $APP $S/kinds 2>&1 | tally kinds ;;   # #1383: the varieties of a crop named, added in one step and undone, in a tower too; WIDTH=390 for a phone
     pests) python3 -I $T/pests_check.py $APP $S/pests 2>&1 | tally pests ;;   # #1551: a look, a spray and a release written down, what each then asks, put right, taken out, printed; WIDTH=390 for a phone

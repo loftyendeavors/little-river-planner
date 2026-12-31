@@ -144,6 +144,7 @@ bedyear
 bedchoices
 commoncrops
 cropsowings
+extratrays
 tellkitchens
 gardenset
 gardenmaker
@@ -288,6 +289,7 @@ script() {
     bedyear) SCRIPT=$T/mutate_bedyear.py; ARGS="$APP $F $T $PLAN" ;;   # #1388: what stands in a bed, what follows, whether its ground is open (node)
     bedchoices) SCRIPT=$T/mutate_bedchoices.py; ARGS="$APP $F $T $PLAN" ;;   # #1721: what can still go in a bed after its planting failed (node)
     commoncrops) SCRIPT=$T/mutate_commoncrops.py; ARGS="$APP $F $T" ;;   # #1383: the common crops' growing figures: how one is chosen from its sources, and that a gap stays one (node)
+    extratrays) SCRIPT=$T/mutate_extratrays.py; ARGS="$APP $F $T $PLAN" ;;   # extra bench trays: which weeks have one, what they are not sold as, what stays once sown (node)
     cropsowings) SCRIPT=$T/mutate_cropsowings.py; ARGS="$APP $F $T $PLAN" ;;   # #1305: what fills the weeks a crop runs out, and a sowing moved or taken out (node)
     tellkitchens) SCRIPT=$T/mutate_tellkitchens.py; ARGS="$APP $F $T $PLAN" ;;   # #1721: which kitchens are told that a planting failed, and in what words (node)
     gardenset) SCRIPT=$T/mutate_gardenset.py; ARGS="$APP $F $T $PLAN" ;;   # #1415: a garden's settings: what is written and what a change moves (node), what waits and what is saved on its card (page)

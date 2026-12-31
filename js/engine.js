@@ -2938,11 +2938,12 @@
     /**
      * Marketable yield of one planting over its whole harvest: how many of what it is counted by (plants, bed-feet, trays,
      * containers) × yield each × the marketable share × the part of the expected harvest period that is really there.
-     * Live trays are sown to order, so a tray sown is a tray to sell: no share is taken off.
+     * Live trays are sown to order, so a tray sown is a tray to sell: no share is taken off. An extra tray, sown in case another fails, is
+     * nobody's order: like a cover crop it takes room and seed and gives nothing to sell.
      */
     function yieldOf(p, r) {
       r = r || calc(p);
-      if (!r || isCoverCrop(r.c)) return null;
+      if (!r || isCoverCrop(r.c) || isSpare(p)) return null;
       const c = r.c, own = p.yield != null && p.yield !== '', liveTray = r.rack && !!c.micro, rule = sellRule(p.cropId);
       const saved = variety(p.varietyId), v = saved && saved.cropId === p.cropId ? saved : null, env = liveTray ? '' : envOf(r.b);
       const fromV = !own && v && env ? listedYield('varieties', v.id, env) : null, fromC = !own && fromV == null && env ? listedYield('crops', p.cropId, env) : null, mine = fromV != null ? fromV : fromC;
@@ -3197,7 +3198,7 @@
         const year = positive(settings.year, new Date().getFullYear());
         const rackAll = [];
         for (const p of S.plantings || []) {
-          if (p.cropId !== cropId) continue;
+          if (p.cropId !== cropId || isSpare(p)) continue;   // an extra tray has no price: its 0 is not one of the crop's
           const b = bedOf(p.bedId);
           if (!b || !isRack(b)) continue;
           rackAll.push(p);
@@ -3218,7 +3219,7 @@
           }
         }
         const planSet = new Set();
-        const plans = S.liveTrayPlans || [];
+        const plans = (S.liveTrayPlans || []).filter(tp => tp.extra !== true);
         const yearPlans = plans.filter(tp => tp.year === year);
         const activePlans = yearPlans.length ? yearPlans : plans;
         for (const tp of activePlans) {
@@ -3400,5 +3401,7 @@
     };
   }
 
-  return { create, partsSown, setToday, today, s2d, d2s, addDays, dayDiff, validDate, monthDayDate, basisFromText, shade, hexToHsl, hslToHex, rowsPerBedValue, DONE_KINDS };
+  /** A bench tray sown as an extra, in case another fails: by its mark, or by the season's record it belongs to (js/trays.js). */
+  const isSpare = p => p.spare === true || !!(p.liveTray && String(p.liveTray.planId).startsWith('tray-extra-'));
+  return { create, isSpare, partsSown, setToday, today, s2d, d2s, addDays, dayDiff, validDate, monthDayDate, basisFromText, shade, hexToHsl, hslToHex, rowsPerBedValue, DONE_KINDS };
 });

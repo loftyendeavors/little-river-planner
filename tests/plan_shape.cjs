@@ -289,6 +289,7 @@
     'liveTrayPlans': 'records',
     'liveTrayPlans[]': 'object whole',
     'liveTrayPlans[].customerId': 'text',
+    'liveTrayPlans[].extra': 'bool',
     'liveTrayPlans[].fall': 'text',
     'liveTrayPlans[].from': 'text',
     'liveTrayPlans[].id': 'text',
@@ -1482,6 +1483,7 @@
     'plantings[].shelter': 'null|object',
     'plantings[].shelter.gardenId': 'text',
     'plantings[].sowOn': 'text time',
+    'plantings[].spare': 'bool',
     'plantings[].startFt': 'number place',
     'plantings[].startedFrom': 'text',   // N2: 'seed' or 'plant' (bought in) for this planting, over its crop's Planted from; a fact of its own, by shape
     'plantings[].raisedOutside': 'bool',        // Joined by field. False starts under cover, absence follows the crop.

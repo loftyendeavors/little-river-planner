@@ -166,11 +166,13 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       crates \
       orders invoicenames \
       kitchens when-fails \
+      bench-trays \
       harvest \
       forecast-log look-back next-year ask-log \
       towers crate-page short-weeks sowings kinds crop-add \
       ; WIDTH=390 sh $T/b.sh orders invoicenames kitchens when-fails harvest outdoors towers crate-page short-weeks sowings kinds crop-add \
       ; WIDTH=320 sh $T/b.sh outdoors \
+      ; WIDTH=390 sh $T/b.sh bench-trays \
       ;;
     site1) WIDTH=3440 sh $T/b.sh trycard-site loose-site look-site ;;
     site2) sh $T/b.sh sync-site invite-site join-site ;;
