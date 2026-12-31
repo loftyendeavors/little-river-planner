@@ -1847,6 +1847,8 @@ def picks(browser, width):
     check(name("the amount is said back and nothing is saved before a yes"), log() == at and ask.inner_text() == "12.5 lb, is that right?" and "12.5 pounds of broccoli" in spoken() and hook("guide-yes").inner_text() == "Yes, save 12.5 lb", [ask.inner_text(), spoken()])
     if sys.argv[-1].endswith("shots"):
         page.screenshot(path=f"{sys.argv[-1]}/back-{width}.png")
+    reply("All of it.")
+    check(name("all of it, said to a smaller amount, is no yes to that amount"), log() == at and ask.inner_text() == "20 lb, is that right?", [ask.inner_text(), len(log())])
     reply("No, eleven.")
     check(name("another amount is said back in its turn"), log() == at and ask.inner_text() == "11 lb, is that right?", ask.inner_text())
     reply("No.")
@@ -1858,7 +1860,8 @@ def picks(browser, width):
     check(name("she says how much is left, and the Harvest sheet has the same"), "7.5 to go" in spoken() and line("broccoli")["need"] == 7.5 and line("broccoli")["have"] == 20.5, [spoken(), line("broccoli")])
     reply("Undo.")
     check(name("undo takes back that picking alone and asks it again"), log() == at and ask.inner_text() == "How many pounds?" and line("broccoli")["need"] == 20, [len(log()), ask.inner_text()])
-    reply("Five pounds yesterday.")
+    reply("Four pounds yesterday.")
+    reply("No, five.")
     reply("Yes.")
     check(name("a day is said back with the amount, and one of the week before, which this delivery can't count, is sent to the Harvest page"), any("five pounds of broccoli, picked yesterday" in t for t in ev("_film.map(f => f.text)")) and log() == at and "Harvest page" in spoken() and ask.inner_text() == "How many pounds?", [spoken(), len(log())])
     reply("Five pounds tomorrow.")

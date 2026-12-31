@@ -24,9 +24,11 @@ NODE = [
  ("what is left isn't told", TALK, "left > 0 ?", "left < 0 ?"),
 ]
 PAGE = [
- ("an amount is saved before it is said back", GUIDE, "return heardOf(n, a.date, asked);\n      if (!run.sure)", "return save(a.date || '', null, n);\n      if (!run.sure)"),
- ("a bare yes is all of it", GUIDE, "if (!run.sure) return miss();", "if (!run.sure) return save('', null, run.view.all);"),
- ("a press on all of it saves at once", GUIDE, "(!run.sure && (a.all || pressed) ? run.view.all : null);", "null; if (!run.sure && pressed) return save('', null, run.view.all);"),
+ ("an amount is saved before it is said back", GUIDE, "return heardOf(n, a.date || run.sure?.date, asked);", "return save(a.date || '', null, n);"),
+ ("a bare yes is all of it", GUIDE, "if (!run.sure || !a.yes) return miss();", "if (!run.sure) return save('', null, run.view.all);"),
+ ("a press on all of it saves at once", GUIDE, "(a.all || (!run.sure && pressed) ? run.view.all : null);", "null; if (!run.sure && pressed) return save('', null, run.view.all);"),
+ ("all of it is a yes to the smaller amount she said back", GUIDE, "a.count ?? (a.all || (!run.sure && pressed) ? run.view.all : null);", "a.count ?? (!run.sure && (a.all || pressed) ? run.view.all : null); if (a.all) a.yes = true;"),
+ ("another amount loses the day", GUIDE, "a.date || run.sure?.date, asked", "a.date, asked"),
  ("a refused day leaves the amount up for today", GUIDE, "if (count != null && !view.back) askOf(count, '');", "if (count != null) askOf(count, '');"),
  ("pickings stand last", GUIDE, "list.splice(i < 0 ? list.length : i, 0, pick);", "list.push(pick);"),
  ("a day that hasn't come is saved", PICK, "if (date > today)", "if (false)"),
