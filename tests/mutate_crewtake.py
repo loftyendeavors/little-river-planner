@@ -66,6 +66,12 @@ FAULTS = [
  ("seed is drawn for the one left out", T, "const rest = run(items.filter(i => !fixed.has(i.id)));", "const rest = { ...step, ops: step.ops.filter(op => !fixed.has(op.before.id)) };", "a late job never moves a planting"),
  ("a job that moves nothing waits on a planting already picked", A, "      && (!op.after || op.after.date !== op.before.date || op.after.bedId !== op.before.bedId))", ")", "a job that moves nothing is recorded"),
  ("taking back a late job moves a planting already picked", T, "const step = stepOf({ ...at, plan }, mine, (p, item, inventory, ctx) => Week.takeBack(eng, inventory, p, item.kind, ctx), day, null);", "const step = Recording.jobs(eng, stockOf(at), mine, (p, item, inventory, ctx) => Week.takeBack(eng, inventory, p, item.kind, ctx), { ctx: contextOf(at, day), label: at.o.say.crop, stays: null });", "nor does taking back a late job"),
+ ("a helper's picking the grower has too counts beside it", T, "o.asks ? {", "false ? {", "a helper and the grower record the same picking"),
+ ("a picking the helper knew of is asked about", A, " && !(seen[x.id] || []).includes(y.id)", "", "whose phone showed the picking"),
+ ("two pickings of one helper are taken for one", A, "y.who !== x.who && ", "", "two pickings alike by one helper"),
+ ("two of a helper's stand behind one of the grower's", A, " && !met(y)", "", "two pickings alike by one helper"),
+ ("the grower's question is put on the helper's own phone", T, "o.asks ? {", "true ? {", "on the helper’s own phone"),
+ ("what a picking gave stays when its helper takes it back", A, "back[key], was.pick[key])) delete back[key];", "back[key], was.pick[key])) continue;", "records it again from other rows"),
  ("a planner that does not know the crew's records loses them", M, "['houses', 'gapsHidden', 'crew', 'kitchenAnswers', 'pickedTwice']", "['houses', 'gapsHidden', 'kitchenAnswers', 'pickedTwice']", "one answered on the phone"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)

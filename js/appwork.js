@@ -998,6 +998,7 @@
         year: planYear(),
         stock: stockBlock() ? null : inventoryNow(),
         say: { crop: p => cropLabel(p), bed: b => bedLabel(b), day },
+        asks: true,
         seq
       });
       if (got.plan === before) {

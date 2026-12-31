@@ -283,7 +283,12 @@
   function stand() {
     App.recordHarvests = list => {
       const name = App.cropLabel(App.state.engine.planting(list[0].plantingId));
-      picked = App.crew.record({ kind: 'pick', day: list[0].date, data: { name, picks: list.map(({ plantingId, unit, marketable, culls, thing, part }) => ({ plantingId, unit, marketable, culls, ...(thing ? { thing } : {}), ...(part ? { part } : {}) })) } });
+      // the same picking by somebody else, where this phone already shows it: the helper knew of it, so the grower is not asked whether it is one picking
+      const seen = x => App.harvestEntries().filter(e => !phone.mine(e.rec) && root.LRFRecording.samePick(x, e)).map(e => e.id);
+      picked = App.crew.record({ kind: 'pick', day: list[0].date, data: { name, picks: list.map(x => {
+        const { plantingId, unit, marketable, culls, thing, part } = x, shown = seen(x);
+        return { plantingId, unit, marketable, culls, ...(thing ? { thing } : {}), ...(part ? { part } : {}), ...(shown.length ? { seen: shown } : {}) };
+      }) } });
       return true;
     };
     App.takeBackHarvest = (...ids) => {
