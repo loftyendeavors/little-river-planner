@@ -33,10 +33,10 @@
 (function (root) {
   'use strict';
   const E = root.LRFEngine, UI = root.LRFUI, BedYear = root.LRFBedYear;
-  /** The questions: [the key, its name, what it asks]. Water and Health answer for today alone (js/mapcare.js); The Year moves the day, on a foot and in colors of its own (js/mapyear.js). */
+  /** The questions: [the key, its name, what it asks]. Water, Fertility and Health answer for today alone (js/mapcare.js); The Year moves the day, on a foot and in colors of its own (js/mapyear.js). */
   const QUESTIONS = [['name', 'Variety', 'What is in it'], ['date', 'Next date', 'When picking starts, or ends'], ['next', 'What follows', 'The next crop and its day, or open'],
     ['money', 'Projected revenue', 'Dollars a bed foot'], ['use', 'In use', 'Share of the season'],
-    ['water', 'Water', 'How full each bed is today'], ['health', 'Health', 'Trouble, and beds to look at today'],
+    ['water', 'Water', 'How full each bed is today'], ['fertility', 'Fertility', 'Nitrogen fed, of what is due today'], ['health', 'Health', 'Trouble, and beds to look at today'],
     ['year', 'The Year', 'Every bed from January to December']];
 
   // ── words ──

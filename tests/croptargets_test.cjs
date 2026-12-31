@@ -78,6 +78,30 @@ t('a raised target is the grower’s, held at the most, and is not offered again
   assert.equal(x.of({ raisedN: 900 }).n, 400); assert.equal(x.of({ raisedN: 250 }).n, 300);
   assert.equal(T.offer(x.eng, x.p, x.of({ raisedN: 360 }), '2027-07-20'), null);
 });
+// by a day of the year, on a planting whose field, first pick and last pick are set by dtm and hw
+const dueOf = (cropId, days, { date = '2027-06-01', dtm = 60, life = 122, cover = false, lb, raisedN } = {}) => {
+  const x = made({ cropId, cover, lb, planting: { date, dtm, hw: life - dtm + 1, raisedN } }), r = x.eng.calc(x.p), goal = x.of();
+  assert.equal(E.dayDiff(r.last, r.field), life, 'the crop lives as long as the figures below say');
+  return T.due(x.eng, x.p, goal, E.d2s(E.addDays(r.field, days)));
+};
+const about = (a, b) => assert.ok(Math.abs(a - b) < 0.6, `${a} is not ${b}`);
+t('peppers planted June 1: 50 lb by week 3, and the other 90 evenly to the last pick, so 69 by July 13 and 140 at the end', () => {
+  about(dueOf('pepper', 0), 0); about(dueOf('pepper', 21), 50); about(dueOf('pepper', 42), 68.7); about(dueOf('pepper', 122), 140); about(dueOf('pepper', 200), 140);
+});
+t('a tomato under cover: 70 lb over the first four weeks, then 11 a week, and never more than its target', () => {
+  const at = (days, more) => dueOf('tomato', days, { cover: true, lb: 144000, life: 240, ...more });
+  about(at(14), 35); about(at(28), 70); about(at(28 + 70), 180); about(at(240), 300); about(at(210, { raisedN: 360 }), 356); about(at(240, { raisedN: 360 }), 360);
+});
+t('what is raised by hand is due over the picking, none of it before', () => {
+  const plain = days => dueOf('pepper', days, { lb: 41000 }), raised = days => dueOf('pepper', days, { lb: 41000, raisedN: 174 });
+  about(raised(60), plain(60)); about(raised(91), plain(91) + 17); about(raised(122), 174);
+});
+t('a source with only a stage of growth is due evenly over the crop’s life, basil’s second share waits for the first cutting, and no target has nothing due', () => {
+  about(dueOf('potato', 61, { lb: 28000 }), 72.5); about(dueOf('zinnia', 61), 32.5);
+  about(dueOf('basil', 60), 100); about(dueOf('basil', 91), 110); about(dueOf('dahlia', 28), 22.5);
+  assert.equal(dueOf('kohlrabi', 30), null);
+});
+t('a crop that is out before its second feeding is due has its target evenly over its life', () => about(dueOf('kale', 13, { dtm: 24, life: 26 }), 80));
 const failed = results.filter(r => !r.ok);
 console.log(JSON.stringify({ passed: results.length - failed.length, of: results.length, failed }));
 process.exit(failed.length ? 1 : 0);

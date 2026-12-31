@@ -704,9 +704,11 @@ body.phone:has(> .np-map:not([hidden])) .toast > span { text-wrap: balance; }
   body[data-view="map"]:not(.printing):has(> .np-paper) > *:not(.np-paper) { display: none !important; }
   body:not(.printing) > .np-paper { display: block; page: np-map; width: 100%; height: auto; }
 }
-/* Water and Health (js/mapcare.js). --w and --d: the top and the foot of what is left in a bed, or a bed's one shade; --level: how full it is */
+/* Water, Fertility and Health (js/mapcare.js). --w and --d: the top and the foot of what is left in a bed, or a bed's one shade; --level: how full it is */
 .np-map [data-look="water"] { --w: #3d92c6; --d: #17608f; }
 .np-map [data-look="soon-water"] { --w: #a3d6ea; --d: #5fa9cc; }
+.np-map [data-look="fed"] { --w: #8bcf88; --d: #358d50; }
+.np-map [data-look="low"] { --w: #d8df74; --d: #9dac36; }
 .np-map [data-look="hot"] { --w: #f47c44; --d: #bd430e; }
 .np-map [data-look="watch"] { --w: #8fb4bf; }
 .np-map [data-look="fine"] { --w: #cfe8d3; }
@@ -738,7 +740,7 @@ body.phone:has(> .np-map:not([hidden])) .toast > span { text-wrap: balance; }
 .np-care-pic { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: var(--np-corner-12); overflow: hidden; background: var(--np-field); color: var(--np-mut); }
 .np-care-pic > img { width: 100%; height: 100%; object-fit: cover; }
 .np-care-open { position: absolute; z-index: 9; width: 480px; box-sizing: border-box; padding: var(--np-space-16); border-radius: var(--np-corner-18); background: #fdfefb; box-shadow: 0 16px 48px rgba(16, 48, 32, 0.3), 0 2px 8px rgba(16, 48, 32, 0.14); color: var(--np-ink); font-family: var(--np-face); }
-.np-care-open[data-ask="health"] { width: 380px; }
+.np-care-open:is([data-ask="fertility"], [data-ask="health"]) { width: 380px; }
 .np-care-open header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--np-space-12); }
 .np-care-open p { margin: 0; }
 .np-care-open header p + p { text-align: right; white-space: nowrap; }
@@ -760,14 +762,18 @@ body.phone:has(> .np-map:not([hidden])) .toast > span { text-wrap: balance; }
 .np-care-open footer { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); margin-top: var(--np-space-16); }
 .np-care-open > img { display: block; width: 100%; height: 180px; object-fit: cover; border-radius: var(--np-corner-12); margin-bottom: var(--np-space-16); }
 .np-care-open ul { margin: var(--np-space-12) 0 0; padding: 0; list-style: none; font: 400 var(--np-type-16)/24px var(--np-face); }
+/* a sum: its lines from edge to edge, the pounds under one another */
+.np-care-open .np-care-sum > li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--np-space-12); }
+.np-care-open .np-care-sum > li:nth-child(4) { margin-top: var(--np-space-8); padding-top: var(--np-space-8); border-top: 1px solid rgba(18, 58, 36, 0.12); }
+.np-care-sum b { font-weight: 600; white-space: nowrap; }
 .np-fm-tile[data-care] .np-fm-beds > i { background: var(--w); }
-.np-fm-tile[data-care="water"] .np-fm-beds > i { position: relative; background: rgba(210, 233, 228, 0.4); }
-.np-fm-tile[data-care="water"] .np-fm-beds > i:not([data-look="none"])::before { content: ""; position: absolute; inset: auto 1.5px 1.5px; height: calc(var(--level) * 0.79); min-height: 2px; border-radius: 2px; background: linear-gradient(to top, var(--d), var(--w)); }
+.np-fm-tile[data-care]:not([data-care="health"]) .np-fm-beds > i { position: relative; background: rgba(210, 233, 228, 0.4); }
+.np-fm-tile[data-care]:not([data-care="health"]) .np-fm-beds > i:not([data-look="none"])::before { content: ""; position: absolute; inset: auto 1.5px 1.5px; height: calc(var(--level) * 0.79); min-height: 2px; border-radius: 2px; background: linear-gradient(to top, var(--d), var(--w)); }
 .np-fm-tile .np-care-fig { position: absolute; top: -8px; right: -5px; padding: 0 var(--np-space-8); border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; font: 650 var(--np-type-13)/20px var(--np-face); white-space: nowrap; }
 .np-fm-farm:has(> .np-fm-tile[data-care]) { padding-top: var(--np-space-8); }
 .phone .np-fm-row > .np-care-tube { height: 44px; margin: 4px 6px; }
 .np-fm-row[data-look="hot"] small { color: var(--np-hot-ink); font-weight: 600; }
-.phone .np-fm-words .np-care-key + .np-care-key { margin-left: var(--np-space-12); }
+.phone .np-fm-words .np-care-key:not(:last-child) { margin-right: var(--np-space-12); }
 .phone .np-care-open { position: static; width: auto; margin: 0 0 var(--np-space-12); box-shadow: none; background: var(--np-field); }
 @media (max-width: 1500px) {
   .np-map .np-care-says { min-width: 0; padding: 0 var(--np-space-16) 0 var(--np-space-12); }
