@@ -169,6 +169,19 @@ is('late in the year a crop that can no more be picked is not offered', [open(en
   is('a heated house is offered from today', at({ ...bare, gardens: core.gardens.map(g => (g.id === tunnel.id ? { ...g, type: 'greenhouse' } : g)) }, 'arugula'), TODAY);
   const shown = open(make(bare)), first = shown.propose('arugula', span1(shown.crop('arugula')));
   is('and what the page then plans begins no sooner', [first.sowings.length > 0, first.sowings.every(s => iso(s.plant) >= '2027-03-22')], [true, true]);
+  const early = shown.propose('arugula', { ...span1(shown.crop('arugula')), from: '2027-02-15' });
+  is('nor does it where earlier weeks are asked for: those are told as past helping', [early.sowings.length, early.sowings.every(s => iso(s.plant) >= '2027-03-22'), early.missed.length > 0], [1, true, true]);
+  const back = shown.propose('arugula', { ...span1(shown.crop('arugula')), moved: { 1: { date: '2027-02-01' } } }).sowings[0];
+  is('a sowing moved by hand to a day before it stays where it was, and says why', [iso(back.plant), /Mar 22/.test(back.why || '')], ['2027-03-22', true]);
+  // a heated house beside it, and the tunnel the first of the two in the list
+  const beside = (name, few) => {
+    const house = core.gardens.find(g => g.name === name), sold = new Set([...core.beds.filter(b => b.gardenId === tunnel.id), ...core.beds.filter(b => b.gardenId === house.id).slice(0, few)].map(b => b.id));
+    return open(make({ ...bare, gardens: [tunnel, ...core.gardens.filter(g => g !== tunnel)], beds: core.beds.map(({ use, ...b }) => (sold.has(b.id) ? b : { ...b, use: 'personal' })) }));
+  };
+  is('with a heated house beside it a crop is judged by the house, though most beds are the tunnel\u2019s', ['House A', 'House B'].map(name => iso(beside(name, 1).crop('arugula').list[0].r.field)), [TODAY, TODAY]);
+  const both = beside('House A'), c = both.crop('arugula'), ask = { ...span1(c), to: iso(E.addDays(c.first, 45)), n: 5 }, run = both.propose('arugula', ask), cold = id => eng.bedOf(id).gardenId === tunnel.id;
+  is('and no sowing goes into the tunnel before its day', [run.sowings.length, run.missed.length, run.sowings.filter(s => cold(s.beds[0])).length], [4, 1, 0]);
+  is('nor is a bed of the tunnel offered for such a day', [...both.fits('arugula', ask, 1)].filter(cold), []);
 }
 {
   // planted from pieces, which the seed list keeps under seeds

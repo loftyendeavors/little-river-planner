@@ -269,7 +269,7 @@
     // the sowings the grower dropped from the proposal, by their number: left out of what is laid, never of the spacing found
     const drop = new Set((Array.isArray(o0.drop) ? o0.drop : []).map(Number).filter(n => Number.isInteger(n) && n >= 1));
     const today = parseToday(o0.today), alreadyStarted = o0.alreadyStarted === true, minSow = today && !alreadyStarted ? today : null;
-    return { record, drop, crop, variety, thing, by, datesFor, from, to, every, want, margin, wanted: want == null ? null : weeklyTarget(want, margin), spaces: list, named: first, source, kind, size, reach, beds, today, alreadyStarted, minSow };
+    return { record, drop, crop, variety, thing, by, datesFor, from, to, every, want, margin, wanted: want == null ? null : weeklyTarget(want, margin), spaces: list, named: first, source, kind, size, reach, beds, today, alreadyStarted, minSow, notBefore: typeof o0.notBefore === 'function' ? o0.notBefore : null };
   }
   /** Normalize a calendar day (`Date` or `YYYY-MM-DD`) to local midnight, or null. */
   function parseToday(value) {
@@ -324,6 +324,8 @@
     if (!(res.r.tw || res.r.physicalLength >= (o.size ?? res.r.cap) - EPS)) return { why: `Only part of it is free (${Math.floor(res.r.physicalLength)} ${probe.capUnit(bed)})` };
     const trouble = seasonTrouble(probe, res.p, res.r);
     if (trouble) return { why: trouble };
+    const opens = o.notBefore && o.notBefore(bed);   // a day the caller holds this bed to, over the season's own
+    if (opens && res.r.field < opens) return { why: `Planting starts ${day(opens)} here; this goes in ${day(res.r.field)}.` };
     if (!(res.r.harvestDays > 0) && !res.r.frostCut) return { why: 'Nothing would be ready before the season ends' };   // the frost stops none
     return { p: res.p, r: res.r };
   }

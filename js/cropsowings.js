@@ -123,9 +123,9 @@
       const all = S.runGardens(eng, c).filter(g => g.kind === 'bed' && seen(g) && bedsIn(c, g.garden.id).length), field = all.filter(g => g.garden.type === 'field');
       return (field.length ? field : all).map(g => g.garden.id);
     }
-    /** The bed a crop with none yet is judged by: the first of the usual length. */
+    /** The bed a crop with none yet is judged by: the first of the usual length, in the ground that can be planted soonest. */
     function usualBed(c) {
-      const beds = grounds(c).flatMap(id => bedsIn(c, id)), long = beds.map(b => eng.capOf(b)).sort((a, b) => a - b);
+      const all = grounds(c).flatMap(id => bedsIn(c, id)), opens = b => +(coldUntil(c, b) || 0), soonest = Math.min(...all.map(opens)), beds = all.filter(b => opens(b) === soonest), long = beds.map(b => eng.capOf(b)).sort((a, b) => a - b);
       return beds.find(b => eng.capOf(b) === long[(long.length - 1) >> 1]) || null;
     }
     /** The day the farm's cold ground wakes up, under a cover whose frost ends `ahead` days before the field's: the plan's first planting in it, or that much before the field's first cool crops where that is sooner or nothing is planted. */
@@ -139,6 +139,8 @@
       if (g.type === 'greenhouse' || g.type === 'field') return null;
       return eng.gWindow(g, year).open ? own : new Date(Math.max(wakes(+g.frostOffset || 0), own || 0));
     }
+    /** What a run of a crop that is not in the plan yet is held to, bed by bed. */
+    const held = c => (c.isNew ? { notBefore: bed => coldUntil(c, bed) } : {});
     /** The varieties of a crop there is seed of, the one that sows the most beds first. at: any planting of the crop. */
     function onHand(c, at) {
       const shelf = Seeds.stock(eng.plan.seedInventory), held = (key, unit) => (shelf[`${key}|${unit}`] || {}).onHand || 0, sows = v => {
@@ -160,7 +162,7 @@
       const at = { id: 'other', cropId: c.id, bedId: bed.id, date: iso(weeks[weeks.length >> 1].start) }, seeds = onHand(c, at), loose = !seeds.length && anyOf(c), grown = seeds[0] || (loose ? undefined : eng.varietiesOf(c.id)[0]), end = weeks[weeks.length - 1].end, cold = coldUntil(c, bed);
       const sown = date => {
         const p = { ...at, date: iso(date), ...(grown ? { varietyId: grown.id } : {}) }, r = eng.evaluate(p);
-        return r && r.harvestDays > 0 && r.first >= weeks[0].start && r.first <= end && start(r) >= begin && !(cold && r.field < cold) && !S.seasonTrouble(eng, p, r) ? { p, r } : null;
+        return r && r.harvestDays > 0 && r.first >= weeks[0].start && r.first <= end && start(r) >= begin && !S.seasonTrouble(eng, p, r) && !(cold && r.field < cold) ? { p, r } : null;
       };
       const tries = weeks.map(w => sown(w.start)).filter(Boolean);
       if (!tries.length) return null;
@@ -270,7 +272,7 @@
       if (!gardens.length) return { error: 'Choose a garden.' };
       const some = gardens.some(g => S.spaces(eng, eng.crop(c.id), [g.id]).some(b => eng.spaceKind(b) === 'bed' && !sells(b)));
       const laid = S.planRun(eng, { cropId: c.id, kind: 'bed', by: 'beds', reach: 'spacing', every, ...(c.isNew && c.grown ? { varietyId: c.grown.id } : {}), datesFor: 'picking', from: iso(from), to: iso(add(from, (n - 1) * every)), gardenIds: [gardens[0].id], then: gardens.slice(1).map(g => g.id),
-        ...(some ? { bedIds: gardens.flatMap(g => bedsIn(c, g.id).map(b => b.id)) } : {}), drop: ask.out, today });
+        ...(some ? { bedIds: gardens.flatMap(g => bedsIn(c, g.id).map(b => b.id)) } : {}), drop: ask.out, today, ...held(c) });
       if (laid.error) return { error: laid.error };
       const numbers = new Map(laid.sowings.map(s => [s.n, sowing(s, s.n)]));
       byHand(c, ask, numbers);
@@ -278,7 +280,7 @@
       return { sowings: [...numbers.values()], n, every, missed: laid.unplaced.map(u => u.target), run: laid.run };
     }
     const single = (c, on, { date, bedId, varietyId }) => {
-      const x = S.planRun(on, { cropId: c.id, kind: 'bed', by: 'beds', reach: 'spacing', every: 366, datesFor: 'planting', from: date, to: date, gardenIds: [], bedIds: [bedId], today, ...(varietyId ? { varietyId } : {}) }), off = !x.error && x.unplaced[0];
+      const x = S.planRun(on, { cropId: c.id, kind: 'bed', by: 'beds', reach: 'spacing', every: 366, datesFor: 'planting', from: date, to: date, gardenIds: [], bedIds: [bedId], today, ...held(c), ...(varietyId ? { varietyId } : {}) }), off = !x.error && x.unplaced[0];
       return x.error || off ? { why: x.error || (off.reasons || off.held || off.why || [{}])[0].why || 'It has no room there on that day.' } : { x: x.sowings[0] };
     };
     /**
@@ -322,8 +324,8 @@
         const c = crop(id), on = having(propose(id, ask).sowings.filter(x => x !== s).flatMap(x => x.list.map(y => y.p))), out = new Set(s.beds);
         for (const bed of taken(id, ask).flatMap(g => bedsIn(c, g.id))) {
           if (out.has(bed.id)) continue;
-          const p = { ...s.list[0].p, id: 'fits', bedId: bed.id }, r = on.calc(p);
-          if (r && r.harvestDays > 0 && start(r) >= begin && !on.conflicts(p, r).length && !S.seasonTrouble(on, p, r)) out.add(bed.id);
+          const p = { ...s.list[0].p, id: 'fits', bedId: bed.id }, r = on.calc(p), opens = c.isNew && coldUntil(c, bed);
+          if (r && r.harvestDays > 0 && start(r) >= begin && !on.conflicts(p, r).length && !S.seasonTrouble(on, p, r) && !(opens && r.field < opens)) out.add(bed.id);
         }
         return out;
       });
