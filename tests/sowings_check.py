@@ -1,5 +1,6 @@
 """Successions, planned from a crop (js/sowingspage.js), in a real browser on the made-up farm, on a pretended December 30: the weeks a crop runs
-out filled and undone, a sowing planned already moved, taken out and brought back, and the ways to the older page.
+out filled and undone, a sowing planned already moved, taken out and brought back, a crop that is not in the plan sown in half a bed, and the ways to
+the older page.
 usage: python3 -I sowings_check.py <app-dir> <shots-dir>     env: WIDTH=1440
 """
 import functools, http.server, json, os, sys, threading
@@ -80,6 +81,40 @@ def run(page):
     hook("cs-undo").click(); back_at(start); check("and stands again where it stood", day() == was)
     hook("cs-out").click(); changed(start); check("taken out, it leaves the plan", day() is None); hook("cs-undo").click(); back_at(start); check("and comes back", day() == was)
     page.screenshot(path=str(shots / f"kept-{WIDTH}.png"))
+
+    # a crop that is not in the plan, two sowings of half a bed
+    if PHONE: page.locator(".np-cs-back").click()
+    if not hook("cs-new").count(): hook("cs-all").click()
+    hook("cs-new").click(); page.wait_for_selector('.np-cs-crop[data-crop="arugula"], [data-hook="cs-all"]')
+    if not page.locator('.np-cs-crop[data-crop="arugula"]').count(): hook("cs-all").click()
+    others = js("(() => { const A = LRFApp; return LRFCropSowings.read(A.state.engine, { year: A.planYear(), today: A.today() }).others().map(c => c.id); })()"); listed = js("[...document.querySelectorAll('.np-cs-crop')].map(b => b.dataset.crop)")
+    check("the list turned to the crops that are not in the plan has every one that could be picked, and none of the plan", sorted(listed) == sorted(others) and not set(others) & {c["id"] for c in crops} and key() == start, [listed, others]); check("that list keeps inside its width", fits())
+    page.locator('.np-cs-crop[data-crop="arugula"]').click(); ready(); n = lambda: js("LRFSowingsPage.now().p.sowings.length")
+    check("one opens on one sowing, with the seed it takes", n() == 1 and "seeds" in hook("cs-seed").inner_text(), hook("cs-seed").all_inner_texts())
+    page.get_by_role("button", name="More: Sowings").click(); ready(); whole = js("LRFSowingsPage.now().p.units"); hook("cs-ft").click(); page.wait_for_selector('#sowingsWrap [data-hook="cs-len"]')
+    check("the lengths open on the whole bed, within the card", hook("cs-len").first.get_attribute("aria-pressed") == "true" and fits()); page.screenshot(path=str(shots / f"length-{WIDTH}.png"))
+    half = int(hook("cs-len").nth(1).get_attribute("data-set")); hook("cs-len").nth(1).click(); ready(); units = js("LRFSowingsPage.now().p.units"); check("half of each bed gives half, from as many sowings", n() == 2 and abs(units - whole / 2) < 0.01, [whole, units, n()])
+    check("and nothing is planned by choosing a length", key() == start); planted = js("LRFApp.state.plan.plantings.length"); hook("cs-add").click(); changed(start)
+    put = js("LRFApp.state.plan.plantings.filter(p => p.cropId === 'arugula').map(p => p.ft)"); check("added, each stands in half of its bed", put == [half, half] and js("LRFApp.state.plan.plantings.length") == planted + 2, put); page.screenshot(path=str(shots / f"new-{WIDTH}.png"))
+    hook("cs-undo").click(); back_at(start); ready(); check("undone, what was asked for it stands again", js("LRFSowingsPage.now().ui.ask.ft") == half and n() == 2)
+    if PHONE:
+        page.go_back(); page.wait_for_selector(".np-cs-list"); check("the phone's Back goes from it to its own list", page.locator('.np-cs-crop[data-crop="arugula"]').count() == 1)
+        page.go_back(); page.wait_for_selector('#sowingsWrap [data-hook="cs-new"]'); check("and from there to the crops of the plan", js("LRFApp.state.view") == "sowings" and js("LRFSowingsPage.list()") == "")
+    else:
+        hook("cs-planned").click(); check("and the key over the list leads back to the crops of the plan", js("LRFSowingsPage.list()") == "" and hook("cs-planned").count() == 0)
+
+    # a crop sown once: its only sowing taken out, and brought back from what is said of it
+    once = js("""() => { const A = LRFApp, c = LRFCropSowings.read(A.state.engine, { year: A.planYear(), today: A.today() }).crops().find(c => !c.gaps.length && c.kinds.bed && c.list.length > 1 && !c.list.some(x => x.p.done)), keep = c.list[0].p.id;
+      A.commit('one sowing left', A.state.plan.plantings.filter(p => p.cropId === c.id && p.id !== keep).map(before => ({ before, after: null })), { unchecked: true }); return c.id; }"""); left = key(); to(once)
+    check("a crop sown once opens on its one sowing", hook("cs-row").count() == 1, once); hook("cs-row").first.click(); hook("cs-out").click(); changed(left)
+    check("its last sowing taken out, the crop leaves the list and nothing is said of its figures", js("LRFSowingsPage.now().crop?.id") != once and "checked yet" not in page.locator("#sowingsWrap").inner_text() and js("LRFSowingsPage.list()") == "")
+    page.locator(".toast button, .np-toast button, [data-hook='toast'] button").first.click(); back_at(left); check("and Undo is there to bring it back", js("id => LRFApp.state.plan.plantings.some(p => p.cropId === id)", once)); js("LRFApp.undo()"); back_at(start)
+
+    # a crop somebody added by its name alone, whose figures are then looked at
+    js("""() => { const A = LRFApp, was = A.seenEngine, mint = { id: 'c_mint', name: 'Mint', method: 'TP', plantingMaterial: 'seed', inRow: 12, rowSp: 12, gh: 4, tray: 72, spc: 1, dtm: 60, hw: 21, yBasis: 'plant', yield: 1, baseUnit: 'each', mk: 0.9, price: 2 };
+      const of = y => LRFEngine.create({ ...A.state.plan, crops: [...A.state.plan.crops, { ...mint, yield: y }] }, A.state.engine.lib), seen = { 1: of(1), 3: of(3) }; let y = 1; A.seenEngine = () => seen[y]; window.looked = () => { y = 3; LRFSowingsPage.draw(); }; window.asBefore = () => { A.seenEngine = was; LRFSowingsPage.draw(); }; }""")
+    js("LRFSowingsPage.open({ cropId: 'c_mint' })"); page.wait_for_selector('#sowingsWrap [data-hook="cs-anyway"]'); check("a crop nobody has looked at shows no day and no amount", hook("cs-add").count() == 0 and "Sow " not in said(), said())
+    js("looked()"); ready(); check("once its figures are looked at it has both", hook("cs-add").count() == 1 and hook("cs-anyway").count() == 0, said()); js("asBefore()"); hook("cs-planned").click()
 
     # towers: the day's towers planted once more, where their crop is made to run out
     js("""() => { const A = LRFApp, e = A.state.engine, tower = p => e.spaceKind(e.bedOf(p.bedId)) === 'tower', id = A.state.plan.plantings.find(p => tower(p) && e.crop(p.cropId).id === 'lettuce_head').cropId;

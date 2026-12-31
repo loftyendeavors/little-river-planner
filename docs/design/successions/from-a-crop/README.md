@@ -59,8 +59,8 @@ A sowing that frost would take before anything is picked is no longer offered.
 | An amount each week, the variety | Weeks To Fill, and the opened sowing |
 | Bench trays | Drawn and kept: `../bench-trays/round-2/` |
 | Overplanting | Amount A Week is raised; no control of its own (December 31, 2026) |
-| Comparing a shorter planting | **Not drawn** |
-| A crop that isn't in the plan yet | A key at the end of the list; its page is **not drawn** |
+| Comparing a shorter planting | Drawn and kept: Length Of Each, `../new-crop/round-2/` |
+| A crop that isn't in the plan yet | Drawn and kept: `../new-crop/round-2/` |
 
 **Whatever is not drawn stays on the older page,** which can't be taken away until each of those has a place.
 
