@@ -385,6 +385,21 @@ with sync_playwright() as p:
     card("dune").locator('[data-go="bc-fold"]').click()
     check("folded", card("dune").count() == 0 and kept_in()["dune"]["checked"] == DAY)
 
+    # A kitchen asks for a change on its own page: the new stands above the old, and one press answers it
+    asks = lambda who, later=0, **more: ask(now=NOW + later * 60000, path="/kitchen", kitchen=who, input={"action": "bills-change", "business": KITCHENS[who], "address": {"street": "PO Box 7", "town": "Exampletown", "state": "MA", "zip": "02000"}, **more})
+    asked = page.locator('[data-ask="dune"]'); before = kept_in()["dune"]["emails"]
+    asks("dune", emails=["pat@dune.example"]); refresh()
+    check("what the kitchen asked for is over what is used now, and nothing has changed", all(x in asked.inner_text() for x in ("pat@dune.example", "Instead of", before[0], "10:00")) and kept_in()["dune"]["emails"] == before, text(".bc"))
+    check("only what would change is named", "Mailing address" not in asked.inner_text(), asked.inner_text())
+    page.wait_for_timeout(300); shot("12e_asked"); fits("a kitchen's ask")
+    asks("dune", 5, emails=["sam@dune.example"]); asked.locator('[data-go="bc-take"]').click(); settle()
+    check("an ask that changed meanwhile is shown and not taken unseen", "sam@dune.example" in asked.inner_text() and "Look again" in asked.inner_text() and kept_in()["dune"]["emails"] == before, asked.inner_text())
+    asked.locator('[data-go="bc-no"]').click(); settle()
+    check("Keep old leaves the kitchen as it was", asked.count() == 0 and kept_in()["dune"]["emails"] == before and "ap@dune.example" in row("dune").inner_text(), text(".bc"))
+    asks("dune", 9, emails=["pat@dune.example"]); refresh(); asked.locator('[data-go="bc-take"]').click(); settle()
+    check("Use the new one is used from now on, and the row says the kitchen said yes", asked.count() == 0 and kept_in()["dune"]["emails"] == ["pat@dune.example"] and "The kitchen said yes Jul 27" in row("dune").inner_text(), text(".bc"))
+    page.wait_for_timeout(300); shot("12f_said")
+
     # QuickBooks, behind one quiet key at the foot: the grower signs in, confirms the company, and the next packed order is billed, looked at and mailed
     qbs = page.locator(".np-or-end [data-go=qb]"); ask(books=True); refresh(); qbs.click(); settle()
     check("without keys it gives the return address Intuit asks for", page.locator(".fo-wideline input").input_value().split("://")[1].split("/", 1)[1] == "quickbooks/callback")

@@ -115,7 +115,7 @@ export function contactView(c,where) {
   const {where:from,...books} = c?.books || {};
   return {business:c?.business || '',emails:c?.emails || [],address:placeLines(c?.address),place:c?.address || null,
     checked:c?.checked || '',paper:false,ready:!!c?.checked,...(from && from === where ? {books} : {}),
-    ...(c?.said ? {said:c.said.on} : {}),
+    ...(c?.said ? {said:c.said} : {}),
     ...(c?.want ? {want:{business:c.want.business,emails:c.want.emails,address:placeLines(c.want.address),place:c.want.address,at:c.want.at,by:c.want.by}} : {})};
 }
 export const wantsWaiting = data => Object.values(data.kitchens).filter(c => c.want).length;

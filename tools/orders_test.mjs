@@ -2151,7 +2151,7 @@ test('a kitchen’s Yes counts for the details it was shown, and it is asked aga
   await contact(rig)();
   await assert.rejects(card(rig,'bills-yes',theirs),/details changed/);
   assert.equal((await card(rig,'bills-yes',kept)).said,day);
-  assert.equal((await rig.farm()).billing.harbor.said,day);
+  assert.deepEqual((await rig.farm()).billing.harbor.said,{on:day,by:'kitchen'});
   await contact(rig)();
   assert.equal((await card(rig)).said,day);
   await contact(rig,{emails:['new@harbor.example']})();
@@ -2169,7 +2169,7 @@ test('a change waits: the next invoice uses the old email until the grower takes
   assert.equal(rig.invoices()[0].BillEmail.Address,'office@harbor.example');
   v = await answer(rig,true);
   assert.deepEqual([v.billing.harbor.emails,v.billing.harbor.business,v.billing.harbor.checked,v.billing.harbor.said,v.billing.harbor.want,v.summary.bills],
-    [theirs.emails,'Dune Books',day,day,undefined,0]);
+    [theirs.emails,'Dune Books',day,{on:day,by:'kitchen'},undefined,0]);
   const book = await (await rig.env.BOOK.get('orders/v1')).json();
   assert.equal(book.orders[0].invoice.body.BillEmail.Address,'office@harbor.example');
   c = await card(rig);
