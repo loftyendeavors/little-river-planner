@@ -118,7 +118,7 @@ with sync_playwright() as pw:
     page.clock.set_fixed_time("2027-06-02T15:00:00Z")
     js("() => { while (LRFApp.state.undo.length) LRFApp.undo(); }")
     vine = js("""() => { const A = LRFApp, F = LRFForecast, E = LRFEngine, eng = A.state.engine, p = A.state.plan.plantings.find(p => p.bedId === 'house-a-3'), key = p.cropId + '|lb', sell = { use: 'commercial' };
-      const out = E.create({ ...A.state.plan, plantings: A.state.plan.plantings.map(q => q.id === p.id ? LRFWeek.fail(q, '2027-06-02', 'x') : q) }, LRFLibrary), week = '2027-08-09', left = F.weekSupply(F.kept(out, { year: 2027, ...sell }), out, key, week, sell).available;
+      const out = E.create({ ...A.state.plan, plantings: A.state.plan.plantings.map(q => q.id === p.id ? LRFWeek.fail(q, '2027-06-02', 'x') : q) }, LRFLibrary), week = '2027-07-19', left = F.weekSupply(F.kept(out, { year: 2027, ...sell }), out, key, week, sell).available;
       const order = (week, amount) => ({ id: 'h-' + week, buyerId: 'c-corner-bistro', buyer: 'Corner Bistro', week, product: key, cropId: p.cropId, name: 'Tomatoes', unit: 'lb', thing: '', amount });
       A.commit('Made-up orders', [{ kind: 'own', key: 'buyerDemand', before: A.state.plan.lrfNext?.buyerDemand, after: [order(week, Math.ceil(left) + 2), order('2027-08-23', 1)] }]); return p.id; }""")
     was = js("() => JSON.stringify(LRFApp.state.plan)")
@@ -135,13 +135,42 @@ with sync_playwright() as pw:
     hook("fail-plant").click()
     shot("house_kitchens")
     says = hook("fail-words").input_value()
-    check("the kitchen hears only the week that comes up short", "From August 9 to August 15 we’ll have less" in says and "After that you should get your full amount." in says, says)
+    check("the kitchen hears only the week that comes up short", "From July 19 to July 25 we’ll have less" in says and "After that you should get your full amount." in says, says)
     hook("fail-finish").click(); page.wait_for_selector('[data-hook="fail-steps"]')
     shot("house_done")
     check("the end says to order the plants and when they go in", all(w in hook("fail-steps").inner_text() for w in ("Order the plants", "June 16", "Plant in", "Tell Corner Bistro")), hook("fail-steps").inner_text())
     check("they are saved as plants bought in, with no sowing", js("() => { const e = LRFApp.state.engine, p = LRFApp.state.plan.plantings.at(-1), r = e.calc(p); return [p.bedId, p.date, r.boughtIn, !!r.sow]; }") == ["house-a-3", "2027-06-16", True, False])
     hook("fail-undo").click(); window.wait_for(state="detached")
     check("one Undo takes back all of it", js("() => JSON.stringify(LRFApp.state.plan)") == was)
+
+    # ── the whole house lost but for one bed failing last: what goes in it again is all there is ──
+    js("""() => { const A = LRFApp, p = A.state.plan.plantings.find(p => p.bedId === 'house-a-3'), mine = A.state.plan.plantings.filter(q => q.cropId === p.cropId && q.id !== p.id);
+      A.commit('Only one bed left', mine.map(q => ({ before: q, after: null })));
+      const order = (week, buyerId, buyer, amount) => ({ id: 'n-' + week, buyerId, buyer, week, product: p.cropId + '|lb', cropId: p.cropId, name: 'Tomatoes', unit: 'lb', thing: '', amount });
+      A.commit('Made-up orders', [{ kind: 'own', key: 'buyerDemand', before: A.state.plan.lrfNext?.buyerDemand, after: [order('2027-07-12', 'c-corner-bistro', 'Corner Bistro', 5), order('2027-10-04', 'c-grocer', 'Main Street Grocer', 1)] }]); }""")
+    js("id => { const x = LRFApp.markFailed(id, '2027-06-02'); LRFFailPage.open(id, x); }", vine); window.wait_for()
+    plan_of = lambda id: js("id => LRFApp.state.engine.planting(id).failed", id)
+    told = lambda: [t.split("\n")[0] for t in page.locator("[data-kitchen]").all_inner_texts()]
+    leave = lambda: (window.locator("header button").first.click(), page.wait_for_selector('.np-fp[data-page="bed"]'))
+    pick = lambda n: (hook("fail-choice").nth(n).click(), hook("fail-plant").click(), page.wait_for_selector('.np-fp[data-page="kitchens"]'))
+    pick(0)
+    own = hook("fail-words").input_value()
+    check("only the kitchen that goes short before the same crop is picked again is told, and until when", told() == ["Corner Bistro"] and "should pick again from" in own and "none from" not in own, [told(), own])
+    hook("fail-words").fill("Sorry, no tomatoes until late summer.")
+    leave(); pick(1)
+    check("another choice has words of its own", "planting more" in hook("fail-words").input_value(), hook("fail-words").input_value())
+    leave(); pick(0)
+    check("the first choice picked again has the grower's words back", hook("fail-words").input_value() == "Sorry, no tomatoes until late summer.", hook("fail-words").input_value())
+    leave()
+    if hook("fail-more").count(): hook("fail-more").click()
+    pick(hook("fail-choice").count() - 1)
+    check("a bed left open tells both", told() == ["Corner Bistro", "Main Street Grocer"], told())
+    leave(); page.keyboard.press("Escape"); window.wait_for(state="detached")
+    js("""id => { const A = LRFApp; A.undo(); A.commit('One order', [{ kind: 'own', key: 'buyerDemand', before: A.state.plan.lrfNext.buyerDemand, after: A.state.plan.lrfNext.buyerDemand.slice(1) }]);
+      const x = A.markFailed(id, '2027-06-02'); LRFFailPage.open(id, x); }""", vine); window.wait_for()
+    hook("fail-plant").click(); page.wait_for_selector('.np-fp[data-page="done"]')
+    check("with every kitchen served in time by the new crop, nobody is asked about", "Tell" not in hook("fail-steps").inner_text() and "tell" not in plan_of(vine), [hook("fail-steps").inner_text(), plan_of(vine)])
+    hook("fail-done").click(); window.wait_for(state="detached")
     browser.close()
 if errors: check("no page error", False, errors[:4])
 print(json.dumps({"passed": len(results) - len(failed), "of": len(results), "failed": failed, "details": [r for r in results if not r["ok"]][:12]}, default=str))
