@@ -6,13 +6,14 @@
  * lie on the ground, and the space between them closes. The rule is the one of the kept drawing (docs/design/map-look/round-8,
  * src/place.js, on the branch design/all-together). Nothing here writes to a plan, and nothing here moves a bed on the ground.
  *
- *   LRFMapPlace.of(engine, { shows, several, page })    the cards of a farm, in the plan's order of gardens. `shows` is App.shows(engine),
+ *   LRFMapPlace.of(engine, { shows, several, page, floors })    the cards of a farm, in the plan's order of gardens. `shows` is App.shows(engine),
  *                                so that what Features hides takes no room; `several` lists the ids of the gardens whose beds hold several
  *                                crops, which stand wider apart (the page says it, because the rule reads no crop); `page` is the room for
- *                                the farm in pixels, { wide, high }, which only a big field asks for
+ *                                the farm in pixels, { wide, high }, which only a big field asks for; `floors` gives a house's size on the
+ *                                ground, { garden's id: [wide, long] in feet }: houses are drawn on one scale, however many beds each has
  *   LRFMapPlace.short(variety)   the variety's short name as it may be read, or ''
  *
- * A card is { id, ids, kind, x, y, turned, long, apart, spare, name, up, wide, high }:
+ * A card is { id, ids, kind, x, y, turned, long, apart, spare, free, lead, name, up, wide, high }:
  *   id, ids      the garden whose record the card has (the id to hand to App.setOnMap), and every garden that stands on it
  *   kind         'garden', 'towers' or 'crates'. All gardens of towers stand on one card and all gardens of crates on one, and their
  *                record is on the first of them in the plan's order. A garden that also holds beds is a garden, and pots are beds
@@ -20,7 +21,8 @@
  *   turned       its beds lie the other way than on the ground
  *   long, apart  how long its longest bed is drawn, and from one bed to the next. Towers have no `long`, crates neither: 0. js/maparrange.js saves it
  *                with a place that is new: the page chose it, and a big field stands in rows by it
- *   spare        free ground past the beds
+ *   spare        free ground past the beds, for their words
+ *   free, lead   the floor a house has beside its beds, more than their rows take, and how much ground lies before the first bed, half of `spare` too; 0 for the rest
  *   up           its beds stand upright on the Map, `turned` already counted
  *   fold         a big field: how its beds are laid in rows (js/mapfold.js), else null
  *   turns(long)  the ground it takes once it is turned, with its beds as long as they are drawn now: [wide, high]. A big field gets other rows then.
@@ -30,7 +32,8 @@
  * What is saved wins, part by part, and a part outside its bounds (LRFPlanShape.onMap) counts as not saved, as
  * all of it does where that file did not load. Where no garden is
  * placed, the rule places all of them and makes the upright beds as long as the page has room for. Where some are, those never move, and each
- * of the others goes to the nearest free place beside its true neighbor. The answer is kept until a garden, a bed or what is shown changes; a
+ * of the others goes to the nearest free place beside its true neighbor. Only what a house would cover, drawn wider or longer than its own beds
+ * make it, is drawn as far past it as it was set down. The answer is kept until a garden, a bed or what is shown changes; a
  * change of crops does not work it out again.
  * A field that is the whole farm is laid in rows for the page at hand. Beside other gardens it always has the rows of a laptop's page: with
  * more or fewer of them it would lie over a neighbor.
@@ -46,10 +49,12 @@
   // the sizes of the kept Map, in its own units
   const THICK = 14.6, EDGE = 5, JOIN = 5;                          // a bed; the ground round the beds; between two beds end to end
   const APART = { up: 18.6, level: 18.1, several: 26, towers: 5.52 };
-  const SPARE = { several: 12, short: 30 };                        // for a name with no room in the bed: several crops; a bed much shorter than its longest neighbor
+  const SPARE = { several: 12, house: 16, short: 30 };             // for a name with no room in the bed: several crops, and in a house, half on each side of its rows; a bed much shorter than its longest neighbor
   const CRATES = { wide: 130, high: 97 }, TOWERS_A_LINE = 20;
   const GAP_X = 20, GAP_Y = 26, HEAD = 18;                         // between two cards; a name over the top row
   const BESIDE = 18.6;                                             // between a card and one set down beside it later
+  const BEFORE = 0.5;                                              // of the floor a house has free, how much lies before its first bed: half, for the plan knows no walls
+  const WIDER = 2;                                                 // how many times as wide as its beds make it a house of another size may be drawn
   const FIRST = { x: 10, y: 20 };                                  // where the first card stands
   const PAGE = { wide: 1601, high: 560 }, MOST = 2.4;   // the farm's room on a laptop, and how far a farm is enlarged
   const SHARE = [60, 133], LEAST = 40;                             // how much shorter or longer the beds may be drawn, in hundredths, and never under this
@@ -135,7 +140,7 @@
   }
 
   /** What the rule reads of a farm, and nothing else: the text that says whether it has to be worked out again. (A garden's kind tells its towers and benches.) */
-  function read(eng, shows, several) {
+  function read(eng, shows, several, floors) {
     const plan = eng.plan, map = plan.map || {};
     const drawn = g => g.active !== false && (!shows || shows.garden(g));
     const gardens = plan.gardens.filter(drawn).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -144,12 +149,12 @@
       if (b.active === false || !beds.has(b.gardenId) || eng.isPool(b) || (shows && !shows.bed(b))) continue;
       beds.get(b.gardenId).push([b.type, b.px || null, b.w, b.l, b.orient, b.ct, b.count, b.potLayout]);
     }
-    return JSON.stringify([map.ftPerPx, plan.containers, gardens.map(g => [g.id, g.name, g.type, g.mapScale, g.onMap, several.has(g.id), beds.get(g.id)])]);
+    return JSON.stringify([map.ftPerPx, plan.containers, gardens.map(g => [g.id, g.name, g.type, g.mapScale, g.onMap, several.has(g.id), beds.get(g.id), floors[g.id] || null])]);
   }
   /** The cards with their beds on the ground: one a garden, one for all towers, one for all crates. */
   function cardsOf(eng, text, page) {
     const [scale, containers, list] = JSON.parse(text), ft = +scale > 0 ? +scale : eng.lib.blankFeetPerPx;
-    const gardens = list.filter(g => g[6].length).map(([id, name, , mapScale, onMap, several, beds]) => {
+    const gardens = list.filter(g => g[6].length).map(([id, name, , mapScale, onMap, several, beds, floor]) => {
       const k = typeof mapScale === 'number' && mapScale >= 0.05 && mapScale <= 20 ? mapScale : 1;
       let towers = 0, crates = 0;
       const spaces = beds.map(([kind, px, w, l, orient, ct, count, potLayout]) => {
@@ -161,7 +166,7 @@
         return { x: placed ? +px.x * ft : 0, y: placed ? +px.y * ft : 0, rot: (placed && +px.rot) || 0, W: across * k, L: along * k, len: Math.max(across, along), orient, placed, solid: !eng.isCt(bed) };
       });
       settleTurns(spaces);
-      return { id, name: name || 'Garden', kind: towers === beds.length ? 'towers' : crates === beds.length ? 'crates' : 'garden', onMap, several, spaces };
+      return { id, name: name || 'Garden', kind: towers === beds.length ? 'towers' : crates === beds.length ? 'crates' : 'garden', onMap, several, spaces, floor };
     });
     setOut(gardens);
     const cards = [], one = new Map();
@@ -175,7 +180,30 @@
       if (g.kind !== 'garden') one.set(g.kind, card);
       cards.push(card);
     }
-    return cards.map(card => sized(card, cards.length < 2 ? { ...page, own: true } : PAGE));
+    return alike(cards.map(card => sized(card, cards.length < 2 ? { ...page, own: true } : PAGE)));
+  }
+  /**
+   * Houses stand on one scale, that of the house whose beds need the most room for each foot of its width: one twice as wide is drawn twice as wide,
+   * however many beds each has. Houses with one floor also have beds as far apart; elsewhere the rows share out the floor they have over. Only a house
+   * whose beds run along it says how wide it is across them. One laid in rows for the page keeps its own size.
+   */
+  function alike(cards) {
+    const houses = cards.filter(c => c.card.kind === 'garden' && c.card.floor && !c.out.fold), sizes = new Map();
+    for (const c of houses) sizes.set(String(c.card.floor), [...(sizes.get(String(c.card.floor)) || []), c]);
+    const groups = [...sizes.values()].map(same => {
+      const most = of => Math.max(...same.map(of)), apart = most(c => c.out.apart), sides = most(c => c.sides + (c.across - 1) * ((c.saved.apart || apart) - c.out.apart));
+      const along = same.every(c => Math.max(...c.card.spaces.map(s => s.len)) > c.card.floor[0]);
+      return { same, most, apart, sides, foot: along ? same[0].card.floor[0] : 0 };
+    });
+    const scale = Math.max(0, ...groups.filter(g => g.foot).map(g => g.sides / g.foot));
+    return cards.map(c => {
+      const it = groups.find(g => g.same.includes(c));
+      if (!it) return c;
+      const wide = Math.max(it.sides, Math.min(it.foot * scale, it.sides * WIDER)), over = wide - it.sides;
+      if (it.same.length < 2 && over < 0.5) return c;
+      const like = { apart: it.same.length < 2 ? it.apart + over / (c.across + 1) : it.apart, sides: wide, ends: it.most(o => o.ends), kept: it.same.some(o => o.saved.long || !o.out.up) };
+      return { ...sized(c.card, null, like), own: [c.out.wide, c.out.high] };
+    });
   }
   /** How many rows these places make: two are one row when they are no more than `near` apart. */
   function rows(places, near) {
@@ -187,15 +215,15 @@
     }
     return n;
   }
-  /** A card's measures, saved ones first, and the box of its beds on the ground. page: the room its beds are laid in rows for, and own where that is all of the page's; null: they stay in one row. */
-  function sized(card, page) {
+  /** A card's measures, saved ones first, and the box of its beds on the ground. page: the room its beds are laid in rows for, and own where that is all of the page's; null: they stay in one row. like: the ground and the measures it shares with houses of its size; kept where the page has no say in their length. */
+  function sized(card, page, like = null) {
     const saved = Shape?.onMap(card.onMap).on || {}, spaces = card.gardens.flatMap(g => g.spaces), boxes = spaces.map(box);
     const ground = [
       Math.min(...spaces.map((s, i) => s.x - boxes[i].hu)), Math.min(...spaces.map((s, i) => s.y - boxes[i].hv)),
       Math.max(...spaces.map((s, i) => s.x + boxes[i].hu)), Math.max(...spaces.map((s, i) => s.y + boxes[i].hv)),
     ];
     const turned = saved.turned === true, { own } = page || {};
-    let up = true, rule, wide, high, fold = null, long = 0, lines = 1, turns = null;
+    let up = true, rule, wide, high, fold = null, long = 0, lines = 1, turns = null, free = 0, across = 1, lies = [0, 0];
     if (card.kind === 'towers') {
       // as drawn: a line of small rounds for each garden, side by side, and a new line where one would grow too long
       rule = { long: 0, apart: APART.towers, spare: 0 };
@@ -212,35 +240,41 @@
       up = pots || boxes.filter(b => b.tall).length * 2 >= boxes.length;
       rule = {
         long: Math.round(Math.max(54, Math.min(190, 45 + 1.6 * longest))),
-        apart: !up ? APART.level : card.several ? APART.several : APART.up,
-        spare: card.several ? SPARE.several : !up && shortest < longest * 0.45 ? SPARE.short : 0,
+        apart: like ? like.apart : !up ? APART.level : card.several ? APART.several : APART.up,
+        spare: card.several ? (card.floor && up ? SPARE.house : SPARE.several) : !up && shortest < longest * 0.45 ? SPARE.short : 0,
       };
       // counted in the beds' own lines, so that a garden lying a little askew has its rows all the same
       const turn = Geo.frameOf(spaces), at = spaces.map(s => Geo.into(turn, s.x, s.y));
-      const along = pots ? 1 : rows(at.map(([u, v]) => (up ? v : u)), longest * 0.6), across = pots ? spaces.length : rows(at.map(([u, v]) => (up ? u : v)), 1.2);
-      const n = spaces.length, { apart, spare } = { ...rule, ...saved }, row = page && !pots && along === 1 && across === n;
+      const along = pots ? 1 : rows(at.map(([u, v]) => (up ? v : u)), longest * 0.6);
+      across = pots ? spaces.length : rows(at.map(([u, v]) => (up ? u : v)), 1.2);
+      const n = spaces.length, { apart, spare } = { ...rule, ...saved }, besides = up ? spare : 0, past = up ? 0 : spare;   // a bed's words stand beside it, or past its end
+      // the same ground from end to end, however many beds stand behind each other in it
+      if (like) rule.long = Math.max(LEAST, (like.ends - past - 2 * EDGE - (along - 1) * JOIN) / along);
+      const row = page && !pots && along === 1 && across === n;
       /** Its rows, the length of its beds and the ground they take, lying as they do or the other way. kept: the length saved with its place. */
       const lying = (way, kept, rows) => {
         const down = up === way, laid = rows && row ? Fold.rows(n, { wide: down ? page.high : page.wide, high: down ? page.wide : page.high, apart, down }) : null;
         const len = laid && (own || !kept) ? laid.long : kept || rule.long;   // a field that is the whole farm is as high as the page at hand, whatever page it was set down on
-        const [sides, ends] = laid ? Fold.size(laid, n, { long: len, apart }) : [2 * EDGE + (across - 1) * apart + THICK, 2 * EDGE + along * len + (along - 1) * JOIN];
+        const [sides, ends] = laid ? Fold.size(laid, n, { long: len, apart }) : [2 * EDGE + (across - 1) * apart + THICK + free, 2 * EDGE + along * len + (along - 1) * JOIN];
         return { fold: laid, long: len, size: up ? [sides + spare, ends] : [ends + spare, sides] };
       };
+      if (like) free = Math.max(0, like.sides - besides - (2 * EDGE + (across - 1) * apart + THICK));
       // js/maparrange.js saves with a garden's place how long its beds are drawn. A place without that is older than the rows: the garden was set down in one
       const inRows = !('x' in saved) || !!saved.long;
-      ({ fold, long, size: [wide, high] } = lying(turned, saved.long, inRows));
+      ({ fold, long, size: [wide, high] } = lying(turned, like ? rule.long : saved.long, inRows));
+      lies = [wide, high];
       lines = fold ? fold.lines : along;
       turns = drawn => {
-        const { size: [w, tall] } = lying(!turned, 'x' in saved ? saved.long : drawn, inRows);
+        const { size: [w, tall] } = lying(!turned, 'x' in saved && !like ? saved.long : drawn, inRows);
         return turned ? [w, tall] : [tall, w];
       };
     }
     const name = saved.name || (card.gardens.length < 2 ? card.name : card.kind === 'towers' ? 'Towers' : 'Crates');
     return {
-      card, ground, saved, ids: card.gardens.map(g => g.id),
+      card, ground, saved, across, sides: lies[up ? 0 : 1], ends: lies[up ? 1 : 0], ids: card.gardens.map(g => g.id),
       /** How many beds stand end to end from top to bottom, where the page has a say in their length; 0 where it has none, or has had it. */
-      lines: up !== turned && card.kind === 'garden' && !saved.long && !(fold && own) ? lines : 0,
-      out: { id: card.id, kind: card.kind, turned, long: long || saved.long || rule.long, apart: saved.apart || rule.apart, spare: saved.spare ?? rule.spare, name, up: up !== turned, fold, turns, wide: turned ? high : wide, high: turned ? wide : high },
+      lines: up !== turned && card.kind === 'garden' && !(like ? like.kept : saved.long) && !(fold && own) ? lines : 0,
+      out: { id: card.id, kind: card.kind, turned, long: long || saved.long || rule.long, apart: saved.apart || rule.apart, spare: saved.spare ?? rule.spare, free, lead: free * BEFORE + (card.floor && up && !fold ? (saved.spare ?? rule.spare) / 2 : 0), name, up: up !== turned, fold, turns, wide: turned ? high : wide, high: turned ? wide : high },
     };
   }
 
@@ -397,12 +431,30 @@
     card.out.x = Math.round(best.x * 10) / 10;
     card.out.y = Math.round(best.y * 10) / 10;
   }
+  /** What a house drawn larger than its own beds make it would cover: moved on, to the right or down, until it is as far past it as it was set down. */
+  function makeRoom(placed) {
+    if (!placed.some(c => c.own)) return;
+    const was = new Map(placed.map(c => [c, boxOn({ ...c.out, wide: (c.own || [c.out.wide])[0], high: (c.own || [0, c.out.high])[1] })]));
+    const over = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    for (let moved = true, n = placed.length; moved && n--;) {   // one that is moved may cover the next
+      moved = false;
+      for (const c of placed) for (const o of placed) {
+        const a = was.get(c), b = was.get(o), now = boxOn(c.out);
+        if (c === o || over(a, b) || !over(now, boxOn(o.out))) continue;
+        if (b[0] >= a[2]) o.out.x = now[2] + b[0] - a[2];
+        else if (b[1] >= a[3] && a[0] < b[2]) o.out.y = now[3] + b[1] - a[3];
+        else continue;
+        moved = true;
+      }
+    }
+  }
   function placeRest(cards) {
     const placed = cards.filter(c => 'x' in c.saved), rest = cards.filter(c => !('x' in c.saved));
     for (const c of placed) Object.assign(c.out, { x: c.saved.x, y: c.saved.y });
     // a field the grower set down before it was big, or on another plan: what stands beside it never moves, so where its rows would lie over that it stays in one
     const over = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
     for (const c of placed) if (c.out.fold && placed.some(o => o !== c && over(boxOn(c.out), boxOn(o.out)))) Object.assign(c.out, sized(c.card, null).out, { x: c.saved.x, y: c.saved.y });
+    makeRoom(placed);
     while (rest.length) {
       let next = null;
       for (const card of rest) for (const near of placed) {
@@ -417,7 +469,7 @@
 
   let last = null;   // the answer in hand, the text of the farm it was worked out for, and the page where that counts
   function of(eng, options = {}) {
-    const text = read(eng, options.shows || null, new Set(options.several || [])), page = options.page || PAGE;
+    const text = read(eng, options.shows || null, new Set(options.several || []), options.floors || {}), page = options.page || PAGE;
     const forPage = alone => (alone ? JSON.stringify(page) : '');
     if (last && last.text === text && last.page === forPage(last.alone)) return last.cards;
     const cards = cardsOf(eng, text, page), alone = cards.length === 1;

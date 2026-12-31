@@ -147,7 +147,7 @@
     const between = K.cell('Between rows', K.inch(r.rowSp), { type: { value: r.rowSp, set: v => kit.typedLie(x, 'rowSp', v, r.rowSp, 'Change row spacing') }, key: 'rowSp' });
     if (pick) pick.className = 'np-key';
     return [h('header.gc-head', several ? null : root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color: e.cropColor(r.c), label: K.niceName(r), size: 48 }), h('div.gc-title', name, h('p', { dataset: { hook: 'gc-where' } }, where)), H.dots(() => kit.menu(x)), H.cross()),
-      root.LRFPestSay.onBed(r.b), kit.failedPart(p), bubble, pic, facts, year.box, light ? likelyDays : null, when, band, kit.extra(x), kit.jobs(x, [between]), settle,
+      root.LRFPestSay.onBed(r.b), kit.failedPart(p), bubble, pic, facts, year.box, light ? likelyDays : null, when, root.LRFCropFeedView.planting(p), band, kit.extra(x), kit.jobs(x, [between]), settle,
       may || pick ? h('div.np-card-keys', pick, may ? Parts.key('Move to another bed', () => acts.move(p.id), { look: 'go' }) : null) : null];
   }
   /** Whether the card of a planting is this one: it stands in the ground, and the Map is on screen. */
