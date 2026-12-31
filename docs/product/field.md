@@ -79,6 +79,13 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **Too little to say.** A crop is judged from three weeks at every distance, with at least two thirds of its due weeks written down. Until any crop is, the page gives the day the first one can be.
 - **It changes and saves nothing.** Promising a crop only so far ahead is a step of its own: a kitchen's page knows an amount for a week or none, and none reads as no harvest. It needs a "likely" week drawn for it first.
 
+**What sold last year stands beside this year's plan** (kept December 31, 2026, not built: #347, `docs/design/last-year-sold/round-2/`). **Sold**, a side of the Forecast, has a row for each crop: last year's sales over this year's plan, which fills with what has sold so far. A crop pressed opens its months and the kitchens that bought it.
+
+- **Dollars, not amounts,** while a year in it has invoices without units, as 2026 has. A higher price then also reads as more to sell.
+- **What sold is the least that kitchens wanted.** The page never calls a plan too much.
+- **Tomatoes of 2026 are left out,** and any crop can be. A crop left out counts in no sum.
+- **It needs the sales in the plan first:** the invoices read, and last year's product names matched to the planner's crops.
+
 **What kitchens asked for is kept each week** (#1761, `js/asklog.js`), beside what the plan had to sell, so that a season's end can tell what ran out, when and by how much. No page shows it yet: the first is "How many beds of each crop next year", below.
 
 - **When.** Each time the planner has read the kitchens' plans, which it does by itself while it is open and in step with the cloud. This week is written, and every coming week something is asked for in. It follows the asks until Sunday night and is never changed after, by a kitchen's next plan, an answer, a yield or an order.
