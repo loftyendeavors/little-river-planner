@@ -330,7 +330,7 @@
   const vents = ms => (outside(ms) > 78 ? 100 : outside(ms) > 70 ? 50 : 0);
   function reading(id, now) {
     const seen = iso(now - 4 * 60000);
-    return { name: id, at: seen, readAt: seen, t: inside(id, now), rh: humid(now), setF: PROGRAMME.daysp, heat1: false, heat2: false, vent: vents(now), cool: [vents(now) > 50], alarm: 'NONE', prog: PROGRAMME, writes: false, hold: false };
+    return { name: id, at: seen, readAt: seen, t: inside(id, now), rh: humid(now), setF: PROGRAMME.daysp, heat1: false, heat2: false, vent: vents(now), ventC: vents(now), ventD: vents(now), cool: [vents(now) > 50], alarm: 'NONE', prog: PROGRAMME, writes: false, hold: false };
   }
   function hoursOf(id, date, now) {
     return Array.from({ length: 24 }, (_, hour) => ({ hour, ms: at(date, hour, 30) })).filter(x => x.ms <= now).map(({ hour, ms }) => {

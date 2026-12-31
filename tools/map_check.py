@@ -275,6 +275,7 @@ def run(page, width):
     b = js("(() => { const s = LRFMap.shapeOf('%s'); return T.client(s.x + %f, s.y + %f); })()" % (last, shift['dx'], shift['dy']))
     box = page.locator('#map').bounding_box()
     b = {'x': min(max(b['x'], box['x'] + 30), box['x'] + box['width'] - 30), 'y': min(max(b['y'], box['y'] + 70), box['y'] + box['height'] - 90)}
+    a, b = ({k: round(v) for k, v in p.items()} for p in (a, b))   # whole pixels: WebKit gives a mouse event no parts of one, and the drop is compared to 0.6
     still0 = js('LRFMap.toScreen(0, 0)')
     seen = drag(a, b, keys=('Control',), hold=lambda: js("({ read: document.querySelector('.le-read').textContent, hidden: document.querySelector('.le-read').hidden, pick: document.querySelectorAll('#mapEdit .le-pick').length })"))
     check(tag + 'the map itself stays still while a bed is dragged over it', js('LRFMap.toScreen(0, 0)') == still0 and js('LRFMapEdit.picked()') == [last], [still0, js('LRFMap.toScreen(0, 0)'), js('LRFMapEdit.picked()')])
