@@ -95,7 +95,7 @@
   /** What a step of this page did is said on the page, and nowhere else (DESIGN.md, rule 3). Anything else is the toast's, and so is what comes
    * while More covers the page on a phone. */
   function answer(text, actions) {
-    if (App.state.view !== 'assume' || !$('morePage').hidden) return false;
+    if (App.state.view !== 'assume' || !$('morePage').hidden || root.LRFKindsPage.on()) return false;
     const last = App.lastChange(), refused = !!last && last.kind === 'refused' && Date.now() - last.at < 50;
     if (!ui.acting && !refused && !actions.some(isUndo)) return false;
     say(text, actions);

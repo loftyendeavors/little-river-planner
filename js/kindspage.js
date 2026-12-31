@@ -71,12 +71,17 @@
     return h('li.np-ki-one', { dataset: { variety: v.id } }, picture({ varietyId: v.id, cropId: ui.id, label: v.name }, 216),
       h('div', h('h3', v.name), days ? [h('p', 'First picked after'), h('p.np-ki-days', h('b', plural(days, 'day', 'days')), against(days, f))] : null));
   }
+  /** Put names to the list of the crop in hand, and empty the box they were typed in. A name that came into the plan while it waited is dropped. */
+  function take(text) {
+    const got = K.gather([], [...list(), ...K.read(text)], kindsOf(ui.id)), same = [...got.here, ...got.twice], input = $('kindsNames');
+    ui.lists.set(ui.id, got.list);
+    ui.said = same.length ? `${same.join(', ')} ${same.length === 1 ? 'is' : 'are'} here already.` : '';
+    if (input) input.value = '';
+  }
+  const typed = () => $('kindsNames')?.value.trim() || '';
   function names() {
     const go = text => {
-      const got = K.gather(list(), K.read(text), kindsOf(ui.id)), same = [...got.here, ...got.twice];
-      ui.lists.set(ui.id, got.list);
-      ui.said = same.length ? `${same.join(', ')} ${same.length === 1 ? 'is' : 'are'} here already.` : '';
-      $('kindsNames').value = '';
+      take(text);
       draw();
       $('kindsNames').focus();
     };
@@ -96,13 +101,11 @@
       onkeydown: entered, onpaste: pasted,
       oninput: () => { put.hidden = !input.value.trim(); } });
     const put = P.key('Put Down', () => go(input.value), { look: 'pale', hook: 'ki-put' });
-    put.hidden = true;
     return h('div.np-ki-names', input, put);
   }
   async function save() {
-    const typed = $('kindsNames')?.value.trim();
     if (ui.busy) return;
-    if (typed) ui.lists.set(ui.id, K.gather(list(), K.read(typed), kindsOf(ui.id)).list);
+    take(typed());
     const id = ui.id, c = crop(), steps = K.steps(App.state.engine, list(), c, facts(), () => 'v_named_' + App.uid()), made = steps.filter(op => op.kind === 'variety').map(op => op.after);
     if (!made.length) return draw();
     ui.busy = true;
@@ -124,7 +127,7 @@
     $('cdWrap').hidden = on();
     if (!up()) return;
     if (!crop()) return shut();
-    const small = P.onPhone(), f = facts(), m = root.LRFCropView.crops().get(ui.id), saved = kindsOf(ui.id), waits = list(), scrolled = host.querySelector('.np-ki-mine')?.scrollTop || 0, was = document.activeElement?.closest('#kindsWrap') && document.activeElement.id === 'kindsNames' ? $('kindsNames') : null, typed = was ? was.value : '';
+    const small = P.onPhone(), f = facts(), m = root.LRFCropView.crops().get(ui.id), saved = kindsOf(ui.id), waits = list(), scrolled = host.querySelector('.np-ki-mine')?.scrollTop || 0, box = $('kindsNames'), text = box ? box.value : '', held = !!box && document.activeElement === box;
     const title = `Which ${low(nameOf(f.c))}${small ? '?' : ' do you grow?'}`, plan = f.words.length ? `${m && m.n ? 'In your plan' : 'Its own figures'}: ${f.words.join(', ')}` : '';
     const main = waits.length ? P.key(waits.length === 1 ? 'Add This One' : `Add These ${num(waits.length)}`, save, { look: 'go', big: true, hook: 'ki-add' }) : null;
     const top = h('div.np-ki-top', waits.length || saved.length ? h('h2', waits.length ? `${num(waits.length)} to add` : plural(saved.length, 'variety', 'varieties')) : null, names());
@@ -138,14 +141,14 @@
     small && main ? h('div.np-ki-foot', main) : null);
     const nav = host.querySelector('.np-ki-mine');
     if (nav) nav.scrollTop = scrolled;
-    if (was) {
-      $('kindsNames').value = typed;
-      $('kindsNames').focus();
-    }
+    if (text) $('kindsNames').value = text;
+    host.querySelector('[data-hook="ki-put"]').hidden = !text.trim();
+    if (held) $('kindsNames').focus();
   }
   function choose(id) {
     if (!App.state.engine.crop(id)) return;
     const first = !on();
+    if (typed()) take(typed());                                          // names typed and not put down stay with their own crop
     Object.assign(ui, { id, said: '' });
     draw();
     if (first) $('kindsWrap').querySelector('.np-ki-crop[aria-current]')?.scrollIntoView({ block: 'center' });
@@ -157,6 +160,7 @@
   }
   function shut() {
     if (!on()) return;
+    if (typed() && crop()) take(typed());
     ui.id = '';
     draw();
   }

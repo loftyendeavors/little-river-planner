@@ -13,17 +13,19 @@
 })(typeof self !== 'undefined' ? self : this, function (SL, E, D) {
   'use strict';
   const LONGEST = 200, MOST_DAYS = 3650;                                  // what a variety's record holds (js/seedlib.js, fields)
-  const DAYS = /^(.*?)[\s,(:–-]*\b(\d{1,4})\s*(?:days?|d)\b\)?\.?$/i;       // "Attracta 58 days": a bare number may be part of the name
+  const SAID = '(\\d{1,4})(?:\\s*(?:-|–|to)\\s*\\d{1,4})?\\s*(?:days?|d)\\b'; // "58 days", and "55 to 60 days" by its first, as a supplier's is counted
+  const DAYS = new RegExp(`^(.*?)[\\s,(:–-]*\\b${SAID}\\)?\\.?$`, 'i');     // "Attracta 58 days": a bare number may be part of the name
+  const NEXT = new RegExp(`[,;\\t]+(?=\\s*\\(?${SAID})`, 'gi');           // the days of the name before them, in a list or a column of their own
   const BULLET = /^\s*(?:[-*•·]|\d{1,3}[.)])\s+/;                         // a list's own marks and numbers
   const key = name => SL.varietyKey(name) || SL.norm(name);
   const whole = n => (Number.isInteger(n) && n >= 1 && n <= MOST_DAYS ? n : null);
 
-  /** One name to a line, or several with commas, semicolons or tabs between them. */
+  /** One name to a line, or several with commas, semicolons or tabs between them. A column of bare numbers is of something else, and is left. */
   function read(text) {
-    const parts = String(text || '').replace(/\r/g, '\n').split('\n').flatMap(line => line.replace(BULLET, '').replace(/,(?=\s*\d+\s*(?:days?|d)\b)/gi, ' ').split(/[,;\t]/));
+    const parts = String(text || '').replace(/\r/g, '\n').split('\n').flatMap(line => line.replace(BULLET, '').replace(/\t\s*\d+\s*(?=\t|$)/g, '\t').replace(NEXT, ' ').split(/[,;\t]/));
     return parts.map(part => {
       const said = part.replace(/\s+/g, ' ').trim(), hit = said.match(DAYS), days = hit && hit[1].trim() ? whole(+hit[2]) : null;
-      return { name: (days ? hit[1] : said).trim().slice(0, LONGEST), days };
+      return { name: (hit && (days || !hit[1].trim()) ? hit[1] : said).trim().slice(0, LONGEST), days };
     }).filter(x => /\p{L}|\p{N}/u.test(x.name));
   }
   /** saved: the crop's varieties in the plan. A name is one variety however its "F1" or "organic" is written. */
@@ -42,7 +44,7 @@
   }
   /** Counted in the bed, for the place the crop is mostly planted in. A crop nobody has given days would be counted as 30: that is no figure to show. */
   function bedDays(eng, crop, places = []) {
-    const env = (places.find(p => p.n) || places[0] || {}).env || 'field', at = eng.timingFor(crop.id, null, env), known = +crop.dtm > 0 || !!at.mine || at.source === 'guide';
+    const env = places.reduce((most, p) => (most && most.n >= p.n ? most : p), null)?.env || 'field', at = eng.timingFor(crop.id, null, env), known = +crop.dtm > 0 || !!at.mine || at.source === 'guide';
     const fixed = eng.startFixed(crop);
     return { env, days: known && at.bed > 0 ? at.bed : null, from: fixed === 'planted' ? 'planting' : crop.method === 'TP' ? 'setting out' : 'sowing' };
   }

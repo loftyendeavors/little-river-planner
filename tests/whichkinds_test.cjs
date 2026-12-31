@@ -18,6 +18,8 @@ const pairs = text => K.read(text).map(x => [x.name, x.days]);
 
 is('one name to a line, or commas, semicolons and tabs between them', pairs('Attracta\r\nSunpeach, Sunorange; Sun Gold\tFavorita\n\n'), ['Attracta', 'Sunpeach', 'Sunorange', 'Sun Gold', 'Favorita'].map(n => [n, null]));
 is('days are read where the list says they are days', pairs('Attracta 58 days\nSunpeach, 60 days\nNapoli (55 days)\nBolero: 75d'), [['Attracta', 58], ['Sunpeach', 60], ['Napoli', 55], ['Bolero', 75]]);
+is('days of a range are its first, as a supplier’s are counted', pairs('Attracta 55-60 days\nSunpeach (55–60 days)\nNapoli, 55 to 60 days'), [['Attracta', 55], ['Sunpeach', 55], ['Napoli', 55]]);
+is('days in a column of their own belong to the name before them, and a column of bare numbers makes no variety', pairs('Attracta\t58 days\nSunpeach\t4431\t60 days\nNapoli\t12\n70 days'), [['Attracta', 58], ['Sunpeach', 60], ['Napoli', null]]);
 is('a number in a name stays in the name', pairs('Bolero 2\n1015 Texas\nMokum 36'), [['Bolero 2', null], ['1015 Texas', null], ['Mokum 36', null]]);
 is('a list’s own marks and numbers are no part of a name', pairs('- Attracta\n2. Sunpeach\n• Sunorange\n---'), [['Attracta', null], ['Sunpeach', null], ['Sunorange', null]]);
 is('days that can’t be are not taken', pairs('Attracta 0 days\nSunpeach 9999 days').map(x => x[1]), [null, null]);
@@ -45,6 +47,7 @@ is('the days shown are the days the engine counts, for every crop in every kind 
 is('no other variety is counted by other days for it', moved, []);
 is('and that was tried in a tower, a house and a field', ['tower', 'heated', 'field'].map(env => [...planted.values()].some(x => x[1] === env)), [true, true, true]);
 
+is('the days are of the place it is mostly planted in', K.bedDays(eng, eng.crop('lettuce_head'), [{ env: 'field', n: 1 }, { env: 'heated', n: 0 }, { env: 'tower', n: 20 }]).env, 'tower');
 const crop = eng.crop('tomato_cherry'), at = K.bedDays(eng, crop), same = K.steps(eng, [{ name: 'Same', days: at.days }, { name: 'Other', days: at.days + 1 }], crop, at, () => 'v').map(o => o.after);
 is('only days that differ from the crop’s are kept, so the others follow the crop', same.map(v => 'dtm' in v), [false, true]);
 const bare = Common.list.map(x => Common.record(x.id)).find(c => !(c.dtm > 0));

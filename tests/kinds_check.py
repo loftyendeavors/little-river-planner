@@ -34,7 +34,7 @@ def run(page):
     names = lambda: js("[...document.querySelectorAll('.np-ki-new')].map(e => e.dataset.name)")
     fits = lambda: js("[...document.querySelectorAll('#kindsWrap, .np-ki-kinds, .np-ki-one, .np-ki-one > div')].every(e => e.scrollWidth <= e.clientWidth + 1) && document.documentElement.scrollWidth <= innerWidth")
     # the days a variety of a crop is counted by, where the crop is mostly planted: asked of the plan, not of the page
-    COUNTED = "([id, name]) => { const e = LRFApp.state.engine, v = e.varietiesOf(id).find(x => x.name === name), m = LRFCropView.crops().get(id); return v ? e.timingFor(id, v.id, (m.places.find(p => p.n) || m.places[0]).env).bed : null; }"
+    COUNTED = "([id, name]) => { const e = LRFApp.state.engine, v = e.varietiesOf(id).find(x => x.name === name), m = LRFCropView.crops().get(id); return v ? e.timingFor(id, v.id, m.main.env).bed : null; }"
     def type_in(text): page.locator("#kindsNames").fill(text); page.locator("#kindsNames").press("Enter")
 
     start, steps = key(), js("LRFApp.state.undo.length")
@@ -54,14 +54,24 @@ def run(page):
     counted = [js(COUNTED, ["tomato_cherry", n]) for n in ("Attracta", "Sunpeach", "Sunorange")]
     check("they are added in one step, and the plan counts the days shown", counted == [58, 61, 65] and js("LRFApp.state.undo.length") == steps + 1, counted)
     check("and stand among the varieties of the crop", page.locator(".np-ki-one[data-variety]").count() == len(had) + 3); page.screenshot(path=str(shots / f"added-{WIDTH}.png"))
+    check("what was done is said on the page, with its Undo", page.locator("#toast .toast-action", has_text="Undo").is_visible(), page.locator("#toast").inner_text())
+    page.screenshot(path=str(shots / f"said-{WIDTH}.png"))
     js("LRFApp.undo()"); back_at(start); page.wait_for_function("n => document.querySelectorAll('.np-ki-one[data-variety]').length === n", arg=len(had)); check("one Undo takes all of them back", True)
 
     # a crop of the towers, where the crop's own days would stand for every variety
     if PHONE: js("LRFKindsPage.open('lettuce_head')")
     else: page.locator('.np-ki-crop[data-crop="lettuce_head"]').click()
+    check("the crop is mostly in towers", js("LRFCropView.crops().get('lettuce_head').main.env") == "tower", js("LRFCropView.crops().get('lettuce_head').places.map(p => [p.env, p.n])"))
     type_in("Test Quick 33 days"); hook("ki-add").click(); changed(start)
     check("in a tower too the plan counts the days shown", js(COUNTED, ["lettuce_head", "Test Quick"]) == 33 and "33" in page.locator(".np-ki-one", has_text="Test Quick").inner_text(), js(COUNTED, ["lettuce_head", "Test Quick"]))
     js("LRFApp.undo()"); back_at(start)
+
+    # the same name saved elsewhere while it waits here, and names typed and not put down when something else is pressed
+    type_in("Test Twice, Test Other"); js("LRFApp.revise('added elsewhere', [{ kind: 'variety', before: null, after: { id: 'v_elsewhere', cropId: 'lettuce_head', name: 'Test Twice', source: 'Farm entry' } }])"); changed(start)
+    page.locator("#kindsNames").fill("Test Typed"); page.get_by_role("button", name="Leave out Test Other").click(); check("names typed are kept when another key is pressed", page.locator("#kindsNames").input_value() == "Test Typed")
+    hook("ki-add").click(); page.wait_for_function("() => !document.querySelector('.np-ki-new')")
+    check("a name that came into the plan meanwhile is not added twice", js("LRFApp.state.engine.varietiesOf('lettuce_head').filter(v => /^Test/.test(v.name)).map(v => v.name)") == ["Test Twice", "Test Typed"], js("LRFApp.state.engine.varietiesOf('lettuce_head').map(v => v.name)"))
+    js("LRFApp.undo()"); js("LRFApp.undo()"); back_at(start)
 
     type_in("Kept For Later")
     page.go_back(); page.wait_for_function("() => document.querySelector('#kindsWrap').hidden"); check("Back leads to Crops", page.locator("#cdWrap").is_visible() and js("LRFApp.state.view") == "assume", js("LRFApp.state.view"))
