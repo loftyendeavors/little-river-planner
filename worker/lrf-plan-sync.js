@@ -3691,6 +3691,8 @@ async function signinPeople(request, env, scope, bucket, origin, now, device) {
     }
     off = all.find(p => p.id === gone || p.email === gone) || null;
     if (!off) return null;
+    // a farm started by signing in has no passphrase, so without its owner nobody could open it again
+    if (GROWER.slug.test(scope.slug || '') && all[0] === off) { why = 'The farm’s owner can’t be taken off.'; return null; }
     // with others still on the list, taking the first off would hand the farm to whoever came second
     if (all.length > 1 && all[0] === off) { why = 'The farm’s owner can’t be taken off while others are on it.'; return null; }
     return all.filter(p => p !== off);
@@ -3699,8 +3701,9 @@ async function signinPeople(request, env, scope, bucket, origin, now, device) {
   if (why) return fail(409, why);
   // the devices of anyone no longer on the list go: also what was left by a taking-off that failed half way
   if (gone) {
-    const marks = await Promise.all(['', ...people.map(p => p.id)].map(id => deviceWho(scope, id)));
-    const theirs = (await listAll(bucket, DEVICE.dir)).filter(o => !marks.includes(deviceOf(o).who)).map(o => o.key);
+    // the list is read again after the devices: somebody who joined meanwhile was on it before their device was written down
+    const all = await listAll(bucket, DEVICE.dir), marks = await Promise.all(['', ...(await read()).map(p => p.id)].map(id => deviceWho(scope, id)));
+    const theirs = all.filter(o => !marks.includes(deviceOf(o).who)).map(o => o.key);
     for (let i = 0; i < theirs.length; i += 1000) await bucket.delete(theirs.slice(i, i + 1000));
   }
   return say(people);
@@ -4007,13 +4010,13 @@ async function passkeys(request, env, scope, bucket, origin, now, device) {
   if (request.method !== 'GET' && request.method !== 'POST') return json(405, { error: 'Use POST.' }, origin);
   const person = await personOf(scope, bucket, device);
   if (!signinOpen(env) || !person || origin !== PASSKEY.origin) return json(409, { error: 'Sign in with your email or Google first.' }, origin);
-  const who = device.who, use = 'make ' + device.id;
-  const look = async () => (await listAll(env.PLAN, PASSKEY.dir)).filter(o => (o.customMetadata || {}).who === who).map(o => ({ id: o.key.slice(PASSKEY.dir.length), at: +o.customMetadata.at || 0, here: o.key === PASSKEY.dir + device.key }));
+  const whose = `${scope.slug || ''}/${person.id}`, use = 'make ' + device.id;   // by the person: a device's own mark is another once the passphrase is
+  const look = async () => (await listAll(env.PLAN, PASSKEY.dir)).filter(o => (o.customMetadata || {}).whose === whose).map(o => ({ id: o.key.slice(PASSKEY.dir.length), at: +o.customMetadata.at || 0, here: o.key === PASSKEY.dir + device.key }));
   const say = async () => json(200, { passkeys: await look() }, origin);
   if (request.method === 'GET') return say();
   let sent = null;
   try { sent = JSON.parse(new TextDecoder().decode(await body(request, 8000))); } catch (_) { sent = null; }
-  if (sent && sent.start === true) return json(200, { challenge: await passkeyAsk(env, now, use), host: PASSKEY.host, user: { id: who, name: person.email || person.name } }, origin);
+  if (sent && sent.start === true) return json(200, { challenge: await passkeyAsk(env, now, use), host: PASSKEY.host, user: { id: device.who, name: person.email || person.name } }, origin);
   if (sent && typeof sent.remove === 'string') {
     if ((await look()).some(k => k.id === sent.remove)) await env.PLAN.delete(PASSKEY.dir + sent.remove);
     return say();
@@ -4027,9 +4030,13 @@ async function passkeys(request, env, scope, bucket, origin, now, device) {
   if (await env.PLAN.head(PASSKEY.dir + name)) return bad();
   // the device is told first which passkey is its own: signed out from here on, it takes the passkey with it
   const kept = await bucket.head(DEVICE.dir + device.id);
-  if (!kept || !(await devicePut(bucket, { ...deviceOf(kept), key: name }, kept.etag))) return json(503, { error: 'Try again.' }, origin);
+  if (!kept) return json(401, { error: 'signin', out: true }, origin);
+  // a device has one: the one before goes, or it would still open the farm after this device is signed out
+  const before = deviceOf(kept).key;
+  if (before) await env.PLAN.delete(PASSKEY.dir + before);
+  if (!(await devicePut(bucket, { ...deviceOf(kept), key: name }, kept.etag))) return json(503, { error: 'Try again.' }, origin);
   // only where there is none of that name: a passkey is never written over by another's
-  if (!(await putIf(env.PLAN, PASSKEY.dir + name, JSON.stringify({ farm: scope.slug || '', person: person.id, alg: add.alg, key: add.key }), null, { customMetadata: { who, at: String(now) } }))) return bad();
+  if (!(await putIf(env.PLAN, PASSKEY.dir + name, JSON.stringify({ farm: scope.slug || '', person: person.id, alg: add.alg, key: add.key }), null, { customMetadata: { whose, at: String(now) } }))) return bad();
   if (!(await bucket.head(DEVICE.dir + device.id))) { await env.PLAN.delete(PASSKEY.dir + name); return json(401, { error: 'signin', out: true }, origin); }
   device.key = name;
   return say();

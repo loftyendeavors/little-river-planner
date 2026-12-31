@@ -2466,6 +2466,10 @@ const STEER = { kind:'steering', asked:'House A', place:'House A', day:'Sunday, 
       await send(s, 'passkeys', { remove: hers.got.passkeys[0].id }, phone);
       check('and nobody takes off another\'s', (await come(hers)).status === 200);
       check('a device that came in by the passphrase is asked to sign in first', (await send(s, 'passkeys', { start: true }, key)).status === 409);
+      const tab = await enter(ME, 'Tablet'), first = await make(tab, 'cred-tablet'), second = await make(tab, 'cred-tablet2'), then = (await (await ask(s, 'devices', { token: key })).json()).devices.find(d => d.name === 'Tablet');
+      const swapped = [(await come(first)).status, (await come(second)).status];
+      await post(s, 'devices', { out: then.id }, key);
+      check('a device has one passkey: a second takes the first one’s place, and both are gone with the device', swapped.join() === '401,200' && [await come(first), await come(second)].every(x => x.status === 401), swapped);
       const list = (await (await ask(s, 'devices', { token: key })).json()).devices, lost = list.find(d => d.name === 'Phone');
       await post(s, 'devices', { out: lost.id }, key);
       check('a phone signed out can\'t come back by Face ID', await up(phone) === 401 && (await come(k)).status === 401 && (await come(win)).status === 200);
@@ -2536,6 +2540,8 @@ const STEER = { kind:'steering', asked:'House A', place:'House A', day:'Sunday, 
       check('its grower can’t ask others to try the planner', (await post(s, base + 'growers', { add: 'z@z.example' }, token)).status === 403);
       const back = await enter(TRY, 'Phone');
       check('coming back opens the same farm and starts no second one', back.farms.length === 1 && back.farms[0].farm === farm && !back.start && (await post(s, 'farm', { start: way.start, agreed: '1' })).status === 401, back);
+      const own = (await (await ask(s, base + 'me', { token })).json()).id, kept = await post(s, base + 'signin', { remove: own }, token);
+      check('whoever started a farm can’t be taken off it, or nobody could open it again', kept.status === 409 && (await get(base + 'state', token)).status === 200, kept);
       check('a farm nobody made is answered as a wrong key', (await get('f/f-aaaaaaaaaaaa/state', token)).status === 401);
       s.env.SIGNIN_OPEN = '0';
       check('switched off again, a farm already started stays open to its devices', (await get(base + 'state', token)).status === 200 && (await post(s, 'join', one)).status === 401);

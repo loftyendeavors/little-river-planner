@@ -12,7 +12,7 @@ December 31, 2026. Issue #1796, step 3. Switched off with the rest of the sign-i
 - **An address is always one its owner has read a code at,** the farm's first one too. That code opens no door.
 - **Only the owner makes a key that would outlive a person:** a helper's, and the one for the widget's page of jobs.
 - **Only growers the owner has asked can start a farm,** forty at most. One who signs in with that address gets a pass, good for half an hour and for one farm, and no farm is made without the version of the terms they agreed to, kept with the time.
-- **A farm started so has no passphrase.** Its key is made by the service, kept in the same private bucket as its plan, and only signs its tokens. Nobody can sign in with it.
+- **A farm started so has no passphrase.** Its key is made by the service, kept in the same private bucket as its plan, and only signs its tokens. Nobody can sign in with it, so whoever started the farm can't be taken off it.
 - **Codes are counted by the place that asks,** and all of one machine's IPv6 addresses are one place.
 
 Not done: taking a started farm away, and moving a farm to another owner.

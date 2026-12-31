@@ -88,6 +88,8 @@ NODE = [
   ("worker: people: a code for an address opens the door", 'worker/lrf-plan-sync.js', "(state.for || '') !== purpose", '(purpose && state.for !== purpose)', 'worker'),
   ("worker: people: the farm's first owner is replaced", 'worker/lrf-plan-sync.js', "(all.length ? 'This farm already has an owner. Sign in with your email or Google.' : '')", "''", 'worker'),
   ("worker: people: taking a person off leaves their devices in", 'worker/lrf-plan-sync.js', "for (let i = 0; i < theirs.length; i += 1000) await bucket.delete(theirs.slice(i, i + 1000));", "", 'worker'),
+  ("worker: passkey: a device keeps the one it had before", 'worker/lrf-plan-sync.js', "  if (before) await env.PLAN.delete(PASSKEY.dir + before);\n", "", 'worker'),
+  ("worker: farms: whoever started one can be taken off it", 'worker/lrf-plan-sync.js', "GROWER.slug.test(scope.slug || '') && all[0] === off", "false", 'worker'),
   ("worker: farms: a pass that isn't ours starts one", 'worker/lrf-plan-sync.js', " || !(await same(m[4], await sign(env.SYNC_KEY, 'signin start\\n' + m[1])))", "", 'worker'),
   ("worker: farms: one starts without the terms", 'worker/lrf-plan-sync.js', "if (typeof sent.agreed !== 'string' || !/^[\\w.-]{1,20}$/.test(sent.agreed)) return", "if (false) return", 'worker'),
   ("worker: farms: two presses make two", 'worker/lrf-plan-sync.js', "if (!state.people.some(p => p.email === grower.email && !p.farm))", "if (false)", 'worker'),
