@@ -37,6 +37,10 @@ PACKETS = """codes => { const c = document.createElement('canvas'); c.width = 15
   codes.forEach((rows, i) => { p.save(); p.translate(400 + (i % 2) * 700, 480 + Math.floor(i / 2) * 900); p.rotate([0.1, -0.2, 0.06, 1.7][i % 4]); p.fillStyle = '#f6f4ee'; p.fillRect(-240, -340, 480, 680); p.fillStyle = '#5f7f52'; p.fillRect(-200, -300, 400, 330);
     rows.split(' ').forEach((row, y) => [...parseInt(row, 36).toString(2).padStart(21, '0')].forEach((bit, x) => { p.fillStyle = bit === '0' ? '#1c1c1c' : '#f6f4ee'; p.fillRect(-84 + x * 8, 90 + y * 8, 8, 8); })); p.restore(); });
   return c.toDataURL('image/png').split(',')[1]; }"""
+# Scout out loud, with what she says and hears stood in for
+LOUD = """() => { window.said = []; window.heard = []; const B = LRFRiverBar; B.warm = () => {}; B.hearing = async () => 'ask'; B.agree = () => { window.agreed = true; };
+  B.say = (text, done) => { said.push(text); const t = setTimeout(() => done(true), 30); LRFScoutDay.stop = () => clearTimeout(t); };
+  B.ear = on => { const t = setInterval(() => { if (heard.length) { clearInterval(t); on.words(heard.shift()); } }, 20); return () => clearInterval(t); }; }"""
 LOTS = "LRFApp.state.plan.seedInventory.lots.filter(l => /^T[1-4]$/.test(l.lotNumber || '')).map(l => [l.lotNumber, l.quantity, l.about === true])"
 
 with sync_playwright() as p, tempfile.TemporaryDirectory() as folder:
@@ -161,9 +165,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as folder:
 
     # ── a phone, out loud: nothing is pressed from the bin's name to its end ──
     page, crop = start(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
-    page.evaluate("""() => { window.said = []; window.heard = []; const B = LRFRiverBar; B.warm = () => {}; B.hearing = async () => 'ask'; B.agree = () => { window.agreed = true; };
-      B.say = (text, done) => { said.push(text); const t = setTimeout(() => done(true), 30); LRFScoutDay.stop = () => clearTimeout(t); };
-      B.ear = on => { const t = setInterval(() => { if (heard.length) { clearInterval(t); on.words(heard.shift()); } }, 20); return () => clearInterval(t); }; }""")
+    page.evaluate(LOUD)
     page.evaluate("LRFSeedWall.open()"); page.click('#wallPage .np-key:has-text("Count with Scout")')
     page.click('#wallPage .np-sw-eyes button:has-text("Meta glasses")'); page.wait_for_selector('#wallPage :text("What you can say")'); shot(page, "loud-1-start")
     page.click('#wallPage .np-key:text-is("Choose photos")')
@@ -194,6 +196,29 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as folder:
     page.click('#wallPage [aria-label="Pause"]'); quiet = page.evaluate("said.length"); page.evaluate("heard.push('yes')"); page.wait_for_timeout(300)
     check("after Pause she neither speaks nor hears", page.evaluate("said.length") == quiet and page.evaluate("heard.length") == 1 and lots(page)["T4"] == [700, False], page.evaluate("said.slice(-2)"))
     page.context.close()
+
+    # ── a phone with no seed on hand and one packet on order: its first packets are taken in by photo, pressed and out loud ──
+    for loud in (False, True):
+        page, crop = start(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+        page.evaluate("""() => { const key = LRFApp.inventoryNow().lots.find(l => l.lotNumber === 'T4').key;
+          LRFApp.editStock('nothing on hand', (lib, ctx) => LRFSeedLib.addLot(lib.lots.reduce((now, l) => LRFSeedLib.deleteLot(now, l.id, ctx), lib), { key, unit: 'seeds', quantity: 250, packSize: 250, packs: 1, year: '', status: 'ordered', productCode: '5576.50' }, ctx)); }""")
+        at = Path(folder) / "first.png"; at.write_bytes(base64.b64decode(page.evaluate(PACKETS, [CODES["5576.50-116529"]])))
+        name = page.evaluate("c => LRFApp.state.engine.crop(c).name", crop)
+        if loud:
+            page.evaluate(LOUD); page.evaluate("LRFSeedWall.open()"); page.click('#wallPage .np-key:has-text("Count with Scout")'); page.click('#wallPage .np-sw-eyes button:has-text("Meta glasses")'); page.click('#wallPage .np-key:text-is("Choose photos")')
+            photos(page, ["first.png"], '#wallPage .np-key:text-is("Use the microphone")'); page.wait_for_function("said.length > 0"); page.evaluate("w => { heard.push(w); }", name)
+        else:
+            page.evaluate("LRFSeedWall.open()"); photos(page, ["first.png"], '#wallPage .np-key:text-is("Add photos")'); shot(page, "first-1-bins")
+            empty = page.locator(f'#wallPage button[data-bin="{crop}"]')
+            check("a phone shows a bin with nothing in it when it asks which bin the photos are of", empty.count() == 1, page.locator("#wallPage").inner_text()[:300])
+            if empty.count(): empty.click()
+        try: page.wait_for_selector('#wallPage .np-key:has-text("Add")', timeout=8000)
+        except Exception: pass
+        add = page.locator('#wallPage .np-sw-scout .np-key:has-text("Add")'); shot(page, f"first-2-{'loud' if loud else 'pressed'}")
+        if add.count(): add.first.click()
+        got = page.evaluate("LRFApp.inventoryNow().lots.filter(l => l.productCode && l.productCode.startsWith('5576')).map(l => [l.productCode, l.lotNumber, l.quantity, l.status])")
+        check("out loud: a bin with nothing in it can be named" if loud else "the first packet of an empty bin is taken in from its photo", got == [["5576.50", "116529", 250, "usable"]], [got, page.locator("#wallPage").inner_text()[:300]])
+        page.context.close()
 
     # ── a computer: the wall and the open bin side by side ──
     page, crop = start(viewport={"width": 1440, "height": 900})
