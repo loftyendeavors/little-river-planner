@@ -25,6 +25,7 @@ NODE = [
   ('going back loses what a pick was grown for', "const plan = settleUses(now, then, now, ", "const plan = ((a, b, c, d) => d)(now, then, now, ", 'says what it was grown for'),
   ('Undo of a going back leaves what only the version held', "before: lacks.length ? ", "before: false ? ", 'Undo gives the plan from before'),
   ('going back reads what the crew sent once more', "if (sent !== undefined && out.crew === undefined)", "if (sent !== undefined)", 'what a helper sent stays read'),
+  ('going back brings sales back without who bought them', "(typeof value === 'object' || TEXTS.has(pat))", "typeof value === 'object'", 'taken back since, beside the ones since'),
   # a helper's job, and a device that went back to before it (goneBack)
   ("a helper's job gone back on comes back from the other device", "[mine, theirs] = [goneBack(report, start, mine, theirs, 'mine'), goneBack(report, start, theirs, mine, 'theirs')];", "", "gone back on by one: it stays gone on both"),
   ("it goes from this device alone, and not from the cloud's plan", "goneBack(report, start, theirs, mine, 'theirs')];", "theirs];", "gone back on by one: it stays gone on both"),
@@ -52,7 +53,7 @@ NODE = [
   ('the join takes the house whole', "'lrfNext.houses.*': joinMissing,", "'lrfNext.houses.*': joinWholeKept,", 'houses: two devices change two things'),
   ('an output a thing stands on is still read as joined to nothing', "if (freed[key] && !held.has(key)) drives[key]", "if (freed[key]) drives[key]", 'houses: Nothing said of an output on one device', 'housecontrols.js'),
   ('a planner too old to know the houses\' record takes it away', "      mine = unsaid(start, mine);\n      theirs = unsaid(start, theirs);\n", "", 'houses: a plan sent by an older planner'),
-  ('a planner too old to know the weeks hidden on purpose takes them away', "UNSAID = ['houses', 'gapsHidden', 'crew', 'kitchenAnswers']", "UNSAID = ['houses', 'crew', 'kitchenAnswers']", 'weeks with none hidden on purpose'),
+  ('a planner too old to know the weeks hidden on purpose takes them away', "UNSAID = ['houses', 'gapsHidden', 'crew', 'kitchenAnswers', 'saleBuyers', 'saleApart']", "UNSAID = ['houses', 'crew', 'kitchenAnswers', 'saleBuyers', 'saleApart']", 'weeks with none hidden on purpose'),
   # by shape
   ('the same box changed on both sides: this device\'s value stands', "    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });\n    return t;\n  }\n  function joinObject", "    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });\n    return m;\n  }\n  function joinObject", 'the same box changed to different values'),
   ('the same box changed on both sides is not reported', "    said(ctx, { kind: 'same-box', path, mine: m, theirs: t });\n    return t;\n  }\n  function joinObject", "    return t;\n  }\n  function joinObject", 'the same box changed to different values'),

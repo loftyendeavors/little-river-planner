@@ -487,6 +487,13 @@ tryCase('valid sales and saleItems pass with nothing held and nothing noted', ()
   const inFile = edited(FARM, q => { q.lrfNextKeep = { v: 1, keep: { sales, saleItems } }; });
   return [Shape.check(inPlan, opt).length === 0 && Shape.check(inFile, opt).length === 0, [Shape.check(inPlan, opt), Shape.check(inFile, opt)]];
 });
+tryCase('the names of buyers and the crops left out of a year are text under each key: anything else is held, and refused by the join', () => {
+  const inPlan = own => edited(FARM, q => { q.lrfNext = { ...(q.lrfNext || {}), ...own }; }), inFile = own => edited(FARM, q => { q.lrfNextKeep = { v: 1, keep: own }; }), fine = { saleBuyers: { 7: 'Customer A' }, saleApart: { '2026|kale': '2027-01-02' } };
+  const bad = [[inPlan({ saleBuyers: { 7: { innerHTML: 'x' } } }), 'lrfNext.saleBuyers.7'], [inPlan({ saleApart: ['2026|kale'] }), 'lrfNext.saleApart'], [inFile({ saleBuyers: 'x' }), 'lrfNextKeep.keep.saleBuyers'], [inFile({ saleApart: { '2026|kale': 1 } }), 'lrfNextKeep.keep.saleApart.2026|kale']];
+  const joins = bad.slice(0, 2).map(([plan]) => M.joinTexts(text(FARM), text(mine), text(plan)));
+  return [Shape.check(inPlan(fine), opt).length === 0 && Shape.check(inFile(fine), opt).length === 0 && bad.every(([plan, where]) => holdsOf(plan).length === 1 && holdsOf(plan)[0].where === where) && joins.every(j => !j.ok),
+    [bad.map(([plan]) => holdsOf(plan)), joins.map(j => j.why)]];
+});
 tryCase('sales and saleItems with duplicate or missing ids or non-text fields are held, and refused by the join', () => {
   const dupSale = edited(FARM, q => { q.lrfNext = { sales: [{ id: 's1', date: '2027-06-03' }, { id: 's1', date: '2027-06-04' }] }; });
   const noIdSale = edited(FARM, q => { q.lrfNextKeep = { v: 1, keep: { sales: [{ date: '2027-06-03' }] } }; });

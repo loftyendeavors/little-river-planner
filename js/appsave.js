@@ -206,7 +206,9 @@
       // (Not for a snapshot or the cloud's plan: those are this app's own plan at another moment, and are opened exactly as they were.)
       const carried = extra.exact ? { plan: split.core, keep: {}, notes: [], gone: [], replacedWater: null } : IO.carry(state.plan, split.core, ownKeep);
       // A planner from before the houses' equipment, the weeks left empty on purpose or the answers to kitchens were saved leaves them out of what it sends to the cloud: that says nothing of them.
-      if (extra.entry === 'cloud' && !isSample()) for (const key of ['houses', 'gapsHidden', 'kitchenAnswers']) if (!ownKeep[key] && (state.plan.lrfNext || {})[key]) carried.keep[key] = state.plan.lrfNext[key];
+      // Nor of who bought and the crops not compared with last year. Those are this farm's customers, so a plan of another farm never gets them.
+      const unsaid = ['houses', 'gapsHidden', 'kitchenAnswers', ...(sameFarm(state.plan, split.core) || sharesPlanting(state.plan, split.core) ? ['saleBuyers', 'saleApart'] : [])];
+      if (extra.entry === 'cloud' && !isSample()) for (const key of unsaid) if (!ownKeep[key] && (state.plan.lrfNext || {})[key]) carried.keep[key] = state.plan.lrfNext[key];
       // A file this app saved says for itself what was waiting to be placed, even when that is nothing: the list open here does not ride over it.
       const leftBehind = own && carried.keep.waiting && !ownKeep.waiting ? carried.keep.waiting.length : 0;
       if (own && carried.keep.waiting) { delete carried.keep.waiting; carried.notes = carried.notes.filter(n => !/waiting to be placed$/.test(n)); }
@@ -255,7 +257,7 @@
       const keptIds = new Set(planOnly ? core.varieties.map(v => v.id) : []);
       const resolvedKeep = { ...carried.keep, ...ownKeep };
       if (!extra.exact && replacing) {
-        for (const key of ['sales', 'saleItems', 'waterFeed']) {
+        for (const key of ['sales', 'saleItems', 'saleBuyers', 'saleApart', 'waterFeed']) {
           if (key in carried.keep) {
             resolvedKeep[key] = carried.keep[key];
           } else {
@@ -1052,7 +1054,7 @@
       return record && record.name;
     }
     const WORDS = { seedInventory: 'seed on hand', assumptions: 'the assumptions', beds: 'the layout', gardens: 'the layout', map: 'the layout', containers: 'the layout', varieties: 'the crop library', crops: 'the crop library', cropUnits: 'the crop library',
-      nursery: 'the nursery', liveTrayPlans: 'tray demand', settings: 'the farm’s settings', customers: 'customers', planningPreferences: 'planning settings', 'own.waiting': 'what waits to be placed', 'own.runs': 'successions', 'own.supplies': 'supplies', 'own.waterFeed': 'water and feed', 'own.harvestEntries': 'harvest records', 'own.houses': 'greenhouse equipment', 'own.sales': 'sales', 'own.saleItems': 'the items sold', 'own.buyerDemand': 'buyer demand', 'own.crew': 'what the crew sent', 'own.kitchenAnswers': 'answers to kitchens' };
+      nursery: 'the nursery', liveTrayPlans: 'tray demand', settings: 'the farm’s settings', customers: 'customers', planningPreferences: 'planning settings', 'own.waiting': 'what waits to be placed', 'own.runs': 'successions', 'own.supplies': 'supplies', 'own.waterFeed': 'water and feed', 'own.harvestEntries': 'harvest records', 'own.houses': 'greenhouse equipment', 'own.sales': 'sales', 'own.saleItems': 'the items sold', 'own.saleBuyers': 'the names of buyers', 'own.saleApart': 'the crops not compared with last year', 'own.buyerDemand': 'buyer demand', 'own.crew': 'what the crew sent', 'own.kitchenAnswers': 'answers to kitchens' };
     /** What was taken in, as a line: "1 sowing recorded, 2 plantings changed". */
     function takenLine(t) {
       const parts = [], n = (count, one, many) => `${UI.num(count)} ${count === 1 ? one : many}`;

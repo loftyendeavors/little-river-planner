@@ -220,6 +220,15 @@ with sync_playwright() as pw:
     check("weeks left empty on purpose outlast a cloud plan from an older planner, and go when a newer one has shown them again",
           after_old == {"beet|lb|2027-08-02": "2027-08-29"} and after_new == {}, [after_old, after_new])
 
+    # Who bought, and the crops not compared with last year: the same for an older planner's plan of this farm, and never for a plan of another farm
+    page.evaluate("""() => LRFApp.commit('Buyers', [{ kind: 'own', key: 'saleBuyers', before: {}, after: { 7: 'Customer A' } }, { kind: 'own', key: 'saleApart', before: {}, after: { '2026|kale': '2027-01-02' } }], { unchecked: true })""")
+    buyers = "[(S.plan.lrfNext || {}).saleBuyers || {}, (S.plan.lrfNext || {}).saleApart || {}]"
+    open_json_backup(CLOUD % "{}", "cloud-plan.json", "none", "{ exact: true, asked: true, quiet: true, entry: 'cloud' }")
+    kept_buyers = js(buyers)
+    ok_other, _ = open_json_backup("(() => { const plan = " + CLOUD % "{}" + "; plan.settings = { ...plan.settings, farm: 'Another Farm' }; plan.plantings = []; return plan; })()", "cloud-plan.json", "none", "{ exact: true, asked: true, quiet: true, entry: 'cloud' }")
+    check("who bought and the crops left out outlast a cloud plan from an older planner, and never go into another farm's",
+          kept_buyers == [{"7": "Customer A"}, {"2026|kale": "2027-01-02"}] and ok_other is True and js(buyers) == [{}, {}], [kept_buyers, ok_other, js(buyers)])
+
     # 6. Sales and saleItems carry seam through importBackup: app backups merge by id and empty arrays do not wipe local records
     page.evaluate("""async () => {
       const plan = LRFPlanIO.join(LRFApp.state.plan, { v: 1, rest: {}, varieties: {} });
