@@ -21,10 +21,11 @@ const BISTRO = 'c-corner-bistro', GROCER = 'c-grocer', STAND = 'c-farm-stand';
 const order = (buyerId, amount, week = JULY, more = {}) => ({ id: `${buyerId}-${week}-${amount}`, buyerId, buyer: '', week, product: KEY, cropId: squash.cropId, name: 'Summer squash', unit: 'lb', thing: '', amount, ...more });
 const yes = (weeks, more = {}) => ({ answer: 'yes', name: 'Summer squash', unit: 'lb', product: KEY, asked: '', at: '2027-02-01', told: '2027-02-02', weeks, ...more });
 /** What is said of the squash failing on DAY: with these orders and answers, the other plantings beside it, and the day it is read. */
-function lost({ orders = [], answers = {}, beside = [], today = DAY, edit = {}, customers = farm.customers } = {}) {
+function lost({ orders = [], answers = {}, beside = [], today = DAY, edit = {}, customers = farm.customers, instead = null, unsure = false } = {}) {
   const mine = { ...squash, ...edit }, base = { ...farm, customers, plantings: farm.plantings.map(p => (p.id === squash.id ? mine : p)).concat(beside), lrfNext: { ...farm.lrfNext, buyerDemand: orders, kitchenAnswers: answers } };
   const after = { ...base, plantings: base.plantings.map(p => (p.id === squash.id ? W.fail(mine, DAY, 'x') : p)) };
-  return T.counting(E.create(base, Lib), E.create(after, Lib), squash.id, { today });
+  const alone = E.create(after, Lib), next = instead ? E.create({ ...after, plantings: [...after.plantings, instead] }, Lib) : alone;   // instead: what goes in its bed
+  return T.counting(E.create(base, Lib), next, squash.id, { today, sure: unsure ? alone : null });
 }
 const who = out => out.who.map(k => `${k.name} ${k.lines.map(x => x.amounts.join('+')).join(' ')}`).join(', ');
 const have = F.weekSupply(F.kept(whole, { year: 2027, use: 'commercial' }), whole, KEY, JULY, { use: 'commercial' }).available;
@@ -76,6 +77,13 @@ const less = more => T.lessLetter({ crop: 'tomatoes', on: '2027-04-20', today: '
 check('the words name only those weeks', less(true) === 'We lost a bed of tomatoes this week. From June 14 to July 11 we’ll have less than you asked for. After that you should get your full amount. Sorry for the trouble.' && !less(false).includes('After that'), less(true));
 check('and say until when, once they have begun', T.lessLetter({ crop: 'tomatoes', on: '2027-06-01', today: '2027-06-20', short: { spans: [{ from: '2027-06-20', to: '2027-07-11' }], more: false, all: true } }) === 'We lost a bed of tomatoes. Until July 11 we’ll have less than you asked for. Sorry for the trouble.');
 
+// ── with the same crop in its bed again ──
+const SEPT = '2027-09-06', refill = again('next-squash', '2027-06-30'), filled = lost({ orders: [order(BISTRO, 20), order(GROCER, 5, SEPT), order(BISTRO, 5, '2027-08-23')], instead: refill });
+check('a kitchen whose week the new crop fills is not told, and one short before it is', who(filled) === 'Corner Bistro 20' && who(lost({ orders: [order(BISTRO, 20), order(BISTRO, 5, '2027-08-23')] })) === 'Corner Bistro 20+5', who(filled));
+check('none is said only until the new crop is picked', JSON.stringify(filled.none) === JSON.stringify([{ from: '2027-07-13', to: E.d2s(E.addDays(whole.evaluate(refill).first, -1)) }]), filled.none);
+const promise = unsure => lost({ beside, orders: [order(BISTRO, most), order(BISTRO, 40, '2027-08-23')], instead: refill, unsure }).short;
+check('the full amount is promised by the new crop, but not where its weekly amount is not one to go by', promise(false).more === true && promise(true).more === false && spans(promise(true)) === `${JULY} 2027-08-01`, [promise(false), promise(true)]);
+
 // ── from when, and until when ──
 const all = lost();
 check('there is none from the first day it would have been picked', all.from === '2027-07-13' && JSON.stringify(all.none) === '[{"from":"2027-07-13","to":null}]' && all.to === null && !all.after, all);
@@ -101,6 +109,7 @@ check('another crop in its place', say({ next: { ...next, again: false, crop: 'b
 check('the bed left open', say({}) === 'Our summer squash failed this week, so there won’t be any from July 13. Sorry for the trouble.', say({}));
 check('some left', say({ none: [] }).includes('there will be less from July 13.') && say({ none: [gap('2027-08-02')] }).includes('less from July 13, and none from August 2.'));
 check('some again later is not called picking again', say({ none: [gap('2027-07-13', '2027-08-10')], to: '2027-08-10', next }).includes('any from July 13 to August 10. We’re sowing more today, ready about August 21.'), say({ none: [gap('2027-07-13', '2027-08-10')], to: '2027-08-10', next }));
+check('the day before the first new pick is not said twice', say({ none: [gap('2027-07-13', '2027-08-20')], to: '2027-08-20', next }) === say({ next }), say({ none: [gap('2027-07-13', '2027-08-20')], to: '2027-08-20', next }));
 const part = { none: [gap('2027-07-13', '2027-08-20')], to: '2027-08-26', after: true };
 check('none at first and less after', say(part).includes('so there won’t be any from July 13 to August 20, and less after that until August 26.'), say(part));
 check('none in the middle', say({ ...part, none: [gap('2027-08-02', '2027-08-20')] }).includes('so there will be less from July 13 to August 26, with none from August 2 to August 20.'), say({ ...part, none: [gap('2027-08-02', '2027-08-20')] }));

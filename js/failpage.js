@@ -27,25 +27,38 @@
     if (out.why) return false;
     // as the screens add up: a part of the farm that is left out sells nothing
     const now = App.seenEngine(), without = { ...now.plan, plantings: now.plan.plantings.map(q => (q.id === id ? W.fail(q, null) : q)) }, was = E.create(without, root.LRFLibrary);
-    const lost = App.feature('restaurants') ? Tell.counting(was, now, id, { today }) : { who: [] };
+    const sells = App.feature('restaurants'), lost = sells ? Tell.counting(was, now, id, { today }) : { who: [] };
     if (!out.list.length && !lost.who.length) return false;
     const r = was.calc(was.planting(id));
-    show({ id, p, crop: eng.crop(p.cropId), done, leave, out, lost, was: { first: r.first, last: r.last, weeks: Math.max(1, Math.round((E.dayDiff(r.last, new Date(Math.max(r.first, E.s2d(p.failed.on)))) + 1) / 7)), total: root.LRFBedChoices.seasonTotal(was, was.planting(id), r) }, pick: out.list.length ? 0 : -1, all: out.list.length <= FIRST, words: null,
-      who: lost.who.map(k => ({ ...k })), steps: [...(out.list.length ? ['bed'] : []), ...(lost.who.length ? ['kitchens'] : [])], at: 0 });
+    show({ id, p, crop: eng.crop(p.cropId), done, leave, out, lost, was: { first: r.first, last: r.last, weeks: Math.max(1, Math.round((E.dayDiff(r.last, new Date(Math.max(r.first, E.s2d(p.failed.on)))) + 1) / 7)), total: root.LRFBedChoices.seasonTotal(was, was.planting(id), r) }, pick: out.list.length ? 0 : -1, all: out.list.length <= FIRST, typed: new Map(),
+      count: sells ? x => Tell.counting(was, E.create({ ...now.plan, plantings: [...now.plan.plantings, x.p] }, root.LRFLibrary), id, { today, sure: x.total ? now : null }) : null, counted: new Map([[null, lost]]), who: lost.who.map(k => ({ ...k })), steps: [...(out.list.length ? ['bed'] : []), ...(lost.who.length ? ['kitchens'] : [])], at: 0 });
     return true;
   }
   /** The kitchens still to be told of a failure, with the words as they were left. */
   function tell(id) {
     const eng = App.state.engine, p = eng.planting(id);
     if (!p) return;
-    show({ id, p, crop: eng.crop(p.cropId), out: { bed: eng.bedOf(p.bedId) }, later: true, pick: -1, words: p.failed.words || '', who: Tell.waiting({ plantings: [p] }).map(k => ({ id: k.id, name: k.name, told: k.told, lines: [] })), steps: ['kitchens'], at: 0 });
+    show({ id, p, crop: eng.crop(p.cropId), out: { bed: eng.bedOf(p.bedId) }, later: true, pick: -1, words: p.failed.words || '', typed: new Map(), who: Tell.waiting({ plantings: [p] }).map(k => ({ id: k.id, name: k.name, told: k.told, lines: [] })), steps: ['kitchens'], at: 0 });
   }
 
   const choice = () => st.out.list && st.out.list[st.pick] || null;
   /** Under a roof the other beds of a crop often go on being picked: then the kitchens hear only the weeks they come up short. */
   const onlyLess = () => (st.out.house ? st.lost.short : null);
+  /** The same crop in the bed again gives some of what was promised, so who comes up short, and when, is counted with it in the plan. One told already stays told. */
+  function recount() {
+    const x = choice(), same = x && st.count && x.crop.id === st.crop.id ? x : null, told = st.who.filter(k => k.told);
+    if (!st.counted.has(same)) st.counted.set(same, st.count(same));
+    st.lost = st.counted.get(same);
+    st.who = [...st.lost.who.map(k => ({ ...k, ...(told.some(t => t.id === k.id) ? { told: told.find(t => t.id === k.id).told } : {}) })), ...told.filter(t => !st.lost.who.some(k => k.id === t.id))];
+    st.steps = ['bed', ...(st.who.length ? ['kitchens'] : [])];
+  }
+  /** What was typed is kept by the words it was typed over: another choice that says something else has words of its own, and the first has the grower's back. */
   function wordsNow() {
-    if (st.words != null) return st.words;
+    const own = ownWords();
+    return st.typed.has(own) ? st.typed.get(own) : own;
+  }
+  function ownWords() {
+    if (st.later) return st.words;
     const short = onlyLess();
     if (short) return Tell.lessLetter({ crop: inWords(st.crop), on: st.p.failed.on, today: App.today(), short });
     const x = choice();
@@ -83,6 +96,7 @@
   }
   function next() {
     if (st.later) return box.close();
+    if (st.steps[st.at] === 'bed') recount();
     if (st.at < st.steps.length - 1) {
       st.at++;
       return turn();
@@ -155,7 +169,6 @@
     const x = root.LRFBedChoices.choices(App.state.engine, st.id, { today: App.today(), here }).list.find(y => y.bought), body = box.scrollTop;
     if (!x) return;
     st.out.list[st.pick] = x;
-    st.words = null;
     draw();
     box.scrollTop = body;
     const [sooner, after] = box.querySelectorAll('.np-fp-by button'), [same, back] = icon === 'minus' ? [sooner, after] : [after, sooner];
@@ -170,7 +183,6 @@
   }
   function choose(i) {
     st.pick = i;
-    st.words = null;   // the words say what goes in the bed
     if (!st.out.list.some(x => x.bought)) return box.querySelector('footer').replaceChildren(mainKey());
     const at = box.scrollTop;   // the day bought-in plants arrive is asked only where they are the choice
     draw();
@@ -197,12 +209,12 @@
 
   // ── who needs to know ──
   function kitchensPage() {
-    const n = st.who.length, crop = inWords(st.crop), words = h('textarea', { rows: 5, 'aria-label': 'Words to the kitchens', dataset: { hook: 'fail-words' }, oninput: () => {
-      st.words = words.value;
+    const n = st.who.length, crop = inWords(st.crop), own = ownWords(), words = h('textarea', { rows: 5, 'aria-label': 'Words to the kitchens', dataset: { hook: 'fail-words' }, oninput: () => {
+      st.typed.set(own, words.value);
     } });
     words.value = wordsNow();
     const less = !st.later && onlyLess(), pounds = n => F.amount(n, less.unit, less.group);
-    const under = less ? `${Tell.spanWords(less.spans, App.today())} the other beds give ${less.varies.left ? 'as little as ' : ''}${pounds(less.left)} a week, and ${less.varies.want ? 'up to ' : ''}${pounds(less.want)} is promised.${less.more ? ' After that there is enough.' : ''}`
+    const under = less ? `${Tell.spanWords(less.spans, App.today())} ${choice() && choice().crop.id === st.crop.id ? 'the farm has' : 'the other beds give'} ${less.varies.left ? 'as little as ' : ''}${pounds(less.left)} a week, and ${less.varies.want ? 'up to ' : ''}${pounds(less.want)} is promised.${less.more ? ' After that there is enough.' : ''}`
       : st.later ? `The ${crop} they were counting on failed.` : `${COUNT[n] || num(n)} ${n === 1 ? 'kitchen was' : 'kitchens were'} counting on the ${crop}.${st.steps.length === 1 ? ' Nothing has time to finish in its bed, so that stays open.' : ''}`;
     return [question('Who needs to know?', `${under} Change the words if you like.`), h('div.np-fp-words', words), h('ul.np-fp-who', st.who.map(kitchen))];
   }

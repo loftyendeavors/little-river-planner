@@ -1,7 +1,8 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* A planting failed: which kitchens were counting on it, the words to them, and the ones still to be told.
  *
- *   counting(before, after, id, { today })   before, after: the engine of the plan without that failure, and with it.
+ *   counting(before, after, id, { today, sure })   before, after: the engine of the plan without that failure, and with it and whatever goes in
+ *                 its bed. sure: the engine with the failure alone, where the new crop's weekly amount is not one to promise by.
  *     { who, from, none, to, after, short }
  *       who       [{ id, name, lines: [{ row, amounts }] }]: every kitchen with a saved order, or told yes, in a week from this one on in
  *                 which the crop left is less than what was promised and the failure made the gap larger
@@ -12,7 +13,7 @@
  *       short     where the kitchens told come up short of the crop: { spans, left, want, varies, more, all, unit, group }. `spans` are the
  *                 stretches of those weeks, [{ from, to }]; the least that is left and the most that was promised in one; `varies`
  *                 { left, want } where those are not the same every week; `more` where something is promised after them and there is enough
- *                 for all of it; `all` where every kitchen told has an amount in every one of them. Null with none, where a kitchen gets
+ *                 for all of it, by `sure` too; `all` where every kitchen told has an amount in every one of them. Null with none, where a kitchen gets
  *                 nothing at all in one of its weeks, and where the crop is promised by more than one unit
  *   lessLetter({ crop, on, today, short })   the words where the other beds still pick: only the weeks that come up short
  *   spanWords(spans, today)   those weeks at the head of a sentence: "From June 14 to July 11", "Until July 11"
@@ -69,10 +70,10 @@
     return all;
   }
 
-  function counting(before, after, id, { today } = {}) {
+  function counting(before, after, id, { today, sure } = {}) {
     const p = before.planting(id), r = p && before.calc(p), nothing = { who: [], from: null, none: [], to: null, after: false, short: null };
     if (!r || F.useOf(before, p).personal) return nothing;
-    const year = r.first.getFullYear(), was = F.kept(before, { year, ...SELL }), now = F.kept(after, { year, ...SELL }), start = E.s2d(today);
+    const year = r.first.getFullYear(), was = F.kept(before, { year, ...SELL }), now = F.kept(after, { year, ...SELL }), alone = sure && F.kept(sure, { year, ...SELL }), start = E.s2d(today);
     const rows = was.rows.filter(row => row.cropId === p.cropId), left = row => now.rows.find(x => x.key === row.key);
     const who = new Map(), lean = [], asked = [];
     let nothingLeft = false;
@@ -83,7 +84,7 @@
         if (!E.validDate(monday) || E.addDays(monday, 6) < start) continue;
         const promised = each.reduce((n, k) => n + (k.weeks.get(week) || 0), 0), gap = n => Math.max(0, promised - n);
         const had = F.weekSupply(was, before, row.key, week, SELL).available, has = F.weekSupply(now, after, row.key, week, SELL).available;
-        if (promised > EPS) asked.push({ week, enough: !(gap(has) > EPS) });
+        if (promised > EPS) asked.push({ week, enough: !(gap(has) > EPS || alone && gap(F.weekSupply(alone, sure, row.key, week, SELL).available) > EPS) });
         if (!(has < had - EPS)) continue;
         const short = gap(has) > EPS && gap(has) > gap(had) + EPS, gone = !(F.sendShown(has, row.unit) > 0);
         const counted = each.filter(k => !k.quiet && k.weeks.get(week) > 0).map(k => k.id);   // the farm's own stand is told nothing
@@ -142,13 +143,15 @@
     const fresh = E.dayDiff(E.s2d(today), E.s2d(on)) < 7, since = key => (key <= today ? 'today' : dayWords(key));
     const stretch = x => (x.from === x.to ? (x.from <= today ? 'today' : `on ${dayWords(x.from)}`) : `from ${since(x.from)}${x.to ? ` to ${dayWords(x.to)}` : none.length > 1 ? ' on' : ''}`);
     const one = none.length === 1, atOnce = one && none[0].from === from;
+    // it ends the day before the new crop is picked: that day is said with the crop, and not twice
+    const until = one && none[0].to, resumes = !!next && next.again && atOnce && !after && (!until || E.d2s(E.addDays(E.s2d(until), 1)) === next.ready);
     const lost = !from ? '' : !none.length ? `there will be less ${stretch({ from, to })}`
-      : atOnce ? `there won’t be any ${stretch(none[0])}${after ? `, and less after that until ${dayWords(to)}` : ''}`
+      : atOnce ? `there won’t be any ${stretch(resumes ? { ...none[0], to: null } : none[0])}${after ? `, and less after that until ${dayWords(to)}` : ''}`
       : one && !after ? `there will be less from ${since(from)}, and none ${stretch(none[0])}`
       : `there will be less ${stretch({ from, to })}, with none ${none.map(stretch).join(' or ')}`;
     const does = next && `We’re ${next.sown ? 'sowing' : 'planting'} ${next.again ? 'more' : next.crop} ${next.on <= today ? 'today' : `on ${dayWords(next.on)}`}`;
     // "pick again" is said only where there is a stretch with none that this crop ends
-    const then = !next ? '' : next.again && atOnce && !none[0].to ? ` ${does} and should pick again from ${dayWords(next.ready)}.`
+    const then = !next ? '' : resumes ? ` ${does} and should pick again from ${dayWords(next.ready)}.`
       : ` ${does}${next.again ? '' : ' instead'}, ready about ${dayWords(next.ready)}.`;
     return `Our ${crop} failed${fresh ? ' this week' : ''}${lost && `, so ${lost}`}.${then} Sorry for the trouble.`;
   }
