@@ -187,10 +187,11 @@
     return { kind: kinds[0] || 'A', groups };
   }
 
-  const entriesOf = catalog => Object.values(catalog.groups).flatMap(g => [...g.pics, ...g.more]);
+  /** Those with a picture first: a problem that stands in two groups is meant by its picture. */
+  const entriesOf = catalog => ['pics', 'more'].flatMap(kept => Object.entries(catalog.groups).flatMap(([group, g]) => g[kept].map(x => ({ ...x, group }))));
   const nameOf = (code, catalog) => NAMES[code] || entriesOf(catalog).find(x => x.code === code)?.words || F.PROBLEMS[code]?.label || code;
   const sayOf = (code, catalog, kind = catalog.kind) => (typeof SAY[code] === 'object' ? SAY[code][kind] : SAY[code]) || '';
-  const groupOf = (code, catalog) => (isWet(code) ? 'water' : GROUPS.find(({ id }) => [...catalog.groups[id].pics, ...catalog.groups[id].more].some(x => x.code === code))?.id);
+  const groupOf = (code, catalog) => (isWet(code) ? 'water' : entriesOf(catalog).find(x => x.code === code)?.group);
   const findsOf = ctx => Object.entries(ctx.walk?.problems || {}).filter(([, row]) => row?.code).map(([key, row]) => ({ key, ...row }));
   const leaksOf = ctx => Object.values(ctx.walk?.leaks || {}).filter(row => row?.result === 'found');
 
@@ -802,7 +803,7 @@
   const KNOWN = Object.values(LISTS).flatMap(kind => Object.values(kind)).flatMap(g => [...g.pics, ...g.more]);
   const PICS = Object.fromEntries(KNOWN.filter(x => x[2]).reverse().map(([code, , pic]) => [code, pic]));
   const plainName = (code, catalog) => (catalog || NAMES[code] ? nameOf(code, catalog) : KNOWN.find(x => x[0] === code)?.[1] || F.PROBLEMS[code]?.label || code);
-  root.LRFWalkFinds = { catalogOf, nameOf: plainName, sayOf, findPic, PICS, SHOT_PX };
+  root.LRFWalkFinds = { catalogOf, groupOf, nameOf: plainName, sayOf, findPic, PICS, SHOT_PX };
 
   Walk.register('open', { stage: 2, show: ctx => openOf(ctx).map(itemKey), render: openPage });
   Walk.register('new', { stage: 2, render: newPage });
