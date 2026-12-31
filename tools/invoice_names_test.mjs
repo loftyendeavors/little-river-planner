@@ -10,6 +10,7 @@ test('a note in brackets is left off, a kind of crop stays where another crop ne
     row('garlic|bunch|scapes','Garlic','veg','Scapes'),row('odd|lb','Squash: winter')]);
   assert.deepEqual(Object.values(got).map(c=>c.full),['Cucumbers (lb)','Snack cucumbers (each)','Onions (lb)','Lettuce (head)','Micro cress (tray)','Garlic scapes (bunch)','Squash winter (lb)']);
   assert.deepEqual(Object.values(got).filter(c=>c.short || c.why).map(c=>c.sku),['cuke|lb','snack|each','onion|lb']);
+  assert.equal(named([row('pepper|lb','Pepper'),row('shishito|lb','Pepper (type:  shishito)')])['shishito|lb'].name,'type shishito peppers');
 });
 test('two crops that print the same hold each other until one is renamed; by another unit they are two names',()=>{
   const rows = [row('a|tray','Micro Arugula','micro'),row('b|tray','Micro - Arugula','micro'),row('a|lb','Micro Arugula','micro')];

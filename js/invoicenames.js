@@ -18,7 +18,8 @@
   };
 
   /** The name a crop would have on an invoice: the plan's own, without a note in brackets. keep: with the bracket's word before it. */
-  function suggest(planner,kind,thing = '',keep = false) {
+  const suggest = (...of) => reads(...of).replace(/[:\s]+/g,' ').trim();   // as the order service keeps a name
+  function reads(planner,kind,thing = '',keep = false) {
     const known = links()?.nameOf(planner) ?? planner;
     if (known !== planner && !thing) return known;
     const note = /\(([^)]*)\)/.exec(planner)?.[1] || '';
@@ -71,7 +72,7 @@
 
   /**
    * The page. kit: { rows() from the plan, example(crops) an order as { name, lines: [{ sku, kind, name, variety, unit, amount, cents }] }, ask(input) the
-   * order service's answer (quiet: not where the orders would have to be read again first), can() does the service know names, farm(), line(l,amount) in cents, cash(cents), books() opens QuickBooks, head() draws the
+   * order service's answer (quiet: null where the orders would have to be read again first), can() does the service know names, farm(), line(l,amount) in cents, cash(cents), books() opens QuickBooks, head() draws the
    * page's head again }.
    */
   function page(kit) {
@@ -90,7 +91,12 @@
       if (at.run || at.busy || !kit.can() || quiet && Date.now()-looked<300000) return;
       looked = Date.now();
       try {
-        names = await kit.ask({action:'names'},quiet);
+        const got = await kit.ask({action:'names'},quiet);
+        if (!got) {
+          looked = 0;
+          return;
+        }
+        names = got;
         Object.assign(at,{error:'',unsure:false});
       } catch (e) {
         if (quiet) return;

@@ -69,11 +69,13 @@ with sync_playwright() as p:
     check("while the older service answers, the page says what it can't do, and nothing can be typed or made", "needs its own update" in said() and cn.locator("button.np-cn-row, .np-cn-name").count() == 0 and key.is_disabled(), said()[:300])
     state["old"] = False
     if WIDTH >= 600:   # Invoices reads the names by itself; an order comes in elsewhere, and the names arrive when Orders is open again
-        state["held"] = []; opened(); page.wait_for_timeout(300); page.locator('#pageDrawer [data-page="orders"]').click(); approve = page.locator('.np-orders [data-go="reserve"]'); approve.wait_for()
+        state["held"] = []
+        with page.expect_request(lambda r: r.url.endswith("/orders") and '"names"' in (r.post_data or "")): opened()
+        page.locator('#pageDrawer [data-page="orders"]').click(); approve = page.locator('.np-orders [data-go="reserve"]'); approve.wait_for()
         ask(path="/kitchen", kitchen="harbor", input={"action": "submit", "id": str(uuid.uuid4()), "day": "2027-07-28", "note": "", "items": [{"row": "lettuce_head", "variant": "", "unit": "head", "amount": 1000, "cents": 275}]})
         late, state["held"] = state["held"], None
-        for r in late: orders(r)
-        page.wait_for_timeout(300); approve.click(); page.wait_for_selector(".np-or-warn")
+        with page.expect_event("requestfinished"): orders(late[0])
+        approve.click(); page.wait_for_selector(".np-or-warn")
         check("a press on an order counts on the book on the screen, though the names came with a newer one", len(late) == 1 and "Orders changed" in page.locator(".np-or-warn").inner_text(), [len(late), page.locator(".np-orders").inner_text()[:300]])
     opened()
     check("Invoices says how many names need a look", "New Invoices Can Name Each Crop" in card.inner_text() and "need a look first" in card.inner_text(), card.inner_text())

@@ -1126,7 +1126,7 @@
         async ask(input,quiet) {
           // A plan that has gone up since the orders were read asks for them again first. Orders may be open by the time they come, so it is drawn from them.
           if (app.sync()?.chefBase?.()!==source.reviewed) {
-            if (quiet) throw Error('The orders are read first.');
+            if (quiet) return null;
             data = await call({action:'list'});
             if (tab!=='names' && host.isConnected) paint();
           }
