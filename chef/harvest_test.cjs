@@ -91,6 +91,16 @@ mount(readPublished({sheet}),[])
   r=at([80,60,50,0,0,0],[4,5])
   assert.equal(reconcile({requests:one}).requests.length,2)
   assert.deepEqual(answerLower(r,3,one,false),[one[0]])
+  // An extra the farm holds for it is part of the same question, and goes with the answer; one never sent has to be asked anew.
+  {
+    const extra=(desired,weeks)=>({id:'e'+desired,state:'draft',row:null,variant:null,weeks:[],amount:0,unit:'lb',text:'Cukes extra',more:{row:'cukes',variant:'',weeks,desired}})
+    const held=n=>({id:'r',at:'2027-07-06',items:[{kind:'more',row:'cukes',variant:'',unit:'lb',dates:[mondays[3]],amount:n}]})
+    const after=(n,then)=>reconcile({requests:[extra(n,[3])],receipt:then&&held(then)})
+    assert.deepEqual([after(90,90),after(91,90),after(90)].map(x=>[x.requests.length,x.changes.length]),[[1,0],[0,1],[0,1]])
+    assert.deepEqual(lowerWeeks(r,[extra(90,[3])],[3]),[3])
+    assert.deepEqual(unsendable({requests:[extra(90,[3])],receipt:held(90)}),[])
+    assert.deepEqual(answerLower(r,3,[...one,extra(90,[2,3])],false).map(x=>x.more?x.more.weeks:x.id),[one[0].id,[2]])
+  }
   // Without a promise an ask above the amount leaves the plan, as ever.
   mount(readPublished({sheet:{...sheet,mondays,crops:[{...cukes([80,60,50,77,0,0]),ahead:undefined,likely:undefined}]}}),[])
   assert.equal(reconcile({requests:one}).changes.length,1)

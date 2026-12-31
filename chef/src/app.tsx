@@ -203,7 +203,8 @@ export function reconcile(source:Saved):Saved {
       const m=q.more
       const r=rowById(m.row)
       const v=r&&m.variant?variantFor(r,m.variant):undefined
-      const available=m.weeks.filter(i=>r&&(!q.unit||q.unit===r.unit)&&inSeason(r)[i]&&(!m.variant||v&&grows(v,i)))
+      const available=m.weeks.filter(i=>r&&(!q.unit||q.unit===r.unit)&&
+        (inSeason(r)[i]?!m.variant||v&&grows(v,i):extraStands(r,m,i,source.receipt)))
       if(available.length!==m.weeks.length)changes.push(q.text||'Extra request · '+m.row)
       if(available.length)requests.push({...q,more:{...m,weeks:available}})
       continue
@@ -238,6 +239,10 @@ function stands(r:Row,q:Req,i:number,kept:Req[],receipt?:Receipt){
   const v=variantFor(r,q.variant)
   return !!v&&grows(v,i)
 }
+// So does an extra the farm already holds, in a week that ended with nothing.
+const extraStands=(r:Row,m:NonNullable<Req['more']>,i:number,receipt?:Receipt)=>!!r.ahead&&(receipt?.items||[]).some(x=>
+  x.kind==='more'&&x.row===r.id&&(x.variant||'')===(m.variant||'')&&x.dates.includes(SNAP.mondays[i])&&(m.desired||0)<=x.amount)
+const extrasIn=(r:Row,i:number,requests:Req[])=>requests.filter(q=>q.more&&q.state==='draft'&&q.more.row===r.id&&q.more.weeks.includes(i))
 function shown(r:Row,i:number,reqs:Req[]){
   const list=reqs.filter(q=>q.row===r.id&&q.state!=='withdrawn'&&q.weeks.includes(i))
   if(!list.length)return null
@@ -355,7 +360,8 @@ function Notice({ durable }: { durable: boolean }) {
 
 // ---------- the interview ----------
 function cardsOf(): Card[] {
-  return [...ROWS,...MIXES].map(row=>({key:row.id,section:row.kind,row}))
+  // A crop whose whole harvest is gone stays on the sheet for what was asked of it. There is nothing left to choose.
+  return [...ROWS,...MIXES].filter(r=>inSeason(r).some(Boolean)).map(row=>({key:row.id,section:row.kind,row}))
 }
 
 
@@ -949,20 +955,22 @@ function weekField(r:Row,v:Variety|undefined,i:number,t:FillTools,showSupply:boo
 // A grower plan and a delivery request stay independent. The kitchen must explicitly
 // open order weeks. No draft amount is copied from a planning cell.
 const DeliveryContext=React.createContext<any>(null)
-// The weeks whose amount came in under what the kitchen asked for while they were likely.
-const lowerWeeks=(r:Row,requests:Req[],weeks:number[])=>r.ahead?weeks.filter(i=>i>=weekNow()&&!likely(r,i)&&(shown(r,i,requests)?.amount||0)>r.weekly[i]):[]
+// The weeks whose amount came in under what the kitchen asked for while they were likely, or that ended with nothing for its extra.
+const lowerWeeks=(r:Row,requests:Req[],weeks:number[])=>r.ahead?weeks.filter(i=>i>=weekNow()&&!likely(r,i)&&
+  ((shown(r,i,requests)?.amount||0)>r.weekly[i]||!r.weekly[i]&&extrasIn(r,i,requests).length>0)):[]
 // Whether a line of such a week may be set to n: no more than it holds now, whatever the other lines ask for.
 const lowersTo=(r:Row,variant:string,i:number,n:number,requests:Req[])=>lowerWeeks(r,requests,[i]).length>0&&
   n>=(r.min||step(r,0))&&floorTo(r,n)===n&&n<=weeklyQuote(r,variant?variantFor(r,variant):undefined,i,requests).amount
 const allLower=(requests:Req[])=>[...ROWS,...MIXES].flatMap(r=>lowerWeeks(r,requests,r.weekly.map((_,i)=>i)).map(i=>({r,i})))
 // The farm takes an amount above its own only where the kitchen had already asked for as much. The rest is answered first.
-const unsendable=(data:Saved)=>allLower(data.requests).filter(({r,i})=>shown(r,i,data.requests)!.amount>askedFor(data.receipt,r,i))
+const unsendable=(data:Saved)=>allLower(data.requests).filter(({r,i})=>(shown(r,i,data.requests)?.amount||0)>askedFor(data.receipt,r,i))
 // The kitchen's answer: take the amount, and with "still ask" put the whole of what it wanted to the farm as a question.
 function answerLower(r:Row,i:number,requests:Req[],still:boolean):Req[]{
   const own=requests.filter(q=>q.row===r.id&&q.state==='draft'&&q.amount>0&&q.weeks.includes(i))
   const rest=requests.map(q=>own.includes(q)?{...q,weeks:q.weeks.filter(w=>w!==i)}:q).filter(q=>!q.row||q.weeks.length)
   const have=harvest(r)[i]
-  if(!have)return rest
+  // Nothing to take: the extra asked beside it goes with it.
+  if(!have)return rest.map(q=>extrasIn(r,i,rest).includes(q)?{...q,more:{...q.more!,weeks:q.more!.weeks.filter(w=>w!==i)}}:q).filter(q=>!q.more||q.more.weeks.length)
   const {variant,amount}=own[0]
   const next=[...rest,{...own[0],id:'q'+Date.now(),weeks:[i],amount:have}]
   return still?storeQuestion(next,r,{row:r.id,variant:variant||'',weeks:[i],desired:amount}):next
@@ -971,8 +979,8 @@ function answerLower(r:Row,i:number,requests:Req[],still:boolean):Req[]{
 function LowerWeek({r,i,tools}:{r:Row,i:number,tools:FillTools}){
   const {requests,apply}=tools
   const own=requests.filter(q=>q.row===r.id&&q.state!=='withdrawn'&&q.amount>0&&q.weeks.includes(i))
-  const amount=own.reduce((n,q)=>n+q.amount,0)
   const have=harvest(r)[i]
+  const amount=Math.max(own.reduce((n,q)=>n+q.amount,0),have?0:extrasIn(r,i,requests).reduce((n,q)=>n+(q.more!.desired||0),0))
   const single=own.length===1&&own[0].state==='draft'
   const name=foodName(r)
   const answer=(still:boolean)=>apply(answerLower(r,i,requests,still),
@@ -1847,7 +1855,7 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
   const weekly=mode==='Weekly'
   const season=mode==='Season'||weekly
   const passed=(r:Row)=>data.picks[r.id]==='no'&&!data.requests.some(q=>(q.row===r.id||q.more?.row===r.id)&&q.state!=='withdrawn')
-  const fitsMonth=(r:Row,m:Month)=>m.weeks.some(i=>inSeason(r)[i]||shown(r,i,data.requests))
+  const fitsMonth=(r:Row,m:Month)=>m.weeks.some(i=>inSeason(r)[i]||shown(r,i,data.requests)||extrasIn(r,i,data.requests).length)
   const all=season?[...ROWS,...MIXES].filter(r=>inSeason(r).some(Boolean)):rowsOf(kind)
   const filtered=all.filter(r=>selectedFor(r,data,scope))
   const base=season?filtered:filtered.filter(r=>fitsMonth(r,month))
