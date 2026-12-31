@@ -15,6 +15,7 @@
  *   the record      advicelog.intendWeek: intent.move { id, lever, crop, dir }, null for a week with no move
  *   Water's season  waterseason.collectHouseSeason, which reads that record
  *   Climate's page  houseweek.say: the move, where it acts, and the air shown for the week
+ *   Scout           houseweek.told: the record it explains, and houseweek.whatIf, which asks the model again and leaves the plan alone
  *
  * The last part (#1178) is the other way round: each answer the grower gives on the walk, kept as the walk keeps it, reaches that one
  * move, and farmweek.walkAsks says what is still worth asking.
@@ -977,5 +978,55 @@ t('#702 a one-off approved on one device and one left alone on the other both st
   assert.deepStrictEqual(A.oneOffsOf(both, '2027-07-02').map(a => [a.zoneId, a.fate, a.on]).sort(), [['a-all', 'approved', '2027-07-03'], ['b-cuke', 'declined', '2027-07-03']]);
   const { zones } = WS.collectHouseSeason(engOf(both), HA, { today: '2027-07-04', year: 2027 });
   assert.deepStrictEqual(zones.find(z => z.zoneId === 'a-all').oneOffs, [{ date: '2027-07-03', label: '+30 min' }], 'Water’s season marks the day it runs');
+});
+
+// ── what Scout is given to explain (#1016) ──
+const LUSH_FULL = { tomato: LUSH, cherry: EVEN };
+const twice = () => walk(walk(bookOf(ZONES.shared), HA, JUN21, LUSH_FULL), HA, JUN28, LUSH_FULL);
+const optsOf = more => ({ forecast: forecast(JUN28), ...more });
+const toldOf = (book, g = HA, more = {}, base) => { const eng = engOf(book, base); return HW.told(eng, FW.farmWeek(eng, JUN28, optsOf(more)), g, JUN28); };
+t('#1016 Scout’s record holds the engine’s move with its reason, each way ruled out with its own, and what was open besides', () => {
+  const book = twice(), warm = { houseAir: { [HA]: { highF: 86 } } }, eng = engOf(book), { move } = FW.farmWeek(eng, JUN28, optsOf(warm)).weeks[HA], got = toldOf(book, HA, warm);
+  assert.deepStrictEqual([got.decision, got.move, got.how, got.why, got.alsoReaches], ['move', move.first.label, move.first.how, move.first.why, ['cherry tomatoes']]);
+  assert.deepStrictEqual(got.ruledOut, move.ways.filter(w => w.ruledOut).map(w => ({ way: w.label, reason: w.ruledOut })));
+  assert.deepStrictEqual([...got.alsoOpen || [], ...got.ruledOut.map(w => w.way), got.move].sort(), move.ways.map(w => w.label).sort(), 'every way is in one place');
+  assert.ok(got.restsOn.length && !got.changesWith && !got.action);
+});
+t('#1016 a house told to wait, one not walked and one not walked for two weeks each hold no move and say what would change it', () => {
+  const wait = toldOf(walk(bookOf(ZONES.shared), HA, JUN28, LUSH_FULL)), unwalked = toldOf(walk(bookOf(ZONES.shared), HA, JUN21, LUSH_FULL)), never = toldOf(bookOf(ZONES.shared));
+  assert.deepStrictEqual([wait, unwalked, never].map(x => [x.decision, x.move, x.how]), [['wait', undefined, undefined], ['no walk this week', undefined, undefined], ['no walk for two weeks', undefined, undefined]]);
+  assert.ok(wait.changesWith && wait.walkedOn && !unwalked.walkedOn && !never.walkedOn);
+  assert.ok([unwalked, never].every(x => x.missing.includes(HW.LACKS.walk) && !x.restsOn), 'a week with no walk says so, and rests on nothing');
+  assert.strictEqual(toldOf(walk(bookOf(ZONES.shared), HA, JUN28, { tomato: EVEN, cherry: EVEN })).decision, 'nothing to change');
+});
+t('#1016 limp plants on dry soil are a call to water now, never a wait, walked or not, and stand beside a move', () => {
+  const eng = engOf(bookOf(ZONES.shared)), bedId = steered(eng, HA, JUN28).find(o => F.moveCropOf(eng, o) === 'tomato').bedId;
+  const limp = book => K.turgor(book, HA, JUN28, { crop: 'tomato', answer: 'limp', meter: { zoneId: 'a-all', bedId, band: 'Too dry' }, at: at(JUN28) });
+  const once = toldOf(limp(walk(bookOf(ZONES.shared), HA, JUN28, LUSH_FULL))), never = toldOf(limp(bookOf(ZONES.shared))), moved = toldOf(limp(twice()));
+  for (const x of [once, never]) assert.deepStrictEqual([x.decision, x.midday, x.action, x.changesWith], ['midday call', 'Water today', 'Water today', undefined]);
+  assert.deepStrictEqual([moved.decision, moved.midday], ['move', 'Water today']);
+});
+t('#1016 a look the rest of the walk speaks against is not answered as if it had been tried', () => {
+  const eng = engOf(K.problem(walk(bookOf(ZONES.shared), HA, JUN28, { tomato: LUSH, cherry: EVEN }), HA, JUN28, { code: 'bullish', at: at(JUN28) }));
+  const ask = look => HW.whatIf(eng, HA, JUN28, optsOf(), { crops: ['tomato'], look }).other;
+  assert.deepStrictEqual([ask(0), ask(1)], [true, false]);
+});
+t('#1016 what the model lacked is named, and every input it can rest on or lack has a name', () => {
+  assert.ok(HW.LACKS['house-air'] && toldOf(twice()).missing.includes(HW.LACKS['house-air']));
+  assert.ok(!toldOf(twice(), HA, { houseAir: { [HA]: { highF: 86 } } }).missing.includes(HW.LACKS['house-air']));
+  assert.deepStrictEqual(Object.keys(HW.RESTS).sort(), [...(Array.isArray(F.ENGINE_INPUTS) ? F.ENGINE_INPUTS : Object.keys(F.ENGINE_INPUTS))].sort());
+  const eng = engOf(bookOf(ZONES.shared)), bare = FW.farmWeek(eng, JUN28, {}).notKnown;
+  const unnamed = [...new Set(Object.values(bare).flat())].filter(k => !HW.LACKS[k] && !['steered-crop', 'leaf-count', 'full-run', 'held-now'].includes(k));
+  assert.deepStrictEqual(unnamed, []);
+});
+t('#1016 a what-if is the model asked again with that look: a walk that said Lush gives the same week, one that said Balanced gives no move, and the plan is not touched', () => {
+  const book = walk(walk(bookOf(ZONES.shared), HA, JUN21, LUSH_FULL), HA, JUN28, { tomato: EVEN, cherry: EVEN }), eng = engOf(book), before = JSON.stringify(eng.plan);
+  const as = look => { const x = HW.whatIf(eng, HA, JUN28, optsOf(), { crops: ['tomato'], look }); return HW.told(x.eng, x.farm, HA, JUN28); };
+  const { mind: _a, ...lush } = as(1), { mind: _b, ...walked } = toldOf(twice());
+  assert.deepStrictEqual(lush, walked);
+  assert.strictEqual(toldOf(book).decision, 'nothing to change');
+  assert.strictEqual(as(0).move, undefined);
+  assert.strictEqual(JSON.stringify(eng.plan), before);
+  assert.strictEqual(HW.whatIf(eng, HA, JUN28, optsOf(), { crops: ['pepper'], look: 1 }), null, 'a crop that is not there');
 });
 finished = true;

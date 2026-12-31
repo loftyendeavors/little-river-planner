@@ -53,7 +53,7 @@ with sync_playwright() as pw:
         before = page.evaluate("[JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), LRFApp.state.undo.length]")
         page.fill("#pinput", q["ask"])
         page.press("#pinput", "Enter")
-        page.wait_for_function("!document.querySelector('#pbody').textContent.includes('Checking')")
+        page.wait_for_function("!document.querySelector('#pbody').textContent.match(/Checking|Reading the houses/)")
         text = page.locator("#pbody").inner_text() if page.is_visible("#pbody") else ""
         saved = page.evaluate("[JSON.stringify(LRFApp.state.plan, (k, v) => k === 'waterFeed' ? LRFForecastLog.without(v) || undefined : v), LRFApp.state.undo.length]") != before
         confirm = page.locator("#pbody .river-confirm").count() > 0

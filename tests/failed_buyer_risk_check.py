@@ -254,7 +254,10 @@ def run(pw):
     demand_before_confirm = js(page, "return JSON.stringify(S.plan.lrfNext?.buyerDemand || []);")
     open_card_fail_cal(page, "p0140")
     page.locator("[data-hook='card-cal'][data-use='card-fail-cal'] [data-hook='card-cal-day'][data-day='2027-06-25']").click()
-    page.wait_for_timeout(400)
+    # what goes in the bed is asked next; leaving it there keeps the failure, and the card says what it did
+    page.wait_for_selector("[data-hook='fail-page']")
+    page.keyboard.press("Escape")
+    page.wait_for_selector("[data-hook='fail-page']", state="detached")
     after_confirm = js(page, """
       const p = S.engine.planting('p0140');
       const cardFailed = hook('card-failed');

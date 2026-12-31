@@ -240,15 +240,17 @@
       h('div.np-w-percent', h('p', num(week.percent, 0), h('small', '%')), h('p', h('b', { 'data-tone': says[0] }, says[1]), h('small', `Got ${num(week.got, 1)} in. of ${inches(week.need)}`))),
       bar(week), partly ? h('p.np-w-said', partly) : null, weekBars(v), autopilot(v)]];
   }
+  /** What the year's pounds an acre count, as a crop's own card counts its bed alone and part of an organic fertilizer's nitrogen. */
+  const countedOver = fed => (FED.some(([k]) => fed.soFar[k] > 0) ? { floor: 'The full label amounts, averaged over the whole garden, paths too', beds: 'The full label amounts, averaged over all its beds' }[fed.basis] || '' : '');
   function goalPart(v) {
-    const { fed } = v, show = () => {
+    const { fed } = v, over = countedOver(fed), show = () => {
       at.show = 'goals';
       at.goals = null;
       v.ctx.redraw();
     };
     return [h('button.np-w-goal', { type: 'button', dataset: { hook: 'gw-goals' }, onclick: show }, h('b', fed.goal ? (v.phone ? 'The year’s goal, met so far' : 'The year’s feed goal') : 'Fed this year'), P.icon('right')),
       rings(fed, (k, goal) => h('small', h('b', pounds(fed.soFar[k])), goal > 0 ? ` of ${num(goal)}${v.phone ? '' : ' lb'}` : ' lb/acre')), v.phone && fed.goal ? h('p.np-w-said', 'pounds an acre') : null,
-      fed.doubt ? h('p.np-w-said', fed.doubt) : null, fed.goal && !v.ahead ? null : key(`Set ${goalWords(v)}`, show, { hook: 'gw-set-goal', look: 'pale' })];
+      over ? h('p.np-w-said', over) : null, fed.doubt ? h('p.np-w-said', fed.doubt) : null, fed.goal && !v.ahead ? null : key(`Set ${goalWords(v)}`, show, { hook: 'gw-set-goal', look: 'pale' })];
   }
   function gotPage(v) {
     const write = key('Write down a watering', () => {

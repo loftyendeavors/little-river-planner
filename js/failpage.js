@@ -13,9 +13,10 @@
   const dayWords = d => `${MONTHS[d.getMonth()]} ${d.getDate()}`, plural = (n, one) => `${num(n)} ${one}${n === 1 ? '' : 's'}`;
   const title = text => text.replace(/(^|[\s-])[a-z]/g, c => c.toUpperCase());
   const cropWords = crop => UI.cropName(crop.name).split(' · ')[0], inWords = crop => W.nameInSentence(crop.name).split(' · ')[0];
-  const onDay = d => (E.d2s(d) <= App.today() ? 'today' : `on ${dayWords(d)}`), dayName = d => (E.d2s(d) <= App.today() ? 'Today' : dayWords(d));
+  const dayName = d => (E.d2s(d) <= App.today() ? 'Today' : dayWords(d));
   const starts = x => x.sow || x.field;
   let box = null, st = null;
+  const weeksOf = n => plural(n, 'week');
 
   /**
    * After a planting was marked failed. done: what App.markFailed gave. leave: what is said when the grower goes without finishing.
@@ -29,7 +30,7 @@
     const lost = App.feature('restaurants') ? Tell.counting(was, now, id, { today }) : { who: [] };
     if (!out.list.length && !lost.who.length) return false;
     const r = was.calc(was.planting(id));
-    show({ id, p, crop: eng.crop(p.cropId), done, leave, out, lost, was: { first: r.first, last: r.last }, pick: out.list.length ? 0 : -1, all: out.list.length <= FIRST, words: null,
+    show({ id, p, crop: eng.crop(p.cropId), done, leave, out, lost, was: { first: r.first, last: r.last, weeks: Math.max(1, Math.round((E.dayDiff(r.last, new Date(Math.max(r.first, E.s2d(p.failed.on)))) + 1) / 7)), total: root.LRFBedChoices.seasonTotal(was, was.planting(id), r) }, pick: out.list.length ? 0 : -1, all: out.list.length <= FIRST, words: null,
       who: lost.who.map(k => ({ ...k })), steps: [...(out.list.length ? ['bed'] : []), ...(lost.who.length ? ['kitchens'] : [])], at: 0 });
     return true;
   }
@@ -41,8 +42,12 @@
   }
 
   const choice = () => st.out.list && st.out.list[st.pick] || null;
+  /** Under a roof the other beds of a crop often go on being picked: then the kitchens hear only the weeks they come up short. */
+  const onlyLess = () => (st.out.house ? st.lost.short : null);
   function wordsNow() {
     if (st.words != null) return st.words;
+    const short = onlyLess();
+    if (short) return Tell.lessLetter({ crop: inWords(st.crop), on: st.p.failed.on, today: App.today(), short });
     const x = choice();
     return Tell.letter({ crop: inWords(st.crop), on: st.p.failed.on, today: App.today(), from: st.lost.from, none: st.lost.none, to: st.lost.to, after: st.lost.after,
       next: x && { again: x.again, crop: inWords(x.crop), on: E.d2s(starts(x)), ready: E.d2s(x.first), sown: ['trays', 'bed'].includes(x.start) } });
@@ -130,33 +135,64 @@
     const S = root.LRFSuccession, seed = S.seedStockFor(App.state.engine, x.p, x.r, App.stockNow(), x.r.field.getFullYear()).state;
     return seed === 'short' ? 'Not enough seed in stock' : seed === 'ordered' ? 'Seed is on order' : '';
   }
+  /** The days of a choice: when it is sown or planted, and when it is picked. A house's stand on two lines, for its trays take a month or more. */
+  function daysOf(x) {
+    const picks = `${dayWords(x.first)} to ${dayWords(x.last)}`, begin = E.d2s(starts(x)) <= App.today() ? '' : `${x.sow || x.start === 'bed' ? 'Sow' : 'Plant'} ${dayWords(starts(x))}, picks`;
+    if (!st.out.house) return [h('small', `${begin || 'Picks'} ${picks}`)];
+    const on = d => (E.d2s(d) <= App.today() ? 'today' : dayWords(d));
+    return [h('small', x.bought ? `In the bed ${on(x.field)}` : x.sow ? `Sow ${on(x.sow)}, plant ${dayWords(x.field)}` : `${x.start === 'bed' ? 'Sow' : 'Plant'} ${on(x.field)}`), h('small', `Picks ${picks}`)];
+  }
+  /** Whether a choice is measured in weeks of picking: where one crop's pounds are a season's total, pounds would show no loss. */
+  const inWeeks = () => st.out.house && (st.was.total || st.out.list.some(x => x.total));
+  /** Which disease or pest took the crop is not asked, so the only choice of another family is pointed at, and no more. */
+  const onlyOther = x => x.other && st.out.list.filter(y => y.other).length === 1 && st.out.list.some(y => !y.other && !y.again);
+  /** The one day nobody can look up: when bought-in plants are here. */
+  function arrival(x) {
+    const step = (iso, icon, label, by) => P.key('', () => arrive(iso, icon), { icon, label, shut: !iso, ...by });
+    return h('div.np-fp-by', { role: 'group', 'aria-label': 'Plants here by' }, h('span', 'Plants here by'), step(x.sooner, 'minus', 'A week sooner', { hook: 'fail-minus' }), h('output', dayWords(x.field)), step(x.later, 'plus', 'A week later', { hook: 'fail-plus' }));
+  }
+  function arrive(here, icon) {
+    const x = root.LRFBedChoices.choices(App.state.engine, st.id, { today: App.today(), here }).list.find(y => y.bought), body = box.scrollTop;
+    if (!x) return;
+    st.out.list[st.pick] = x;
+    st.words = null;
+    draw();
+    box.scrollTop = body;
+    const [sooner, after] = box.querySelectorAll('.np-fp-by button'), [same, back] = icon === 'minus' ? [sooner, after] : [after, sooner];
+    ([same, back].find(k => k && !k.disabled) || box.querySelector('.np-fp-opt input:checked')).focus({ preventScroll: true });
+  }
   function option(i, on) {
-    const x = st.out.list[i], open = i < 0, begin = open || E.d2s(starts(x)) <= App.today() ? '' : `${x.sow || x.start === 'bed' ? 'Sow' : 'Plant'} ${dayWords(starts(x))}, picks`, seed = open ? '' : seedWords(x);
-    return h('label.np-fp-opt', { dataset: { hook: 'fail-choice', crop: open ? '' : x.crop.id } }, h('input', { type: 'radio', name: 'npFpPick', value: String(i), checked: st.pick === i, onchange: () => choose(i) }),
-      h('b', open ? 'Leave It Open' : title(cropWords(x.crop)) + (x.again ? ' Again' : '')), open ? null : h('span.np-fp-n', F.amount(x.units, x.unit, F.groupOf(x.crop, x.unit, null))),
-      h('small', open ? 'Decide later' : `${begin || 'Picks'} ${dayWords(x.first)} to ${dayWords(x.last)}`), seed ? h('small.np-fp-seed', seed) : null,
-      open ? null : s('svg', { viewBox: '0 0 390 36', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, hill(on, st.was.first, st.was.last, 'lost'), hill(on, x.first, x.last, 'new')));
+    const x = st.out.list[i], open = i < 0, seed = open ? '' : seedWords(x);
+    return h('label.np-fp-opt', { dataset: { hook: 'fail-choice', crop: open ? '' : x.crop.id, bought: x && x.bought ? '1' : null } }, h('input', { type: 'radio', name: 'npFpPick', value: String(i), checked: st.pick === i, onchange: () => choose(i) }),
+      h('b', open ? 'Leave It Open' : title(cropWords(x.crop)) + (x.bought ? ', Plants Bought In' : x.again ? ' Again' : '')), open ? null : h('span.np-fp-n', inWeeks() ? weeksOf(x.weeks) : F.amount(x.units, x.unit, F.groupOf(x.crop, x.unit, null))),
+      open ? h('small', 'Decide later') : daysOf(x), !open && onlyOther(x) ? h('small.np-fp-kin', 'The only one here from another family') : null, !open && x.dark ? h('small.np-fp-seed', 'Fall light may make it later') : null, seed ? h('small.np-fp-seed', seed) : null,
+      !open && x.bought && st.pick === i ? arrival(x) : null, open ? null : s('svg', { viewBox: '0 0 390 36', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, hill(on, st.was.first, st.was.last, 'lost'), hill(on, x.first, x.last, 'new')));
   }
   function choose(i) {
     st.pick = i;
     st.words = null;   // the words say what goes in the bed
-    box.querySelector('footer').replaceChildren(mainKey());
+    if (!st.out.list.some(x => x.bought)) return box.querySelector('footer').replaceChildren(mainKey());
+    const at = box.scrollTop;   // the day bought-in plants arrive is asked only where they are the choice
+    draw();
+    box.scrollTop = at;
+    return box.querySelector('.np-fp-opt input:checked').focus({ preventScroll: true });
   }
   function bedPage() {
     const { list } = st.out, on = span(), shown = st.all ? list.length : FIRST, now = list.slice(0, shown).every(x => E.d2s(starts(x)) <= App.today()), sown = list.slice(0, shown).every(x => ['trays', 'bed'].includes(x.start)), units = st.done && st.done.units;
-    const lost = units > 0 ? `${F.amount(units, st.done.unit, 'produce')} of ${inWords(st.crop)} is lost. ` : '';
-    return [question('What goes in the bed?', `${lost}${now ? `${sown ? 'Sow' : 'Start'} one of these today and it still has time.` : 'These still have time.'}`),
+    const lost = units > 0 ? `${F.amount(units, st.done.unit, 'produce')} of ${inWords(st.crop)} is lost${st.out.house ? `, picked over ${weeksOf(st.was.weeks)}` : ''}. ` : '';
+    return [question('What goes in the bed?', `${lost}${now && !st.out.house ? `${sown ? 'Sow' : 'Start'} one of these today and it still has time.` : 'These still have time.'}`),
       h('div.np-fp-months', { 'aria-hidden': 'true' }, on.months.map(d => h('span', { style: { flexGrow: String(E.dayDiff(new Date(d.getFullYear(), d.getMonth() + 1, 1), d)) } }, MONTHS[d.getMonth()].slice(0, 3)))),
       h('div.np-fp-opts', { role: 'radiogroup', 'aria-label': 'What goes in the bed' }, list.slice(0, shown).map((x, i) => option(i, on)), st.all ? option(-1) : null),
       st.all ? null : P.key(`${num(list.length - FIRST)} More, or Leave It Open`, () => {
         st.all = true;
         draw();
         box.querySelectorAll('.np-fp-opt input')[FIRST].focus();
-      }, { look: 'quiet', hook: 'fail-more' })];
+      }, { look: 'quiet', hook: 'fail-more' }),
+      inWeeks() && st.was.total ? h('p.np-fp-why', `Shown in weeks, because Crops has no ${st.done && st.done.unit === 'lb' ? 'pounds' : 'amount'} a week for ${inWords(st.crop)}.`) : null];
   }
   function mainKey() {
     const x = choice();
-    return P.key(x ? `Plant ${title(cropWords(x.crop))}` : 'Leave It Open', next, { look: 'go', big: true, hook: 'fail-plant' });
+    return P.key(x ? (x.bought ? `Buy ${title(UI.cropOne(x.crop.name).split(' · ')[0].toLowerCase())} Plants` : `Plant ${title(cropWords(x.crop))}`) : 'Leave It Open', next, { look: 'go', big: true, hook: 'fail-plant' });
   }
 
   // ── who needs to know ──
@@ -165,7 +201,9 @@
       st.words = words.value;
     } });
     words.value = wordsNow();
-    const under = st.later ? `The ${crop} they were counting on failed.` : `${COUNT[n] || num(n)} ${n === 1 ? 'kitchen was' : 'kitchens were'} counting on the ${crop}.${st.steps.length === 1 ? ' Nothing has time to finish in its bed, so that stays open.' : ''}`;
+    const less = !st.later && onlyLess(), pounds = n => F.amount(n, less.unit, less.group);
+    const under = less ? `${Tell.spanWords(less.spans, App.today())} the other beds give ${less.varies.left ? 'as little as ' : ''}${pounds(less.left)} a week, and ${less.varies.want ? 'up to ' : ''}${pounds(less.want)} is promised.${less.more ? ' After that there is enough.' : ''}`
+      : st.later ? `The ${crop} they were counting on failed.` : `${COUNT[n] || num(n)} ${n === 1 ? 'kitchen was' : 'kitchens were'} counting on the ${crop}.${st.steps.length === 1 ? ' Nothing has time to finish in its bed, so that stays open.' : ''}`;
     return [question('Who needs to know?', `${under} Change the words if you like.`), h('div.np-fp-words', words), h('ul.np-fp-who', st.who.map(kitchen))];
   }
   function kitchen(k) {
@@ -205,11 +243,14 @@
   function donePage() {
     const x = choice(), left = st.who.filter(k => !k.told), crop = x && inWords(x.crop), rows = [];
     if (!x) rows.push(['Now', 'The bed is open']);
-    else if (x.start === 'trays') rows.push([dayName(x.sow), 'Sow in trays'], [dayName(x.field), 'Plant out']);
+    else if (x.bought) rows.push(['Today', 'Order the plants'], [dayName(x.field), `Plant in ${st.out.garden.name}`]);
+    else if (x.start === 'trays') rows.push([dayName(x.sow), 'Sow in trays'], [dayName(x.field), st.out.house ? `Plant in ${st.out.garden.name}` : 'Plant out']);
     else rows.push([dayName(x.field), `${x.start === 'bed' ? 'Sow' : 'Plant'} ${crop}`]);
     if (x) rows.push([dayWords(x.first), 'First pick']);
-    if (st.done.tasks) rows.push(['Removed', `${plural(st.done.tasks, 'job')} for the lost crop`]);
-    if (left.length) rows.push(['Today', `Tell ${left.length === 1 ? left[0].name : plural(left.length, 'kitchen')}`]);
+    if (st.done.tasks && !st.out.house) rows.push(['Removed', `${plural(st.done.tasks, 'job')} for the lost crop`]);
+    const tell = left.length ? [['Today', `Tell ${left.length === 1 ? left[0].name : plural(left.length, 'kitchen')}`]] : [];
+    if (st.out.house) rows.splice(x ? 1 : 0, 0, ...tell);   // with today's other job, before the weeks in trays
+    else rows.push(...tell);
     return [h('div.np-fp-hero', s('svg', { viewBox: '0 0 390 300', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, HILLS.map(d => s('path', { d }))),
       h('h2', { tabindex: '-1' }, x ? `${title(cropWords(x.crop))} ${/s$/i.test(cropWords(x.crop)) && !/ss$/i.test(cropWords(x.crop)) ? 'Are' : 'Is'} Next` : 'The Bed Is Open'), h('p', placeOf())),
       h('ul.np-fp-steps', { dataset: { hook: 'fail-steps' } }, rows.map(([when, what]) => h('li', h('time', when), h('b', what)))),

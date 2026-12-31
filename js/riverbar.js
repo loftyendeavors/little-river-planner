@@ -1633,7 +1633,7 @@
     const reads = [];
     let last = false;
     let older = false;
-    let about = goingOn();
+    let about = { ...goingOn(), steering: true };   // this page can look up a house's week; the service goes live before the page and offers it to no older one
     try {
       let data;
       for (;;) {
@@ -1792,8 +1792,15 @@
     box.blur();
   }
 
-  function grow(req, state, id, date, q = null, spoken = false) {
+  async function grow(req, state, id, date, q = null, spoken = false) {
     if (!fresh(state)) return stale(q, { spoken });
+    if (root.LRFScoutGrow.rests(req)) {   // a house's week goes by the forecast and how warm the house has been
+      showTransient(infoNodes('Reading the houses…'));
+      const ctl = (request = new AbortController());
+      await root.LRFClimateReads.readNow().catch(() => null);   // unread, the answer says what is missing
+      if (request !== ctl || ctl.signal.aborted) return;
+      if (!fresh(state)) return stale(q, { spoken });
+    }
     let data;
     try {
       data = root.LRFScoutGrow.read(req, A, id, date);

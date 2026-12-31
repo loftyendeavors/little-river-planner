@@ -13,7 +13,7 @@ The one page of what the planner is building next and in what order. The owner's
 - **Walk:** whole, in the new look (#1442), and a helper can walk the houses on their own phone (#482). It has not been tried on a phone inside House A.
 - **Engine:** one move a house a week, from every reading the farm has (#1011, #1012).
 - **Climate:** the page, its controls (on for all three houses since December 22: a change the grower presses goes to the controller, and Autopilot only suggests), the 2026 archive, and each house's week from the engine (#1014).
-- **Scout:** finds a page, records a harvest, answers from the farm's own records (#1006, #1612), moves a planting by words (#1159), follows "why?" and "and bed 5?" (#1160) and shows a new grower around (#1296). On Crops it offers the nursery days, season or drip lines a crop is missing, and asks about spacing and days that look wrong; on a bed's card it offers the drip lines (#1293). The seed count, Edit layout, voice and the off switch of that drawing are not built. It does not yet explain a house's week (#1016).
+- **Scout:** finds a page, records a harvest, answers from the farm's own records (#1006, #1612), moves a planting by words (#1159), follows "why?" and "and bed 5?" (#1160) and shows a new grower around (#1296). On Crops it offers the nursery days, season or drip lines a crop is missing, and asks about spacing and days that look wrong; on a bed's card it offers the drip lines (#1293). The seed count, Edit layout, voice and the off switch of that drawing are not built. It explains a house's week: the engine's move, why, what was ruled out and what is missing (#1016).
 - **The crew:** a helper's own phone has Today, the Map, what to pick and the walk (#482), and says what a spray holds (#1551).
 
 ## 1. Left over from the list for the first sowing
@@ -62,8 +62,8 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Forecast | #1761 | What kitchens asked for is kept each week beside what there was to sell. **Done** December 30. **Left:** the page that reads it, #1762 | T3 | a season's weeks | none set |
 | Climate | the controls test | Every vent, fan and heater, in all three houses. **Done Dec 22** (House A and the Glass GH tried with the owner there; House B wired like House A, on the owner's word). Not to be asked again | done | done | done |
 | Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |
-| Scout | **#1016** | Scout explains the house's week | T3 | nothing | Feb 26 |
-| Scout | #1160 | Follow-ups are in. **Left:** the 31 test questions, 8 of them follow-ups, scored on the live service signed in as the owner | T3 | the owner's sign-in | none set |
+| Scout | **#1016** | Scout explains the house's week: built. **Left:** its nine questions for the AI, scored on the live service with those of #1160 | T3 | the owner's sign-in | Feb 26 |
+| Scout | #1160 | Follow-ups are in. **Left:** the 40 test questions, 8 of them follow-ups, scored on the live service signed in as the owner | T3 | the owner's sign-in | none set |
 | Scout | #1161, #1162, #1163 | A new grower sets up a farm with Scout, then on a phone. Behind the farm's own work: no tester before #343 says yes | T3, T3, T2 | one another | none set |
 
 **March 8 to 12, a dress rehearsal:** the whole loop on the made-up farm and on the owner's phone in House A, before planting.

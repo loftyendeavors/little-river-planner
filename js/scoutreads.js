@@ -360,7 +360,53 @@ window.LRFScoutReads = (() => {
     });
   }
 
-  const KINDS = { bed, crop, tasks: (_, d) => tasks(d), week: (_, d) => week(d), guide, stock, house, weather: (_, d) => weather(d), harvest, zone };
+  // The hour a stretch begins or ends, with its day: "Mon, Dec 28, 6 PM".
+  const hourOf = ms => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + ', ' + clock(ms);
+  const MOST_GAPS = 5;
+  /** A house's week as the farm model has it (LRFHouseWeek.told), with the hours of the last seven days nothing was read in. Read from what is already here: steering() has the houses read first. */
+  function steered(eng, g, day, ask) {
+    const HW = LRFHouseWeek, H = LRFHouses, now = Date.now(), opts = LRFFarmWeek.weekOpts(eng, day), read = window.LRFClimateView?.walkDays?.();
+    const x = Object.values(read?.houses || {}).find(h => bare(h.name) === bare(g.name)), settings = x && LRFClimateView.steerOf?.(x.id);
+    const { gaps, unasked: lost } = x ? H.unread(read.days[x.id], now, date => LRFClimateView.askedAt(x.id, date)) : { gaps: [], unasked: [] };
+    const it = ask ? HW.whatIf(eng, g.id, day, opts, ask) : { eng, farm: LRFFarmWeek.farmWeek(eng, day, opts) };
+    if (!it) return { place: g.name, gap: 'Those are not growing in that house now.' };
+    if (it.other) return { place: g.name, gap: 'The walk or past stem checks read those plants another way.' };
+    const silent = !read ? 'The greenhouse readings can’t be read right now' : !x || !H.isOld(x, now) ? '' : x.now ? 'This house has not been read since ' + hourOf(Date.parse(x.now.at)) : 'This house is not read';
+    const told = HW.told(it.eng, it.farm, g.id, day, { steer: settings, silent, asked: it.asked });
+    if (lost.length) told.mind = [...(told.mind || []), 'The readings of ' + (lost.length > 2 ? lost.length + ' of the last seven days' : lost.map(date => named(E.s2d(date))).join(' and ')) + ' could not all be fetched, so some hours are not known'];
+    return tidy({
+      place: g.name,
+      day: named(E.s2d(day)),
+      whatIf: ask ? 'If the ' + ask.crops.map(c => LRFCore.MOVE_CROP_LABELS[c].plural).join(' and ') + ' looked ' + HW.LOOKS[ask.look] + '. Nothing was changed.' + (it.asked ? ' There is no walk this week.' : '') : '',
+      ...told,
+      hoursNotRead: [...(gaps.length > MOST_GAPS ? [gaps.length - MOST_GAPS + ' earlier stretches'] : []), ...gaps.slice(-MOST_GAPS).map(s => hourOf(s.from) + ' to ' + hourOf(s.to))],
+      hoursLookedAt: gaps.length ? 'the last 7 days' : '',
+      hoursNotReadInAll: gaps.reduce((n, s) => n + Math.round((s.to - s.from) / 3600000), 0) || null,
+    });
+  }
+  // "tomatoes" is both kinds where both stand
+  const SAID_CROPS = [[/\b(?:cherry|grape)\b/, ['cherry']], [/\bfull size\b/, ['tomato']], [/\btomato(?:es)?\b/, ['tomato', 'cherry']], [/\bpeppers?\b/, ['pepper']], [/\b(?:cucumbers?|cukes?)\b/, ['cucumber']]];
+  const SAID_LOOKS = { lean: -1, balanced: 0, lush: 1 };
+  /** "House A", or "House A if tomatoes lush": the one thing a what-if changes is how a crop looked on the walk. */
+  async function steering(name, day) {
+    if (!page('water') || !A.feature('climate')) return { gap: 'Climate or Water is off on this farm.' };
+    await LRFClimateReads.readNow();   // the week rests on the forecast and the houses' days; without them it says what is missing
+    const eng = A.state.engine, sh = A.shows(eng), ids = LRFCore.houseIds(eng), today = A.today(), [, place, said] = /^(.*?)(?:\s+if\s+(.*))?$/i.exec(name);
+    if (LRFAdviceLog.weekOf(E.d2s(day)) !== LRFAdviceLog.weekOf(today)) return { day: named(day), gap: 'Only this week’s move is worked out.' };
+    const houses = eng.plan.gardens.filter(g => ids.includes(g.id) && g.active !== false && sh.garden(g)), mine = houses.filter(g => bare(g.name) === bare(place));
+    if (mine.length !== 1) return { gap: 'No greenhouse in the plan has that name.', near: offered(place, houses.map(g => g.name)) };
+    let ask;
+    if (said) {
+      const q = norm(said), look = Object.keys(SAID_LOOKS).filter(w => (' ' + q + ' ').includes(' ' + w + ' ')), crops = SAID_CROPS.find(([re]) => re.test(q))?.[1];
+      if (look.length !== 1 || !crops || /\b(?:not|isnt|arent|wasnt|werent)\b/.test(q)) return { place: mine[0].name, gap: 'A what-if can only change how a crop looks: Lean, Balanced or Lush.' };
+      const here = new Set(LRFCore.units(eng, mine[0].id, today).climate.occupants.map(o => LRFCore.moveCropOf(eng, o)));
+      ask = { crops: crops.filter(c => here.has(c)), look: SAID_LOOKS[look[0]] };
+      if (!ask.crops.length) return { place: mine[0].name, gap: 'Those are not growing in that house now.' };
+    }
+    return steered(eng, mine[0], today, ask);
+  }
+
+  const KINDS = { steering, bed, crop, tasks: (_, d) => tasks(d), week: (_, d) => week(d), guide, stock, house, weather: (_, d) => weather(d), harvest, zone };
   const NAMELESS = ['tasks', 'week', 'weather', 'harvest'];   // these answer with no name said
   /** look: { kind, name, day }. Gives back { kind, asked, …the record } or { kind, asked, gap }. */
   async function read(look) {
@@ -378,5 +424,5 @@ window.LRFScoutReads = (() => {
     }
     return { kind, asked, ...tidy(got) };
   }
-  return { read };
+  return { read, steered };
 })();

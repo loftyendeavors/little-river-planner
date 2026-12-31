@@ -223,5 +223,22 @@
     const other = !h.backupCounted && isObj(n.otherHeat) && fin(n.otherHeat.estBurnerHours) && n.otherHeat.estBurnerHours > 0 ? ` Other heat ran about ${hoursWord(n.otherHeat.estBurnerHours)}, estimated.` : '';
     return `${low} ${heat}${other}`;
   }
-  root.LRFHouses = { OFFLINE, OLD, SILENT, UNDER, dateKey, dates, vpd, dewPoint, day, programme, shape, age, isOffline, isOld, isSilent, state, needs, nightWords, hoursWord, short };
+  /**
+   * The hours of the last seven days with no reading: { gaps, unasked }. gaps: one stretch after another, { from, to } in ms, to being the hour the readings go on.
+   * unasked: the days with an hour nobody can speak for, because the day was last asked for before that hour was over. days: a house's from shape().
+   * askedAt(date): when that day's hours were last fetched, in ms, 0 for never. An hour counts only where it had been over for half an hour by then, since the last one may still be on its way.
+   */
+  function unread(days, now, askedAt = () => now) {
+    const seen = new Set(Object.entries(days || {}).flatMap(([date, d]) => d.points.map(p => date + p.t))), gaps = [], unasked = new Set();
+    for (let ms = new Date(dates(now)[0] + 'T00:00:00').getTime(); ms + 1.5 * HOUR <= now; ms += HOUR) {   // hour by hour in real time, so the clocks changing makes no gap
+      const date = dateKey(ms), last = gaps.at(-1);
+      if (seen.has(`${date}${pad(new Date(ms).getHours())}:00`)) continue;
+      if (ms + 1.5 * HOUR > askedAt(date)) {
+        if (ms + 2 * HOUR <= now) unasked.add(date);   // today's hours are fetched every quarter of an hour, so the newest one may not be owed yet
+      } else if (last && last.to === ms) last.to = ms + HOUR;
+      else gaps.push({ from: ms, to: ms + HOUR });
+    }
+    return { gaps, unasked: [...unasked] };
+  }
+  root.LRFHouses = { OFFLINE, OLD, SILENT, UNDER, unread, dateKey, dates, vpd, dewPoint, day, programme, shape, age, isOffline, isOld, isSilent, state, needs, nightWords, hoursWord, short };
 })(typeof window !== 'undefined' ? window : globalThis);

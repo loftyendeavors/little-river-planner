@@ -67,6 +67,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Pests: writing down a look, a spray or a release | `pests-and-diseases/record-1/` | **Kept** (Dec 29) | #1551 |
 | Messages from the planner on a phone | `phone-messages/round-2/` | **Kept** (Dec 29) | #1720 |
 | When a planting fails | `rescue-plan/round-2/` | **Kept** (Dec 29) | #1721 |
+| When a planting fails in a house | `rescue-plan/house-1/`, form 1 | **Kept** (Dec 30) | #1824 |
 | Crop data: list and drawer | `library/rating-board-3/round-3/po-crops.webp` | **Kept** | #1282 |
 | Crop data: "All figures", every crop's defaults, sources | none | Not started | With the unification |
 

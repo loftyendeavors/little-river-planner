@@ -523,7 +523,7 @@ def run(browser, width):
     question = "Why are the leaves curling?"
     ask(question)
     body.get_by_text("<b>Review</b>", exact=True).wait_for()
-    check("only submitted text is sent and the reply is inert", ev("calls") == [{"text": question, "today": "2027-06-27", "reads": []}] and
+    check("only submitted text is sent and the reply is inert", ev("calls") == [{"text": question, "steering": True, "today": "2027-06-27", "reads": []}] and
           "<b>Review</b>" in body.inner_text() and not confirm.count() and ev(count) == old, [width, ev("calls"), body.inner_text(), ev(count), old])
     check("the planner can still be searched for the same words", body.locator("button", has_text="Search the planner").count() == 1)
     # Nobody looks the words over before they go: a customer, a customer's request or money is never sent, nor is a search.
