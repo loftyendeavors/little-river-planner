@@ -367,7 +367,7 @@
     if (a.stop) return finish('', true);
     if (run.view.back && !a.wait && !a.no) {
       const n = a.count ?? (a.all || (!run.sure && pressed) ? run.view.all : null);   // "all of it" is all that is asked for, whatever amount is up
-      if (n != null && !(a.yes && asked && n === run.sure?.count)) return heardOf(n, a.date || run.sure?.date, asked);   // another amount is still for the day that was said
+      if (n != null && !(a.yes && asked && n === run.sure?.count)) return heardOf(n, a.date, asked);
       if (!run.sure || !a.yes) return miss();          // "yes" is no amount
       a = { yes: true, date: a.date };
     }
