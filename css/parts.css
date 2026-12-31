@@ -277,6 +277,12 @@ body:not(.phone):has(> .np-map:not([hidden])) > .np-quiet { display: none; }
 .phone .np-subs-row { left: 0; right: 0; max-width: none; padding: 0 var(--np-space-8); }
 .phone .np-subs button { flex: 1 0 auto; flex-direction: row; gap: var(--np-space-4); height: 48px; padding: var(--np-space-4) var(--np-space-8) 0; }
 .phone .np-subs button::before { inset: 8px 2px 4px; }
+@media (max-width: 429px) {   /* all five of the Nursery's in sight, on this phone and on the two smaller sizes */
+  .phone .np-subs-row { padding: 0 2px; }
+  .phone .np-subs button { padding-inline: 6px; }
+}
+@media (max-width: 389px) { .phone .np-subs button { font-size: var(--np-type-13); } }
+@media (max-width: 343px) { .phone .np-subs button { padding-inline: var(--np-space-4); } }
 @media (prefers-reduced-motion: no-preference) {
   .np-bar[data-grows]::before { animation: np-grow var(--speed-move) var(--ease) both; }
   .phone > .np-foot[data-grows]::before { animation: np-rise var(--speed-move) var(--ease) both; }
@@ -375,7 +381,7 @@ body:not(.phone) > .np-bar #undoBtn:disabled { display: none; }
 .phone .np-climate #clPages button::after { content: ""; position: absolute; inset: -4px -12px; }
 .phone .np-climate #clPages button[aria-pressed="true"] { color: var(--np-ink); font-weight: 600; box-shadow: inset 0 -3px 0 var(--np-g4); }
 @media (max-width: 359px) {
-  .np-nursery .np-top .np-trio { display: none; }   /* the date at the foot of the page goes to any day */
+  .np-nursery .np-top .np-trio { display: none; }   /* the date under the title goes to any day */
   .np-top .np-offer-key { width: var(--np-key); padding: 0; font-size: 0; }
 }
 /* its frame: the head, the page, the save's trouble while there is any, the bar. The last three are counted from the foot: a practice copy has a band more on top */
@@ -1249,9 +1255,10 @@ body.phone :is(.np-input, .np-cell, .np-set, .np-cr-f, .np-cr-find input) { font
 /* what the planner answers, with its Undo: one look on every page. Where it stands is each page's own */
 .np-toast { background: #fff; color: var(--np-ink); border-radius: var(--np-corner-18); box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 12px 36px rgba(27, 58, 42, 0.2); font: 500 var(--np-type-13)/1.4 var(--np-face); }
 :where(body:not(.phone)[data-drawer]) .np-toast { top: 160px; }   /* below the drawer and as far below the bar as before, so that it leaves a page's head keys free to press */
-/* clear of a page's own keys at the foot, over the drawer or without it */
-body.phone[data-view="water"]:has(#waterWeek .np-w-foot) .np-toast { --toast-bottom: 176px; }
-body.phone[data-drawer]:is([data-view="water"]:has(#waterWeek .np-w-foot), [data-view="climate"]:has(.np-hs-send, .np-st-keys)) .np-toast { --toast-bottom: 208px; }
+/* clear of a page's own keys at the foot, over the drawer or without it, and of the line that says the plan is not being saved, 64 high */
+body.phone:has(> .np-line > .np-said:is([data-state="error"], [data-state="unsaved"])) .np-toast { --np-trouble: 64px; }
+body.phone[data-view="water"]:has(#waterWeek .np-w-foot) .np-toast { --toast-bottom: calc(176px + var(--np-trouble, 0px)); }
+body.phone[data-drawer]:is([data-view="water"]:has(#waterWeek .np-w-foot), [data-view="climate"]:has(.np-hs-send, .np-st-keys)) .np-toast { --toast-bottom: calc(208px + var(--np-trouble, 0px)); }
 body.phone[data-drawer]:has(> .np-line > .np-said:is([data-state="error"], [data-state="unsaved"])) .np-toast { --toast-bottom: 198px; }   /* clear of the line that says the plan is not being saved */
 .np-toast .toast-action { min-height: var(--np-key-bar); border-radius: var(--np-corner-12); background: var(--np-g1); color: var(--np-g4); font: 600 var(--np-type-13)/1.4 var(--np-face); }
 
