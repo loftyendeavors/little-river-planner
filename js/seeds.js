@@ -8,7 +8,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Lib = root.LRFLibrary, SL = root.LRFSeedLib, Reader = root.LRFReader, T = root.LRFThumbs, P = root.LRFParts;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Lib = root.LRFLibrary, SL = root.LRFSeedLib, Reader = root.LRFReader, T = root.LRFThumbs, P = root.LRFParts, Adding = root.LRFCropAdd;
   const { h, clear, add, num, toast, day } = UI;
   const $ = UI.$;
   // what the page is showing. sort 'crop' groups the list; down turns the sort round; kind is one kind of crop; shut: the grower closed the card
@@ -168,9 +168,34 @@
     const nursery = f.nurseryDays || null;
     const form = h('form.sd-review', { novalidate: true, onsubmit: e => { e.preventDefault(); save(); } });
     const cropSel = sel('cropId', [['', 'Choose the crop'], ...crops.map(c => [c.id, c.name]), [NEW_CROP, '+ A new crop…']], guess, { required: true });
-    const newCropBox = h('div.sd-grid.sd-newcrop', { hidden: true },
-      fld('New crop name', inp('newCropName', '', { maxLength: 160 })), fld('Plant family (optional)', inp('newCropFamily', '', { maxLength: 160 })),
-      fld('How it is planted', sel('newCropMethod', [['TP', 'Transplanted'], ['DS', 'Direct sown']], 'TP')), fld('Planted from', sel('newCropMaterial', [['seed', 'Seed'], ['plant', 'Bought-in plants'], ['bulb', 'Bulbs'], ['clove', 'Cloves'], ['piece', 'Seed pieces']], 'seed')));
+    // a common crop brings its family and how it is planted, so those are asked of the grower's own crops only
+    const ownFields = [fld('Plant family (optional)', inp('newCropFamily', '', { maxLength: 160 })), fld('How it is planted', sel('newCropMethod', [['TP', 'Transplanted'], ['DS', 'Direct sown']], 'TP')),
+      fld('Planted from', sel('newCropMaterial', [['seed', 'Seed'], ['plant', 'Bought-in plants'], ['bulb', 'Bulbs'], ['clove', 'Cloves'], ['piece', 'Seed pieces']], 'seed'))];
+    const daysAsked = h('span'), daysBox = numIn('newCropDays', '', { min: 1, step: 1, inputmode: 'numeric' }), daysField = h('label.fld', { hidden: true }, daysAsked, daysBox, h('small', 'No growing guide gives them. The days can be changed later.'));
+    const newCropBox = h('div.sd-grid.sd-newcrop', { hidden: true }, fld('New crop name', inp('newCropName', '', { maxLength: 160 })), ownFields, daysField);
+    let asked = '', looked = { text: '', crop: null };
+    /** The crop a typed name is: one the planner has, a common one with its published record, or null for one of the grower's own. */
+    function named(text) {
+      if (text === looked.text) return looked.crop;
+      const crop = text.trim() ? Adding.taken(eng, text, UI.cropName) : null, common = !!crop && !eng.crop(crop.id);
+      looked = { text, crop: crop && { id: crop.id, name: crop.name, common, record: common ? root.LRFCommonCrops.record(crop.id) : crop } };
+      return looked.crop;
+    }
+    /** The fields and the line of a crop being named. */
+    function newCropLine(text) {
+      const known = named(text), needsDays = !!known && known.common && !(known.record.dtm > 0);
+      for (const field of ownFields) field.hidden = !!known;
+      daysField.hidden = !needsDays;
+      if (asked !== (needsDays ? known.id : '')) {
+        asked = needsDays ? known.id : '';
+        daysBox.value = '';
+      }
+      if (!known) return 'A new crop starts at 60 days until you set them on Crops.';
+      if (!known.common) return `${known.name}: the planner has it already. Choose it from the list.`;
+      const from = Adding.counted(known.record), rest = `Then ${Adding.toSet(known.id, 'on Crops')}.`;
+      daysAsked.textContent = `Days from ${from} to its first picking`;
+      return needsDays ? `${known.name} comes with its published figures, but for its days. ${rest}` : `${known.name} comes with its published figures: first picked ${num(known.record.dtm)} days after ${from}. ${rest}`;
+    }
     const matchBox = h('div.sd-match'), planLine = h('p.sd-plan'), startNote = h('p.sd-evidence');
     const basisSel = sel('basis', basisOptions(), SL.startOf(f.maturityBasis, ev.maturityBasis && ev.maturityBasis.value));
     const stageSel = sel('stage', STAGE_OPTIONS, 'unspecified');
@@ -239,7 +264,7 @@
       $('sdSave').disabled = !!other;
       let line = '';
       if (crop && !fresh) { try { line = planningLine(candidate(input(), crop).after, crop); } catch (error) { line = error.message; } }
-      else if (fresh) line = 'A new crop starts at 60 days until you set them on Crops.';
+      else if (fresh) line = newCropLine(o.newCrop.name);
       planLine.textContent = line;
     }
     form.addEventListener('input', refresh); form.addEventListener('change', refresh);
@@ -250,9 +275,11 @@
       try {
         let crop = eng.crop(o.cropId);
         if (o.cropId === NEW_CROP) {
-          if (eng.crops().some(c => SL.norm(c.name) === SL.norm(o.newCrop.name))) throw new Error('A crop with that name already exists. Choose it from the list.');
-          crop = SL.newCrop(o.newCrop, 'c_' + App.uid());
-          ops.push({ kind: 'crop', before: null, after: crop }, cropListOp(crop.id));
+          const known = named(o.newCrop.name);
+          if (known && !known.common) throw new Error(`${known.name}: the planner has it already. Choose it from the list.`);
+          if (known && !daysField.hidden && !Adding.daysOf(+daysBox.value)) daysBox.focus();
+          ops.push(...Adding.steps(App.state.plan, known ? { id: known.id, common: true, days: +daysBox.value } : { fresh: SL.newCrop(o.newCrop, 'c_' + App.uid()) }));
+          crop = ops[0].after;
           o.cropId = crop.id;
         }
         if (!crop) throw new Error('Choose the crop this variety belongs to.');
@@ -272,11 +299,6 @@
         if (!T.get(after.id)) App.rebuildThumbs([after.id]);   // fetched and kept when it can be; shown from the supplier's site until then
       } catch (error) { d.say(error.message || 'That could not be saved.', 'bad'); }
     }
-  }
-  /** Adding a crop also puts it on the grower's own crop list. */
-  function cropListOp(cropId) {
-    const settings = App.state.plan.settings || {}, list = settings.cropTypeList && settings.cropTypeList.v === 1 ? settings.cropTypeList : { v: 1, added: [], removed: [], deleted: [] };
-    return { kind: 'settings', before: settings, after: { ...settings, cropTypeList: { ...list, added: [...new Set([...(list.added || []), cropId])], removed: (list.removed || []).filter(id => id !== cropId) } } };
   }
 
   // ───────────────────────── a variety, by hand ─────────────────────────
