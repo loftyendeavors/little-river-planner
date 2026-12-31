@@ -6,6 +6,8 @@
  *                                               picking, for a common crop; null where nobody publishes them. A crop whose whole name is typed comes first
  *   LRFCropAdd.taken(eng, text, shown)          the crop the text is the name of, there already or offered, or null. shown: how the page writes a name
  *   LRFCropAdd.same(a, b)                       two names are one crop, in the singular or the plural
+ *   LRFCropAdd.counted(crop)                    the day its days are counted from, in words: 'planting', 'setting out' or 'sowing'
+ *   LRFCropAdd.toSet(id, where)                 what the grower still sets for a common crop, in words. where: 'here' or 'on Crops'
  *   LRFCropAdd.steps(plan, pick)                what is saved: pick is { id }, { id, common: true, days } or { fresh: a new crop }
  */
 (function (root, factory) {
@@ -36,6 +38,9 @@
     const all = [...eng.crops(), ...common(eng, shown)], loose = all.filter(x => same(unbracketed(x.name), text));
     return all.find(x => same(x.name, text) || same(shown(x.name), text)) || (loose.length === 1 ? loose[0] : null);
   }
+  const counted = c => (c.plantingMaterial && c.plantingMaterial !== 'seed' ? 'planting' : c.method === 'TP' ? 'setting out' : 'sowing');
+  /** With no weeks of picking the engine counts one day, and frees the bed after it. */
+  const toSet = (id, where) => (Common.gaps(id).includes('hw') ? `set its price and its harvest period ${where}, or it counts as picked on one day` : `set its price ${where}`);
   /** Days a grower can give: whole ones, from one up. */
   const daysOf = n => (Number.isInteger(n) && n >= 1 && n <= MOST_DAYS ? n : null);
   function steps(plan, pick) {
@@ -49,5 +54,5 @@
     if (!(record.dtm > 0) && !days) throw new Error('Give the days to the first picking.');
     return [{ kind: 'crop', before: (plan.crops || []).find(c => c.id === id) || null, after: days ? { ...record, dtm: days } : record }, listed];
   }
-  return { offers, taken, same, steps, daysOf };
+  return { offers, taken, same, counted, toSet, steps, daysOf };
 });
