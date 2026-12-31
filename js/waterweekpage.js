@@ -141,7 +141,8 @@
       h('span.np-ww-name', h('b', g.name), h('em', { 'data-tone': it.tone }, it.words)),
       h('span.np-ww-mid', h('span.np-ww-now', low ? h('b', percent(low.row.now.level)) : h('b', { 'data-none': true }, '–'), h('small', low ? (many ? `${shortName(low)} now` : 'now') : first.row.thisWeek.state === 'no valve' ? 'by hand' : 'not known')),
         h('span.np-ww-weeks', { 'data-zones': shown.length }, shown.map(z => h('span', smallWeek(v, z, many ? 0 : 3.4), many ? h('small', shortName(z)) : h('span.np-ww-letters', sevenOf(v, z).map(d => h('i', { 'data-now': d.now }, weekday(d.date, 'narrow')))))))),
-      h('span.np-ww-foot', P.icon('drop'), h('span', minutes.length ? `${minutes.join(', ')} min` : 'Not set'), extra, zones.length > SHOWN ? h('span', `${zones.length} zones`) : null, feedNote(v, g, many && kept.length)));
+      h('span.np-ww-foot', P.icon('drop'), h('span', minutes.length ? `${minutes.join(', ')} min` : 'Not set'), extra, zones.length > SHOWN ? h('span', `${zones.length} zones`) : null, feedNote(v, g, many && kept.length)),
+      root.LRFCropFeedView.garden(g.id));
   }
 
   // ── the garden pressed ──

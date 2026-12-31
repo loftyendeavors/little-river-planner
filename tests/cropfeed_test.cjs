@@ -1,0 +1,86 @@
+'use strict';
+/* What a planting was fed in pounds an acre (js/cropfeed.js), on a plan of three beds with one crop after another.
+ * usage: node cropfeed_test.cjs <app-dir> */
+const path = require('path'), assert = require('assert');
+const req = f => require(path.resolve(process.argv[2], 'js', f)), results = [];
+const E = req('engine.js'), Lib = req('library.js'), W = req('waterfeed.js'), G = req('gardenwater.js'), D = req('dosatrons.js'), C = req('cropfeed.js');
+const t = (name, fn) => { try { fn(); results.push({ name, ok: true }); } catch (e) { results.push({ name, ok: false, detail: String(e?.message || e).slice(0, 400) }); } };
+const near = (a, b, by = 0.01) => assert.ok(Math.abs(a - b) <= by, `${a} is not ${b}`);
+const bed = (id, n) => ({ id, gardenId: 'g', bed: String(n), type: 'IG', w: 4, l: 100, active: true });
+const plant = (id, bedId, date, hw, tapeLines) => ({ id, bedId, cropId: 'tomato', date, dtm: 60, hw, tapeLines, tapeLinesAt: '2027-04-01T12:00:00Z' });
+const plan = { settings: { year: 2027, timeZone: 'America/New_York', frostLast: '04-01', frostFirst: '10-31' }, gardens: [{ id: 'g', name: 'Field', type: 'field' }], beds: [bed('a', 1), bed('b', 2), bed('c', 3)], crops: [], varieties: [],
+  plantings: [plant('a1', 'a', '2027-04-15', 26, 2), plant('b1', 'b', '2027-04-15', 78, 1), plant('a2', 'a', '2027-08-01', 10, 2)] };
+const eng = E.create(plan, Lib), p = id => eng.plan.plantings.find(x => x.id === id);
+let base = { zones: {}, reports: {}, setups: { g: { gardenId: 'g', tape: W.STANDARD.tapes } } };
+base = D.save(W.put(base, 'products', W.product('pea', { name: '17-5-17', bag: 25, n: 17, p: 5, k: 17 })), 'd', { name: 'Field', ratio: 100, tanks: { a: { gallons: 30 } }, productId: 'pea', ppm: 100 });
+const zone = { id: 'z', gardenId: 'g', name: 'Field', beds: ['a', 'b'], rate: null };
+const water = (book, day, more = {}) => {
+  const at = `${day}T15:00:00.000Z`, run = G.run(eng, book, { zone, beds: zone.beds, at, gallons: 300, feed: { id: 'd' }, ...more });
+  return W.put(book, 'reports', G.entered(book, run, { id: 'w' + day, at }));
+};
+const LB = 300 * 3.785411784 * 100 / 453592.37, ACRE = 43560 / 400;   // nitrogen in 300 gallons at 100 ppm; what a pound on one bed is an acre
+
+t('the plan is the one the figures below are for', () => { assert.ok(eng.calc(p('a1')) && eng.calc(p('b1')) && eng.calc(p('a2'))); });
+t('300 gallons at 100 ppm over a bed of two lines and a bed of one: two thirds and one third of the nitrogen, and as much potash with 17-5-17', () => {
+  const book = water(base, '2027-06-10'), a = C.given(eng, book, p('a1'), '2027-06-20'), b = C.given(eng, book, p('b1'), '2027-06-20');
+  near(a.n, LB * 2 / 3 * ACRE); near(b.n, LB / 3 * ACRE); near(a.k, a.n); assert.equal(a.unknown, 0);
+});
+t('one inch of water at 100 ppm brings 22.7 lb of nitrogen an acre', () => {
+  const book = water(base, '2027-06-10', { zone: { ...zone, beds: ['b'] }, beds: ['b'], gallons: 1 / W.inchesOver(1, 400) });
+  near(C.given(eng, book, p('b1'), '2027-06-20').n, 22.65, 0.05);
+});
+t('plain water feeds nothing, a crop never fed has 0, and feed of an unknown amount is counted beside the pounds', () => {
+  assert.equal(C.given(eng, base, p('a1'), '2027-06-20').n, 0);
+  assert.deepEqual((x => [x.n, x.unknown])(C.given(eng, water(base, '2027-06-10', { feed: { plain: true } }), p('a1'), '2027-06-20')), [0, 0]);
+  const silent = water(base, '2027-06-10', { feed: null }), some = water(silent, '2027-06-12');
+  assert.deepEqual((x => [x.n, x.k, x.unknown])(C.given(eng, silent, p('a1'), '2027-06-20')), [null, null, 1]);
+  assert.deepEqual((x => [x.n > 0, x.unknown, x.week.n])(C.given(eng, some, p('a1'), '2027-06-16')), [true, 1, null]);
+});
+t('a crop in bags, pots or a tower has no pounds an acre, whatever it was fed', () => {
+  const book = water(base, '2027-06-10'), on = more => { const e = E.create({ ...plan, beds: [{ ...bed('a', 1), ...more }, bed('b', 2), bed('c', 3)] }, Lib); return C.ofPlanting(e, book, e.planting('a1'), '2027-06-20'); };
+  assert.ok(on({}).n.have > 0); assert.ok(on({ media: 'soil' }));
+  for (const more of [{ media: 'bag' }, { type: 'CT' }, { type: 'Sites' }]) assert.equal(on(more), null, JSON.stringify(more));
+});
+t('a second crop in the bed starts from nothing, and what was spread between the two is its own', () => {
+  let book = water(base, '2027-06-10');
+  book = W.put(book, 'reports', { id: 's', job: 's', kind: 'spread', gardenId: 'g', at: '2027-07-20T12:00:00.000Z', entered: '2027-07-20T12:00:00.000Z', label: 'Pellets', beds: ['a'], items: { x: { name: 'Pellets', lb: 10, n: 5, p: 4, k: 3 } } });
+  const second = C.given(eng, book, p('a2'), '2027-08-20'), first = C.given(eng, book, p('a1'), '2027-08-20');
+  near(second.n, 0.5 * ACRE); near(second.k, 0.3 * ACRE); near(first.n, LB * 2 / 3 * ACRE);
+});
+t('spread on the whole garden, it lies on every bed alike', () => {
+  const book = W.put(base, 'reports', { id: 's', job: 's', kind: 'spread', gardenId: 'g', at: '2027-04-10T12:00:00.000Z', entered: '2027-04-10T12:00:00.000Z', label: 'Pellets', beds: [], items: { x: { name: 'Pellets', lb: 30, n: 5, p: 4, k: 3 } } });
+  for (const id of ['a1', 'b1']) near(C.given(eng, book, p(id), '2027-06-20').n, 1.5 / 1200 * 43560);
+});
+t('organic fertilizer gives 65% of its nitrogen the first year and all its potash; compost gives potash, and its nitrogen is said to be left out', () => {
+  const spread = (name, lb) => C.given(eng, W.put(base, 'reports', { id: 's', job: 's', kind: 'spread', gardenId: 'g', at: '2027-04-10T12:00:00.000Z', entered: '2027-04-10T12:00:00.000Z', label: name, beds: ['a'], items: { x: { name, lb, n: 4, p: 3, k: 10 } } }), p('a1'), '2027-05-01');
+  const organic = spread('Kreher’s 4-3-10', 10), soluble = spread('Potassium nitrate', 10), compost = spread('Compost', 10);
+  near(organic.n, 0.26 * ACRE); near(organic.k, ACRE); near(soluble.n, 0.4 * ACRE);
+  assert.deepEqual([compost.n, compost.compost, organic.compost], [0, true, false]); near(compost.k, ACRE);
+});
+t('the day a target is reached at the last week’s rate, or how far it gets by the last pick', () => {
+  const got = { n: 84, k: 84, week: { n: 2, k: 2 }, end: '2027-07-12', last: '2027-08-31' };
+  assert.equal(C.stands(got, 140, 'n').on, '2027-08-09'); near(C.stands(got, 140, 'n').percent, 60);
+  const k = C.stands(got, 220, 'k'); assert.equal(k.on, ''); near(k.by, 184);
+  assert.equal(C.stands(got, 80, 'n').reached, true);
+  assert.equal(C.stands({ ...got, end: got.last }, 220, 'k').by, null);
+  assert.deepEqual([C.stands(got, null, 'n').percent, C.stands({ ...got, week: { n: null } }, 140, 'n').on], [null, '']);
+});
+t('a garden’s figure is over the beds with a crop in them, and has a target only where each of its crops has one', () => {
+  const book = water(base, '2027-06-10'), goalOf = (_, planting) => (planting.id === 'a1' ? { n: 100, k: 100 } : { n: 200, k: null }), x = C.ofGarden(eng, book, 'g', '2027-06-20', { goalOf });
+  near(x.n.have, LB / 800 * 43560); near(x.n.goal, 150); assert.equal(x.k.goal, null);
+  assert.equal(C.ofGarden(eng, book, 'g', '2027-12-20', { goalOf }), null);
+});
+t('what was spread while the first crop stood is not counted for the second', () => {
+  const book = W.put(base, 'reports', { id: 's', job: 's', kind: 'spread', gardenId: 'g', at: '2027-06-20T12:00:00.000Z', entered: '2027-06-20T12:00:00.000Z', label: 'Pellets', beds: ['a'], items: { x: { name: 'Pellets', lb: 10, n: 5, p: 4, k: 3 } } });
+  assert.equal(C.given(eng, book, p('a2'), '2027-08-20').n, 0); near(C.given(eng, book, p('a1'), '2027-06-25').n, 0.5 * ACRE);
+});
+t('a garden names a day only while all its crops stand, and never the pounds it stops at', () => {
+  let book = base;
+  for (const day of ['2027-06-14', '2027-06-16', '2027-06-18']) book = water(book, day);
+  const last = [p('a1'), p('b1')].map(x => C.given(eng, book, x, '2027-06-18').last).sort()[0], at = n => C.ofGarden(eng, book, 'g', '2027-06-18', { goalOf: () => ({ n, k: null }) }).n;
+  assert.ok(at(100).on && at(100).on <= last); assert.deepEqual((x => [x.on, x.by])(at(5000)), ['', null]);
+  const between = C.ofGarden(eng, book, 'g', '2027-06-18', { goalOf: () => ({ n: 50, k: null }) });
+  assert.equal(between.last, last);
+});
+const failed = results.filter(r => !r.ok);
+console.log(JSON.stringify({ passed: results.length - failed.length, of: results.length, failed }));

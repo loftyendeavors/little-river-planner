@@ -305,7 +305,7 @@
     return kept;
   }
 
-  const api = { mondayOf, groundOf, season, need, valvesOf, thisWeek, weeksBefore, jobId, amountOf, entries, tankLeft, accept, apart, without, wholeGarden, unsaid, flowOf, run, clockRun, startsWith, entered };
+  const api = { mondayOf, groundOf, season, need, valvesOf, thisWeek, weeksBefore, jobId, amountOf, entries, tankLeft, accept, apart, without, wholeGarden, unsaid, flowOf, runsOf, placesOf, run, clockRun, startsWith, entered };
   if (node) module.exports = api;
   else root.LRFGardenWater = api;
 })(typeof self !== 'undefined' ? self : globalThis);

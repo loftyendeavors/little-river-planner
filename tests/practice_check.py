@@ -356,6 +356,9 @@ def july(p, width):
     tab = lambda t: page.locator("#waterView button:visible").get_by_text(t, exact=True).first.click()
     zones = ev("Object.keys(LRFApp.state.plan.lrfNext.waterFeed.zones).length")
     page.locator("#waterView").get_by_text(f"{zones} zones").first.wait_for()
+    # a garden's card has two figures, nitrogen and potash, and both are above nothing, since the week's waterings carried feed
+    fed = ev("() => [...document.querySelectorAll('.np-ww-card')].map(c => [...c.querySelectorAll('.np-fed [data-food] b')].map(b => Number(b.textContent)))")
+    check(name("every garden's card shows the nitrogen and the potash its crops were fed"), len(fed) >= 8 and all(len(x) == 2 and min(x) > 0 for x in fed), fed)
     if shots:
         page.screenshot(path=str(shots / f"july-week-{width}.png"))
     tab("Feed")
