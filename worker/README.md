@@ -22,7 +22,7 @@ Optional, once for a farm. A free Cloudflare account is enough for syncing the p
 
 Neither the Worker's address nor the passphrase belongs in this repository, and neither is written in a plan file. The service answers only the planner's own address.
 
-Scout's AI and voice also need a Workers AI binding named `RIVER_AI`, and Scout's first choice of AI and its own voice also need an AI Gateway named `scout`. Plan sync works without either.
+Scout's AI and voice also need a Workers AI binding named `RIVER_AI`, and Scout's first choice of AI and its own voice also need an AI Gateway named `scout`. Plan sync works without either. The same two carry the photos of a find the grower can't name (`/look`), asked for with `cf-aig-zdr`, so that neither Cloudflare nor Anthropic keeps them: that needs Unified Billing on the gateway, as Scout's first choice does. It has a month's limit of its own, `LOOK.MONTH`, in the service.
 
 **This farm's own service** is put up from `main` through Cloudflare's connection to this repository, with the settings in `lrf-plan-sync.wrangler.jsonc`.
 
