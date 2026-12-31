@@ -15,7 +15,7 @@ NODE = [
  ("days with no start said are used for a transplant", CC, "transplant && (from === 'unsaid' || (from === 'sown' && off == null))", "transplant && from === 'sown' && off == null"),
  ("days from sowing are used with nothing taken off", CC, "(from === 'sown' && off == null)", "false"),
  ("nothing is taken off a count from sowing", CC, "days: [low - (off || 0), high - (off || 0)]", "days: [low, high]"),
- ("the weeks in trays are taken off a crop sown in its bed", CC, "from === 'sown' && transplant ?", "transplant || from !== 'bed' ?"),
+ ("a transplant's days in the bed have the weeks in trays taken off too", CC, "from === 'sown' && transplant ?", "transplant ?"),
  ("the sources are averaged", CC, "v: middle(ranges.map(r => (r[0] + r[1]) / 2))", "v: ranges.reduce((t, r) => t + (r[0] + r[1]) / 2, 0) / ranges.length"),
  ("the first source is taken alone", CC, "const low = Math.max(...ranges.map(r => r[0])), high = Math.min(...ranges.map(r => r[1]));", "const low = ranges[0][0], high = ranges[0][1];"),
  ("a source set aside loses its reason", CC, "used: false, why, source", "used: false, source"),

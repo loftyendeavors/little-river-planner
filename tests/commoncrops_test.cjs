@@ -38,8 +38,11 @@ const okra = C.record('okra'), days = figures('okra').dtm;
 check('okra is as its sources have it: 15 inches, 56 days, six weeks of picking', okra.inRow === 15 && okra.dtm === 56 && okra.hw === 42 && okra.frostTender === true, okra);
 check('days with no start said, or from sowing with nothing to take off, are kept and not used for a transplant', days.said.filter(s => s.used).length === 1 && days.said.filter(s => s.from === 'unsaid' || s.from === 'sown').every(s => !s.used && s.why), days);
 check('days from sowing are used for a transplant where a source says what to take off', figures('melons').dtm.said.some(s => s.from === 'sown' && s.used && s.off === 10 && s.days[0] === s.low - 10 && s.offBy.url));
-const weeksIn = id => ((figures(id).dtm || {}).said || []).filter(s => s.off && s.off !== 10).map(s => { const g = figures(id).gh.said.filter(w => w.source.by === s.source.by); return g.some(w => Math.abs((w.low + w.high) / 2 * 7 - s.off) < 0.01); });
-check('or, for a flower counted from sowing, the weeks the same grower has it in trays', bad(id => !weeksIn(id).every(Boolean)).length === 0 && C.record('asters').dtm === 66, bad(id => !weeksIn(id).every(Boolean)));
+// in trays only: lisianthus and gomphrena, 12 to 13 and 6 to 8 weeks of them
+const trayed = ['lisianthus', 'gomphrena'].map(id => [id, figures(id).dtm.said.find(s => s.off), figures(id).gh.said]);
+check('or, for a crop its source never sows in open ground, the weeks that source has it in trays', trayed.every(([, s, gh]) => s && gh.some(w => w.source.by === s.source.by && (w.low + w.high) / 2 * 7 === s.off)), trayed);
+check('and for no other: a flower that may be sown either way keeps its count from sowing unused', ids.filter(id => { const w = figures(id).dtm; return w && w.said.some(s => s.off > 14); }).join() === 'lisianthus,gomphrena' && !('dtm' in C.record('asters')) && figures('asters').dtm.said.every(s => !s.used && s.why));
+check('days counted from the bed have nothing taken off', said.every(([, f, s]) => f !== 'dtm' || s.from !== 'bed' || (s.used && !s.off && s.days[0] === s.low && s.days[1] === s.high)), said.filter(([, f, s]) => f === 'dtm' && s.from === 'bed' && s.off).map(x => x[0]));
 check('a crop sown in its bed counts the days as they are given', figures('dry_beans').dtm.said.every(s => s.used && s.days[0] === s.low) && C.record('dry_beans').dtm === 95, C.record('dry_beans').dtm);
 check('sources that share a stretch give its middle', figures('okra').inRow.how === 'shared' && figures('okra').inRow.said.length === 3);
 check('one source far from the rest does not pull a figure', figures('pumpkins').inRow.how === 'middle' && figures('pumpkins').inRow.said.some(s => s.high === 12) && C.record('pumpkins').inRow === 48, figures('pumpkins').inRow.value);
