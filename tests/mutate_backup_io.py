@@ -87,11 +87,14 @@ FAULTS = [
 
 PAGE_FAULTS = [
     ("appsave: importBackup strips ownKeep before IO.carry", "js/appsave.js",
-     "IO.carry(state.plan, split.core, ownKeep);",
-     "IO.carry(state.plan, split.core);"),
+     "IO.carry(from, split.core, ownKeep);",
+     "IO.carry(from, split.core);"),
     ("appsave: ownKeep overwrites carried waterFeed and sales", "js/appsave.js",
      "if (!extra.exact && replacing) {",
      "if (false && !extra.exact && replacing) {"),
+    ("appsave: another farm's file gets what sold here", "js/appsave.js",
+     "const from = ours ? state.plan :",
+     "const from = true ? state.plan :"),
     ("appsave: water replacement warning omitted from confirmation dialog", "js/appsave.js",
      "if (carried.replacedWater && !extra.fresh) {",
      "if (false && carried.replacedWater && !extra.fresh) {"),

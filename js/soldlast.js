@@ -55,7 +55,10 @@
       if (!crop) {
         const words = x.description || x.item || '';
         if (y === year) other.now += dollars;
-        else { other.worth += dollars; other.names.set(words, (other.names.get(words) || 0) + dollars); }
+        else {
+          other.worth += dollars;
+          other.names.set(words, (other.names.get(words) || 0) + dollars);
+        }
         continue;
       }
       const mine = row(crop.id, crop.name, eng.cropColor(crop)), id = String(x.customerId || ''), who = nameOf(id) ? id : '';

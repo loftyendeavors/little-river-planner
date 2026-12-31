@@ -27,6 +27,10 @@
     const top = Math.max(1, ...led.on.map(r => Math.max(r.P, r.L))), n = led.up.length, more = led.up.reduce((s, r) => s + r.more, 0);
     const line = (r, ...inside) => h('button.np-sl-crop', { type: 'button', 'aria-current': String(r === x), dataset: { hook: 'sl-crop', key: r.cropId }, onclick: () => pick(r),
       'aria-label': `${nameOf(r)}: ${money(r.L)} sold last year, ${money(r.P)} planned${led.now ? `, ${money(r.S)} sold so far` : ''}` }, photo(r, 52), h('b', { 'data-own': true }, nameOf(r)), inside);
+    function turn() {
+      state.all = !state.all;
+      again();
+    }
     const row = r => line(r, h('span.np-sl-duo', r.L > 0 ? h('i.np-sl-last', width(r.L / top)) : null, r.P > 0 || r.S > 0 ? h('i.np-sl-plan', width(Math.max(r.P, r.P ? 0 : r.S) / top), h('u', width(filled(r.S, r.P)))) : null), h('span.np-sl-more', signed(r.more)));
     const part = (words, rows, how = row) => (rows.length ? [h('h3', words), h('div', rows.map(how))] : null);
     const sum = (kind, v, words) => h('li', h('i', { class: `np-sl-${kind}` }), h('b', money(v)), h('span', words));
@@ -35,7 +39,7 @@
       h('ul.np-sl-sums', sum('last', led.sums.last, `sold in ${led.before}`), sum('plan', led.sums.plan, `planned for ${led.year}`), led.now ? sum('sold', led.sums.sold, 'sold so far') : null),
       n ? P.key(App.feature('restaurants') ? `Send kitchens ${n > 1 ? `these ${(WORDS[n] || num(n)).toLowerCase()}` : 'this one'}` : `Send a list of ${n > 1 ? `these ${(WORDS[n] || num(n)).toLowerCase()}` : 'this one'}`, () => root.LRFHarvestView.shareCrops(led.up.map(r => r.cropId)), { look: 'go', hook: 'sl-send' }) : null,
       part('More than you sold', led.up), part('Less than you sold', led.down), part(`Not sold in ${led.before}`, led.fresh), state.all ? part(`Within ${money(Sold.NEAR)} of last year`, led.same) : null,
-      led.same.length ? P.key(state.all ? 'Show fewer' : `Show ${num(led.same.length)} more, within ${money(Sold.NEAR)}`, () => { state.all = !state.all; again(); }, { hook: 'sl-all' }) : null,
+      led.same.length ? P.key(state.all ? 'Show fewer' : `Show ${num(led.same.length)} more, within ${money(Sold.NEAR)}`, turn, { hook: 'sl-all' }) : null,
       part('Not compared', led.out, r => line(r, h('span.np-sl-mut', `${money(r.P)} planned`))),
       led.other.worth >= 1 ? h('p.np-sl-mut', `${money(led.other.worth)} more was sold in ${led.before} under names with no crop of their own, such as ${and(led.other.names.slice(0, 2).map(w => `“${w}”`))}. No crop above holds it.`) : null,
       led.other.now >= 1 ? h('p.np-sl-mut', `${money(led.other.now)} of what has sold so far has no crop of its own either, and is in no sum above.`) : null);
@@ -69,9 +73,17 @@
     for (let v = step; v < high * 0.97; v += step) scale.push(v);
     const tall = v => ({ style: { height: `${100 * v / high}%` } }), foot = v => ({ style: { bottom: `${100 * v / high}%` } });
     if (!months.includes(state.month)) state.month = months.includes(Sold.gaps(r)[0][0]) ? Sold.gaps(r)[0][0] : months[0];
-    const says = m => { if (alone) return money(r.last[m]); const sold = led.now && r.sold[m] >= 1, first = sold ? `${money(r.sold[m])} sold` : `${money(r.plan[m])} planned`; return `${first}, ${beside && (!sold || past(m)) ? `${money(r.last[m])} last year` : sold ? `${money(r.plan[m])} planned` : ''}`.replace(/, $/, ''); };
+    function says(m) {
+      if (alone) return money(r.last[m]);
+      const sold = led.now && r.sold[m] >= 1, first = sold ? `${money(r.sold[m])} sold` : `${money(r.plan[m])} planned`;
+      return `${first}, ${beside && (!sold || past(m)) ? `${money(r.last[m])} last year` : sold ? `${money(r.plan[m])} planned` : ''}`.replace(/, $/, '');
+    }
+    function press(m) {
+      state.month = m;
+      place();
+    }
     const pin = h('p.np-sl-pin', { 'aria-hidden': 'true' });
-    const bars = months.map(m => h('button.np-sl-month', { type: 'button', 'aria-pressed': String(m === state.month), 'aria-label': `${LONG[m]}: ${beside ? `${money(r.last[m])} last year` : ''}${alone ? '' : `${beside ? ', ' : ''}${money(r.plan[m])} planned`}${led.now ? `, ${money(r.sold[m])} sold` : ''}`, dataset: { hook: 'sl-month', month: m }, onclick: () => { state.month = m; place(); } },
+    const bars = months.map(m => h('button.np-sl-month', { type: 'button', 'aria-pressed': String(m === state.month), 'aria-label': `${LONG[m]}: ${beside ? `${money(r.last[m])} last year` : ''}${alone ? '' : `${beside ? ', ' : ''}${money(r.plan[m])} planned`}${led.now ? `, ${money(r.sold[m])} sold` : ''}`, dataset: { hook: 'sl-month', month: m }, onclick: () => press(m) },
       h('span', beside ? h('i.np-sl-last', tall(r.last[m])) : null, alone ? null : h('i.np-sl-plan', tall(r.plan[m] || r.sold[m]), h('u', tall(high * filled(r.sold[m], r.plan[m]))))), h('b', months.length > 9 ? [h('span', MONTHS[m]), h('small', LONG[m][0])] : MONTHS[m])));
     const field = h('div.np-sl-field', h('div.np-sl-steps', scale.map(v => h('hr', foot(v)))), h('div.np-sl-months', bars), pin);
     function place() {
@@ -121,6 +133,8 @@
     pick.click();
   }
   async function take(file) {
+    const before = App.state.plan.settings.year - 1;   // Sold and every reader of the season's sales go by the plan's own year
+    if (file.year !== before) throw Error(`This file holds the sales of ${file.year}, and this plan is set beside ${before}. Nothing was read.`);
     const read = () => File.bring(own(), file, { today: App.today() }), got = read();
     if (got.same) return UI.toast(`The sales of ${got.year} are in the plan already. Nothing was added.`);
     const news = [got.added ? `${count(got.added, 'sale')} added` : '', got.changed ? `${count(got.changed, 'sale')} put right` : '', got.removed ? `${count(got.removed, 'sale')} taken out` : ''].filter(Boolean).join(', ') || 'only names change';
@@ -139,20 +153,20 @@
   }
   /** The months of many crops as one, for a chart of the whole farm. */
   function whole(rows, last = new Array(12).fill(0)) {
-    const plan = last.map((_, m) => rows.reduce((n, r) => n + r.plan[m], 0)), sum = list => list.reduce((n, v) => n + v, 0);
-    return { plan, last, sold: new Array(12).fill(0), P: sum(plan), L: sum(last), S: 0, apart: false };
+    const by = key => last.map((_, m) => rows.reduce((n, r) => n + r[key][m], 0)), sum = list => list.reduce((n, v) => n + v, 0), plan = by('plan'), sold = by('sold');
+    return { plan, last, sold, P: sum(plan), L: sum(last), S: sum(sold), apart: false };
   }
   /** Before last year is in: what the plan has to sell, month by month, and the key that sets last year beside it. */
   function early(led) {
     const all = whole(led.rows);
-    return h('section.np-sl-early', { dataset: { hook: 'sl-early' } }, h('div', h('h2.np-sl-ans', `${money(all.P)} planned for ${led.year}`), h('p.np-sl-mut', `See it beside what you sold in ${led.before}.`)),
+    return h('section.np-sl-early', { dataset: { hook: 'sl-early' } }, h('div', h('h2.np-sl-ans', `${money(all.P)} planned for ${led.year}`), books() ? h('p.np-sl-mut', `See it beside what you sold in ${led.before}.`) : null),
       books() ? P.key('Bring in last year’s sales', bringIn, { look: 'go', hook: 'sl-bring', big: true }) : null, all.P >= 1 ? chart(all, led) : null);
   }
 
   /** The page under the Forecast's head. again: draws the Forecast's page anew, which on a phone turns from the list to a crop and back. */
   function page(model, entries, phone, again) {
     const led = Sold.read(model, App.state.engine, own());
-    if (!led.any && !led.now) return early(led);
+    if (!led.any) return early(led);   // no sale of last year is known, which is not none sold
     let x = led.rows.find(r => r.cropId === state.crop) || led.up[0] || led.down[0] || led.fresh[0] || led.same[0] || led.out[0];
     if (!x) return early(led);
     state.crop = x.cropId;   // the crop on screen stays there when it is left out, or when the figures change

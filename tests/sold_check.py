@@ -158,6 +158,11 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as folder:
             choose(page, "sl-bring", path)
             page.get_by_text("This file holds no sales").wait_for()
             check(f"{name}: another file is refused in words, and nothing is saved", page.locator("dialog[open]").count() == 0 and page.evaluate("LRFApp.state.plan.lrfNext.sales.length") == 0)
+            with open(path, "w", encoding="utf-8") as out:
+                out.write(made["file"].replace("2026", "2025"))
+            choose(page, "sl-bring", path)
+            page.get_by_text("This file holds the sales of 2025").wait_for()
+            check(f"{name}: so is a file of another year than the one before this plan's", page.locator("dialog[open]").count() == 0 and page.evaluate("LRFApp.state.plan.lrfNext.sales.length") == 0)
             page.context.close()
 
         for width in (393, 360):

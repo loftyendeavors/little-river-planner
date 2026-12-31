@@ -11,7 +11,8 @@
  * nothing is saved here. Rules:
  *   1. The same file again changes nothing: a sale is known by its invoice's and its line's id, a name's row and a buyer by their own.
  *   2. A file put right takes the place of what the first one said: its invoices are read again whole, and its rows stand for the ones kept.
- *   3. A line with no amount or no price would come in as nothing sold, and a credit would be left off: a file with one is refused, by its invoice.
+ *   3. A line with no amount or no price would come in as nothing sold, a credit would be left off, and of two lines with one number only the last
+ *      would stay: a file with one is refused, by its invoice.
  *   4. The crops to leave out come in with a year's first sales only. After that they are the grower's: one taken in again stays in.
  */
 (function (root) {
@@ -20,16 +21,19 @@
   const Sales = node ? require('./sales.js') : root.LRFSales, Sold = node ? require('./soldlast.js') : root.LRFSoldLast;
   const isObj = v => !!v && typeof v === 'object' && !Array.isArray(v), text = v => typeof v === 'string' && v.trim() !== '';
   const rowsOf = (v, ok) => Array.isArray(v) && v.every(x => isObj(x) && text(x.id) && ok(x)) && new Set(v.map(x => x.id)).size === v.length;
+  const isDay = v => /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v);
   const WORDS = ['sku', 'name', 'description', 'product', 'from', 'to'];
 
   function check(data) {
     if (!isObj(data) || data.kind !== 'lrf-sales') throw Error('This file holds no sales. Choose the one named for last year’s sales.');
     if (data.v !== 1) throw Error('This file was made for a newer planner. Reload the page, then choose it again.');
-    const fine = Number.isInteger(data.year) && Array.isArray(data.invoices) && data.invoices.length > 0 && data.invoices.every(x => isObj(x) && text(x.Id) && Array.isArray(x.Line) && String(x.TxnDate || '').startsWith(`${data.year}-`)) &&
+    const fine = Number.isInteger(data.year) && Array.isArray(data.invoices) && data.invoices.length > 0 && rowsOf(data.invoices.map(x => ({ ...x, id: isObj(x) ? x.Id : '' })), x => Array.isArray(x.Line) && isDay(x.TxnDate) && x.TxnDate.startsWith(`${data.year}-`)) &&
       rowsOf(data.saleItems, x => text(x.product) && WORDS.every(k => x[k] === undefined || typeof x[k] === 'string')) && rowsOf(data.buyers, x => text(x.name)) && Array.isArray(data.apart) && data.apart.every(text);
     if (!fine) throw Error('This file is damaged or not whole, so nothing was read from it.');
     const bad = data.invoices.find(x => Sales.linesOf(x).some(l => !(l.SalesItemLineDetail.Qty > 0 && l.SalesItemLineDetail.UnitPrice >= 0) || (l.Amount !== undefined && Math.abs(l.SalesItemLineDetail.Qty * l.SalesItemLineDetail.UnitPrice - l.Amount) > 0.011)));
     if (bad) throw Error(`Invoice ${bad.DocNumber || bad.Id} in this file has a line with no amount or price, or one that does not come to its sum. Nothing was read, because that sale would count for nothing.`);
+    const lost = data.invoices.find(x => !rowsOf(Sales.linesOf(x).map(l => ({ id: l.Id })), () => true));
+    if (lost) throw Error(`Invoice ${lost.DocNumber || lost.Id} in this file has two lines that can’t be told apart. Nothing was read, because one of them would be lost.`);
     return data;
   }
   /** The rows kept, each as the file has it where the file has it, and the file's new ones after them. The very same list where nothing changes. */

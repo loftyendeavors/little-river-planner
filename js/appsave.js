@@ -204,10 +204,13 @@
       const split = IO.split(parsed.plan), attic = split.attic, info = IO.summary(split.core), replacing = !isSample();
       // The plan comes from the backup. What was established here about the farm is put back on it.
       // (Not for a snapshot or the cloud's plan: those are this app's own plan at another moment, and are opened exactly as they were.)
-      const carried = extra.exact ? { plan: split.core, keep: {}, notes: [], gone: [], replacedWater: null } : IO.carry(state.plan, split.core, ownKeep);
+      // What sold here, and to whom, goes only into a plan of this farm.
+      const ours = sameFarm(state.plan, split.core) || sharesPlanting(state.plan, split.core), { sales, saleItems, saleBuyers, saleApart, ...unsold } = state.plan.lrfNext || {};
+      const from = ours ? state.plan : { ...state.plan, lrfNext: unsold };
+      const carried = extra.exact ? { plan: split.core, keep: {}, notes: [], gone: [], replacedWater: null } : IO.carry(from, split.core, ownKeep);
       // A planner from before the houses' equipment, the weeks left empty on purpose or the answers to kitchens were saved leaves them out of what it sends to the cloud: that says nothing of them.
-      // Nor of who bought and the crops not compared with last year. Those are this farm's customers, so a plan of another farm never gets them.
-      const unsaid = ['houses', 'gapsHidden', 'kitchenAnswers', ...(sameFarm(state.plan, split.core) || sharesPlanting(state.plan, split.core) ? ['saleBuyers', 'saleApart'] : [])];
+      // Nor of who bought and the crops not compared with last year.
+      const unsaid = ['houses', 'gapsHidden', 'kitchenAnswers', ...(ours ? ['saleBuyers', 'saleApart'] : [])];
       if (extra.entry === 'cloud' && !isSample()) for (const key of unsaid) if (!ownKeep[key] && (state.plan.lrfNext || {})[key]) carried.keep[key] = state.plan.lrfNext[key];
       // A file this app saved says for itself what was waiting to be placed, even when that is nothing: the list open here does not ride over it.
       const leftBehind = own && carried.keep.waiting && !ownKeep.waiting ? carried.keep.waiting.length : 0;
