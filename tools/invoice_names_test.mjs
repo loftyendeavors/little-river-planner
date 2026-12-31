@@ -26,6 +26,7 @@ test('Invoices says what waits: names to look at first, then new crops, then nam
   const rows = [row('onion|lb','Onion (bulb)'),row('kale|bunch','Kale'),row('basil|lb','Basil')], all = {'onion|lb':{name:'Onions (lb)'},'kale|bunch':{name:'Kale (bunch)'},'basil|lb':{name:'Basil (lb)'}};
   const say = made => N.waiting(N.list(rows,{saved:{},made,taken:[]}));
   assert.equal(say({}).note,'1 of 3 names need a look first');
+  assert.equal(N.waiting(N.list(rows,{saved:{'onion|lb':'Onions'},made:{},taken:[]})).note,'3 names to check');
   const {'basil|lb':_,...two} = all;
   assert.equal(say(two).title,'1 New Crop Has No Item Yet');
   assert.equal(say({...all,'kale|bunch':{name:'Kale (bunch)',now:'Greens'}}).title,'1 Name Changed In QuickBooks');

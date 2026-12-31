@@ -99,7 +99,15 @@ export async function itemNames(env,input,send=fetch) {
   const {names} = (await typed(env)).data, k = keys(env), snap = await load(env), {data} = snap, where = at(k,data), ctx = {...env,...k};
   const off = state => ({state,saved:names,made:Object.fromEntries(Object.entries(where && data.made || {}).map(([sku,m])=>[sku,{name:m.name,kind:m.kind || ''}])),general:{},taken:[]});
   const looking = input.action === 'names';
-  const state = !k || !where ? 'off' : !data.confirmed ? 'confirm' : !await access(ctx,send,where) ? 'signin' : '';
+  let open = '';
+  try {
+    open = k && where && data.confirmed && await access(ctx,send,where);
+  } catch (err) {
+    // The sign-in server did not answer: the names can still be read and typed.
+    if (looking) return off('quiet');
+    throw err;
+  }
+  const state = !k || !where ? 'off' : !data.confirmed ? 'confirm' : !open ? 'signin' : '';
   if (state) {
     need(looking,state === 'confirm' ? 'Confirm the company first.' : state === 'off' ? 'Connect QuickBooks first.' : 'Sign in to QuickBooks again.');
     return off(state);
@@ -126,7 +134,7 @@ export async function itemNames(env,input,send=fetch) {
   if (input.action === 'names-use') {
     const item = items.find(i=>String(i.Id) === input.id);
     need(!made,'This crop already has its item.');
-    need(item && item.Type !== 'Category' && !KINDS.some(n=>data.items?.[n] === input.id) && !Object.values(data.made).some(m=>m.id === input.id),'Choose another item for this crop.');
+    need(item && !['Category','Group'].includes(item.Type) && !KINDS.some(n=>data.items?.[n] === input.id) && !Object.values(data.made).some(m=>m.id === input.id),'Choose another item for this crop.');
     data.made[input.sku] = {id:input.id,name:item.Name,kind:KINDS.includes(input.kind) ? input.kind : ''};
     await store(env,snap);
     return view(data,items,names);
@@ -174,13 +182,14 @@ async function make(env,ctx,where,snap,items,names,input,send) {
     }
     const req = same ? last.req : crypto.randomUUID();
     data.trying[sku] = {name:full,kind,req,at:began};
-    todo.push({sku,kind,full,req,from});
+    todo.push({sku,kind,full,req,from,last});
   }
   await store(env,snap);
-  const made = {}, unsure = new Set();
+  const made = {}, sent = new Set(), unsure = new Set();
   let stopped = '';
   for (const t of todo) {
     if (Date.now()-began > PATIENCE) break;
+    sent.add(t.sku);
     const done = await writeItem(ctx,where,body(t.sku,t.full,t.from),send,t.req);
     if (done.state === 'ok') {
       made[t.sku] = {id:String(done.item.Id),name:t.full,kind:t.kind};
@@ -198,7 +207,14 @@ async function make(env,ctx,where,snap,items,names,input,send) {
     const next = await load(env);
     if (at(keys(env),next.data) !== where) break;
     next.data.made = {...next.data.made,...made};
-    next.data.trying = Object.fromEntries(Object.entries(next.data.trying || {}).filter(([sku])=>unsure.has(sku) || !todo.some(t=>t.sku === sku)));
+    const trying = {...next.data.trying};
+    for (const t of todo) {
+      if (unsure.has(t.sku)) continue;
+      // One that was not reached this time may still be on its way from the press before, so that press is remembered.
+      if (!sent.has(t.sku) && t.last) trying[t.sku] = t.last;
+      else delete trying[t.sku];
+    }
+    next.data.trying = trying;
     Object.assign(data,next.data);
     if (await store(env,next).then(()=>true,()=>false)) break;
   }

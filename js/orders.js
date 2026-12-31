@@ -1117,7 +1117,7 @@
         example(crops) {
           const known = new Set(crops.map(c=>c.sku)), keyOf = l => { const p = l.sku || productOf(app,F,l); return typeof p==='string' ? p : p ? sku(p) : ''; };
           const o = root.LRFInvoiceNames.example(data.orders,l=>{ const k = keyOf(l); return known.has(k) ? k : ''; });
-          if (o) return {name:o.name,lines:o.lines.filter(l=>l.final ?? holdOf(l)).map(l=>({...l,sku:keyOf(l),amount:l.final ?? holdOf(l)}))};
+          if (o) return {name:o.name,day:date(o.day),lines:o.lines.filter(l=>l.final ?? holdOf(l)).map(l=>({...l,sku:keyOf(l),amount:l.final ?? holdOf(l)}))};
           // Before the first order: a few of the plan's own crops, one of each, at the plan's prices.
           const prices = new Map(F.kept(engine(),{use:'commercial'}).rows.map(r=>[sku(r),r.total>0 ? Math.round(r.worth/r.total*100) : 0]));
           const some = [...crops].filter(c=>!c.gone).sort((a,b)=>Number(b.short)-Number(a.short)).slice(0,6);
@@ -1143,7 +1143,7 @@
     }
     function namesCard() {
       const page = names(), told = page && Array.isArray(data.itemsMade) && page.waiting(data.itemsMade);
-      if (data.itemsMade?.length) page?.look(true)?.then(read=>{ if (read && host.isConnected && tab==='bills' && !busy && !modal) paint(); });
+      if (data.itemsMade) page?.look(true)?.then(read=>{ if (read && host.isConnected && tab==='bills' && !busy && !modal) paint(); });
       return told ? `<section class="np-or-card np-cn-in"><div><b>${esc(told.title)}</b><small>${esc(told.note)}</small></div>${nkey('names','Check Names')}</section>` : '';
     }
     const namesKey = () => names() && data.quickbooks && !names().waiting(data.itemsMade || []) || !Array.isArray(data.itemsMade) && names() ? nkey('names','Invoice Names','quiet') : '';

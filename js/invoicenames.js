@@ -30,7 +30,7 @@
 
   /**
    * Every crop and unit sold, as the invoice would name it. rows: [{ sku, kind, planner, thing }] from the plan; names: what the order service said.
-   * short: its name in the plan has a note in brackets, so it is worth a look. made: its item, and `now` where QuickBooks calls it something else.
+   * short: its name in the plan has a note in brackets, so it is worth a look. look: nobody has said yet that it reads right. made: its item, and `now` where QuickBooks calls it something else.
    * why: what keeps it from being made, in one line; use: the item in QuickBooks that has its name already.
    */
   function list(rows,names,refused = {}) {
@@ -41,6 +41,7 @@
     const crops = first.map((c,i)=>({...c,name:saved[c.sku] ?? (clash[i] ? suggest(c.planner,c.kind,c.thing,true) : c.name),short:/\(/.test(c.planner),made:made[c.sku] || null}));
     // Made in an earlier season, and no longer in the plan: its name in QuickBooks is taken all the same.
     for (const [sku,m] of Object.entries(made)) if (!rows.some(r=>r.sku===sku)) crops.push({sku,kind:m.kind || 'veg',planner:'',unit:unit(sku),name:'',short:false,made:m,gone:true});
+    for (const c of crops) c.look = c.short && !c.made && saved[c.sku]==null;
     for (const c of crops) c.full = c.made ? c.made.now ?? c.made.name : `${c.name} (${c.unit})`;
     for (const c of crops) {
       if (c.made) continue;
@@ -53,7 +54,7 @@
   }
   /** What the Invoices page says of the names: none where every crop has its item. */
   function waiting(crops) {
-    const bare = crops.filter(c=>!c.made), made = crops.length-bare.length, moved = crops.filter(c=>c.made?.now).length, look = bare.filter(c=>c.short).length, s = n => n===1 ? '' : 's';
+    const bare = crops.filter(c=>!c.made), made = crops.length-bare.length, moved = crops.filter(c=>c.made?.now).length, look = bare.filter(c=>c.look).length, s = n => n===1 ? '' : 's';
     if (!crops.length) return null;
     if (!made) return {title:'New Invoices Can Name Each Crop',note:look ? `${look} of ${bare.length} names need a look first` : `${bare.length} name${s(bare.length)} to check`};
     if (bare.length) return {title:bare.length<=made ? `${bare.length} New Crop${s(bare.length)} Ha${bare.length===1?'s':'ve'} No Item Yet` : `${bare.length} Crops Have No Item Yet`,note:'Invoice names'};
@@ -201,29 +202,36 @@
     const says = c => at.open===c.sku ? `${at.text.trim() || '…'} (${c.unit})` : c.full;
     const start = (c,where) => () => set({...shut,open:c.sku,where,text:c.name});
 
-    /* The invoice as a kitchen reads it. old: under the general items, as an invoice reads without an item for each crop. */
-    function paper(old,still) {
+    /* The invoice as a kitchen reads it. old: under the general items, as an invoice reads without an item for each crop. brief: its names alone, to stand
+       line by line beside the other. */
+    function paper(old,still,brief) {
       const order = kit.example(crops), lines = order.lines;
-      return h('section.np-cn-paper',{'data-old':!!old,'aria-label':old ? 'An invoice today' : 'An invoice from now on'},
-        h('header',h('b',{'data-own':true},kit.farm()),order.name ? h('span',{'data-own':true},order.name) : null),
-        h('div.np-cn-ln.np-cn-cols',h('span','Item'),h('span','Qty'),h('span','Rate'),h('span','Amount')),
+      return h('section.np-cn-paper',{'data-old':String(!!old),'data-brief':String(!!brief),'aria-label':old ? 'An invoice today' : 'An invoice from now on'},
+        h('header',h('b',{'data-own':true},kit.farm()),order.name && !brief ? h('span',h('span',{'data-own':true},order.name),h('small',order.day)) : null),
+        h('div.np-cn-ln.np-cn-cols',h('span','Item'),brief ? null : [h('span','Qty'),h('span','Rate'),h('span','Amount')]),
         lines.map((l,i)=>{
           const c = crops.find(x=>x.sku===l.sku), amount = l.amount;
-          if (!old && c && at.open===c.sku && at.where===i) return h('div.np-cn-ln',{'data-here':true},typing(c));
+          if (!old && c && at.open===c.sku && at.where===i) return h('div.np-cn-ln',{'data-here':'true'},typing(c));
           const plain = !c || old && !c.made;
           const name = plain ? h('b',kindName(l.kind)) : still || c.made || !canType() ? h('b',{'data-says':c.sku},says(c)) :
             h('button.np-cn-name',{type:'button',onclick:start(c,i),'aria-label':`Change ${c.full}`},h('b',{'data-says':c.sku},says(c)),P.icon('pen'));
-          return h('div.np-cn-ln',{'data-on':!plain && (at.open===c.sku || !!c.made?.now)},h('span',name,plain ? h('small',[l.name,l.variety,l.unit].filter(Boolean).join(' · ')) : l.variety ? h('small',l.variety) : null),
-            h('span',String(amount/1000)),h('span',(l.cents/100).toFixed(2)),h('span',kit.cash(kit.line(l,amount))));
+          return h('div.np-cn-ln',{'data-on':String(!plain && (at.open===c.sku || !!c.made?.now))},h('span',name,plain ? h('small',[l.name,l.variety,l.unit].filter(Boolean).join(' · ')) : l.variety ? h('small',l.variety) : null),
+            brief ? null : [h('span',String(amount/1000)),h('span',(l.cents/100).toFixed(2)),h('span',kit.cash(kit.line(l,amount)))]);
         }),
-        h('footer',h('b','Total'),h('strong',kit.cash(lines.reduce((n,l)=>n+kit.line(l,l.amount),0)))));
+        brief ? null : h('footer',h('b','Total'),h('strong',kit.cash(lines.reduce((n,l)=>n+kit.line(l,l.amount),0)))));
     }
+    /* Says that a name reads right as it stands: it is kept like a typed one, so every device knows it was looked at. */
+    const right = c => c.look ? h('button.np-cn-right',{type:'button','aria-label':`${c.full} reads right`,title:'Reads right',onclick:async()=>{
+      await press({action:'names-save',sku:c.sku,name:c.name});
+      host?.querySelector('button.np-cn-right')?.focus({preventScroll:true});
+    }},h('i',P.icon('tick'))) :
+      h('span.np-cn-right',{'data-done':'true',role:'img','aria-label':'Looked at'},h('i',P.icon('tick')));
     /* A crop's name in a list, to be typed over; what stops it is said under it. */
     function row(c) {
-      if (at.open===c.sku && at.where==='row') return h('div.np-cn-row',{'data-open':true},pic(c),typing(c));
+      if (at.open===c.sku && at.where==='row') return h('div.np-cn-row',{'data-open':'true'},pic(c),typing(c));
       const words = h('span',h('b',{'data-says':c.sku},says(c)),c.why ? h('small.np-cn-why',c.why) : c.short ? h('small',{'data-own':true},c.planner) : null);
       const line = canType() ? h('button.np-cn-row',{type:'button',onclick:start(c,'row'),'aria-label':`Change ${c.full}`},pic(c),words,P.icon('pen')) : h('div.np-cn-row',pic(c),words);
-      return c.use && canType() ? h('div.np-cn-taken',line,P.key('Use That Item',()=>press({action:'names-use',sku:c.sku,id:c.use,kind:c.kind}))) : line;
+      return c.use && canType() ? h('div.np-cn-taken',line,P.key('Use That Item',()=>press({action:'names-use',sku:c.sku,id:c.use,kind:c.kind}))) : c.short && canType() ? h('div.np-cn-line',line,right(c)) : line;
     }
     const still = c => h('div.np-cn-row',pic(c),h('span',h('b',c.full)));
     const groups = (some,one) => h('div.np-cn-groups',KINDS.map(([k,title])=>{
@@ -243,14 +251,17 @@
       if (kind) return [`Choose what ${kind[1]} bill under first. Their account and tax come from that item.`,'Open QuickBooks',()=>kit.books()];
       return null;
     }
-    const held = () => at.unsure || !!gate() || bare().some(c=>c.why && !refused[c.sku]) || !bare().some(c=>!c.why || refused[c.sku]);
+    /** The names that stop the making until they are settled. */
+    const stuck = () => bare().filter(c=>c.why && !refused[c.sku]).length;
+    const held = () => at.unsure || !!gate() || stuck()>0 || !bare().some(c=>!c.why || refused[c.sku]);
     /** The page's one key, or how far the making is. */
     function key() {
       const big = phone(), n = bare().length, s = stage();
       if (at.run) return h('div.np-cn-made',{role:'status'},h('span',`Making ${at.run.done} of ${at.run.of}`),h('i',{style:{width:`${at.run.done/at.run.of*100}%`}}));
       if (!n || !names) return null;
-      const more = {look:'go',big,shut:held()};
-      return s==='stopped' ? P.key(n===1 ? 'Make The Last One' : `Make The Other ${n}`,()=>run(),more) : P.key(`Make ${some(n,'Item')}${big && s==='first'?'':' In QuickBooks'}`,()=>ask(),more);
+      const more = {look:'go',big,shut:held()}, first = !big && !gate() && stuck();
+      const go = s==='stopped' ? P.key(n===1 ? 'Make The Last One' : `Make The Other ${n}`,()=>run(),more) : P.key(`Make ${some(n,'Item')}${big && s==='first'?'':' In QuickBooks'}`,()=>ask(),more);
+      return first ? [h('small.np-cn-first',`Settle ${some(first,'name')} first`),go] : go;
     }
     /* Asked once, because QuickBooks puts an item away and never takes it out. */
     function ask() {
@@ -267,7 +278,9 @@
       const box = P.sheet(`Make ${some(todo.length,'Item')} In QuickBooks?`,{close},
         h('div.np-cn-ask',KINDS.map(([k])=>[k,todo.filter(c=>c.kind===k).length]).filter(([,n])=>n).map(([k,n])=>h('div',h('b',String(n)),h('span',`Same account and tax as ${kindName(k)}`)))),
         names.mode==='sandbox' ? h('p','They are made in Intuit’s practice company. Nothing there is real.') : h('p','Invoices already made stay as they are.'),
-        names.mode==='sandbox' ? null : h('p','If someone else works in these books, tell them first.'),
+        names.mode==='sandbox' ? null : [h('p','If someone else works in these books, tell them first.'),
+          // The SKU is the planner's own key for the crop, and means nothing to a kitchen.
+          h('p','If your invoice form has a SKU column, turn it off in QuickBooks first.')],
         h('footer',h('span'),P.key('Not Yet',close,{look:'quiet'}),P.key(`Make ${some(todo.length,'Item')}`,start,{look:'go'})));
       box.classList.add('np-cn-dialog');
       document.body.append(box);
@@ -289,11 +302,12 @@
               names.mode==='sandbox' ? P.key('Put Back',()=>press({action:'names-back',sku:c.sku,now:c.made.now}),{label:`Put back ${c.made.name}`}) : null)))) : null,
           card(`${some(made.length,'Name')} In QuickBooks`,groups(made,still)))];
       }
-      const look1 = bare().filter(c=>c.why || c.short).sort((a,b)=>!!b.why-!!a.why), all = at.all || !look1.length, busy = !!at.run;
-      const list1 = h('section.np-cn-card',h('div.np-cn-over',h('h2',all ? `All ${crops.length} Names` : `${some(look1.length,'Name')} To Look At`),
+      const look1 = bare().filter(c=>c.why || c.short).sort((a,b)=>!!b.why-!!a.why), left = look1.filter(c=>c.why || c.look).length, all = at.all || !look1.length, busy = !!at.run;
+      const list1 = h('section.np-cn-card',h('div.np-cn-over',h('h2',all ? `All ${crops.length} Names` : left ? `${some(left,'Name')} To Look At` : 'Every Name Looked At'),
         busy || !look1.length ? null : h('button.np-cn-more',{type:'button',onclick:()=>set({...shut,all:!at.all})},at.all ? `Only The ${look1.length}` : `See All ${crops.length}`)),
+        all || busy || !left ? null : h('p',wide ? 'Tick a name that reads right, or press it to change it. Its name in the plan stands under it.' : 'Tick a name that reads right, or press it to change it.'),
         all ? groups(crops,c=>c.made ? still(c) : row(c)) : h('div.np-cn-rows',look1.map(row)));
-      return [told,wide && !all ? h('div.np-cn-col',h('h2','Today'),paper(true)) : null,
+      return [told,wide && !all ? h('div.np-cn-col',h('h2','Today'),paper(true,false,true)) : null,
         h('div.np-cn-col',wide ? h('h2','From Now On') : P.segment('Which invoice',[['old','Today'],['new','From Now On']],at.side,side=>set({...shut,side})),paper(!wide && at.side==='old',busy)),list1];
     }
     function draw() {
@@ -302,9 +316,9 @@
       work();
       // A stop is over once nothing is left to make: a crop added later is asked about like any other.
       if (!at.run && !at.unsure && names && !bare().length) at.stopped = '';
-      const main = phone() ? key() : null, count = bare().filter(c=>c.why || c.short).length;
-      Object.assign(host.dataset,{stage:stage(),all:String(at.all || !count),asked:String(crops.some(c=>c.made?.now) || bare().length>0)});
-      host.replaceChildren(h('div.np-cn-body',body()),...(main ? [h('div.np-cn-bar',stage()==='first' && !at.all && count ? P.key(`${count} To Look At`,()=>host.querySelector('.np-cn-body > .np-cn-card').scrollIntoView({behavior:root.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}),{big:true}) : null,main)] : []));
+      const main = phone() ? key() : null, stops = stuck(), count = bare().filter(c=>c.why || c.look).length;
+      Object.assign(host.dataset,{stage:stage(),all:String(at.all || !bare().some(c=>c.why || c.short)),asked:String(crops.some(c=>c.made?.now) || bare().length>0)});
+      host.replaceChildren(h('div.np-cn-body',body()),...(main ? [h('div.np-cn-bar',stage()==='first' && !at.all && count ? P.key(stops ? `Settle ${some(stops,'Name')}` : `${count} To Look At`,()=>host.querySelector('.np-cn-body > .np-cn-card').scrollIntoView({behavior:root.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}),{big:true}) : null,main)] : []));
       const box = host.querySelector('.np-cn-typing input');
       if (box) {
         box.focus({preventScroll:true});

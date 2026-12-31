@@ -156,6 +156,8 @@ faults = [
     ("items.mjs", "next.data.made = {...next.data.made,...made};", ""),
     ("items.mjs", "Object.values(data.made).some(m=>m.id === input.id)", "false"),
     ("items.mjs", "if (last && !same &&", "if (false &&"),
+    ("items.mjs", "if (!sent.has(t.sku) && t.last) trying[t.sku] = t.last;", "if (false) ;"),
+    ("items.mjs", "    if (looking) return off('quiet');\n    throw err;\n  }\n  const state", "    throw err;\n  }\n  const state"),
     ("items.mjs", "name:names[i.Sku] ? printed(i.Sku,names[i.Sku]) : trying", "name:trying"),
     ("items.mjs", "need(data.mode === 'sandbox',", "need(true,"),
     ("service.mjs", "await freshItems(raw,send).catch(()=>{});", "null;"),

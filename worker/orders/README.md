@@ -37,6 +37,8 @@ Until it is packed, the grower may change an approved order: `{action:'change', 
 | `names-use` `{company,sku,id,kind}` | Bills a crop under an item the company has already. Nothing is written to QuickBooks. |
 | `names-keep`, `names-back` `{company,sku,now}` | For a name changed in QuickBooks: takes it as the farm's, or writes the farm's name back over it. Writing back is refused outside the practice company until the trial below is done. `now` is the name the grower was looking at. |
 
+The invoice form's SKU column has to be off in QuickBooks, or a kitchen reads the planner's key on its invoice.
+
 The names typed are in `names/v1` in BOOK. The items are in `quickbooks/v1` beside the company they belong to: `made` by SKU, and `trying` for one that was sent and not answered, with the request ID it is sent again under. A look takes back any item that carries a planner's key as its SKU and lets go of one that is no longer active, whose crop then bills under the general item. The same is done before an order's lines are frozen for its invoice. An invoice already frozen with an item put away after that is refused: make the item active again in QuickBooks, then press Retry. A crop renamed within two minutes of an unanswered send waits, so that the first item can't arrive beside a second. The farm view gives `itemsMade`, the keys that have an item; a planner page that finds none there knows that this service is older than the page. With QBO_MAP set on the service, all of it is refused.
 
 An invoice line bills under the crop's own item when there is one, with only the variety as its description. A line of an order packed earlier keeps what it was frozen with.

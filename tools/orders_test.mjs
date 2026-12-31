@@ -985,7 +985,10 @@ function signedOut({production=false}={}) {
     calls.push({url,options});
     const u = new URL(url), q = u.searchParams.get('query') || '';
     if (u.pathname.endsWith('/revoke')) return Response.json({});
-    if (u.pathname.endsWith('/tokens/bearer')) return Response.json({access_token:'tok-access',refresh_token:'tok-refresh',expires_in:3600});
+    if (u.pathname.endsWith('/tokens/bearer')) {
+      if (intuit.shut) throw Error('no answer');
+      return Response.json({access_token:'tok-access',refresh_token:'tok-refresh',expires_in:3600});
+    }
     if (u.pathname.includes('/companyinfo/')) return Response.json({CompanyInfo:{CompanyName:intuit.company}});
     if (u.pathname.endsWith('/pdf')) return new Response('%PDF-1.4 made up',{headers:{'content-type':'application/pdf'}});
     if (u.pathname.endsWith('/send')) { mails.push(u); if (intuit.mail==='lost') throw Error('lost'); return Response.json({},{status:intuit.mail}); }
@@ -2223,6 +2226,12 @@ test('a typed name is kept with QuickBooks off, takes no colon, and a name from 
   assert.equal(sent.length,0);
   intuit.deaf = true;
   assert.deepEqual([(await names()).state,(await names()).saved['tomato|lb']],['quiet','Beef tomatoes']);
+  const away = await named();
+  await away.farm({action:'names-save',sku:'tomato|lb',name:'Beef tomatoes'});
+  await away.env.BOOK.put('oauth/production/100/real',JSON.stringify({refresh:'r',access:'a',expires:0}));
+  away.intuit.shut = true;
+  const got = await away.names().catch(()=>({}));
+  assert.deepEqual([got.state,got.saved?.['tomato|lb']],['quiet','Beef tomatoes']);
 });
 test('a name changed in QuickBooks is kept by one press, or put back in the practice company, with nothing else of the item changed',async()=>{
   const {make,intuit,names,farm,sent} = await named({production:false});
@@ -2260,6 +2269,14 @@ test('a crop renamed while its first item may still arrive waits, and one that d
   await make([crop('cuke','Slicers')]);
   assert.equal(sent.length,2);
   assert.deepEqual((await names()).made['cuke|lb'],{name:'Slicers (lb)',kind:'veg',now:'Cucumbers (lb)'});
+});
+test('a crop the next press never reached is still remembered from the press before, so a rename waits for it',async()=>{
+  const {make,sent} = await named({itemsAt:{1:400,2:'down',3:'down'}}), both = [crop('basil','Basil'),crop('kale','Kale','bunch')];
+  await make(both);
+  await make(both);
+  assert.deepEqual(sent.map(i=>i.Sku),['basil|lb','kale|bunch','basil|lb']);
+  assert.match((await make([crop('kale','Lacinato','bunch')])).refused['kale|bunch'],/Kale \(bunch\)/);
+  assert.equal(sent.length,3);
 });
 test('an order packed after an item was put away, with no look between, bills under the general item',async()=>{
   const {make,intuit,bill,invoices} = await named();
