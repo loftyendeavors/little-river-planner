@@ -94,12 +94,14 @@
     const waiting = Object.fromEntries(Object.entries(openOf(now)).filter(([, x]) => waits(eng(), now, x)));
     return { plan: own(now, 'crew', { ...crew, upTo: last, open: waiting, ...again }), before, stopped };
   }
+  /** The pickings kept beside the list until the grower says whether each is a picking of its own (js/recording.js): [[id, { kept, pick, … }], …]. */
+  const besideIn = book => Object.entries(isObj(book) && isObj(book.pickedTwice) ? book.pickedTwice : {});
   /** The ids of the records a plan already holds, wherever each kind leaves its mark. */
   function knownIn(plan) {
     const known = new Set([...Object.keys(openOf(plan)), ...CrewWalk.recs(bookOf(plan))]);
     for (const p of plan.plantings) for (const x of historyOf(p)) if (isObj(x) && x.rec) known.add(x.rec);
     const next = plan.lrfNext || {};
-    for (const x of next.harvestEntries || []) if (x.rec) known.add(x.rec);
+    for (const x of [...(next.harvestEntries || []), ...besideIn(next).map(([, x]) => x.pick)]) if (x.rec) known.add(x.rec);
     for (const t of Object.values((next.waterFeed || {}).tasks || {})) {
       if (!isObj(t)) continue;
       if (t.rec) known.add(t.rec);
@@ -284,6 +286,11 @@
     const picks = next.harvestEntries || [];
     const sent = x => x.rec === r.of && !x.updatedAt;   // one the grower put right is the grower's
     if (picks.some(sent)) plan = own(plan, 'harvestEntries', picks.filter(x => !sent(x)));
+    const beside = besideIn(next);
+    const stays = beside.filter(([, x]) => x.answer === 'both' || !sent(x.pick));
+    if (stays.length < beside.length) plan = own(plan, 'pickedTwice', Object.fromEntries(stays));
+    const settled = Recording.settleTwice(plan.lrfNext);   // where the picking that counted went, the one kept beside it counts
+    if (settled !== plan.lrfNext) plan = { ...plan, lrfNext: settled };
     for (const [id, t] of Object.entries(bookOf(plan).tasks || {})) {
       if (!isObj(t)) continue;
       if (t.rec === r.of && asSent(t) && !(isDone(t) && t.tick.who !== t.who)) plan = own(plan, 'waterFeed', Walk().removeTask(bookOf(plan), id));
@@ -352,10 +359,13 @@
     const come = x => isObj(x) && Number.isInteger(x.seq) && x.seq <= far;   // the other device has come to that record
     let out = side;
 
-    const known = new Set([start, other].flatMap(picksOf).map(x => x.id));
+    const known = new Set([...[start, other].flatMap(picksOf).map(x => x.id), ...[start, other].flatMap(besideIn).map(([id]) => id)]);
     const waits = x => listOf((waitOf(other)[x.rec] || {}).picks).some(y => y.plantingId === x.plantingId && y.unit === x.unit);
     const picks = picksOf(side).filter(x => !come(x) || known.has(x.id) || waits(x) || x.updatedAt);   // one put right here since is the grower's, and stays
     if (picks.length < picksOf(side).length) out = { ...out, harvestEntries: picks };
+    const beside = besideIn(side);
+    const stays = beside.filter(([id, x]) => !come(x.pick) || known.has(id) || x.pick.updatedAt);
+    if (stays.length < beside.length) out = { ...out, pickedTwice: Object.fromEntries(stays) };
 
     /** One of a book's lists by id, without those gone; null where none is. */
     const without = (inBook, gone) => {

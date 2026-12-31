@@ -1240,7 +1240,7 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { newer: -1, apart: -0.6, climate: -0.5, water: -0.4, kitchens: -0.3, ground: 0, wait: 0.5, lots: 1, differ: 2, prices: 2.5, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
+  const LOOSE = { newer: -1, apart: -0.6, climate: -0.5, water: -0.4, kitchens: -0.3, picked: -0.2, ground: 0, wait: 0.5, lots: 1, differ: 2, prices: 2.5, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
   /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
   function askStillPicking(item) {
     const Week = root.LRFWeek;
@@ -1434,6 +1434,19 @@
       return !!now && now.date === a.date && App.commit(now.label, now.ops, { page: true });
     } };
   }
+  /** Harvests recorded alike on two devices, each with its two answers (js/recording.js, settleTwice). It opens the day's harvests, where an amount can be put right. */
+  function pickedTwice() {
+    const F = root.LRFForecast;
+    return App.askedTwice().map(({ id, counted, pick }) => {
+      const of = x => `${num(x.marketable, 3)} ${F.unitWord(x.marketable, x.unit)}`.trim(), culls = x => (x.culls ? ` and ${num(x.culls, 3)} culls` : ''), said = x => of(x) + culls(x);
+      const both = { ...counted, marketable: counted.marketable + pick.marketable }, on = E.validDate(E.s2d(pick.date)) ? day(E.s2d(pick.date)) : pick.date;
+      const where = `${[counted.name, String(counted.space || '').replace(' · ', ' ')].filter(Boolean).join(', ')}, ${on}`;
+      const answer = (which, words, detail) => ({ words, phone: words, run: () => App.answerTwice(id, which), done: { name: detail, detail: where } });
+      return { name: 'Possible duplicate harvest', detail: `${where}. Two entries${said(counted) === said(pick) ? ` of ${said(pick)} each` : `: ${said(counted)}, and ${said(pick)}`}.`,
+        crop: counted.cropId, variety: (App.state.engine.planting(counted.plantingId) || {}).varietyId, open: () => root.LRFHarvestForm.open({ date: pick.date }),
+        answers: [answer('one', `Keep one: ${of(counted)}`, `One harvest: ${said(counted)}`), answer('both', `Keep both: ${of(both)}`, `Two harvests: ${of(both)}`)] };
+    });
+  }
   const cropIn = id => {
     const p = App.state.engine.planting(id);
     return p ? { crop: p.cropId, variety: p.varietyId } : {};
@@ -1454,6 +1467,8 @@
     }
     const asks = root.LRFKitchensPage.needsYou();
     if (asks.length) rows.push({ key: 'kitchens', kind: 'needs', name: 'Kitchens to answer', sign: 'crate', n: asks.length, go: 'Open', open: () => root.LRFKitchensPage.open(), items: most => asks.slice(0, most) });
+    const picked = pickedTwice();
+    if (picked.length) rows.push({ key: 'picked', kind: 'needs', name: 'Possible duplicate harvest', sign: 'crate', n: picked.length, here: true, open: picked[0].open, items: most => picked.slice(0, most) });
     const pages = all ? [root.LRFSeries, root.LRFSeeds, root.LRFCropView] : [root.LRFSeries, root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());
     if (all) rows.push(...pullOutLooseRows());

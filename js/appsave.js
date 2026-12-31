@@ -205,8 +205,8 @@
       // The plan comes from the backup. What was established here about the farm is put back on it.
       // (Not for a snapshot or the cloud's plan: those are this app's own plan at another moment, and are opened exactly as they were.)
       const carried = extra.exact ? { plan: split.core, keep: {}, notes: [], gone: [], replacedWater: null } : IO.carry(state.plan, split.core, ownKeep);
-      // A planner from before the houses' equipment, the weeks left empty on purpose or the answers to kitchens were saved leaves them out of what it sends to the cloud: that says nothing of them.
-      if (extra.entry === 'cloud' && !isSample()) for (const key of ['houses', 'gapsHidden', 'kitchenAnswers']) if (!ownKeep[key] && (state.plan.lrfNext || {})[key]) carried.keep[key] = state.plan.lrfNext[key];
+      // A planner from before the houses' equipment, the weeks left empty on purpose, the answers to kitchens or the harvests to ask about were saved leaves them out of what it sends to the cloud: that says nothing of them.
+      if (extra.entry === 'cloud' && !isSample()) for (const key of ['houses', 'gapsHidden', 'kitchenAnswers', 'pickedTwice']) if (!ownKeep[key] && (state.plan.lrfNext || {})[key]) carried.keep[key] = state.plan.lrfNext[key];
       // A file this app saved says for itself what was waiting to be placed, even when that is nothing: the list open here does not ride over it.
       const leftBehind = own && carried.keep.waiting && !ownKeep.waiting ? carried.keep.waiting.length : 0;
       if (own && carried.keep.waiting) { delete carried.keep.waiting; carried.notes = carried.notes.filter(n => !/waiting to be placed$/.test(n)); }
@@ -288,6 +288,9 @@
         : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...resolvedKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
       if (partial) core.lrfNext.attic = wasAttic;   // the records stored here stay where they are
       core = tidy(core);
+      // such a planner may have taken back the one that counted of two harvests alike
+      const settled = root.LRFRecording.settleTwice(core.lrfNext);
+      if (settled !== core.lrfNext) core = { ...core, lrfNext: settled };
       // what is kept from this copy can change a bed's or a garden's use: the file's picks stay as the file reads them (#771)
       const picks = extra.exact ? null : root.LRFForecast.keptPicks({ ...split.core, lrfNext: ownKeep }, core);
       if (picks) core.lrfNext.harvestEntries = picks;
@@ -1052,7 +1055,7 @@
       return record && record.name;
     }
     const WORDS = { seedInventory: 'seed on hand', assumptions: 'the assumptions', beds: 'the layout', gardens: 'the layout', map: 'the layout', containers: 'the layout', varieties: 'the crop library', crops: 'the crop library', cropUnits: 'the crop library',
-      nursery: 'the nursery', liveTrayPlans: 'tray demand', settings: 'the farm’s settings', customers: 'customers', planningPreferences: 'planning settings', 'own.waiting': 'what waits to be placed', 'own.runs': 'successions', 'own.supplies': 'supplies', 'own.waterFeed': 'water and feed', 'own.harvestEntries': 'harvest records', 'own.houses': 'greenhouse equipment', 'own.sales': 'sales', 'own.saleItems': 'the items sold', 'own.buyerDemand': 'buyer demand', 'own.crew': 'what the crew sent', 'own.kitchenAnswers': 'answers to kitchens' };
+      nursery: 'the nursery', liveTrayPlans: 'tray demand', settings: 'the farm’s settings', customers: 'customers', planningPreferences: 'planning settings', 'own.waiting': 'what waits to be placed', 'own.runs': 'successions', 'own.supplies': 'supplies', 'own.waterFeed': 'water and feed', 'own.harvestEntries': 'harvest records', 'own.pickedTwice': 'harvest records', 'own.houses': 'greenhouse equipment', 'own.sales': 'sales', 'own.saleItems': 'the items sold', 'own.buyerDemand': 'buyer demand', 'own.crew': 'what the crew sent', 'own.kitchenAnswers': 'answers to kitchens' };
     /** What was taken in, as a line: "1 sowing recorded, 2 plantings changed". */
     function takenLine(t) {
       const parts = [], n = (count, one, many) => `${UI.num(count)} ${count === 1 ? one : many}`;
@@ -1104,6 +1107,7 @@
         else if (x.kind === 'placed-and-waiting') rows.push({ what: plantingName(x.id), where: 'placed', note: 'Put on a bed on one device and changed while it waited on the other: it is on its bed.' });
         else if (x.kind === 'tray-batches') rows.push({ what: 'tray demand', where: 'weekly batches', note: x.whose === 'mine' ? 'A demand plan changed here was taken out on the other device: it stays as it is here, with its weekly batches.' : `A demand plan changed on both devices, or taken out here and changed there: the other device’s stands, with its weekly batches${(x.dropped || []).length ? ` (${UI.num(x.dropped.length)} made here went)` : ''}${(x.reset || []).length ? ` (${UI.num(x.reset.length)} changed here ${x.reset.length === 1 ? 'is' : 'are'} as the other device has ${x.reset.length === 1 ? 'it' : 'them'})` : ''}.` });
         else if (x.kind === 'tray-batch-twice') rows.push({ what: plantingName(x.id), where: 'one week of tray demand', note: x.conflict ? 'Each device made this week’s batch and recorded work on its own: both are kept, so the week shows twice the trays. Take the work back on the one that is not the true record, and remove it.' : 'Each device made this week’s batch: one is kept, the one with work recorded on it.' });
+        else if (x.kind === 'picked-twice' && x.held) continue;   // asked in Loose ends, with its two answers
         else if (x.kind === 'picked-twice') {
           // each side's amounts as the harvest sheet says them, to the sheet's three places: the two may differ only in culls, by a tenth of a pound, or only in the rows picked
           const amounts = list => (list || []).map(a => `${UI.num(a.marketable, 3)} marketable, ${UI.num(a.culls, 3)} culls`).join(' and '), on = E.validDate(E.s2d(x.date)) ? UI.day(E.s2d(x.date)) : x.date;
@@ -1208,8 +1212,9 @@
     function sayTaken(info) {
       const who = info.from || 'another device', line = takenLine(info.taken), rows = differed(info.report), twice = info.twice || 0;
       addApart(rows, { from: who, at: Date.now(), line, twice });
-      const tail = `${rows.length ? ` ${UI.num(rows.length)} thing${rows.length === 1 ? ' was' : 's were'} changed on both devices: see ${savesItself() ? 'Loose ends' : 'what differed'}.` : ''}${twice ? ` ${UI.num(twice)} more to settle: ground is booked twice.` : ''}`;
-      if (line || rows.length || twice) toast(`Taken in from ${who}${line ? `: ${line}` : ''}.${tail}`);
+      const twicePicked = ((info.report && info.report.items) || []).filter(x => x.held && x.path[0] !== 'lrfNext').length;
+      const tail = `${twicePicked ? ` ${UI.num(twicePicked)} harvest${twicePicked === 1 ? ' was' : 's were'} recorded on both devices and counted once: see Loose ends.` : ''}${rows.length ? ` ${UI.num(rows.length)} thing${rows.length === 1 ? ' was' : 's were'} changed on both devices: see ${savesItself() ? 'Loose ends' : 'what differed'}.` : ''}${twice ? ` ${UI.num(twice)} more to settle: ground is booked twice.` : ''}`;
+      if (line || rows.length || twice || twicePicked) toast(`Taken in from ${who}${line ? `: ${line}` : ''}.${tail}`);
     }
     /** js/sync.js says the plan here could not be joined: the cloud's is open, and this device's is kept as a version of that name. */
     function sayAside(info) {
