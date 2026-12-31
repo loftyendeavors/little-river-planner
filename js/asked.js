@@ -46,7 +46,7 @@
     }
     for (const x of (plan.lrfNext || {}).buyerDemand || []) {
       if (told.has(JSON.stringify([x.product, x.week]))) continue;
-      put(model.rows.find(r => r.key === x.product) || (rows.get(x.product) || {}).row || bare(model, eng, x), x.week, +x.amount || 0, [x.buyer], []);
+      put(model.rows.find(r => r.key === x.product) || (rows.get(x.product) || {}).row || bare(model, eng, x), x.week, +x.amount || 0, [F.accountOf(plan.customers, x.buyerId, x.buyer)?.name || x.buyer], []);
     }
     for (const r of rows.values()) {
       for (const w of r.weeks.values()) {

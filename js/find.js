@@ -19,6 +19,7 @@
 
   // ── words, folded: case and accents set aside; every typed word must start some word of the thing, in any order ──
   const fold = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const nameKey = s => fold(s).trim().replace(/\s+/g, ' ');
   const wordsOf = s => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
   // a question typed whole still finds: these words need not match, unless they stand where a name on the farm has them ("Tower Line A")
   const PASS = ['where', 'which', 'what', 'when', 'how', 'is', 'are', 'do', 'does', 'there', 'any', 'the', 'a', 'an', 'in', 'on', 'of', 'at', 'to', 'for', 'from', 'have', 'has', 'with', 'take', 'me', 'i', 'show', 'find', 'go', 'open', 'get', 'see', 'my', 'and'];
@@ -189,13 +190,13 @@
       if (!c || typeof c !== 'object') continue;
       const id = c.id ? String(c.id) : '';
       const name = String(c.name || '').trim();
-      const key = fold(name).trim();
+      const key = nameKey(name);
       if (c.active === false || c.deleted) {
         if (id) inactiveIds.add(id);
         if (key) inactiveNames.add(key);
         continue;
       }
-      if (!name || byName.has(key) || (id && byId.has(id))) continue;
+      if (!name || (id ? byId.has(id) : byName.has(key))) continue;
       const rec = { id: id || 'name/' + key, name, key, kind: String(c.kind || '').trim() };
       out.push(rec);
       byName.set(key, rec);
@@ -205,7 +206,7 @@
       if (!x || typeof x !== 'object') continue;
       const id = x.buyerId ? String(x.buyerId) : '';
       const name = String(x.buyer || '').trim();
-      const key = fold(name).trim();
+      const key = nameKey(name);
       if (!name || inactiveIds.has(id) || inactiveNames.has(key)) continue;
       if ((id && byId.has(id)) || byName.has(key)) continue;
       const rec = { id: id || 'name/' + key, name, key, kind: '' };
@@ -475,8 +476,8 @@
   function selectBuyerDemand(buyer) {
     const raw = App.state.plan.lrfNext && App.state.plan.lrfNext.buyerDemand;
     const entries = Array.isArray(raw) ? raw : [];
-    const key = fold(buyer.name).trim();
-    const mine = entries.filter(x => (buyer.id && x.buyerId === buyer.id) || fold(x.buyer).trim() === key);
+    const key = nameKey(buyer.name), account = x => root.LRFForecast.accountOf(App.state.plan.customers, x.buyerId, x.buyer);
+    const mine = entries.filter(x => (account(x) ? account(x).id === buyer.id : x.buyerId === buyer.id || nameKey(x.buyer) === key));
     if (!mine.length) return;
     const dlg = document.querySelector('dialog[open][aria-label="Weekly buyer demand"]');
     if (!dlg) return;

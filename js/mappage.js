@@ -250,7 +250,7 @@
 
   // ── the question: which word the beds say. Its key names it, and gives the farm's own figure ──
   function asked() {
-    const words = { name: ['Variety'], date: ['Next date'], next: ['What follows'], money: ['Revenue ', h('small', ask === 'money' ? say.total() : '')], use: ['In use ', h('small', ask === 'use' ? say.use() : '')], water: ['Water'], health: ['Health'], year: ['The Year'] }[ask];
+    const words = { name: ['Variety'], date: ['Next date'], next: ['What follows'], money: ['Revenue ', h('small', ask === 'money' ? say.total() : '')], use: ['In use ', h('small', ask === 'use' ? say.use() : '')], water: ['Water'], fertility: ['Fertility'], health: ['Health'], year: ['The Year'] }[ask];
     own.ask.replaceChildren(h('span', ...words), Parts.icon('down'));
   }
   /** The day the menu's beds are drawn on: the page's; in winter, when too few beds are planted, the fullest. */
@@ -329,7 +329,7 @@
     if (Care.is(ask)) found();
     else if (back && view.day === back.day && back.was !== back.day) goDay(back.was);
   }
-  /** Water and Health answer for today, so the Map goes there, and back to the day it was on once something else is asked. back: where it came from already. */
+  /** Water, Fertility and Health answer for today, so the Map goes there, and back to the day it was on once something else is asked. back: where it came from already. */
   let careFrom = null;
   function toToday(back) {
     const t = today(), was = back ? back.was : view.day;

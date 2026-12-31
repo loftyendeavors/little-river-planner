@@ -187,6 +187,9 @@ body.phone .np-hv-day-entries > .np-hv-fix > .np-hv-amount[data-long="most"] > i
 
 /* ── a phone ── */
 .phone .np-harvest { padding: var(--np-space-16) var(--np-space-16) var(--np-space-12); }
+@media (max-width: 700px) {
+  .phone.guided .np-harvest { padding-bottom: 80px; }   /* Scout's bar stands at the foot while she waits: the key that records is above it */
+}
 .phone .np-harvest > * { flex: none; }
 .phone .np-harvest > :is(.np-hv-list, .np-hv-beds, .np-hv-empty) { flex: 1 1 0; min-height: 0; }
 .phone .np-hv-list { overflow: auto; scrollbar-width: none; overscroll-behavior: contain; padding: var(--np-space-4) var(--np-space-12); border-radius: var(--np-corner-18); background: var(--np-sheet); }

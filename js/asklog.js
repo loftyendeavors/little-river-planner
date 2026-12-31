@@ -32,7 +32,6 @@
   const mondayOf = date => E.d2s(F.monday(date));
   const isMonday = key => /^\d{4}-\d{2}-\d{2}$/.test(key) && E.validDate(E.s2d(key)) && mondayOf(E.s2d(key)) === key;
   const madeAt = rec => (isObj(rec) && typeof rec.at === 'string' ? Date.parse(rec.at) : NaN);
-  const norm = s => String(s || '').trim().toLowerCase();
   const round = n => Math.round(n * 1000) / 1000;
   const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const sorted = map => Object.fromEntries([...map].sort(([a], [b]) => (a < b ? -1 : 1)));
@@ -139,9 +138,9 @@
     }
     for (const x of mapOf(plan.lrfNext).buyerDemand || []) {
       if (!(+x.amount > 0)) continue;
-      const k = kitchens.find(y => y.id === x.buyerId) || ((!x.buyerId || x.buyerId.startsWith('name/')) && kitchens.find(y => norm(y.name) === norm(x.buyer)));
+      const account = F.accountOf(plan.customers, x.buyerId, x.buyer), k = account && kitchens.find(y => y.id === account.id);
       const row = model.rows.find(r => r.key === x.product);
-      put(x.week, x.product, { name: row ? row.name : x.name, unit: x.unit }, k ? k.id : x.buyerId || 'name/' + norm(x.buyer), k ? k.name : x.buyer, y => ({ ...y, order: (y.order || 0) + +x.amount }));
+      put(x.week, x.product, { name: row ? row.name : x.name, unit: x.unit }, k ? k.id : x.buyerId || 'name/' + F.buyerKey(x.buyer), k ? k.name : x.buyer, y => ({ ...y, order: (y.order || 0) + +x.amount }));
     }
     for (const [monday, rows] of Object.entries(weeks)) {
       const now = Object.fromEntries(kitchens.map(k => [k.id, partsOf({ rows }).filter(x => x.id === k.id && asks(x.part))]));
