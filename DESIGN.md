@@ -453,7 +453,7 @@ chart, Nov 20).
 
 ## Crops
 
-The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new look. Two pages under one word: **Every crop** and **Crop figures**.
+The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new look. Three pages under one word: **Every crop**, **Crop figures** and **Next year**.
 
 - **Every crop is one line of the list**: its photo, price, what is ready this week, what the season gives, the season as a bar on the months, and
   its revenue as a bar and a figure. The season bar is strongest in the crop's best weeks. A press opens the crop beside the list; the list then keeps the name,
@@ -481,6 +481,8 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
 - **Every crop is for prices, what a season gives and what it earns.** The weeks belong to Forecast: a press on a crop's season bar opens its line there, varieties and all, with any search or choice made on Forecast put away. On a phone the bar is too thin to press, and the line opens the crop.
 - **Below 1,400 px** the kinds of crop, Check and the revenue bars leave the head and the list; below 1,100 a crop takes the page and × goes back to the list. From 2,400 a crop
   always stands open beside the whole list, and from 3,000 the prices to confirm stand open too. On a phone the groups of a crop open in place, under a line that says what is in them.
+- **Next year asks about one crop at a time** (`js/nextyearpage.js`, `css/page-nextyear.css`): the list by what is asked, then the crop on the land chart, dark green for what stays and pale behind it for what didn't sell. An added bed is an open outline.
+  The crop's beds are bars under the weeks they were picked, 32 high, and pressing one leaves it out or keeps it. A phone lists the beds in question, with the rest behind one key. One green key at a time: the answer, then the next crop, and the save once every crop is settled.
 - A planting's card leads here ("Crops", in its ⋯ and on its price) and the crop leads back to the planting.
 
 **Seed** (`js/seedpage.js`, `js/seedcard.js`, `js/seedorders.js`, `css/page-seed.css`) answers one question: is there enough seed, and what has to be bought. `js/seeds.js` works out the figures and takes every step.

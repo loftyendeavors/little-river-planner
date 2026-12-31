@@ -1015,6 +1015,15 @@
       toast(chosen.length ? `${label} · they come into use when the plan is turned to ${year + 1}` : label, { label: 'Undo', run: undo });
       return true;
     }
+    /** The beds of each crop to plant next year, as LRFNextYear.answer gives them, or null to take the answers back. No planting moves. */
+    function setNextBeds(answer) {
+      const { nextBeds: had, ...rest } = state.plan.settings || {}, before = state.plan.settings || {}, next = planYear() + 1, n = answer ? answer.set.length : 0;
+      if (!answer && had === undefined) return false;
+      const label = answer ? `${n} crop${n === 1 ? '' : 's'} settled for ${next}` : `Answers for ${next} taken back`;
+      if (!commit(label, [{ kind: 'settings', before, after: answer ? { ...rest, nextBeds: answer } : rest }], { unchecked: true })) return false;
+      toast(answer ? `${label} · no planting has moved` : label, { label: 'Undo', run: undo });
+      return true;
+    }
     /**
      * Say where the farm is ({ lat, lon, name }), or take it away (null). One step, one Undo. No date, room or figure reads it: the
      * land behind the Map is drawn from it (js/land.js).
@@ -1146,6 +1155,7 @@
       setFeatures,
       setFarmInfo,
       setOwnYields,
+      setNextBeds,
       setPhone,
       setPlace,
       setHarvestOrder,

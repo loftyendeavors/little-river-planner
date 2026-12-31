@@ -79,7 +79,7 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **Too little to say.** A crop is judged from three weeks at every distance, with at least two thirds of its due weeks written down. Until any crop is, the page gives the day the first one can be.
 - **It changes and saves nothing.** Promising a crop only so far ahead is a step of its own: a kitchen's page knows an amount for a week or none, and none reads as no harvest. It needs a "likely" week drawn for it first.
 
-**What kitchens asked for is kept each week** (#1761, `js/asklog.js`), beside what the plan had to sell, so that a season's end can tell what ran out, when and by how much. No page shows it yet: the first is "How many beds of each crop next year", below.
+**What kitchens asked for is kept each week** (#1761, `js/asklog.js`), beside what the plan had to sell, so that a season's end can tell what ran out, when and by how much. "How many beds of each crop next year", below, reads it.
 
 - **When.** Each time the planner has read the kitchens' plans, which it does by itself while it is open and in step with the cloud. This week is written, and every coming week something is asked for in. It follows the asks until Sunday night and is never changed after, by a kitchen's next plan, an answer, a yield or an order.
 - **What.** For each crop and unit, the amount asked for, each kitchen's own ask and order, and what the week's commercial forecast had to sell before anything was promised. An ask and the order saved from it under Buyer demand count once, by the larger. A crop the farm doesn't grow is kept by the name the kitchen wrote. A crop now counted in another unit than it was asked for says no amount to sell, instead of 0.
@@ -87,12 +87,16 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **A week whose asks could not be read has no record,** which is not the same as a week in which nothing was asked for. A farm without the kitchens' cloud service has none.
 - **It is no change of the grower's,** as with the forecast above: no step to undo, and it goes to the cloud with the next change. Of two devices that both wrote a week the later reading stands, whole; the asks of a kitchen it could not see come from whichever read them last.
 
-**How many beds of each crop next year** is settled on one page after the season (approved December 29, 2026, not built: #1762). It starts from what was picked, what sold and what kitchens asked for.
+**How many beds of each crop next year** is settled on one page after the season, Next year under Crops (`js/nextyear.js`, `js/nextyearpage.js`, #1762). It starts from what was picked, what sold and what kitchens asked for.
 
 - **It asks about two kinds of crop only:** those with more grown than sold, and those kitchens wanted more of. The rest are one line.
 - **The answer is Leave Out, Add or Keep,** given on the picture of the crop's own beds. Whether a crop is worth its work is the grower's own judgment: no hours are recorded or asked for.
-- **Which beds didn't sell is worked out by date,** and the page says so. Any bed can be pressed instead.
-- **Nothing changes until the last key,** which puts all the answers in next year's plan as one step with one Undo. That key waits for a way to start next year's plan from this year's beds (#1763).
+- **Which beds didn't sell is worked out by date,** and the page says so, because no invoice says which bed a crop came from. Each week's sales are taken from the oldest that was picked and still keeps. A bed is one too many when the others could have filled all but 15% of what it gave. Any bed can be pressed instead.
+- **Another bed is wanted** when kitchens asked for at least half an average bed more than there was. It goes in the weeks where most was missing. A bed that failed is no reason for another: it is counted as if it had stood.
+- **Each crop is settled in its own time,** once its last picking is past and what was stored of it no longer keeps. Until then it is under May still sell, where the grower can settle it sooner.
+- **A crop with too little written down is named and not judged.** That is under two thirds of its beds, or of its weeks where it is picked again and again. So is one packed two ways, one invoiced in another unit than it is picked in, one with no bed to leave out (towers and crates), and one that was mostly picked before the first sale the planner knows of.
+- **Without sales in the planner no bed is called too many.** Only what kitchens asked for is read, and the page says so. Sales come with #347.
+- **The last key saves the answers and moves no planting.** They wait in the plan (`settings.nextBeds`) for the plan that is started from this year's beds (#1763), as one step with one Undo. A new season's plan starts without them.
 - **What a season has to have recorded for it:** every picking for sale, against its bed; invoices that name the crop and the unit (#348); and what kitchens asked for beside what there was to sell, kept week by week (#1761), because that can't be worked out later.
 
 **The harvest sheet is one page for every farm** (`js/harvestday.js`, #1379): what to pick today, garden after garden, with the garden's beds beside it. Harvest opens it while something is left to pick.
