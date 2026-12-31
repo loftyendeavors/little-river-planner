@@ -138,7 +138,7 @@ function asked(input) {
 }
 function cardView(c,name,farm,now) {
   const kept = c?.checked ? details(c) : null;
-  return {name,farm,now:kept,said:kept && c.said ? c.said.on : '',want:c?.want ? details(c.want) : null,no:c?.no ? details(c.no) : null,
+  return {name,farm,now:kept,said:kept && c.said ? c.said.on : '',want:c?.want ? details(c.want) : null,asked:c?.want?.at || 0,no:c?.no ? details(c.no) : null,
     waiting:!!c?.pay?.waits && c.pay.until > now};
 }
 // Tried again when something else was saved meanwhile. The grower's revision stays as it is: a kitchen's press never throws out what the grower is typing.
@@ -150,7 +150,7 @@ async function change(env,edit) {
   throw new OrderError('Could not save. Try again.',409);
 }
 const newKey = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-export async function kitchenBills(env,{input,sheet,key},today,now) {
+export async function kitchenBills(env,{input,sheet,key,link},today,now) {
   const payer = key !== undefined;
   need(!payer || typeof key === 'string' && /^[A-Za-z0-9_-]{43}$/.test(key),'This link has ended.',404);
   let sent = {};
@@ -161,6 +161,8 @@ export async function kitchenBills(env,{input,sheet,key},today,now) {
     const {name,farm} = payer ? c.pay : {name:sheet.restaurant.name,farm:sheet.farm.name};
     const out = {c,id,name,farm,save:false};
     if (input.action === 'bills') return out;
+    // The kitchen and whoever pays write on one card. An ask that is waiting is only replaced by someone who was shown it.
+    const shown = () => need((input.at || 0) === (c.want?.at || 0),'A change is already waiting. Look again.');
     const answered = () => {
       if (c.pay) c.pay = {...c.pay,waits:false};
     };
@@ -172,27 +174,33 @@ export async function kitchenBills(env,{input,sheet,key},today,now) {
     };
     if (input.action === 'bills-yes') {
       need(c.checked && same(c,asked(input)),'These details changed. Look again.');
+      shown();
       yes();
     } else if (input.action === 'bills-change') {
       const want = asked(input);
-      if (c.checked && same(c,want)) yes();
-      else if (!same(c.want,want)) {
-        c.want = {...want,at:now,by};
-        delete c.no;
-        answered();
+      if (!same(c.want,want)) {
+        shown();
+        if (c.checked && same(c,want)) yes();
+        else {
+          c.want = {...want,at:now,by};
+          delete c.no;
+          answered();
+        }
       }
     } else if (input.action === 'bills-seen') {
       delete c.no;
     } else if (input.action === 'bills-link' && !payer) {
-      // The same link again, with its days started over, so an earlier message still opens.
-      const live = c.pay?.until > now;
-      c.pay = {key:live ? c.pay.key : newKey(),until:now+PAY_DAYS*DAY,waits:true,name,farm};
+      // The same link again, with its days started over, so an earlier message still opens. A kitchen's new page gets a new one:
+      // the key belongs to the page that made it, so turning a page off ends it for good.
+      need(/^[0-9a-f]{64}$/.test(link || ''),'Open your page again.',400);
+      const live = c.pay?.until > now && c.pay.link === link;
+      c.pay = {key:live ? c.pay.key : newKey(),link,until:now+PAY_DAYS*DAY,waits:true,name,farm};
       sent = {key:c.pay.key};
     } else need(false,'Choose what to do.',400);
     data.kitchens = {...data.kitchens,[id]:c};
     return {...out,save:true};
   });
-  return {...cardView(c,name,farm,now),...sent,...(payer ? {buyer:id} : {})};
+  return {...cardView(c,name,farm,now),...sent,...(payer ? {buyer:id,link:c.pay.link} : {})};
 }
 // The grower's answer names the ask it was read from, so one that came in meanwhile is never answered unseen.
 export async function answerKitchen(env,input,kitchens,today) {

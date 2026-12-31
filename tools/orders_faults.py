@@ -153,9 +153,11 @@ faults = [
     ("billing.mjs", "input.action === 'bills-link' && !payer", "input.action === 'bills-link'"),
     ("billing.mjs", "key:live ? c.pay.key : newKey()", "key:newKey()"),
     ("billing.mjs", "!hidden.test(w) && ", ""),
-    ("lrf-plan-sync.js", "if (!open) return reply(404,{error:'This link has ended.'});", ""),
+    ("billing.mjs", "need((input.at || 0) === (c.want?.at || 0),", "need(true,"),
+    ("billing.mjs", " && c.pay.link === link;", ";"),
+    ("lrf-plan-sync.js", "if (!made.includes(found.link)) return reply(404,{error:'This link has ended.'});", ""),
     ("lrf-plan-sync.js", "      if (meta.withdrawn || meta.paused) return chefGone('');\n      const {restaurant,farm}", "      const {restaurant,farm}"),
-    ("lrf-plan-sync.js", "const {buyer,...card} = answer;", "const card = answer;"),
+    ("lrf-plan-sync.js", "const {buyer,link,...card} = answer;", "const card = answer;"),
 ]
 
 def test(folder):

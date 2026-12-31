@@ -1736,6 +1736,7 @@ async function orderBridge(request, env, bucket, origin, token) {
 // It needs no harvest, so it also answers on Season Planning and while a sheet is made again. A page turned off ends both.
 async function billBridge(request, env, bucket, token, payer) {
   const reply = (status,data) => json(status,data,'',{'cache-control':'no-store'});
+  const digest = async text => Array.from(await sha(text),n => n.toString(16).padStart(2,'0')).join('');
   if (!env.ORDERS) return reply(503,{error:'Ordering is not connected.'});
   const ask = async (path,sent) => {
     const result = await env.ORDERS.fetch('https://orders/' + path,{method:'POST',body:JSON.stringify(sent)});
@@ -1752,14 +1753,16 @@ async function billBridge(request, env, bucket, token, payer) {
       if (meta.withdrawn || meta.paused) return chefGone('');
       const {restaurant,farm} = chefFood(await record.json());
       if (restaurant.id !== meta.account) return chefUnknown('');
-      return reply(...await ask('kitchen',{input,sheet:{restaurant:{id:restaurant.id,name:restaurant.name},farm:{name:farm.name}}}));
+      return reply(...await ask('kitchen',{input,link:await digest(token),sheet:{restaurant:{id:restaurant.id,name:restaurant.name},farm:{name:farm.name}}}));
     }
     const [status,found] = await ask('payer',{key:payer,input:{action:'bills'}});
     if (status !== 200) return reply(status,found);
-    const open = (await listAll(bucket,chefPrefix)).some(e => e.customMetadata?.account === found.buyer && !e.customMetadata.paused && !e.customMetadata.withdrawn);
-    if (!open) return reply(404,{error:'This link has ended.'});
+    // The key works only while the very page that made it is open.
+    const pages = (await listAll(bucket,chefPrefix)).filter(e => e.customMetadata?.account === found.buyer && !e.customMetadata.paused && !e.customMetadata.withdrawn);
+    const made = await Promise.all(pages.map(e => digest(e.key.slice(chefPrefix.length,-'.json'.length))));
+    if (!made.includes(found.link)) return reply(404,{error:'This link has ended.'});
     const [done,answer] = input.action === 'bills' ? [status,found] : await ask('payer',{key:payer,input});
-    const {buyer,...card} = answer;
+    const {buyer,link,...card} = answer;
     return reply(done,card);
   } catch {
     return reply(503,{error:'Could not confirm. Try again in a moment.'});

@@ -2127,7 +2127,8 @@ test('a change is told to the farm once: in the notice still waiting, or in one 
 const own = {restaurant:{id:'harbor',name:'Harbor Café'},farm:{name:'Example Farm'}};
 const kept = {business:'Harbor Cafe LLC',emails:['office@harbor.example'],address:pier};
 const theirs = {business:'Dune Books',emails:['pat@dunebooks.example'],address:{...pier,street:'PO Box 12'}};
-const card = (rig,action='bills',more={},at=now,sheet=own) => handle(rig.env,'/kitchen',{input:{action,...more},sheet},at,rig.send);
+const page = 'a'.repeat(64);
+const card = (rig,action='bills',more={},at=now,sheet=own) => handle(rig.env,'/kitchen',{input:{action,...more},sheet,link:page},at,rig.send);
 const payer = (rig,key,action='bills',more={},at=now) => handle(rig.env,'/payer',{key,input:{action,...more}},at,rig.send);
 const answer = async (rig,take,more={}) => {
   const v = await rig.farm();
@@ -2136,7 +2137,7 @@ const answer = async (rig,take,more={}) => {
 
 test('a kitchen sees only details the grower has checked, and never another kitchen’s',async()=>{
   const rig = booksRig();
-  assert.deepEqual(await card(rig),{name:'Harbor Café',farm:'Example Farm',now:null,said:'',want:null,no:null,waiting:false});
+  assert.deepEqual(await card(rig),{name:'Harbor Café',farm:'Example Farm',now:null,said:'',want:null,asked:0,no:null,waiting:false});
   await contact(rig,{ok:false})();
   assert.equal((await card(rig)).now,null);
   await contact(rig)();
@@ -2195,7 +2196,7 @@ test('the grower answers the ask that was on the page, and a save of other detai
   await contact(rig)();
   await card(rig,'bills-change',theirs);
   const v = await rig.farm(), {at} = v.billing.harbor.want;
-  await card(rig,'bills-change',{...theirs,emails:['someone@else.example']},now+1000);
+  await card(rig,'bills-change',{...theirs,emails:['someone@else.example'],at:now},now+1000);
   for (const take of [true,false]) await assert.rejects(answer(rig,take,{at}),/kitchen changed this/);
   await contact(rig,{emails:['new@harbor.example']})();
   assert.deepEqual((await rig.farm()).billing.harbor.want?.emails,['someone@else.example']);
@@ -2208,8 +2209,33 @@ test('a kitchen’s press does not throw out what the grower is typing, and aski
   const {billingRevision} = await contact(rig)();
   await card(rig,'bills-change',theirs);
   assert.equal((await rig.farm()).billingRevision,billingRevision);
-  const c = await card(rig,'bills-change',{...kept,emails:['Office@Harbor.example ']});
+  const c = await card(rig,'bills-change',{...kept,emails:['Office@Harbor.example '],at:now});
   assert.deepEqual([c.want,c.said],[null,day]);
+});
+test('a page that was not shown a waiting ask can neither wipe it out nor replace it',async()=>{
+  const rig = booksRig();
+  await contact(rig)();
+  const {key} = await card(rig,'bills-link');
+  await payer(rig,key,'bills-change',theirs);
+  for (const go of [()=>card(rig,'bills-yes',kept),()=>card(rig,'bills-change',{...theirs,business:'Harbor Two'}),()=>card(rig,'bills-change',kept),()=>card(rig,'bills-yes',{...kept,at:1})])
+    await assert.rejects(go(),/already waiting/);
+  let c = await card(rig);
+  assert.deepEqual([c.want,(await rig.farm()).summary.bills],[theirs,1]);
+  c = await card(rig,'bills-change',theirs);
+  assert.equal(c.asked,now);
+  c = await card(rig,'bills-change',{...theirs,business:'Harbor Two',at:c.asked},now+1000);
+  assert.deepEqual([c.want.business,c.asked],['Harbor Two',now+1000]);
+  assert.deepEqual((await card(rig,'bills-yes',{...kept,at:c.asked})).want,null);
+});
+test('a kitchen’s new page makes a new key for whoever pays, and the old one ends',async()=>{
+  const rig = booksRig();
+  await contact(rig)();
+  const {key} = await card(rig,'bills-link');
+  const {key:next} = await handle(rig.env,'/kitchen',{input:{action:'bills-link'},sheet:own,link:'b'.repeat(64)},now,rig.send);
+  assert.notEqual(next,key);
+  await assert.rejects(payer(rig,key),/link has ended/);
+  assert.equal((await payer(rig,next)).link,'b'.repeat(64));
+  await assert.rejects(handle(rig.env,'/kitchen',{input:{action:'bills-link'},sheet:own},now,rig.send),/page again/);
 });
 test('whoever pays opens this card by a key of its own for 30 days, and nothing else',async()=>{
   const rig = booksRig(), days = n => now+n*86400000;
@@ -2218,7 +2244,7 @@ test('whoever pays opens this card by a key of its own for 30 days, and nothing 
   assert.match(key,/^[A-Za-z0-9_-]{43}$/);
   assert.equal(waiting,true);
   assert.equal((await card(rig,'bills-link',{},days(20))).key,key);
-  assert.deepEqual(await payer(rig,key,'bills',{},days(45)),{name:'Harbor Café',farm:'Example Farm',now:kept,said:'',want:null,no:null,waiting:true,buyer:'harbor'});
+  assert.deepEqual(await payer(rig,key,'bills',{},days(45)),{name:'Harbor Café',farm:'Example Farm',now:kept,said:'',want:null,asked:0,no:null,waiting:true,buyer:'harbor',link:page});
   await assert.rejects(payer(rig,key,'bills',{},days(51)),/link has ended/);
   await assert.rejects(payer(rig,'x'.repeat(43)),/link has ended/);
   await assert.rejects(payer(rig,key,'bills-link'),/Choose what to do/);
@@ -2269,6 +2295,13 @@ test('the card is reached by the kitchen’s own link or the payer’s key, thro
     assert.equal((await post('s/'+link,{action:'bills'}))[0],410);
     assert.equal((await post('i/'+key,{action:'bills-change',...theirs,business:'Someone Else'}))[0],404);
   }
+  // Turned off and made again for the same kitchen: the old key stays ended, and the new page gives another.
+  const again = 'c'.repeat(43);
+  await bucket.put('chef/links/'+again+'.json',JSON.stringify(planning),{customMetadata:{account:'a',year:day.slice(0,4),base:'an older plan'}});
+  assert.equal((await post('i/'+key,{action:'bills'}))[0],404);
   assert.equal(await (await book.BOOK.get('billing/v1')).text(),kept);
+  const next = (await post('s/'+again,{action:'bills-link'}))[1].key;
+  [status,c] = await post('i/'+next,{action:'bills'});
+  assert.deepEqual([status,c.link,next===key],[200,undefined,false]);
   assert.equal((await bucket.head('plan')).etag,stamp);
 });
