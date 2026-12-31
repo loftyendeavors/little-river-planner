@@ -311,6 +311,11 @@
       if (res.status === 400 && said.error === 'address') throw problem('address', 'That is not a whole email address.', said);
       if (res.status === 401 && said.error === 'code') throw problem('code', said.left > 0 ? `That is not the code. ${said.left} more tr${said.left === 1 ? 'y' : 'ies'}.` : 'That is not the code. Send a new one.', said);
       if (res.status === 401 && said.error === 'old') throw problem('old', 'That code no longer works. Send a new one.', said);
+      if (res.status === 401 && said.error === 'google') throw problem('google', 'Google did not sign you in. Try again, or use your email.', said);
+      if (res.status === 401 && said.error === 'mail') throw problem('mail', 'Use your email for this address: Google can’t vouch for it.', said);
+      if (res.status === 401 && said.error === 'nobody') throw problem('nobody', 'No farm has named that address. Ask whoever runs the farm for an invitation.', said);
+      if (res.status === 401 && said.error === 'invite') throw problem('invite', 'This invitation was used or has ended. Ask for a new one.', said);
+      if (res.status === 401 && said.error === 'passkey') throw problem('passkey', 'That did not open the farm. Use Google or your email.', said);
       if (res.status === 429 && said.error === 'asks') throw problem('asks', `No more codes can be sent until ${when(said.until)}.`, said);
       if (res.status === 401 && said.out) throw problem('signin', 'This device was signed out. Sign in again to go on.', said);
       if (res.status === 401) throw problem('signin', 'The cloud needs the passphrase again.');
@@ -1030,19 +1035,36 @@
     /** Signing in with a mailed code, at the address of the service and not of one farm. `at` is that address. */
     const byCode = {
       /** Whether the service can mail a code. One that can't be asked, or is older than this page, can't. */
-      open: async at => { try { return (await call('GET', '/code', { at, token: null })).open === true; } catch (_) { return false; } },
+      open: async at => (await byCode.ways(at)).open,
+      /** @returns { open, google, passkey }: the ways in that the service offers this page. */
+      ways: async at => { let said = {}; try { said = await call('GET', '/code', { at, token: null }) || {}; } catch (_) { said = {}; } return { open: said.open === true, google: said.google === true, passkey: said.passkey === true }; },
       /** @returns { ticket, until }, the same whether or not a farm has named that address. */
       send: (at, email) => call('POST', '/code', { at, token: null, body: JSON.stringify({ email }), headers: { 'content-type': 'application/json' } }),
-      /** @returns the farms the code opens: [{ farm, token }], farm '' for the one at the service's own address. */
-      check: async (at, ticket, code, name) => (await call('POST', '/code/check', { at, token: null, body: JSON.stringify({ ticket, code, name }), headers: { 'content-type': 'application/json' } })).farms,
+      /** @returns { farms, start }: the farms the code opens, [{ farm, token }], farm '' for the one at the service's own address; and a pass to start one, for a grower who was asked to. */
+      check: (at, ticket, code, name) => post('/code/check', { ticket, code, name }, at),
       enter: (at, farm, label) => enter(farm.farm ? `${at}/f/${farm.farm}` : at, farm.token, label)
     };
-    /** The addresses that may sign in to this farm by a mailed code. */
+    const post = (path, sent, at) => call('POST', path, { ...(at ? { at, token: null } : {}), body: JSON.stringify(sent), headers: { 'content-type': 'application/json' } });
+    /** Google, and what the device itself knows its owner by. Each `check` answers as byCode.check does, and byCode.enter takes it from there. */
+    const byGoogle = { ask: at => post('/google', {}, at), check: (at, ticket, code, name) => post('/google/check', { ticket, code, name }, at) };
+    const byPasskey = { ask: at => post('/passkey', {}, at), check: (at, answer, name) => post('/passkey/check', { ...answer, name }, at) };
+    const passkeys = { look: () => call('GET', '/passkeys'), start: () => post('/passkeys', { start: true }), add: made => post('/passkeys', { add: made }), remove: id => post('/passkeys', { remove: id }) };
+    /** Who is on this farm, and the invitations that wait. */
     const people = {
       look: () => call('GET', '/signin'),
-      add: email => call('POST', '/signin', { body: JSON.stringify({ add: email }), headers: { 'content-type': 'application/json' } }),
-      remove: email => call('POST', '/signin', { body: JSON.stringify({ remove: email }), headers: { 'content-type': 'application/json' } })
+      add: email => post('/signin', { add: email }),
+      remove: who => post('/signin', { remove: who }),
+      /** `kind`: 'farm' for the whole farm, or a helper's 'jobs' or 'walk'. @returns the list with `invite`: { id, key }, the key told this once */
+      invite: (name, kind, farm) => post('/signin', { invite: { name, kind, farm } }),
+      cancel: id => post('/signin', { cancel: id })
     };
+    /** Whose device this is. A new address is theirs once the code mailed to it is typed. */
+    const me = { look: () => call('GET', '/me'), name: name => post('/me', { name }), address: email => post('/me', { email }), confirm: (email, ticket, code, name) => post('/me', { email, ticket, code, name }) };
+    /** An invitation, at the address of the farm it is to: whose it is, and using it, which works once. @returns { farms } or, for a helper, { crew: { id, key } } */
+    const joining = { look: (at, id, key) => post('/join', { id, key, look: true }, at), use: (at, id, key, name) => post('/join', { id, key, name }, at) };
+    /** A farm of one's own, with the pass that signing in gave (`start`). @returns the farms, as byCode.check does */
+    const startFarm = async (at, start, name, agreed, device) => (await post('/farm', { start, name, agreed, device }, at)).farms;
+    const growers = { look: () => call('GET', '/growers'), add: email => post('/growers', { add: email }), remove: email => post('/growers', { remove: email }) };
     /** The devices signed in as this one is. */
     const devices = {
       look: () => call('GET', '/devices'),
@@ -1151,7 +1173,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, inStep, historyEnded: () => historyOut.ended(), linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, byCode, people, devices, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew, farmday };
+    return { info, inStep, historyEnded: () => historyOut.ended(), linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, byCode, byGoogle, byPasskey, passkeys, people, me, joining, startFarm, growers, devices, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew, farmday };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

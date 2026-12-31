@@ -1778,7 +1778,7 @@ for (const joins of [false, true]) {
   const phone = browser(wm, 'phone'), by = phone.sync.byCode, open = await by.open(URL_), { ticket } = await by.send(URL_, 'grower@farm.example'), code = mail.at(-1).text.match(/\d{3} \d{3}/)[0].replace(' ', '');
   const wrong = await by.check(URL_, ticket, code === '111111' ? '222222' : '111111').catch(error => error);
   check('a wrong code is told as one, and signs in nothing', open && wrong.kind === 'code' && /4 more tries/.test(wrong.message) && !phone.sync.configured(), [open, wrong.kind, wrong.message]);
-  const farms = await by.check(URL_, ticket, code), got = await by.enter(URL_, farms[0], 'Phone');
+  const { farms } = await by.check(URL_, ticket, code), got = await by.enter(URL_, farms[0], 'Phone');
   check('the right one opens the farm\'s plan on the new device', got.status === 'in-step' && phone.plan && phone.plan.plantings.length === 3, [got.status, phone.plan]);
   await phone.change('from the phone'); await old.sync.run('poll');
   check('and it works as a device signed in with the passphrase does', JSON.stringify(old.plan) === JSON.stringify(phone.plan) && old.sync.info().status === 'in-step', old.sync.info().status);
@@ -1788,8 +1788,18 @@ for (const joins of [false, true]) {
   check('a phone signed out from the laptop is told so, sends nothing more and keeps what was typed on it', phone.sync.info().status === 'signin' && /signed out/.test(phone.sync.info().error) && !(await wm.text('plan')).includes('typed after') && JSON.stringify(phone.plan).includes('typed after'), [phone.sync.info().status, phone.sync.info().error]);
   const spent = await by.check(URL_, ticket, code).catch(error => error);
   check('a code used once says to send a new one', spent.kind === 'old' && /Send a new one/.test(spent.message), spent.message);
+  const ways = await by.ways(URL_), refused = await phone.sync.byPasskey.check(URL_, { id: 'x', client: 'x', auth: 'x', signature: 'x' }, 'Phone').catch(error => error), noGoogle = await phone.sync.byGoogle.ask(URL_).catch(error => error);
+  check('the page is told which ways in there are, and a passkey that opens nothing says what to do', ways.open && !ways.google && ['passkey', 'missing', 'server'].includes(refused.kind) && noGoogle instanceof Error, [ways, refused.kind, refused.message]);
+  const { invite } = await old.sync.people.invite('Ana', 'farm', 'Little River Farm'), ana = browser(wm, 'ana'), whose = await ana.sync.joining.look(URL_, invite.id, invite.key);
+  const joined = await ana.sync.joining.use(URL_, invite.id, invite.key, 'Ana phone'), inside = await ana.sync.byCode.enter(URL_, joined.farms[0], 'Ana phone'), herself = await ana.sync.me.look(), used = await ana.sync.joining.use(URL_, invite.id, invite.key).catch(error => error);
+  check('one press on an invitation opens the farm’s plan on a new phone, and the next press is told to ask for a new one', whose.name === 'Ana' && whose.farm === 'Little River Farm' && !!inside && herself.name === 'Ana' && !herself.owner && used.kind === 'invite', [whose, inside, herself, used.kind]);
+  await old.sync.growers.add('new@grower.example');
+  const starter = browser(wm, 'starter'), t3 = (await starter.sync.byCode.send(URL_, 'new@grower.example')).ticket, pass = await starter.sync.byCode.check(URL_, t3, mail.at(-1).text.match(/\d{3} \d{3}/)[0].replace(' ', ''));
+  const [own] = await starter.sync.startFarm(URL_, pass.start, 'Gro', '2027-01', 'Laptop');
+  await starter.sync.byCode.enter(URL_, own, 'Laptop');
+  check('a farm just started is empty, its grower’s own, and at an address of its own', starter.sync.info().status === 'empty' && (await starter.sync.me.look()).owner, starter.sync.info().status);
   const mine = browser(wm, 'other', planOf(5, 'other')), t2 = (await mine.sync.byCode.send(URL_, 'grower@farm.example')).ticket;
-  const held = await mine.sync.byCode.enter(URL_, (await mine.sync.byCode.check(URL_, t2, mail.at(-1).text.match(/\d{3} \d{3}/)[0].replace(' ', '')))[0], 'Other');
+  const held = await mine.sync.byCode.enter(URL_, (await mine.sync.byCode.check(URL_, t2, mail.at(-1).text.match(/\d{3} \d{3}/)[0].replace(' ', ''))).farms[0], 'Other');
   check('a device that holds a plan of its own is asked which to keep, and nothing is replaced', held.status === 'conflict' && mine.plan.plantings.length === 5 && old.plan.plantings.length === 4, held.status);
   putBack();
 }

@@ -2,6 +2,7 @@
 import worker from '../worker/lrf-plan-sync.js';
 import { fakeBucket } from './fake_r2.mjs';
 import { fakeMail } from './fake_mail.mjs';
+import { fakeGoogle } from './fake_google.mjs';
 
 const KEY = 'correct horse battery', SITE = 'https://loftyendeavors.github.io', SECOND = 'https://planner.farmerjosh.com', base = 'https://sync.example/';
 // The report is printed as the process ends, whatever happens on the way: a line that throws is one failed line, not a silent stop.
@@ -2294,6 +2295,7 @@ const STEER = { kind:'steering', asked:'House A', place:'House A', day:'Sunday, 
   check('an address stands only in the list of its farm', [...f.store].every(([key, rec]) => key === 'signin/people' || !new TextDecoder().decode(rec.bytes).includes('farm.example')), [...f.store.keys()]);
   later(1300);
   await post(f, 'code', { email: 'someone@else.example' });
+  check('what is written down of a code doesn’t name the address it went to', [...f.store].every(([k, rec]) => !k.startsWith('signin/ask/') || !(new TextDecoder().decode(rec.bytes) + JSON.stringify(rec.customMetadata || '')).includes('@')));
   check('old codes are cleared away when the next is asked for', [...f.store.keys()].filter(k => k.startsWith('signin/ask/')).length === 1);
 
   const g = open();
@@ -2384,7 +2386,7 @@ const STEER = { kind:'steering', asked:'House A', place:'House A', day:'Sunday, 
     {
       const s = open({}, { SIGNIN_OPEN: '0' }), was = (await login(s)).token;
       s.env.SIGNIN_OPEN = '1'; later(8 * 86400);
-      const files = (await ask(s, 'snapshots', { token: was })).headers.get('x-lrf-token'), next = (await ask(s, 'state', { token: was })).headers.get('x-lrf-token') || '';
+      const files = (await ask(s, 'snaps', { token: was })).headers.get('x-lrf-token'), next = (await ask(s, 'state', { token: was })).headers.get('x-lrf-token') || '';
       const its = (await (await ask(s, 'devices', { token: next })).json()).devices || [];
       if (its.length) await post(s, 'devices', { out: its[0].id }, next);
       check('a device from before there were records gets one as its token is renewed, and can then be signed out', !files && next.startsWith('v3.') && its.length === 1 && its[0].here && (await ask(s, 'state', { token: next })).status === 401, [files, next, its]);
@@ -2393,6 +2395,172 @@ const STEER = { kind:'steering', asked:'House A', place:'House A', day:'Sunday, 
       const s = open(), from = ip => (_, i) => ask(s, 'code', { method: 'POST', body: JSON.stringify({ email: `q${ip}${i}@else.example` }), headers: { 'cf-connecting-ip': '192.0.2.' + ip } });
       const one = []; for (let i = 0; i < 12; i++) one.push((await from(1)(0, i)).status);
       check('one place gets ten codes an hour, and another still gets its own', one.filter(x => x === 200).length === 10 && one.at(-1) === 429 && (await from(2)(0, 0)).status === 200, one);
+    }
+    // ── Google ──
+    const HOST = 'planner.farmerjosh.com', there = { origin: 'https://' + HOST };
+    const send = async (s, path, sent, token) => { const got = await ask(s, path, { method: 'POST', token, body: JSON.stringify(sent), headers: there }); return { status: got.status, ...(await got.json()) }; };
+    {
+      const s = open({}, { GOOGLE_CLIENT: 'planner-client', GOOGLE_SECRET: 'google secret' }), google = { secret: 'google secret', people: {}, asked: [] }, back = fakeGoogle(google), G = 'josh@gmail.com', OLD = 'me@oldmail.example', WORK = 'cook@farm.example';
+      const key = (await login(s)).token; for (const email of [G, OLD, WORK]) await post(s, 'signin', { add: email }, key);
+      const enter = async (claims, change = {}) => {
+        const asked = await send(s, 'google', {}), nonce = new URL(asked.url).searchParams.get('nonce');
+        google.people.c = { iss: 'https://accounts.google.com', aud: 'planner-client', exp: Math.floor((Date.now()) / 1000) + 3000, sub: '1', email: G, email_verified: true, nonce, ...claims };
+        return send(s, 'google/check', { ticket: asked.ticket, code: 'c', name: 'Phone', ...change });
+      };
+      const ways = await (await ask(s, 'code', { headers: there })).json(), first = await enter({});
+      check('Google opens the farm that named the address', ways.google && first.status === 200 && (await ask(s, 'state', { token: first.farms[0].token })).status === 200, [ways, first]);
+      const asked = await send(s, 'google', {}), url = new URL(asked.url);
+      check('Google is asked for the address and nothing more, and the secret stays here', url.origin === 'https://accounts.google.com' && url.searchParams.get('scope') === 'openid email' && !JSON.stringify(asked).includes('google secret'), asked);
+      const bad = {};
+      for (const [why, claims, change] of [['another app', { aud: 'other' }], ['another sender', { iss: 'https://evil.example' }], ['out of date', { exp: 1000 }], ['another asking', { nonce: 'x' }], ['no nonce', { nonce: undefined }], ['another ticket', {}, { ticket: 'b'.repeat(43) }]]) bad[why] = (await enter(claims, change)).error;
+      check('a note from Google for another app, sender, time or asking opens nothing', Object.values(bad).every(x => x === 'google'), bad);
+      check('a used code opens nothing', (await send(s, 'google/check', { ticket: asked.ticket, code: 'c' })).error === 'google');
+      check('an address Google only once saw proved gets a mailed code instead', (await enter({ sub: '2', email: OLD })).error === 'mail' && (await enter({ email_verified: false })).error === 'mail');
+      const cook = await enter({ sub: '3', email: WORK, hd: 'farm.example' }), next = await enter({ sub: '4', email: WORK, hd: 'farm.example' });
+      check('a company address given to a new person does not open the farm for them', cook.status === 200 && next.error === 'nobody', [cook, next]);
+      check('nor does an address no farm has named', (await enter({ sub: '5', email: 'who@gmail.com' })).error === 'nobody');
+      google.down = true; check('with Google down the page is told so', (await enter({})).status === 502); google.down = false;
+      back();
+      const none = open(); check('with no Google key the way is not offered', (await (await ask(none, 'code', { headers: there })).json()).google === false && (await send(none, 'google', {})).status === 404);
+    }
+    // ── Face ID and its like: a device played with real keys ──
+    {
+      const s = open(), u = b => Buffer.from(b).toString('base64url'), h256 = async b => Buffer.from(await crypto.subtle.digest('SHA-256', b));
+      const key = (await login(s)).token; for (const email of [ME, YOU]) await post(s, 'signin', { add: email }, key);
+      const enter = async (email, name) => { const { ticket } = await post(s, 'code', { email }); return (await post(s, 'code/check', { ticket, code: figures(s), name })).farms[0].token; };
+      const authOf = async (host = HOST, flags = 5) => Buffer.concat([await h256(Buffer.from(host)), Buffer.from([flags, 0, 0, 0, 0])]);
+      const clientOf = (type, challenge, origin = there.origin) => Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false }));
+      const der = raw => { const int = b => { let i = 0; while (i < 31 && !b[i]) i++; b = b.subarray(i); return Buffer.concat([Buffer.from([2, b.length + (b[0] >> 7)]), b[0] >> 7 ? Buffer.from([0]) : Buffer.alloc(0), b]); }; const x = Buffer.concat([int(raw.subarray(0, 32)), int(raw.subarray(32))]); return Buffer.concat([Buffer.from([0x30, x.length]), x]); };
+      const make = async (token, id, alg = -7, opt = {}) => {
+        const kind = alg === -7 ? { name: 'ECDSA', namedCurve: 'P-256' } : { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) }, pair = await crypto.subtle.generateKey(kind, true, ['sign', 'verify']);
+        const { challenge } = await send(s, 'passkeys', { start: true }, opt.asker || token);
+        const got = await send(s, 'passkeys', { add: { id, alg, key: u(await crypto.subtle.exportKey('spki', pair.publicKey)), client: u(clientOf('webauthn.create', challenge)), auth: u(await authOf(HOST, 0x45)) } }, token);
+        return { id, alg, pair, got };
+      };
+      const answer = async (k, opt = {}) => {
+        const challenge = opt.challenge || (await send(s, 'passkey', {})).challenge, client = clientOf(opt.type || 'webauthn.get', challenge, opt.origin), auth = await authOf(opt.host, opt.flags);
+        const raw = Buffer.from(await crypto.subtle.sign(k.alg === -7 ? { name: 'ECDSA', hash: 'SHA-256' } : k.alg === -257 ? 'RSASSA-PKCS1-v1_5' : {}, k.pair.privateKey, Buffer.concat([auth, await h256(client)])));
+        return { id: k.id, client: u(client), auth: u(auth), signature: u(k.alg === -7 ? der(raw) : raw), name: 'Back again' };
+      };
+      const come = async (k, opt) => send(s, 'passkey/check', await answer(k, opt)), up = async token => (await ask(s, 'state', { token })).status;
+      const phone = await enter(ME, 'Phone'), k = await make(phone, 'cred-phone'), inn = await come(k);
+      check('a phone that made a passkey opens the farm with it', k.got.passkeys.length === 1 && inn.status === 200 && await up(inn.farms[0].token) === 200, [k.got, inn]);
+      let all = 0; for (let i = 0; i < 12; i++) all += (await come(k)).status === 200;
+      check('every signature a phone may make is read, whatever its length', all === 12, all);
+      const win = await make(await enter(ME, 'Laptop'), 'cred-laptop', -257);
+      check('so does a Windows computer that makes the other kind of key', (await come(win)).status === 200, win.got);
+      const no = {};
+      for (const [why, opt] of [['another page', { origin: 'https://evil.example' }], ['the older address', { origin: 'https://loftyendeavors.github.io' }], ['another address asked for', { host: 'evil.example' }], ['nobody there', { flags: 4 }], ['its owner not known', { flags: 1 }], ['the wrong kind of answer', { type: 'webauthn.create' }], ['a question we never asked', { challenge: u('9999999999.x.y') }]]) no[why] = (await come(k, opt)).status;
+      const mixed = await answer(k), other = await answer(win);
+      no['another key\'s signature'] = (await send(s, 'passkey/check', { ...mixed, signature: other.signature })).status;
+      no['a signature with one bit off'] = (await send(s, 'passkey/check', { ...mixed, signature: mixed.signature.slice(0, -3) + (mixed.signature.at(-3) === 'A' ? 'B' : 'A') + mixed.signature.slice(-2) })).status;
+      no['rubbish'] = (await send(s, 'passkey/check', { id: 'x', client: 'x', auth: 'x', signature: 'x' })).status;
+      const lateOne = await answer(k); later(301); no['ten minutes late'] = (await send(s, 'passkey/check', lateOne)).status;
+      check('an answer that is not this passkey\'s, to our question, from our page, in time, opens nothing', Object.values(no).every(x => x === 401), no);
+      const one = await answer(k), both = await Promise.all([0, 1].map(() => send(s, 'passkey/check', one)));
+      check('one answer sent twice at once lets one in', both.map(x => x.status).sort().join() === '200,401', both.map(x => x.status));
+      const ana = await enter(YOU, 'Ana'), stolen = await make(ana, 'cred-phone'), foreign = await make(ana, 'cred-ana', -7, { asker: phone });
+      check('nobody writes over another\'s passkey, or makes one on a question put to another device', stolen.got.status === 400 && foreign.got.status === 400 && (await come(k)).status === 200, [stolen.got, foreign.got]);
+      const hers = await make(ana, 'cred-ana2');
+      check('a passkey opens the farm for its own grower, who sees only theirs', hers.got.passkeys.length === 1 && (await (await ask(s, 'signin', { token: (await come(hers)).farms[0].token })).status) === 403, hers.got);
+      await send(s, 'passkeys', { remove: hers.got.passkeys[0].id }, phone);
+      check('and nobody takes off another\'s', (await come(hers)).status === 200);
+      check('a device that came in by the passphrase is asked to sign in first', (await send(s, 'passkeys', { start: true }, key)).status === 409);
+      const tab = await enter(ME, 'Tablet'), first = await make(tab, 'cred-tablet'), second = await make(tab, 'cred-tablet2'), then = (await (await ask(s, 'devices', { token: key })).json()).devices.find(d => d.name === 'Tablet');
+      const swapped = [(await come(first)).status, (await come(second)).status];
+      await post(s, 'devices', { out: then.id }, key);
+      check('a device has one passkey: a second takes the first one’s place, and both are gone with the device', swapped.join() === '401,200' && [await come(first), await come(second)].every(x => x.status === 401), swapped);
+      const list = (await (await ask(s, 'devices', { token: key })).json()).devices, lost = list.find(d => d.name === 'Phone');
+      await post(s, 'devices', { out: lost.id }, key);
+      check('a phone signed out can\'t come back by Face ID', await up(phone) === 401 && (await come(k)).status === 401 && (await come(win)).status === 200);
+      await post(s, 'signin', { remove: YOU }, key);
+      check('nor can a person taken off the farm', (await come(hers)).status === 401);
+      check('no passkey record names an address', [...s.store].every(([name, rec]) => !name.startsWith('signin/key/') || !(new TextDecoder().decode(rec.bytes) + JSON.stringify(rec.customMetadata)).includes('@')));
+      check('the older address is not offered it', (await (await ask(s, 'code')).json()).passkey === false && (await post(s, 'passkey', {})).status === 404);
+    }
+    // ── who a device belongs to, an invitation, and a farm of one's own ──
+    {
+      const s = open(), key = (await login(s)).token, MINE = 'joshua@farm.example', NEW = 'new@farm.example', TRY = 'grower@other.example';
+      const get = async (path, token) => { const got = await ask(s, path, { token }); return { status: got.status, ...(await got.json()) }; };
+      const enter = async (email, name) => { const { ticket } = await post(s, 'code', { email }); return post(s, 'code/check', { ticket, code: figures(s), name }); };
+      const first = await post(s, 'me', { email: MINE }, key), numbers = figures(s);
+      const stolen = await post(s, 'code/check', { ticket: first.ticket, code: numbers }), owned = await post(s, 'me', { email: MINE, ticket: first.ticket, code: numbers, name: 'Joshua' }, key);
+      check('the first address a farm names is one its owner has read a code at, and that code opens no door', stolen.error === 'old' && owned.email === MINE && owned.owner && (await get('signin', key)).people[0].name === 'Joshua', [stolen, owned]);
+      check('the device it was done on is that owner’s from then on', !!owned.id && (await get('me', key)).id === owned.id && !owned.token, owned);
+      const shed = (await login(s)).token, again = await post(s, 'me', { email: TRY }, shed), over = await post(s, 'me', { email: TRY, ticket: again.ticket, code: figures(s) }, shed);
+      check('and nobody takes its place that way', over.status === 409 && (await get('signin', key)).people.length === 1, over);
+      const claim = await post(s, 'me', { email: MINE }, shed), theirs = await post(s, 'me', { email: MINE, ticket: claim.ticket, code: figures(s) }, shed);
+      check('another device in by the passphrase is the owner’s too once it reads a code at their address', theirs.id === owned.id && theirs.name === 'Joshua' && (await get('signin', key)).people.length === 1, theirs);
+      const phone = (await enter(MINE, 'Phone')).farms[0].token, change = await post(s, 'me', { email: NEW }, phone), read = figures(s);
+      const wrong = await post(s, 'me', { email: TRY, ticket: change.ticket, code: read }, phone), other = await post(s, 'me', { email: NEW, ticket: change.ticket, code: read }, (await login(s)).token);
+      const changed = await post(s, 'me', { email: NEW, ticket: change.ticket, code: read }, phone);
+      check('a changed address is one its owner can read, changed by the one who asked, and signs nobody out', wrong.error === 'old' && other.error === 'old' && changed.email === NEW && changed.owner && (await get('state', phone)).status === 200, [wrong, other, changed]);
+      check('the address before opens nothing', (await enter(MINE, 'Old')).status === 401);
+
+      const asked = await post(s, 'signin', { invite: { name: 'Ana', kind: 'farm', farm: 'Little River Farm' } }, phone), link = asked.invite, one = { id: link.id, key: link.key };
+      const look = await post(s, 'join', { ...one, look: true });
+      const both = await Promise.all([0, 1].map(() => post(s, 'join', { ...one, name: 'Ana phone' }))), inn = both.find(x => x.status === 200), ana = inn.farms[0].token;
+      check('an invitation says whose it is, and its first press lets that one person in', look.name === 'Ana' && look.farm === 'Little River Farm' && both.map(x => x.status).sort().join() === '200,401' && (await get('state', ana)).status === 200, [look, both.map(x => x.status)]);
+      check('used, it opens nothing, and is off the owner’s list', (await post(s, 'join', one)).status === 401 && (await get('signin', phone)).invites.length === 0);
+      const bad = await post(s, 'signin', { invite: { name: 'Ben', kind: 'jobs', farm: 'F' } }, phone);
+      check('a guessed key opens nothing, and the list never holds a key', (await post(s, 'join', { id: bad.invite.id, key: 'A'.repeat(43) })).status === 401 && !JSON.stringify((await get('signin', phone)).invites).includes(bad.invite.key));
+      const ben = await post(s, 'join', { id: bad.invite.id, key: bad.invite.key }), hers = `c1.${ben.crew?.id}.${ben.crew?.key}`, helper = await ask(s, 'crew/my', { token: hers });
+      check('one for the day’s jobs gives a helper’s own key, and not the plan', helper.status === 200 && (await ask(s, 'plan', { token: hers })).status === 403 && !ben.farms, [ben, helper.status]);
+      const asks = async () => (await get('state', phone)).crew, dayOff = (await get('crew', phone)).people[0];
+      await ask(s, 'crew/' + dayOff.id, { method: 'DELETE', token: phone });
+      // 412: the page is let in, and only not made of the newest plan
+      const page = async () => (await ask(s, 'crew/copy/jobs', { method: 'PUT', token: phone, body: 'COPY', headers: { 'x-lrf-base': 'none', 'x-lrf-meta': metaHeader({ savedAt: new Date(clock).toISOString(), n: 0, m: 1 }) } })).status;
+      const waits = await asks(), put = await page();
+      later(7 * 86400 + 1);
+      const over2 = await asks(), put2 = await page();
+      check('while an invitation to the day’s jobs waits, the farm is asked for the page it will open, and no longer', waits.people === 0 && waits.asked === true && put === 412 && !over2.asked && put2 === 409, [waits, put, over2, put2]);
+      const late = (await post(s, 'signin', { invite: { name: 'Cy', kind: 'farm' } }, phone)).invite, gone = (await post(s, 'signin', { invite: { name: 'Di', kind: 'farm' } }, phone)).invite;
+      await post(s, 'signin', { cancel: gone.id }, phone);
+      check('one cancelled opens nothing', (await post(s, 'join', { id: gone.id, key: gone.key })).status === 401);
+      later(8 * 86400);
+      check('nor does one more than a week old', (await post(s, 'join', { id: late.id, key: late.key })).status === 401);
+      const refused = [await post(s, 'signin', { invite: { name: 'Eve', kind: 'farm' } }, ana), await post(s, 'crew', { name: 'Eve', kind: 'walk' }, ana), await post(s, 'farmday', {}, ana), await post(s, 'growers', { add: TRY }, ana)].map(x => x.status);
+      check('only the owner invites, or makes a key that would outlive whoever made it', refused.every(x => x === 403), refused);
+      const list = (await get('signin', phone)).people, her = list.find(p => p.name === 'Ana');
+      check('the owner sees who is on the farm and when each was last here, and no mark of theirs', !!her && her.seen > 0 && !her.owner && list[0].owner && !JSON.stringify(list).includes('google'), list);
+      const off = await post(s, 'signin', { remove: her.id }, phone);
+      check('someone with no address is taken off by name, and only their devices close', off.people.length === 1 && (await get('state', ana)).status === 401 && (await get('state', phone)).status === 200 && (await get('state', key)).status === 200, off);
+
+      check('a grower nobody asked is not mailed and starts nothing', (await enter(TRY, 'x')).status === 401);
+      await post(s, 'growers', { add: TRY }, phone);
+      const { ticket } = await post(s, 'code', { email: TRY }), way = await post(s, 'code/check', { ticket, code: figures(s), name: 'Laptop' });
+      check('a grower who was asked is given a pass, and no farm of anyone’s', way.status === 200 && way.farms.length === 0 && !!way.start, way);
+      const unsaid = await post(s, 'farm', { start: way.start, name: 'Gro' }), forged = await post(s, 'farm', { start: way.start.slice(0, -2) + 'xx', agreed: '1' });
+      check('no farm without the terms, or on a pass that isn’t ours', unsaid.status === 400 && forged.status === 401, [unsaid, forged]);
+      const two = await Promise.all([0, 1].map(() => post(s, 'farm', { start: way.start, name: 'Gro', agreed: '2027-01', device: 'Laptop' }))), made = two.filter(x => x.status === 200);
+      check('two presses at once make one farm, with nothing left of the other', made.length === 1 && [...s.store.keys()].filter(k => k.startsWith('signin/farm/')).length === 1 && [...s.store.keys()].filter(k => /^farms\/f-.*signin\/people$/.test(k)).length === 1, two.map(x => x.status));
+      const { farm, token } = made[0].farms[0], base = `f/${farm}/`, mine = await get(base + 'me', token);
+      check('the grower owns it, and it holds no plan yet', mine.owner && mine.email === TRY && (await get(base + 'state', token)).plan === null && (await ask(s, base + 'plan', { token })).status === 404, mine);
+      check('its token opens no other farm, and no other’s opens it', (await get('state', token)).status === 401 && (await get(base + 'state', phone)).status === 401 && (await get(base + 'state', key)).status === 401);
+      check('its grower can’t ask others to try the planner', (await post(s, base + 'growers', { add: 'z@z.example' }, token)).status === 403);
+      const back = await enter(TRY, 'Phone');
+      check('coming back opens the same farm and starts no second one', back.farms.length === 1 && back.farms[0].farm === farm && !back.start && (await post(s, 'farm', { start: way.start, agreed: '1' })).status === 401, back);
+      const own = (await (await ask(s, base + 'me', { token })).json()).id, kept = await post(s, base + 'signin', { remove: own }, token);
+      check('whoever started a farm can’t be taken off it, or nobody could open it again', kept.status === 409 && (await get(base + 'state', token)).status === 200, kept);
+      check('a farm nobody made is answered as a wrong key', (await get('f/f-aaaaaaaaaaaa/state', token)).status === 401);
+      s.env.SIGNIN_OPEN = '0';
+      check('switched off again, a farm already started stays open to its devices', (await get(base + 'state', token)).status === 200 && (await post(s, 'join', one)).status === 401);
+      const far = open(); let let6 = 0;
+      for (let i = 0; i < 12; i++) let6 += (await ask(far, 'code', { method: 'POST', body: JSON.stringify({ email: `n${i}@x.example` }), headers: { 'cf-connecting-ip': `2001:db8:0:7::${i + 1}` } })).status === 200;
+      const next6 = await ask(far, 'code', { method: 'POST', body: JSON.stringify({ email: 'm@x.example' }), headers: { 'cf-connecting-ip': '2001:db8:0:8::1' } });
+      check('one machine that asks from many IPv6 addresses is one place, and its neighbour another', let6 === 10 && next6.status === 200, [let6, next6.status]);
+      const old = open({}, { SIGNIN_OPEN: '0' }), v1 = (await login(old)).token;
+      old.env.SIGNIN_OPEN = '1';
+      const early = await post(old, 'signin', { invite: { name: 'Ana', kind: 'farm', farm: 'F' } }, v1), helps = await post(old, 'signin', { invite: { name: 'Ben', kind: 'jobs', farm: 'F' } }, v1);
+      check('nobody is invited to a whole farm that has no owner yet, or they would be it', early.status === 409 && !!helps.invite, [early, helps]);
+      const named = await post(old, 'me', { email: MINE }, v1), renewed = await post(old, 'me', { email: MINE, ticket: named.ticket, code: figures(old), name: 'Joshua', device: 'Old Laptop' }, v1), now2 = await (await ask(old, 'devices', { token: renewed.token || v1 })).json();
+      check('a sign-in from before devices were written down is given one that is', v1.startsWith('v1.') && (now2.devices || []).filter(d => d.here && d.name === 'Old Laptop').length === 1 && !!renewed.token && (await (await ask(old, 'me', { token: renewed.token })).json()).id === renewed.id, [renewed, now2]);
+      const last = (await post(old, 'signin', { invite: { name: 'Ana', kind: 'farm', farm: 'F' } }, v1)).invite;
+      await post(old, 'signin', { remove: renewed.id }, v1);
+      check('nor does an invitation left over make its guest the owner', (await post(old, 'join', { id: last.id, key: last.key })).status === 401 && (await (await ask(old, 'signin', { token: v1 })).json()).people.length === 0);
+      const torn = open(); await torn.bucket.put('signin/people', '{"people":[{"email":"secret@');
+      const said = await (await ask(torn, 'me', { token: (await login(torn)).token })).text();
+      check('a list that can’t be read says nothing of what is in it', !said.includes('secret') && said.includes('could not be read'), said);
     }
     const off = open({}, { SIGNIN_OPEN: '0' });
     check('with the switch off a passphrase gives the token it always did, and nothing is written down', (await login(off)).token.startsWith('v1.') && ![...off.store.keys()].some(k => k.startsWith('signin/')));
