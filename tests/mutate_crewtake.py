@@ -17,7 +17,7 @@ FAULTS = [
  ("a day still to come is taken as sent", T, "(r.day > today ? today : r.day)", "r.day", "a day still to come"),
  ("the plan before the first job is not handed back", T, "if (!before && !recorded(now) && recorded(got.plan)) before = now;", "", "the plan before the year’s first job"),
  ("a record sent again under a new number is worked twice", T, "if (second || !known.has(r.id)) {", "if (true) {", "is counted once"),
- ("records are taken by their number alone", T, "for (const x of next.harvestEntries || []) if (x.rec) known.add(x.rec);", "return new Set();", "is counted once"),
+ ("records are taken by their number alone", T, "for (const x of [...(next.harvestEntries || []), ...besideIn(next).map(([, x]) => x.pick)]) if (x.rec) known.add(x.rec);", "return new Set();", "is counted once"),
  ("a sowing goes ahead with the seed unread", T, "if (!stockOf(at) && items.some(i => drawsSeed(eng, i))) return { wait: 'seed' };", "", "a sowing waits while"),
  ("what comes after one that waits is taken past it", T, "          if (second) again = { undoFrom: from };\n          break;", "          continue;", "a sowing waits while"),
  ("a kind not known is passed over", T, "        stopped = 'newer';\n        break;", "        last = r.seq;\n        continue;", "a kind this planner does not know"),
@@ -56,7 +56,7 @@ FAULTS = [
  ("what else was sent since is read again with it", T, "      if (second && r.kind !== 'undo') continue;\n", "", "once its taking back is read again"),
  ("a second reading that waits for the seed is given up", T, "          if (second) again = { undoFrom: from };\n", "", "once its taking back is read again"),
  ("a bed pulled out can't be put back", T, "const x = Week.lastRecord(p, kind);\n    return !!x && x.rec === id;", "const x = historyOf(p).filter(y => y.kind === kind).pop();\n    return !!x && x.action === 'complete' && x.rec === id;", "a bed pulled out by a helper"),
- ("a bed taken out of a picking comes back", T, "const known = new Set([start, other].flatMap(picksOf).map(x => x.id));", "const known = { has: id => [start, other].flatMap(picksOf).some(x => id.includes(x.rec)) };", "one of two beds the grower took out"),
+ ("a bed taken out of a picking comes back", T, "const known = new Set([...[start, other].flatMap(picksOf).map(x => x.id), ...[start, other].flatMap(besideIn).map(([id]) => id)]);", "const known = { has: id => [start, other].flatMap(picksOf).some(x => id.includes(x.rec)) };", "one of two beds the grower took out"),
  ("a job neither recorded nor waiting is told to nobody", T, "(x, id) => !stood(id, x)", "() => true", "still waits where the join lets it go"),
  ("a helper's tick heard to be taken back keeps the job", T, "(!isDone(t) || come(t.tick))", "!isDone(t)", "ticked, unticked and then taken back"),
  ("a helper can't take back a job they ticked themselves", T, "!(isDone(t) && t.tick.who !== t.who)", "!isDone(t)", "ticked, unticked and then taken back"),
@@ -66,7 +66,13 @@ FAULTS = [
  ("seed is drawn for the one left out", T, "const rest = run(items.filter(i => !fixed.has(i.id)));", "const rest = { ...step, ops: step.ops.filter(op => !fixed.has(op.before.id)) };", "a late job never moves a planting"),
  ("a job that moves nothing waits on a planting already picked", A, "      && (!op.after || op.after.date !== op.before.date || op.after.bedId !== op.before.bedId))", ")", "a job that moves nothing is recorded"),
  ("taking back a late job moves a planting already picked", T, "const step = stepOf({ ...at, plan }, mine, (p, item, inventory, ctx) => Week.takeBack(eng, inventory, p, item.kind, ctx), day, null);", "const step = Recording.jobs(eng, stockOf(at), mine, (p, item, inventory, ctx) => Week.takeBack(eng, inventory, p, item.kind, ctx), { ctx: contextOf(at, day), label: at.o.say.crop, stays: null });", "nor does taking back a late job"),
- ("a planner that does not know the crew's records loses them", M, "['houses', 'gapsHidden', 'crew', 'kitchenAnswers']", "['houses', 'gapsHidden', 'kitchenAnswers']", "one answered on the phone"),
+ ("a helper's picking the grower has too counts beside it", T, "o.asks ? {", "false ? {", "a helper and the grower record the same picking"),
+ ("a picking the helper knew of is asked about", A, " && !(seen[x.id] || []).includes(y.id)", "", "whose phone showed the picking"),
+ ("two pickings of one helper are taken for one", A, "y.who !== x.who && ", "", "two pickings alike by one helper"),
+ ("two of a helper's stand behind one of the grower's", A, " && !met(y)", "", "two pickings alike by one helper"),
+ ("the grower's question is put on the helper's own phone", T, "o.asks ? {", "true ? {", "on the helper’s own phone"),
+ ("what a picking gave stays when its helper takes it back", A, "back[key], was.pick[key])) delete back[key];", "back[key], was.pick[key])) continue;", "records it again from other rows"),
+ ("a planner that does not know the crew's records loses them", M, "['houses', 'gapsHidden', 'crew', 'kitchenAnswers', 'pickedTwice']", "['houses', 'gapsHidden', 'kitchenAnswers', 'pickedTwice']", "one answered on the phone"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)
 faults = [f for f in FAULTS if not words or any(w in f[0].lower() for w in words)]

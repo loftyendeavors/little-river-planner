@@ -18,7 +18,7 @@ if (lacking.length && !process.argv.includes('--drop')) {
 }
 // The same from the other side: the app's own index.html is kept apart from this repo, so it can be the stale part. Every script in the
 // app folder must be one the page loads; a script nothing loads is work that would be served and never run (and what leans on it would break).
-const UNWIRED = new Set(['pwa.js', 'cropclock.js']); // rules built while index.html waits on the redesign (#351)
+const UNWIRED = new Set(['pwa.js', 'cropclock.js']); // rules that wait for a page to use them (#351)
 const loaded = new Set([...read('index.html').matchAll(/<script src="js\/([\w.-]+)"><\/script>/g)].map(m => m[1]));
 const unloaded = fs.readdirSync(path.join(appDir, 'js')).filter(f => f.endsWith('.js') && !UNWIRED.has(f) && !loaded.has(f));
 if (unloaded.length) {
@@ -38,6 +38,8 @@ for (const file of require('./walk_pictures.cjs')) {
 
 // The reader of packet labels: kept with the app like its scripts, so that a bin is read where there is no signal. Its page loads it when it is first used.
 for (const file of ['readers/zxing.js', 'readers/zxing.wasm']) files.push(put(file, fs.readFileSync(path.join(appDir, file))));
+// The frosts of a new farm's weather station: served, and not kept for use offline, where no farm can be looked up either.
+put('readers/frosts.txt', read('readers/frosts.txt'));
 
 const FONTS = [
   ['Bricolage Grotesque', 'bricolage-grotesque', 'bricolage-grotesque-latin-standard-normal.woff2', '200 800', '75% 100%'],
@@ -206,7 +208,7 @@ if (html === before || /fonts\.g(oogleapis|static)/.test(html) || !html.includes
 files.push(put('index.html', html));
 
 files.push(put('manifest.webmanifest', JSON.stringify({
-  name: 'Little River Farm Planner', short_name: 'Farm Planner', description: 'Crop planning on a map of the farm. The plan stays in this browser.',
+  name: 'Planner', short_name: 'Planner', description: 'Crop planning on a map of the farm. The plan stays in this browser.',
   start_url: './', scope: './', display: 'standalone', background_color: '#d9e6dd', theme_color: '#13241c',
   icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }]
 }, null, 2) + '\n'));

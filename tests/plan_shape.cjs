@@ -289,6 +289,7 @@
     'liveTrayPlans': 'records',
     'liveTrayPlans[]': 'object whole',
     'liveTrayPlans[].customerId': 'text',
+    'liveTrayPlans[].extra': 'bool',
     'liveTrayPlans[].fall': 'text',
     'liveTrayPlans[].from': 'text',
     'liveTrayPlans[].id': 'text',
@@ -1223,6 +1224,14 @@
     'lrfNext.harvestEntries[].at': 'text',          // and the time it was picked, by that record
     'lrfNext.harvestEntries[].updatedAt': 'text stamp',   // when the grower last put it right (js/recording.js, correct)
     'lrfNext.harvestEntries[].seq': 'number',       // and that record's number
+    'lrfNext.pickedTwice': 'map rule',      // a harvest two devices recorded alike, by its id, kept beside the list until the grower says what it was (js/recording.js). Emptied, never taken away
+    'lrfNext.pickedTwice.*': 'object whole rule',
+    'lrfNext.pickedTwice.*.kept': 'text',      // the one that counts
+    'lrfNext.pickedTwice.*.pick': 'any',       // the record as it was made, one of harvestEntries
+    'lrfNext.pickedTwice.*.gave': 'list',
+    'lrfNext.pickedTwice.*.gave[]': 'text',    // what the one that counts took over from it: 'part', 'left'
+    'lrfNext.pickedTwice.*.answer': 'text',    // 'one' or 'both'; none, not answered
+    'lrfNext.pickedTwice.*.at': 'text',        // when it was answered
     'lrfNext.buyerDemand': 'records',
     'lrfNext.buyerDemand[]': 'object whole',
     'lrfNext.buyerDemand[].id': 'text',
@@ -1474,6 +1483,7 @@
     'plantings[].shelter': 'null|object',
     'plantings[].shelter.gardenId': 'text',
     'plantings[].sowOn': 'text time',
+    'plantings[].spare': 'bool',
     'plantings[].startFt': 'number place',
     'plantings[].startedFrom': 'text',   // N2: 'seed' or 'plant' (bought in) for this planting, over its crop's Planted from; a fact of its own, by shape
     'plantings[].raisedOutside': 'bool',        // Joined by field. False starts under cover, absence follows the crop.
@@ -1690,6 +1700,18 @@
     'settings.houseKeeps': 'bool',
     'settings.lastOutdoorField': 'text',
     'settings.microV2': 'bool',
+    'settings.nextBeds': 'object whole',          // the beds of each crop settled for the year after `year`; it moves no planting (js/nextyear.js)
+    'settings.nextBeds.year': 'number',
+    'settings.nextBeds.set': 'list',
+    'settings.nextBeds.set[]': 'object',
+    'settings.nextBeds.set[].key': 'text',        // the forecast's own: crop|unit
+    'settings.nextBeds.set[].beds': 'number',
+    'settings.nextBeds.set[].out': 'list',        // the plantings to leave out
+    'settings.nextBeds.set[].out[]': 'text',
+    'settings.nextBeds.set[].add': 'list',        // the beds to add, each by its first and last day of picking in the season `year`
+    'settings.nextBeds.set[].add[]': 'object',
+    'settings.nextBeds.set[].add[].from': 'text',
+    'settings.nextBeds.set[].add[].to': 'text',
     'settings.overheadFt': 'number',
     'settings.ownYields': 'object whole',         // the yields agreed to for the year after `year`, until the plan is turned to it (js/ownyields.js)
     'settings.ownYields.year': 'number',
@@ -1705,6 +1727,8 @@
     'settings.place.lat': 'number',
     'settings.place.lon': 'number',
     'settings.place.name': 'text',
+    'settings.promised': 'map rule',
+    'settings.promised.*': 'number',              // how many weeks ahead a crop is promised to kitchens, by the forecast's row key; 0 where advice was left (js/promise.js)
     'settings.prices': 'map',
     'settings.prices.*': 'any',
     'settings.prodBase': 'text',

@@ -615,6 +615,7 @@ body:not(.phone) .np-curve::before { content: ""; position: absolute; inset: -12
 .np-near-strength p { display: flex; justify-content: space-between; margin: var(--np-space-4) var(--np-space-4) var(--np-space-12); color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
 .np-near-looks { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); }
 .np-near-looks button { position: relative; height: 45px; padding: 0; border: 0; border-radius: var(--np-corner-12); overflow: hidden; background: #e4ebe7; box-shadow: inset 0 0 0 1px rgba(27, 58, 42, 0.12); }
+.np-near-looks [data-none] .np-behind-picture { display: grid; place-items: center; color: var(--np-g4); }
 .np-near-looks :is([aria-pressed="true"], :focus-visible) { outline: 3px solid var(--np-g4); outline-offset: 2px; }
 /* ── on a phone ── the farm and a garden are css/page-mapfarm.css; here are the head over them, and what comes up from the foot */
 .np-map :is(.np-phone-only, .np-scrim), body:not(.phone) .np-map :is(.np-map-daykey, .np-crest, .np-key[aria-label="Find"], .np-map-strip > .np-map-sample ~ .np-key, .np-fm) { display: none; }
@@ -719,6 +720,16 @@ body.phone:has(> .np-map:not([hidden])) .toast > span { text-wrap: balance; }
 .np-map [data-look="unseen"] { --w: #fff; }
 .np-map [data-look="none"] { --w: #6f9a86; }
 .np-map .np-map-names .np-map-name span[data-hot] { color: var(--np-hot-ink); font-weight: 600; }
+.np-map .np-map-names .np-map-name span[data-leak], .np-care-card small[data-leak], .np-care-open [data-leak], .np-care-open [data-leak] b, .np-map .np-fm-row[data-look="leak"] small { color: var(--w-leak-ink); font-weight: 600; }
+.np-fm-tile .np-care-fig[data-leak] { background: var(--w-leak); }
+.np-care-card > .lk-mark, .np-fm-row > .lk-mark { width: 28px; height: 28px; margin: 0 var(--np-space-4) 0 2px; }
+:is(.np-care-card, .np-fm-row) > .lk-mark:not(.possible) { box-shadow: none; }
+.phone .np-fm-row > .lk-mark { margin: 0 4px; }
+.np-map-leaks { position: absolute; inset: 0; pointer-events: none; }
+.np-map-leaks > div { position: absolute; left: 0; top: 0; }
+.np-map-leaks .lkm { width: 32px; height: 32px; pointer-events: auto; }
+.np-map-leaks .lkm.found { border-radius: var(--np-corner-8); }
+.np-map-leaks .lkm svg { width: 15px; height: 18px; }
 .np-map .np-care-says { flex: 0 0 auto; min-width: 248px; justify-content: flex-start; padding: 0 var(--np-space-24) 0 var(--np-space-16); }
 .np-doing .np-care-says > p { text-align: left; }
 .np-doing .np-care-says small { display: flex; gap: var(--np-space-12); }
@@ -730,7 +741,7 @@ body.phone:has(> .np-map:not([hidden])) .toast > span { text-wrap: balance; }
 .np-care-tube::before { border-radius: 4px; }
 .np-care-tube { flex: none; width: 24px; height: 48px; border-radius: var(--np-corner-8); }
 /* the room round the cards is for their shadow and the ring of the pressed one, which a list that scrolls cuts off */
-.np-care-cards { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(176px, 1fr); gap: var(--np-space-12); min-width: 0; margin: -12px -4px; padding: var(--np-space-12) var(--np-space-4); overflow-x: auto; scrollbar-width: none; }
+.np-care-cards { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(214px, 1fr); gap: var(--np-space-12); min-width: 0; margin: -12px -4px; padding: var(--np-space-12) var(--np-space-4); overflow-x: auto; scrollbar-width: none; }
 .np-care-cards > p { align-self: center; color: var(--np-mut); }
 .np-care-card { display: flex; align-items: center; gap: var(--np-space-12); height: 72px; min-width: 0; padding: 0 var(--np-space-16) 0 var(--np-space-12); border: 0; border-radius: var(--np-corner-18); background: linear-gradient(#fffffc, #f7faf5); box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(19, 36, 28, 0.08), 0 6px 16px rgba(27, 58, 42, 0.1); color: var(--np-ink); font-family: var(--np-face); text-align: left; cursor: pointer; }
 .np-care-card:hover { box-shadow: 0 0 0 1.5px var(--np-g4), 0 6px 16px rgba(27, 58, 42, 0.14); }
@@ -765,6 +776,7 @@ body.phone:has(> .np-map:not([hidden])) .toast > span { text-wrap: balance; }
 .np-care-open li small[data-rain] { font-weight: 600; color: #1c5596; }
 .np-care-open footer { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); margin-top: var(--np-space-16); }
 .np-care-open > img { display: block; width: 100%; height: 180px; object-fit: cover; border-radius: var(--np-corner-12); margin-bottom: var(--np-space-16); }
+.np-care-open > .np-care-made { display: block; margin: calc(-1 * var(--np-space-8)) 0 var(--np-space-12); }
 .np-care-open ul { margin: var(--np-space-12) 0 0; padding: 0; list-style: none; font: 400 var(--np-type-16)/24px var(--np-face); }
 /* a crop's bed, a week to a column, on the ground of its garden: --line is what was due by the week's end, --level what was on */
 .np-care-open .np-care-weeks { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: var(--np-space-16) 0 0; padding: var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-ground-ground); color: var(--np-ground-ink); }

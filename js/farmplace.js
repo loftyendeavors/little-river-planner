@@ -48,21 +48,17 @@
     const text = ui.box.value.trim(), mine = ++turn, service = App.linkService && App.linkService();
     if (!text) return;
     offer();
-    if (Find.isAddress(text) && !service) {
-      say('Street addresses need Devices and sync. Type your town, then move the photo.');
-      return;
-    }
     say('Looking…');
-    let list = [];
+    let found = null;
     try {
-      list = Find.isAddress(text) ? await Find.address(text, service) : await Find.towns(text);
+      found = await Find.look(text, service);
     } catch (error) {
       if (mine === turn) say(`${error.message} Try again, or move the photo to your farm.`);
       return;
     }
     if (mine !== turn) return;
-    const zoom = Find.isAddress(text) ? FARM : VILLAGE;
-    if (!list.length) say(Find.isAddress(text) ? 'Nothing by that address. Type your town, then move the photo.' : 'No town by that name. Add the state, as in Dover, DE.');
+    const { list, why } = found, zoom = found.street ? FARM : VILLAGE;
+    if (why) say(why);
     else if (list.length === 1) show(list[0], zoom, list[0].name);
     else {
       say(list.length > LISTED ? `${list.length} places by that name. Add the state.` : '');

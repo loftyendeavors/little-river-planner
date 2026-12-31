@@ -1,6 +1,6 @@
 {
-  "name": "Little River Farm Planner",
-  "short_name": "Farm Planner",
+  "name": "Planner",
+  "short_name": "Planner",
   "description": "Crop planning on a map of the farm. The plan stays in this browser.",
   "start_url": "./",
   "scope": "./",

@@ -314,6 +314,17 @@ async function thrown(fn) {
   check('PlanIO.carry keeps the yields agreed to for next year in a plan of the same season, and not in one with an answer of its own or of another year',
     JSON.stringify(stays2.plan.settings.ownYields) === JSON.stringify(agreed) && stays2.notes.length === 1 && own2.plan.settings.ownYields.set.length === 0 && !own2.notes.length && !('ownYields' in later.plan.settings) && !later.notes.length, { stays2: stays2.plan.settings, own2: own2.plan.settings, later: later.plan.settings });
 
+  const settled = { year: 2026, set: [{ key: 'c|lb', beds: 3, out: ['p1'], add: [] }] }, brought = settings => PlanIO.carry({ ...nextPlan, settings: { year: 2026, nextBeds: settled } }, { ...nextPlan, settings });
+  const stays3 = brought({ year: 2026 }), own3 = brought({ year: 2026, nextBeds: { year: 2026, set: [] } }), later3 = brought({ year: 2027 });
+  check('PlanIO.carry keeps the beds settled for next year in a plan of the same season, and not in one with answers of its own or of another year',
+    JSON.stringify(stays3.plan.settings.nextBeds) === JSON.stringify(settled) && stays3.notes.length === 1 && own3.plan.settings.nextBeds.set.length === 0 && !own3.notes.length && !('nextBeds' in later3.plan.settings) && !later3.notes.length, { stays3: stays3.plan.settings, own3: own3.plan.settings, later3: later3.plan.settings });
+  // 11e. And how far ahead crops are promised to kitchens, or a backup made before would show every amount the farm holds back
+  const promised = (mine, theirs) => PlanIO.carry({ ...nextPlan, settings: { year: 2026, ...mine } }, { ...nextPlan, settings: { year: 2027, ...theirs } }), told = { 'c|lb': 2 };
+  const keptTold = promised({ promised: told }, {}), ownTold = promised({ promised: told }, { promised: { 'c|lb': 4 } }), both = promised({ promised: { ...told, 'd|lb': 3 } }, { promised: { 'c|lb': 4 } }), noTold = promised({}, {}), badTold = promised({ promised: 'two' }, {});
+  check('PlanIO.carry keeps how far ahead crops are promised, unless the plan that comes in says so itself',
+    JSON.stringify(keptTold.plan.settings.promised) === JSON.stringify(told) && keptTold.notes.includes('how far ahead you promise each crop') && JSON.stringify(both.plan.settings.promised) === '{"c|lb":4,"d|lb":3}' && both.notes.length === 1 && ownTold.plan.settings.promised['c|lb'] === 4 && !ownTold.notes.length
+    && [noTold, badTold].every(x => !('promised' in x.plan.settings) && !x.notes.length), { kept: keptTold.plan.settings, own: ownTold.plan.settings });
+
   // 12. Empty local sales: [] do not erase backup sales on restore
   const backupSales = [
     { id: 'quickbooks:201:1', cropId: 'lettuce_head', amount: 15 },

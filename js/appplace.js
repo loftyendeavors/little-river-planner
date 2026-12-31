@@ -260,6 +260,12 @@
       const before = harvestEntries(), after = before.filter(x => !ids.includes(x.id));
       return before.length !== after.length && commit('Take back harvest entry', [{kind:'own',key:'harvestEntries',before,after:after.length ? after : null}], {page:true});
     }
+    /** The grower's answer to a picking two devices recorded alike: 'one' picking, or 'both'. One step, with one Undo. */
+    function answerTwice(id, answer) {
+      const was = state.plan.lrfNext, now = Recording.answerTwice(was, id, answer, new Date().toISOString());
+      return !!now && commit(answer === 'both' ? 'Keep both harvests' : 'Keep one harvest', ['harvestEntries', 'pickedTwice'].filter(key => now[key] !== was[key]).map(key => ({kind:'own',key,before:was[key],after:now[key]})), {page:true});
+    }
+    const askedTwice = () => Recording.askedTwice(state.plan.lrfNext);
     async function runEditRecords() {
       const attic = await mods.save.loadAttic();
       return attic.rest || {};
@@ -591,7 +597,7 @@
       runs,
       addRun,
       removeRun,
-      harvestEntries,
+      harvestEntries, askedTwice, answerTwice,
       harvestRows,
       recordHarvests,
       leaveHarvest,

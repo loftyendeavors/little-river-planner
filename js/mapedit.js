@@ -111,8 +111,8 @@
     take(on, x);
   }
   const counted = () => S.now.lines.filter(l => l.counts);
-  /** Everything that waits, into the plan as one step. */
-  function save() {
+  /** Everything that waits, into the plan as one step. quiet: the page round it says so itself. */
+  function save({ quiet } = {}) {
     settleNudge();
     const lines = counted(), { ops, engine, held, ask } = S.now;
     if (!lines.length) return false;
@@ -124,7 +124,7 @@
     S.saving = false;
     if (!done) return false;
     begin();
-    toast(`${many ? `${lines.length} changes saved` : 'Saved'}.${stay.length ? ` ${root.LRFLayoutPanel.named(stay)} ${stay.length === 1 ? 'stays' : 'stay'}.` : ''}`, { label: 'Undo', run: App.undo });
+    if (!quiet) toast(`${many ? `${lines.length} changes saved` : 'Saved'}.${stay.length ? ` ${root.LRFLayoutPanel.named(stay)} ${stay.length === 1 ? 'stays' : 'stay'}.` : ''}`, { label: 'Undo', run: App.undo });
     return true;
   }
   /** Everything that waits, let go. The plan never knew of it. */
@@ -153,7 +153,10 @@
       asking = false;
       const then = next;
       next = [];
-      if (how === 'stay' || (how === 'save' && !((!Maker.waiting() || Maker.keep()) && (!counted().length || save())))) return;
+      if (how === 'stay' || (how === 'save' && !((!Maker.waiting() || Maker.keep()) && (!counted().length || save())))) {
+        Maker.stays();
+        return;
+      }
       Maker.stop();
       S.tool = null;
       begin();   // nothing waits any more, so what comes next goes ahead
@@ -1316,7 +1319,7 @@
       if (S.drag) cancel();
       else if (S.tool) {   // a form half filled in is left without doing anything
         if (typing) e.target.blur();
-        setTool(S.tool);
+        if (S.tool !== 'make' || !root.LRFGardenMaker.escape()) setTool(S.tool);
       } else if (typing) e.target.blur();
       else if (hasOtherPicks()) pick([]);
       else close(!!S.returnBed);

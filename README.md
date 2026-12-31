@@ -1,4 +1,4 @@
-# Little River Farm Planner
+# Planner
 
 One app that runs a market farm's season: what to grow, where and when; what to sow, pot up and pick this week; what the restaurants can expect; and how each greenhouse and irrigation zone is doing.
 
@@ -32,7 +32,7 @@ It works on a computer and on a phone, which has a layout of its own.
 - **Today.** The week's jobs, nursery and field, ticked as they are done. A tick dates the planting and takes the seed off the shelf. A job done late shows what it moves before it is recorded. On a phone, **Outdoors** shows one job at a time in large letters, to read in bright sun.
 - **Nursery.** Each tray drawn with its rows and varieties, the seed it takes, and the room left on the benches. Prints for the potting shed.
 - **Harvest sheet.** What to pick, garden by garden in the order you walk them, and from which beds. An amount typed wrong is put right where it stands.
-- **Pests.** What was looked at, sprayed and released, bed by bed: until when to keep out, when picking may begin, when to hang the next sachets and when to order them.
+- **Pests.** What to look for on today's walk, in large pictures, and which insects to leave alone. What was looked at, sprayed and released, bed by bed: until when to keep out, when picking may begin, when to hang the next sachets and when to order them.
 - **Crew.** A helper gets a link and uses their own phone for the jobs, the Map, what to pick and the farm walk, without seeing prices, orders or customers' names.
 - **When a planting fails** in a field bed, the planner shows what can still finish there and drafts the words for each kitchen that was counting on it.
 - **Seeds.** Varieties, stock and orders. It says what is short and the cheapest pack sizes that cover it, counts packets by picture or by voice, and reads a variety's details from a supplier's page.
@@ -65,12 +65,14 @@ In use for planning the 2027 season on one farm. It is not offered to the public
 
 | Works today | Being built | Planned |
 |---|---|---|
-| Map, on a laptop and on a phone, over the farm's own land | The new look, on the pages still to come | A guided first setup |
+| Map, on a laptop and on a phone, over the farm's own land | The new look, on the pages still to come | |
 | Timeline, Successions, crop figures | Sign-in with an email address and a code | Insects by degree days, and suggested spray and release dates |
 | Nursery, jobs, harvest sheet, seed stock and orders, pest records, every suggestion that waits for a yes on one page | | Approved watering sent to the irrigation clocks |
 | Forecast, restaurant links, kitchens, orders | | The house's weekly move sent to the greenhouse |
-| On an invited farm, work that saves itself: two devices joined, any day of the season to go back to, no signal needed. The first farm changes over last | | How many beds of each crop to grow next year |
+| On an invited farm, work that saves itself: two devices joined, any day of the season to go back to, no signal needed. The first farm changes over last | | Next year's plan, started from this year's beds |
+| How many beds of each crop to grow next year, once a season is recorded | | |
 | Climate readings and controls, water records, the farm walk by thumb or by voice, one weekly approval for every irrigation zone, disease risk for each house | | |
+| **A first setup with Scout,** from the farm's address and frosts to its gardens, its crops and a first plan, on a computer or a phone | | |
 | **A Season with Scout,** a walk through the farm's year, and parts of the farm switched off when they aren't needed | | |
 
 The order of work is in the [roadmap](docs/ROADMAP.md). Inside the app, **What’s new**, on the farm's page, lists every build.
@@ -124,7 +126,7 @@ The restaurant page lives on its own branch, `chef-link/stage-1`, and the greenh
 
 ## For developers
 
-To look at the app, serve the folder and open it. It starts on a small sample plan.
+To look at the app, serve the folder and open it. With no plan in the browser it starts by setting up a farm; **I have a plan already** closes that and shows a small sample plan.
 
 ```sh
 python3 -m http.server 8000      # then open http://localhost:8000
@@ -156,4 +158,4 @@ Work reaches `main` only through a pull request whose checks have passed. The si
 
 Fault reports are welcome as issues; please leave out private farm data. Outside pull requests are not accepted. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The Little River Farm Planner and its assistant, Scout, were created and are directed by Joshua Schiff, with the help of AI coding tools. Copyright (c) 2026. All rights reserved. The typefaces and the test tools keep their own licenses ([fonts](fonts/LICENSES.txt), [test tools](tests/vendor/LICENSES.txt)). The planner is independent: it is not made, endorsed or sponsored by the makers of the controllers, injectors, sensors, bookkeeping software or seed it names.
+Planner and its assistant, Scout, were created and are directed by Joshua Schiff, with the help of AI coding tools. Copyright (c) 2026. All rights reserved. The typefaces and the test tools keep their own licenses ([fonts](fonts/LICENSES.txt), [test tools](tests/vendor/LICENSES.txt)). The planner is independent: it is not made, endorsed or sponsored by the makers of the controllers, injectors, sensors, bookkeeping software or seed it names.

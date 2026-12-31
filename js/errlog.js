@@ -3,13 +3,14 @@
  *
  * What is sent: the build, the page's name, the kind of fault, where in the code it happened, and the kind of browser. The fault's
  * own words are never sent, since they can hold a garden's or a variety's name; the place in the code says as much to whoever
- * mends it. Nothing is sent from a practice copy, a copy on a computer, or the checks: only from the planner's own address.
+ * mends it. Nothing is sent from a practice copy, a copy on a computer, or the checks: only from the planner's own addresses.
  * It stands second on the page, after js/putaway.js, which has to shut a practice copy before anything else runs.
  */
 (function (root) {
   'use strict';
   const SERVICE = 'https://lrf-errors.thelittleriverfarmcapecod.workers.dev/';
-  const HOME = 'https://loftyendeavors.github.io/little-river-planner/';
+  const HOMES = ['https://loftyendeavors.github.io/little-river-planner/', 'https://planner.farmerjosh.com/'];
+  const HOME = HOMES.find(home => root.location && root.location.href.startsWith(home));
   const KINDS = ['AggregateError', 'DataError', 'EvalError', 'InvalidStateError', 'NotFoundError', 'QuotaExceededError', 'RangeError', 'ReferenceError', 'SecurityError', 'SyntaxError', 'TypeError', 'URIError'];
   const MOST = 10;    // different faults told of from one opening of the page
   const DEEP = 6;     // steps of the way to the fault
@@ -74,5 +75,5 @@
   root.LRFErrLog = Object.freeze({ report, places, browserOf, tell, KINDS });
   // told by the address, so that a practice copy that fails while it opens is as silent as one that is open
   const practice = root.location && new URLSearchParams(root.location.search).has('practice');
-  if (root.location && root.location.href.startsWith(HOME) && !practice) watch();
+  if (HOME && !practice) watch();
 })(window);

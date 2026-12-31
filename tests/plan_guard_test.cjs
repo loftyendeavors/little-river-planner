@@ -235,6 +235,11 @@ if (Before) tryCase('the build before keeps where the farm is: in a backup, in t
   const file = clone(old('planio.js').join(put, old('planio.js').split(backup).attic)), stored = old('store.js').toParts(put, {}), joined = Before.joinTexts(text(FARM), text(edited(FARM, q => { q.settings.farm = 'Renamed'; })), text(worked));
   return [[old('planio.js').split(file).core, old('store.js').fromParts(stored.parts, stored.buckets), joined.plan].every(p => M.same(p.settings.place, place)) && joined.plan.settings.farm === 'Renamed', joined.why];
 });
+tryCase('an answer about next year’s beds that can’t be read is noted, and the plan opens; one that keeps every bed is not', () => {
+  const line = more => ({ year: 2026, set: [{ key: 'kale|bunch', beds: 3, out: ['p1'], add: [{ from: '2026-09-07', to: '2026-10-04' }], ...more }] }), put = beds => edited(FARM, q => { q.settings.nextBeds = beds; });
+  const wrong = ['yes', { year: 2026 }, line({ key: 4 }), line({ beds: '3' }), line({ out: 'p1' }), line({ add: [{ from: 'May', to: '2026-10-04' }] })].map(beds => Shape.gate(put(beds), 'import', opt)), fine = [line(), line({ out: [], add: [] }), { year: 2026, set: [] }].flatMap(beds => Shape.check(put(beds), opt));
+  return [wrong.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.nextBeds') && !fine.length, [wrong, fine]];
+});
 // where a harvest was picked, and the order the gardens are walked in at harvest
 tryCase('the rows of a harvest are read in the order of the rows, and a line that is none, or a row said twice, is passed over', () => {
   const line = (row, from, to) => ({ row, from, to }), read = Shape.pickPart([line(3, 0, 8), line(1, 2.5, 8), line(3, 8, 12), line(0, 0, 8), line(2, 8, 8), line(2, -1, 8), line(4, 0, '8'), null]);
@@ -244,6 +249,10 @@ tryCase('an answer about next year’s yields that can’t be read is noted, and
   const line = more => ({ year: 2026, set: [{ kind: 'crops', id: 'kale', env: 'field', was: null, to: 2, ...more }] }), wrong = ['yes', { year: 2026 }, line({ to: '2' }), line({ kind: 'beds' }), line({ was: -1 })].map(own => Shape.gate(edited(FARM, q => { q.settings.ownYields = own; }), 'import', opt));
   const fine = [line(), { year: 2026, set: [] }].flatMap(own => Shape.check(edited(FARM, q => { q.settings.ownYields = own; }), opt));
   return [wrong.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.ownYields') && !fine.length, [wrong, fine]];
+});
+tryCase('a promise that is no number of weeks is noted by its crop, and the plan opens; one of 0 to 53 weeks is not', () => {
+  const put = told => edited(FARM, q => { q.settings.promised = told; }), wrong = [54, -1, 1.5, '2', null].map(n => Shape.gate(put({ 'kale|bunch': n, 'pea|lb': 2 }), 'import', opt)), whole = ['two', [2]].map(told => Shape.gate(put(told), 'import', opt)), fine = Shape.check(put({ 'kale|bunch': 0, 'pea|lb': 53 }), opt);
+  return [wrong.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.promised.kale|bunch') && whole.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.promised') && !fine.length, [wrong, whole, fine]];
 });
 tryCase('a harvest order that is no list of gardens is noted, and the plan opens; one that names a garden gone from the farm is not', () => {
   const ids = FARM.gardens.map(g => g.id), got = ['north', { 0: ids[0] }, [ids[0], 4]].map(order => Shape.gate(edited(FARM, q => { q.settings.harvestOrder = order; }), 'import', opt)), fine = Shape.check(edited(FARM, q => { q.settings.harvestOrder = [ids[2], 'gone']; }), opt);

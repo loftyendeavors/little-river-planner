@@ -38,7 +38,7 @@
   }[shared.store && shared.store.readOnly] || '');
   const rebuild = () => { state.engine = E.create(state.plan, Lib); };
   /** What this app keeps beside a plan, apart from the plan's own records. It travels in a plan file's own note (see withOwn). */
-  const OWN_KEYS = ['crates', 'trayStart', 'trays', 'groups', 'facts', 'waiting', 'supplies', 'runs', 'buyerDemand', 'harvestEntries', 'sales', 'saleItems', 'waterFeed', 'houses', 'gapsHidden', 'crew', 'kitchenAnswers'];
+  const OWN_KEYS = ['crates', 'trayStart', 'trays', 'groups', 'facts', 'waiting', 'supplies', 'runs', 'buyerDemand', 'harvestEntries', 'pickedTwice', 'sales', 'saleItems', 'waterFeed', 'houses', 'gapsHidden', 'crew', 'kitchenAnswers'];
   /**
    * A fingerprint of what the plan says: the same for the same plan, whenever and wherever it was opened. The app's own
    * bookkeeping (when the plan was loaded, from which file) is left out, and so is what it noted of each week's forecast and asks: such a note is no
@@ -241,6 +241,13 @@
     let plan = reuse ? prebuilt.plan : withOps(state.plan, ops, 'do');
     const build = next => E.create(next, Lib, options.ask ? { sowing: false } : undefined);
     let engine = reuse ? prebuilt.engine : build(plan);
+    const settled = besideHarvests(plan, ops, 'do');
+    if (settled) {
+      // one change of the list, from what it was to what it is: as two, an Undo would find neither as the step left it
+      const isOf = more => op => op.kind === 'own' && op.key === more.key;
+      for (const more of settled) ops = ops.some(isOf(more)) ? ops.map(op => (isOf(more)(op) ? { ...op, after: more.after } : op)) : [...ops, more];
+      plan = withOps(plan, settled, 'do'); engine = build(plan);
+    }
     // a change of Grown for sale applies going forward (#771): picks it would reword are written as they read, in the same step
     const kept = root.LRFForecast.keptPicks(state.plan, plan);
     if (kept) {
@@ -251,6 +258,18 @@
     if (no) return { refused: refusalText(no, engine), no, engine };
     return { ops, plan, engine };
   }
+  /**
+   * What a step that touches the harvests changes for the pickings kept beside them (js/recording.js, settleTwice), as steps of their own; null
+   * where nothing. A step that says itself where they stand, as the grower's answer does, is taken at its word.
+   */
+  function besideHarvests(plan, ops, direction) {
+    const op = ops.find(o => o.kind === 'own' && o.key === 'harvestEntries'), was = plan.lrfNext;
+    if (!op || !was || !was.pickedTwice) return null;
+    const [from, to] = direction === 'undo' ? [op.after, op.before] : [op.before, op.after];
+    const now = root.LRFRecording.settleTwice(was, ops.some(o => o.kind === 'own' && o.key === 'pickedTwice') ? null : { from, to, undo: direction === 'undo' });
+    return now === was ? null : ['harvestEntries', 'pickedTwice'].filter(key => now[key] !== was[key]).map(key => ({ kind: 'own', key, before: was[key] == null ? null : was[key], after: now[key] }));
+  }
+  const settledAfter = (plan, ops, direction) => { const more = besideHarvests(plan, ops, direction); return more ? withOps(plan, more, 'do') : plan; };
   function commit(label, edits, options = {}) {
     if (!edits.length) return false;
     // options.quiet: a refusal is said by the page that asked, where it was asked (Tasks says a refused delay on its row), not in a message
@@ -316,13 +335,26 @@
     // further since). One the other device has changed goes only with nothing recorded on it; one with work recorded stays, as history.
     if (made.length) {
       const Trays = root.LRFTrays, back = ops.find(o => o.kind === 'trays'), plans = back ? back.before || [] : plan.liveTrayPlans || [];
-      const listed = p => { const demand = plans.find(t => t.id === p.liveTray.planId); try { return !!demand && Trays.schedule(demand).batches.some(b => b.key === p.liveTray.key); } catch (_) { return false; } };
+      const listed = p => Trays.lists(plans, p);
       // work can also be recorded in the records kept beside the plan (harvests, picks): read where they are loaded; where they are
       // kept and not loaded, nothing is taken out
-      const kept0 = state.attic ? state.attic.rest || {} : ((plan.lrfNext || {}).attic || 'none') === 'none' ? {} : null, records = kept0 && { harvests: kept0.harvests, fieldRecords: kept0.fieldRecords };
+      const records = keptBeside(plan);
       for (const [op, is] of made) if ((alike(is, left(op)) || (records && !Trays.locked(plan, is, records))) && !listed(is)) ops.push({ ...op, after: is }); else kept++;
     }
     return { ops, kept };
+  }
+  /** The harvests and picks kept beside the plan, or null where they are kept and not loaded. */
+  function keptBeside(plan) {
+    const kept = state.attic ? state.attic.rest || {} : ((plan.lrfNext || {}).attic || 'none') === 'none' ? {} : null;
+    return kept && { harvests: kept.harvests, fieldRecords: kept.fieldRecords };
+  }
+  /**
+   * A step holds the extra trays of its own day. One made before another device's changes came in (step.joined) leaves the others to be
+   * worked out again when it is taken out or put on again. Any other step changes what it holds and nothing else.
+   */
+  function extrasSettled(plan, step) {
+    const records = step.joined ? keptBeside(plan) : null;
+    return records ? root.LRFTrays.settle(plan, { today: todayText(), records }) : plan;
   }
   function clearGoneSelection() {
     if (!state.sel) return;
@@ -340,7 +372,7 @@
     const step = state.undo.pop();
     if (!step) return false;
     if (step.back) {
-      const plan = carriedOn(step.back.after, step.back.before);
+      const plan = carriedOn(step.back.after, step.back.before, step);
       if (!plan) { state.undo.push(step); return refuse(`“${step.label}” cannot be undone by itself: another device has changed the same records since. The plan from before is under Earlier versions.`); }
       state.last = null;
       state.redo.push(step);
@@ -362,7 +394,13 @@
     if (way.ops === step.ops) state.redo.push(step); else state.redo.length = 0;   // a step taken out part by part is not one to do again whole
     UI.syncToast();
     const twiceWas = state.joined ? save.bookedTwice(state.engine) : 0;   // counted only once another device's changes are in: before that a step cannot undo into taken ground
-    if (way.ops.length) adopt(keepPicks(withOps(state.plan, way.ops, 'undo')));
+    const back = settledAfter(way.ops.length ? keepPicks(extrasSettled(withOps(state.plan, way.ops, 'undo'), step)) : state.plan, step.ops, 'undo');
+    // where another device's record of the same harvest took the place of the one undone, a Redo puts this one back in it, and not beside it
+    if (way.ops === step.ops && state.redo.at(-1) === step) {
+      const own = p => p.lrfNext || {}, moved = besideHarvests(withOps(state.plan, way.ops, 'undo'), step.ops, 'undo');
+      if (moved) state.redo[state.redo.length - 1] = { ...step, ops: [...step.ops.filter(op => !(op.kind === 'own' && ['harvestEntries', 'pickedTwice'].includes(op.key))), ...['harvestEntries', 'pickedTwice'].map(key => ({ kind: 'own', key, before: own(back)[key] ?? null, after: own(state.plan)[key] ?? null }))] };
+    }
+    if (way.ops.length || back !== state.plan) adopt(back);
     clearGoneSelection();
     const more = state.joined ? Math.max(0, save.bookedTwice(state.engine) - twiceWas) : 0;
     if (more) { toast(`Undid: ${step.label}. Another device has planted that ground since: ${UI.num(more)} more to settle.`); return true; }
@@ -391,17 +429,17 @@
     return step;
   }
   /** The plan now, with what changed from one plan to another put on it; null when that can't be done. */
-  function carriedOn(from, to) {
+  function carriedOn(from, to, step) {
     const now = JSON.parse(JSON.stringify(state.plan));   // as a file holds it, as the two are: an edit can leave a field that is there and says nothing, which the merge takes for a fault
     const r = root.LRFMerge.merge(from, to, now, { order: SL.DONE_ORDER });
-    return r.ok ? r.plan : null;
+    return r.ok ? extrasSettled(r.plan, step) : null;
   }
   function redo() {
     if (elsewhere()) { refuse(elsewhere()); return; }
     const step = state.redo.pop();
     if (!step) return;
     state.last = null;
-    const again = step.back ? carriedOn(step.back.before, step.back.after) : null;
+    const again = step.back ? carriedOn(step.back.before, step.back.after, step) : null;
     if (step.back && !again) { state.redo.push(step); return refuse(`“${step.label}” cannot be redone: the plan has changed since. The version is under Earlier versions.`); }
     if (placeMod.movesHarvestedPlanting(step.ops)) {
       state.redo.push(step);
@@ -409,7 +447,7 @@
     }
     state.undo.push(step);
     UI.syncToast();
-    adopt(again || withOps(state.plan, step.ops, 'do'));
+    adopt(again || settledAfter(extrasSettled(withOps(state.plan, step.ops, 'do'), step), step.ops, 'do'));
     clearGoneSelection();
     toast(`Redid: ${step.label}`);
   }
@@ -856,8 +894,9 @@
    * A plan of one's own, started from nothing: the farm's name, its year and its two frosts (the three field dates are worked
    * from them, FD.fromFrosts, and are changed under Season…). Only where no plan of the grower's is in this browser: the
    * sample showing, and no stored plan held unread. It is opened as a loaded plan is, by the same steps, and saved.
+   * quiet: the page that starts it says itself what comes next; a plan that could not be kept is always said.
    */
-  async function startPlan(input) {
+  async function startPlan(input, { quiet } = {}) {
     if (!isSample() || state.unreadable) return refuse('A plan is already in this browser. Download a copy of it before starting another.');
     if (elsewhere()) return refuse(elsewhere());
     // a device set up for Cloud sync has a plan to fetch: an empty plan is not started over that. Where the cloud holds none, there is nothing to fetch and the new plan is the first sent
@@ -870,7 +909,7 @@
     let kept = shared.store.backend !== 'memory';
     if (kept) try { await shared.store.saveNow(state.plan); } catch (_) { kept = false; }
     const phone = document.body.classList.contains('phone');
-    toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser.${phone ? ' Make your first garden from the farm’s page, and plan your crops at a computer.' : ' Press Make a garden to lay out your first beds.'}`
+    if (!kept || !quiet) toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser.${phone ? ' Make your first garden from the farm’s page.' : ' Press Make a garden to lay out your first beds.'}`
       : `${start.farm}, ${start.year}: the plan is started but could not be saved in this browser. Download a copy before closing the page.`);
     return true;
   }
@@ -937,15 +976,16 @@
 
   root.LRFApp = {
     state, on, emit, start, planYear, setDate, select, setView, judge, onMap, arm, bedLabel, cropLabel,
-    commit, undo, redo, lastChange, refuse, setLines, setOnMap, setShort, setUse, setGives, setPlantedIn, farmDates: assumeMod.farmDates, farmDatesPreview: assumeMod.farmDatesPreview, setFarmDates: assumeMod.setFarmDates, setFarmInfo: assumeMod.setFarmInfo, setOwnYields: assumeMod.setOwnYields, setPlace: assumeMod.setPlace, setHarvestOrder: assumeMod.setHarvestOrder, land, keepLand, backPhoto, setLookedAll: assumeMod.setLookedAll, draft: assumeMod.draft, saveDraft: assumeMod.saveDraft, onLeave: ask => asking.add(ask), offLeave: ask => asking.delete(ask), feature: assumeMod.feature, shows: assumeMod.shows, seenEngine: assumeMod.seenEngine, featuresAfter: assumeMod.featuresAfter, setFeature: assumeMod.setFeature, setFeatures: assumeMod.setFeatures, friendsFarm: assumeMod.friendsFarm, nurseryWord: assumeMod.nurseryWord, buyerDemand: assumeMod.buyerDemand, shareDrop: placeMod.shareDrop, applyShare: placeMod.applyShare, askShare: placeMod.askShare, asksToShare: placeMod.asksToShare, equalShares: placeMod.equalShares, planVarieties: placeMod.planVarieties, addVarieties: placeMod.addVarieties, sendToWait: placeMod.sendToWait, updatePlanting, updateBeds, removePlantings: placeMod.removePlantings, preview: placeMod.preview, place: placeMod.place, addPlantings: placeMod.addPlantings, openAhead: placeMod.openAhead, setAssumption: assumeMod.setAssumption, setGardenType: assumeMod.setGardenType, setStart: assumeMod.setStart, setStarts: assumeMod.setStarts, setYield: assumeMod.setYield, setSell: assumeMod.setSell, setSellV: assumeMod.setSellV, setLooked: assumeMod.setLooked, setHouseFarm: assumeMod.setHouseFarm, weeklyOverplanting: assumeMod.weeklyOverplanting, setWeeklyOverplanting: assumeMod.setWeeklyOverplanting, lastPicking: assumeMod.lastPicking, setLastPicking: assumeMod.setLastPicking, addThing: assumeMod.addThing, setThing: assumeMod.setThing, removeThing: assumeMod.removeThing, thingWaits: assumeMod.thingWaits, thingWhy: assumeMod.thingWhy, THING_UNITS: assumeMod.THING_UNITS, sellOps: assumeMod.sellOps, thingsAfter: assumeMod.thingsAfter,
+    commit, undo, redo, lastChange, refuse, setLines, setOnMap, setShort, setUse, setGives, setPlantedIn, farmDates: assumeMod.farmDates, farmDatesPreview: assumeMod.farmDatesPreview, setFarmDates: assumeMod.setFarmDates, setFarmInfo: assumeMod.setFarmInfo, setOwnYields: assumeMod.setOwnYields, setNextBeds: assumeMod.setNextBeds, setPlace: assumeMod.setPlace, setHarvestOrder: assumeMod.setHarvestOrder, land, keepLand, backPhoto, setLookedAll: assumeMod.setLookedAll, draft: assumeMod.draft, saveDraft: assumeMod.saveDraft, onLeave: ask => asking.add(ask), offLeave: ask => asking.delete(ask), feature: assumeMod.feature, shows: assumeMod.shows, seenEngine: assumeMod.seenEngine, featuresAfter: assumeMod.featuresAfter, setFeature: assumeMod.setFeature, setFeatures: assumeMod.setFeatures, friendsFarm: assumeMod.friendsFarm, nurseryWord: assumeMod.nurseryWord, buyerDemand: assumeMod.buyerDemand, shareDrop: placeMod.shareDrop, applyShare: placeMod.applyShare, askShare: placeMod.askShare, asksToShare: placeMod.asksToShare, equalShares: placeMod.equalShares, planVarieties: placeMod.planVarieties, addVarieties: placeMod.addVarieties, sendToWait: placeMod.sendToWait, updatePlanting, updateBeds, removePlantings: placeMod.removePlantings, preview: placeMod.preview, place: placeMod.place, addPlantings: placeMod.addPlantings, openAhead: placeMod.openAhead, setAssumption: assumeMod.setAssumption, setGardenType: assumeMod.setGardenType, setStart: assumeMod.setStart, setStarts: assumeMod.setStarts, setYield: assumeMod.setYield, setSell: assumeMod.setSell, setSellV: assumeMod.setSellV, setLooked: assumeMod.setLooked, setHouseFarm: assumeMod.setHouseFarm, weeklyOverplanting: assumeMod.weeklyOverplanting, setWeeklyOverplanting: assumeMod.setWeeklyOverplanting, lastPicking: assumeMod.lastPicking, setLastPicking: assumeMod.setLastPicking, addThing: assumeMod.addThing, setThing: assumeMod.setThing, removeThing: assumeMod.removeThing, thingWaits: assumeMod.thingWaits, thingWhy: assumeMod.thingWhy, THING_UNITS: assumeMod.THING_UNITS, sellOps: assumeMod.sellOps, thingsAfter: assumeMod.thingsAfter,
     auditSurvey: assumeMod.auditSurvey, auditStudy: assumeMod.auditStudy, auditPreview: assumeMod.auditPreview, auditApply: assumeMod.auditApply, setPhone: assumeMod.setPhone,
-    waiting: placeMod.waiting, waitingOne: placeMod.waitingOne, placeWaiting: placeMod.placeWaiting, removeWaiting: placeMod.removeWaiting, updateWaiting: placeMod.updateWaiting, runs: placeMod.runs, pickRefusal: placeMod.pickRefusal, addRun: placeMod.addRun, removeRun: placeMod.removeRun, runEditRecords: placeMod.runEditRecords, editMembers: placeMod.editMembers, previewRunEdit: placeMod.previewRunEdit, applyRunEdit: placeMod.applyRunEdit, harvestEntries: placeMod.harvestEntries, harvestProducts: placeMod.harvestProducts, harvestRows: placeMod.harvestRows, recordHarvest: placeMod.recordHarvest, recordHarvests: placeMod.recordHarvests, leaveHarvest: placeMod.leaveHarvest, correctHarvest: placeMod.correctHarvest, takeBackHarvest: placeMod.takeBackHarvest, startPlan, startOver, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !save.cloudMayHoldPlan(),
+    waiting: placeMod.waiting, waitingOne: placeMod.waitingOne, placeWaiting: placeMod.placeWaiting, removeWaiting: placeMod.removeWaiting, updateWaiting: placeMod.updateWaiting, runs: placeMod.runs, pickRefusal: placeMod.pickRefusal, addRun: placeMod.addRun, removeRun: placeMod.removeRun, runEditRecords: placeMod.runEditRecords, editMembers: placeMod.editMembers, previewRunEdit: placeMod.previewRunEdit, applyRunEdit: placeMod.applyRunEdit, harvestEntries: placeMod.harvestEntries, askedTwice: placeMod.askedTwice, answerTwice: placeMod.answerTwice, harvestProducts: placeMod.harvestProducts, harvestRows: placeMod.harvestRows, recordHarvest: placeMod.recordHarvest, recordHarvests: placeMod.recordHarvests, leaveHarvest: placeMod.leaveHarvest, correctHarvest: placeMod.correctHarvest, takeBackHarvest: placeMod.takeBackHarvest, startPlan, startOver, startPlanCheck, canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && !save.cloudMayHoldPlan(),
     revise: assumeMod.assume, impact: assumeMod.impact, varietyRecord: work.varietyRecord, keepVarietyRecord: work.keepVarietyRecord, keepThumb: work.keepThumb, addPhotos: work.addPhotos, openFiles: save.openFiles, rebuildThumbs: work.rebuildThumbs, photoGaps: work.photoGaps, photoSource: work.photoSource, loadInventory: work.loadInventory, stockBlock: work.stockBlock, inventoryNow: work.inventoryNow, stockNow: work.stockNow, editStock: work.editStock, packsFor: work.packsFor, coverFor: work.coverFor, sowingOf: work.sowingOf, recordSowing: work.recordSowing, takeBackSowing: work.takeBackSowing, correctSowing: work.correctSowing, previewCorrection: work.previewCorrection, sowAgain: work.sowAgain, takeBackAgain: work.takeBackAgain, recordSowings: work.recordSowings, takeBackSowings: work.takeBackSowings, planSowings: work.planSowings, recordWork: work.recordWork, previewWork: work.previewWork, takeBackWork: work.takeBackWork, recountPlants: work.recountPlants, delayWork: work.delayWork, delayCheck: work.delayCheck, skipWork: work.skipWork, noteWork: work.noteWork, failedRange: work.failedRange, previewFailed: work.previewFailed, failedBuyerRisks: work.failedBuyerRisks, markFailed: work.markFailed, finishFailed: work.finishFailed, toldKitchen: work.toldKitchen, seasonRecords: work.seasonRecords, takeBackSeason: work.takeBackSeason, today: todayText, uid, storage: () => (shared.store ? shared.store.backend : 'memory'), pending: () => !!(shared.store && shared.store.pending),
     crewOpen: work.crewOpen, answerCrew: work.answerCrew, setCrewOwner: work.setCrewOwner, showCopy, takePhotos: save.takePhotos, sayCrew: save.refreshStatus,
     gardenPreview: assumeMod.gardenPreview, setGarden: assumeMod.setGarden, yieldOps: assumeMod.yieldOps, engineAfter: ops => E.create(withOps(state.plan, ops, 'do'), Lib),
-    saveTrays: work.saveTrays, removeTrays: work.removeTrays, trayRecords: work.trayRecords, useBundled, keepMine, exportBackup: save.exportBackup, importBackup: save.importBackup, retrySave: save.retrySave,
+    saveTrays: work.saveTrays, saveExtraTrays: work.saveExtraTrays, removeTrays: work.removeTrays, trayRecords: work.trayRecords, useBundled, keepMine, exportBackup: save.exportBackup, importBackup: save.importBackup, retrySave: save.retrySave,
     saveNow: save.saveNow, chooseFolder: save.chooseFolder, reconnectFolder: save.reconnectFolder, openFolderPlan: save.openFolderPlan, openMyFolder: save.openMyFolder, downloadStored: save.downloadStored, useShown: save.useShown, overwriteFolder: save.overwriteFolder, leaveFolder: save.leaveFolder, folder: save.folderInfo, saveToFolder: save.saveToFolder, isSample, setOwn: work.setOwn, saveWaterFeed: work.saveWaterFeed, setGardenFloor: assumeMod.setGardenFloor, editNursery: work.editNursery, setSupply: work.setSupply, setLiveSow: work.setLiveSow, traysToMonday: () => work.applyTrayStart(),
     snapshot: save.snapshot, snapshots: save.snapshots, restoreSnapshot: save.restoreSnapshot, deleteSnapshot: save.deleteSnapshot, downloadSnapshot: save.downloadSnapshot, contentKey, joined: save.joined, useMine: save.useMine, doneJoined: save.doneJoined, windowState: () => (shared.store ? shared.store.readOnly : ''), kept: () => (shared.store && shared.store.backend !== 'memory' ? shared.store.saveNow(state.plan).then(() => true, () => false) : Promise.resolve(false)), useThisWindow, keepAsks: save.keepAsks, sync: save.sync, syncInfo: save.syncInfo, linkService: save.linkService, snapshotsKept: save.snapsKept,
-    photoCredits: work.photoCredits
+    photoCredits: work.photoCredits,
+    storePhotos: work.storePhotos
   };
 })(window);

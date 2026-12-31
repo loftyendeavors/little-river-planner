@@ -121,6 +121,10 @@
     ['lrfNext.harvestEntries', plan => (isObj(plan.lrfNext) ? plan.lrfNext.harvestEntries : undefined)],
     ['lrfNextKeep.keep.harvestEntries', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.harvestEntries : undefined)],
   ];
+  const PICKED_TWICE = [
+    ['lrfNext.pickedTwice', plan => (isObj(plan.lrfNext) ? plan.lrfNext.pickedTwice : undefined)],
+    ['lrfNextKeep.keep.pickedTwice', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.pickedTwice : undefined)],
+  ];
   const WATER_FEED = [
     ['lrfNext.waterFeed', plan => (isObj(plan.lrfNext) ? plan.lrfNext.waterFeed : undefined)],
     ['lrfNextKeep.keep.waterFeed', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.waterFeed : undefined)],
@@ -433,6 +437,12 @@
         out.push({ level: 'hold', where: `${where}.${usable(bad.id) ? bad.id : list.indexOf(bad)}.${badKeyIn(bad, harvestKeys)}`, what: 'has harvest records with a field that is not text' });
       }
     }
+    // a picking kept until the grower says whether it was one of its own: put back in the list as it is, so it is held to what the list is
+    const keptPick = ([id, x]) => isObj(x) && usable(x.kept) && isObj(x.pick) && String(x.pick.id) === id && !badKeyIn(x.pick, harvestKeys);
+    for (const [where, of] of PICKED_TWICE) {
+      const map = of(plan);
+      if (map != null && !(isObj(map) && Object.entries(map).every(keptPick))) out.push({ level: 'hold', where, what: 'has harvests recorded twice that can’t be read' });
+    }
     return out;
   }
 
@@ -609,6 +619,12 @@
     if (given(walk) && !notNumber(walk) && !(Array.isArray(walk) && walk.every(id => typeof id === 'string'))) note('settings.harvestOrder', 'a harvest order that is not a list of gardens');
     const own = isObj(plan.settings) ? plan.settings.ownYields : undefined, figure = n => typeof n === 'number' && Number.isFinite(n) && n >= 0;
     if (given(own) && !notNumber(own) && !(isObj(own) && Number.isInteger(own.year) && Array.isArray(own.set) && own.set.every(x => isObj(x) && ['crops', 'varieties'].includes(x.kind) && typeof x.id === 'string' && typeof x.env === 'string' && (x.was === null || figure(x.was)) && figure(x.to)))) note('settings.ownYields', 'an answer about next year’s yields that is left out');
+    const asked = isObj(plan.settings) ? plan.settings.nextBeds : undefined, day = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+    if (given(asked) && !notNumber(asked) && !(isObj(asked) && Number.isInteger(asked.year) && Array.isArray(asked.set) && asked.set.every(x => isObj(x) && typeof x.key === 'string' && Number.isInteger(x.beds) && x.beds >= 0
+      && Array.isArray(x.out) && x.out.every(id => typeof id === 'string') && Array.isArray(x.add) && x.add.every(b => isObj(b) && day(b.from) && day(b.to))))) note('settings.nextBeds', 'an answer about next year’s beds that is left out');
+    const told = isObj(plan.settings) ? plan.settings.promised : undefined;
+    if (given(told) && !notNumber(told) && !isObj(told)) note('settings.promised', 'how far ahead crops are promised, in a form that is left out');
+    for (const [key, n] of Object.entries(isObj(told) ? told : {})) if (!notNumber(n) && !(Number.isInteger(n) && n >= 0 && n <= 53)) note(`settings.promised.${key}`, `a crop promised by no number of weeks, which is left out (${String(n).slice(0, 40)})`);
     const plantingIds = idSet(plan.plantings);
     const bedGarden = new Map((Array.isArray(plan.beds) ? plan.beds : []).filter(isObj).map(b => [b.id, b.gardenId]));
     const plantingGarden = new Map((Array.isArray(plan.plantings) ? plan.plantings : []).filter(isObj).map(p => [p.id, bedGarden.get(p.bedId) || '']));

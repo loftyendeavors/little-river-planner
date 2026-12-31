@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import ui from '../js/orders.js';
 import keeping from '../js/keeping.js';
 import orderStock from '../js/orderstock.js';
+import forecast from '../js/forecast.js';
 Object.assign(globalThis,{LRFKeeping:keeping,LRFOrderStock:orderStock});
 const week='2027-08-09',day='2027-08-12';
 const line={row:'tom',name:'Field tomatoes',unit:'lb',requested:12000};
@@ -42,6 +43,15 @@ test('a harvest feeds coverage, leaving culls and what is for the farm\'s own ta
   const {picks,F,app}=fixture();
   picks.push({plantingId:'A',cropId:'tom',unit:'lb',date:day,marketable:6.25,culls:2},{plantingId:'B',cropId:'tom',unit:'lb',date:day,marketable:3,culls:0});
   assert.deepEqual(ui.harvestOf(app,F).map(x=>x.picked),[6250]);
+});
+
+test('a flower picked for sale and no longer grown for sale is still a flower, so its item takes the flowers\' account',()=>{
+  const {picks,rows,F,app}=fixture(), crops={tom:{id:'tom',name:'Tomato'},zin:{id:'zin',name:'Zinnia'}};
+  Object.assign(app.state.engine,{crop:id=>crops[id],unitOf:c=>c.id==='zin'?'stem':'lb'});
+  rows[0].group='produce';
+  F.groupOf=forecast.groupOf;
+  picks.push({plantingId:'gone',cropId:'zin',unit:'stem',date:day,marketable:20,use:'commercial'});
+  assert.deepEqual(ui.soldAs(app,F).map(x=>[x.sku,x.kind]),[['tom|lb','veg'],['zin|stem','flower']]);
 });
 
 test('a day\'s orders as the farm\'s products count a picking made since the book was read, once',()=>{

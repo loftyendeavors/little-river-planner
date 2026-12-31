@@ -66,6 +66,7 @@
   root.LRFCratesPage.init();
   root.LRFShortPage.init();
   root.LRFSowingsPage.init();
+  root.LRFKindsPage.init();
   root.LRFAhead.init();
   root.LRFSeries.init();
   root.LRFSuccessions.init();
@@ -185,19 +186,15 @@
     $('firstRun').hidden = !show; $('firstRun').classList.toggle('bad', !!bad); $('firstRun').setAttribute('aria-label', bad ? 'The stored plan could not be opened' : 'No plan in this browser');
     $('firstNone').hidden = !!bad; $('firstBad').hidden = !bad;
     $('firstFolder').hidden = !App.folder().supported; $('firstStored').hidden = !(bad && bad.stored); $('firstUse').hidden = !bad;
-    const phone = document.body.classList.contains('phone');
-    $('firstNew').textContent = phone ? 'Start your plan at a computer; the phone follows it once it syncs.' : 'New here? Start a plan for your farm.';
-    $('firstStart').hidden = !App.canStartPlan() || phone;   // only where no plan is here or to be fetched; and at a desk: the phone is the Tasks page
+    $('firstStart').hidden = !App.canStartPlan();   // only where no plan is here or to be fetched
     if (bad) { $('firstBadWhat').textContent = App.isSample() ? 'a sample' : 'the plan this copy of the planner came with'; $('firstBadWhy').textContent = bad.why ? `(The browser said: ${String(bad.why).slice(0, 140)}.)` : ''; }
   };
   App.on('plan', firstRun); App.on('window', firstRun); App.on('sync', firstRun); firstRun();
-  root.addEventListener('resize', () => root.setTimeout(firstRun, 0));   // the phone's page comes and goes with the window's width, and with it “Start a new plan…”
   $('firstLoad').addEventListener('click', () => $('importFile').click());
-  /** "Start a new plan…": the farm's name, its year and its two frosts, then an empty plan of the grower's own with the layout open to draw in. */
-  function startDialog(over = false, farm = '') {
+  /** "Start over": the farm's name, its year and its two frosts, then an empty plan in place of the one here, with the layout open to draw in. */
+  function startDialog() {
     const { h } = root.LRFUI, IO = root.LRFPlanIO, FD = root.LRFFarmDates, year0 = IO.seasonYear();
-    const farm0 = String(farm || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-    const name = h('input', { type: 'text', value: farm0, maxlength: 60, autocomplete: 'organization', 'aria-label': 'Farm name', dataset: { hook: 'start-farm' } });
+    const name = h('input', { type: 'text', maxlength: 60, autocomplete: 'organization', 'aria-label': 'Farm name', dataset: { hook: 'start-farm' } });
     const year = h('input', { type: 'number', min: 2000, max: 2100, step: 1, value: year0, 'aria-label': 'Year of the plan', dataset: { hook: 'start-year' } });
     // no day is offered: the grower's own last spring and first fall frost are asked for, and the plan will not start without them
     const frost = (key, label) => h('input', { type: 'date', required: '', 'aria-label': label, dataset: { hook: 'start-' + key } });
@@ -212,8 +209,8 @@
       h('div.su-pair', h('label.fld', 'Last spring frost', last), h('label.fld', 'First fall frost', first)),
       h('p.dlg-hint', { dataset: { hook: 'start-frost-hint' } }, 'Your last spring and first fall frost; your extension office lists them.'), says,
       h('div.dialog-actions', h('button.btn', { type: 'button', onclick: () => dialog.close() }, 'Cancel'), go));
-    const dialog = h('dialog.dialog', { 'aria-label': over === true ? 'Start over' : 'Start a new plan', dataset: { hook: 'start-dialog' } }, h('h2', over === true ? 'Start over' : 'Start a new plan'),
-      h('p', over === true ? 'An empty plan in place of this one, kept in this browser. The plan here is kept first, under Earlier versions, so you can go back to it.' : 'An empty plan for your farm, kept in this browser. The sample goes, with any change made to it.'), form);
+    const dialog = h('dialog.dialog', { 'aria-label': 'Start over', dataset: { hook: 'start-dialog' } }, h('h2', 'Start over'),
+      h('p', 'An empty plan in place of this one, kept in this browser. The plan here is kept first, under Earlier versions, so you can go back to it.'), form);
     function draw() {
       const c = App.startPlanCheck(read()), touched = name.value.trim() !== '';
       go.disabled = running || !c.ok;
@@ -228,7 +225,7 @@
       e.preventDefault();
       if (go.disabled || running) return;
       running = true; draw();
-      const started = await (over === true ? App.startOver(read()) : App.startPlan(read()));
+      const started = await App.startOver(read());
       running = false;
       if (started) {
         dialog.close();
@@ -240,8 +237,8 @@
     dialog.addEventListener('close', () => dialog.remove(), { once: true });
     document.body.append(dialog); draw(); dialog.showModal(); name.focus();
   }
-  $('firstStart').addEventListener('click', () => startDialog());
-  root.LRFStart = { open: (over, farm) => startDialog(!!over, farm) };
+  $('firstStart').addEventListener('click', () => root.LRFFarmSetup.open());
+  root.LRFStart = { over: startDialog };
 
   $('firstFolder').addEventListener('click', () => App.openMyFolder());
   $('firstStored').addEventListener('click', () => App.downloadStored());
@@ -364,5 +361,5 @@
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && numberBox(e.target)) e.preventDefault();
   }, true);
 
-  App.start().then(() => root.LRFPutAway.ready()).then(() => root.LRFTour.begin()).then(dropStartWatch, failStart);
+  App.start().then(() => root.LRFPutAway.ready()).then(() => root.LRFTour.begin()).then(() => root.LRFFarmSetup.begin()).then(dropStartWatch, failStart);
 })(window);

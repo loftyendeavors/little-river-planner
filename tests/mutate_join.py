@@ -122,6 +122,8 @@ ITSELF = [
   ('itself: a sign-in that has ended is not said', 'js/appsave.js', "      if (c.status === 'signin') return { text", "      if (false) return { text", 'a sign-in that has ended'),
 ]
 PAGE = [
+  ('an Undo after a join leaves the extra trays the join made', 'js/appsave.js', "for (const step of state.undo) step.joined = true;", "", 'and an Undo of the extras then takes all of them out'),
+  ('a joined plan keeps the extra trays of weeks a kitchen no longer takes', 'js/appsave.js', "if (settled !== core) { core = settled; same = false; }", "", 'extra bench trays added on one device'),
   ('page: a device on "Ask me" takes in a run planned on the other', 'js/sync.js', "mode === 'plan' && joins() && !superseded() && await takeIn()", "mode === 'plan' && !superseded() && await takeIn()", 'the phone set to "Ask me"'),
   ('page: a run of successions added on both devices is kept twice', 'js/merge.js', "    for (const rec of m) {\n      if (T.has(rec.id)) continue;", "    for (const rec of m) {\n      if (T.has(rec.id) && S.has(rec.id)) continue;", 'the same run of successions added on both devices'),
   ('page: the last picking taken back on one device loses a new one recorded on the other (#739)', 'js/merge.js', "    return alike(pat).some(p => EMPTIED.has(p)) ? [] : v;\n", "    return v;\n", 'every picking taken back on one device while the other records a new one'),

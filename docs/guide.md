@@ -21,9 +21,11 @@ Many pages are being drawn again, one at a time. This guide keeps to what stays 
 
 ## Starting
 
-1. Open the [planner](https://loftyendeavors.github.io/little-river-planner/). The first time, it shows a small sample, and a strip across the top says there is no plan in this browser yet.
-2. Bring a plan in with **Get it from the cloud** (if cloud sync is set up), **Load a copy** (a `.zip` or `.json` file) or, in Chrome and Edge, **Open my plan folder**.
-3. To keep it as an app, press the install button in the browser's address bar. After the first visit it opens with no connection.
+1. Open the [planner](https://loftyendeavors.github.io/little-river-planner/). With no plan in the browser it asks **Where is your farm?** Type your town or address, press your field on the picture, and check the name and the two frost days. They come from the nearest weather station, and you can change them.
+2. Say how big your first garden is: field, tunnel or greenhouse, how many beds, how wide and how long. **Save** puts it in the plan. **Another garden** makes the next one beside it. **Go on later** keeps everything so far, and Today shows the way back.
+3. **What do you grow?** Press your crops, or type or paste a list. **Plan these** shows a first season on your own beds: each crop goes in on its first safe day, from today on, and beds are shared evenly. Press a crop to give it more or fewer beds. **Plant** puts it all in the plan, and one **Undo** takes it back. No variety is asked; choose them later under **Crops**, and the seed can be counted.
+   - Already have a plan? Press **I have a plan already**, then **Get it from the cloud** (if cloud sync is set up), **Load a copy** (a `.zip` or `.json` file) or, in Chrome and Edge, **Open my plan folder**. Until then a small sample shows.
+4. To keep it as an app, press the install button in the browser's address bar. After the first visit it opens with no connection.
 
 If a stored plan can't be opened, the strip says so. Nothing is saved over it, and **Download what is stored** gives it to you as a file.
 
@@ -77,7 +79,7 @@ No date is moved by any of this, and each planting is one Undo. A planting with 
 - **A garden's settings:** open a garden and press its name. Change its name, what kind of place it is, the days it is open, or how many days it holds frost off. Before you press **Save**, the card says how many plantings would pick for longer or for less, the last pick before and after, and which plantings no longer fit. One **Undo** takes all of it back.
 - **A big field** stands in rows, like lines of writing, with a wider path after every ten beds. Press a bed to open the ten it stands in; the arrows go to the next ten. It is still one garden.
 - **Arrange**, at the foot, lets you drag the gardens to where you like to see them, or turn them. A garden snaps into line with the others, against them, or to the **Gap** you choose: **Touching**, **Close**, **Even** or **Wide**. Hold Ctrl, or Command on a Mac, to place it freely. Drag past the edge and the ground grows. It changes the picture only, never the ground.
-- **Behind the Map**, under **Arrange** and on the farm's page, chooses, on a computer, what lies behind the gardens: your own land in **Rich green**, in **Deep green** or as **Terraced fields**, once the farm's page knows where it is, a photo of yours, **Fields**, or nothing. On the two greens, turn the height lines and the water on or off. On your land, show more of it with **Wider**, and make it fainter or bolder with **Strength**. It is a background: the gardens are larger than the land behind them and not in their true places on it. The river and the fields of Terraced fields are made up; only the shape of the ground is yours. **Gardens** sets what the beds stand on: **Green glass** or **Soil brown**. The choices and the photo stay on the device you make them on.
+- **Behind the Map**, under **Arrange** and on the farm's page, chooses, on a computer, what lies behind the gardens: your own land in **Rich green**, in **Deep green** or as **Terraced fields**, once the farm's page knows where it is, a photo of yours, **Fields**, or nothing. On the two greens, turn the height lines and the water on or off. On your land, show more of it with **Wider**, and make it fainter or bolder with **Strength**. It is a background: the gardens are larger than the land behind them and not in their true places on it. The river and the fields of Terraced fields are made up; only the shape of the ground is yours. **Gardens** sets what the beds stand on: **Green glass** or **Soil brown**. The choices and a photo you add there stay on the device you make them on. The picture key beside the zoom has the same choices closer to hand, your own photo among them; if your layout is drawn over a photo of the farm, that one is there already.
 - **Grown for:** a planting, a bed or a garden can be marked for personal use. It is still sown and picked like the rest, but left out of revenue and out of the lists you send.
 - **Drip lines** are drawn on a bed's card and over its rows on the Map. Choose **On the rows** or **Between rows**, or press **Adjust** to say how many there are (1 to 4) and how far each lies from its row. Save it for this bed, or for every bed of that crop in the garden. Changing how many there are changes how long the bed is watered.
 - Changes on a bed's card are saved as you make them, each with its own Undo.
@@ -162,6 +164,8 @@ Before a new date is applied, the window says which harvests and yields would ch
 
 ## Crop figures
 
+**Crops › Next year** asks, after the season, how many beds of each crop to plant next year. A crop has a question when more was picked than sold, or when kitchens asked for more than there was. Its beds stand under the weeks they were picked, with the ones that didn't sell in pale: leave them out, keep them, or press another bed. What you save moves no planting; it waits for next year's plan. A crop needs its pickings written down before it can be judged, and beds are called too many only once your sales are in the planner.
+
 **Crops › Figures** holds every number the plan is worked from. Gray is a default and bold is yours. Empty a box to go back to the default. Each change says how many plantings move and what it does to projected revenue, with an Undo.
 
 - **Picked** says how a harvest comes in. *Gradually:* the yield is a week's picking, so a longer harvest gives more. *Clear:* all of it, the day the crop is ready. *On demand:* a total, spread over the harvest.
@@ -191,7 +195,7 @@ A planting's harvest is what it is counted by (plants, feet of bed or trays), ti
 - **Weeks to fill** lists crops with a break in their harvest, and says when to sow for them.
 - **Asked** sets what restaurants have asked for beside what is left to sell, week by week, and says where you fall short.
 - **Picked** sets what was picked beside what the plan expected, and says what to do about a crop that is well off.
-- **Look Back** says how far ahead you can promise a crop. A bar for each week shows what was forecast one to seven weeks before, and how much of it you picked. Dark weeks came in as forecast, pale ones fell short. Press 7 to 1 to see the forecast grow truer. It needs three weeks of picking written down, and until then it says from which day it can tell.
+- **Look Back** says how far ahead you can promise a crop. A bar for each week shows what was forecast one to seven weeks before, and how much of it you picked. Dark weeks came in as forecast, pale ones fell short. Press 7 to 1 to see the forecast grow truer. It needs three weeks of picking written down, and until then it says from which day it can tell. For a crop that held only so far, **Promise 2 Weeks Ahead** (or as many as it held) gives kitchens its amounts from then on, and their page says “Likely” before that. **Leave It** keeps every week's amount on their page. Undo takes either back. A promise for a crop with nothing to look back on yet, as after a new year, stays in force and is listed under **Still promised**, with its Undo.
 - **Send a list** makes an availability list to copy, print or download. Quantities are rounded down, never up, and prices appear only if you ask for them.
 - No summer slowdown is taken off a crop's yield. What is planted to be picked in July counts in July.
 

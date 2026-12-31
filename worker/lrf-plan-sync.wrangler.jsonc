@@ -40,6 +40,15 @@
   ],
   // each minute: the runs the irrigation controllers make by their own schedule
   "triggers": { "crons": ["* * * * *"] },
+  // the clocks' runs and the plan's water records, kept season after season. Its tables are in worker/migrations/ and have to be there before a deploy that writes to a new one.
+  "d1_databases": [
+    {
+      "binding": "HISTORY",
+      "database_name": "lrf-history",
+      "database_id": "7658db89-3a99-42a9-90c5-ce302467965d",
+      "migrations_dir": "migrations"
+    }
+  ],
   // traces stay off: a trace records the whole address of each call, and Hydrawise takes its key in the address
   "observability": {
     "enabled": true,

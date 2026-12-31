@@ -140,8 +140,46 @@ faults = [
     ("book.mjs", "(times.length || !days.length)", "true"),
     # A renewal refused because another came first.
     ("quickbooks.mjs", "const token = res.ok && await keep(", "if (!res.ok) return null;\n  const token = await keep("),
+    # Each crop's own item in QuickBooks: made once, under the general item's account, and never over a name in use.
+    ("items.mjs", "same ? last.req : crypto.randomUUID()", "crypto.randomUUID()"),
+    ("items.mjs", "raw.replace(/[:\\s]+/g,' ')", "raw.replace(/\\s+/g,' ')"),
+    ("items.mjs", "if (used.has(low(full))) {", "if (false) {"),
+    ("items.mjs", "if (data.made[sku]) continue;", ""),
+    ("items.mjs", "if (!active.has(m.id)) delete made[sku];", "if (false) delete made[sku];"),
+    ("items.mjs", "if (!isKey(i.Sku) || made[i.Sku]) continue;", "continue;"),
+    ("items.mjs", "'ExpenseAccountRef','Taxable',", ""),
+    ("items.mjs", "need(input.company === data.company,", "need(true,"),
+    ("items.mjs", "need(!names[sku] || names[sku] === base,", "need(true,"),
+    ("items.mjs", "need(input.now === item.Name,", "need(true,"),
+    ("items.mjs", "{...item,Name:made.name}", "{Id:item.Id,SyncToken:item.SyncToken,Name:made.name}"),
+    ("items.mjs", "      stopped = done.reason;\n      break;", "      stopped = done.reason;"),
+    ("items.mjs", "next.data.made = {...next.data.made,...made};", ""),
+    ("items.mjs", "Object.values(data.made).some(m=>m.id === input.id)", "false"),
+    ("items.mjs", "input.action === 'names-right' ? data.right ||= {} : data.names", "data.names"),
+    ("items.mjs", "if (last && !same &&", "if (false &&"),
+    ("items.mjs", "if (!sent.has(t.sku) && t.last && !next.data.made[t.sku]) trying[t.sku] = t.last;", "if (false) ;"),
+    ("items.mjs", "    if (looking) return off('quiet');\n    throw err;\n  }\n  const state", "    throw err;\n  }\n  const state"),
+    ("items.mjs", "name:names[i.Sku] ? printed(i.Sku,names[i.Sku]) : trying", "name:trying"),
+    ("items.mjs", "need(data.mode === 'sandbox',", "need(true,"),
+    ("service.mjs", "await freshItems(raw,send).catch(()=>{});", "null;"),
     # A chef's link let through to the setting.
     ("service.mjs", "} else if (input.action !== 'menu') throw", "} else if (input.action === 'delivery-save') { saveDelivery(book,input); await save(env,snap); }\n      else if (input.action !== 'menu') throw"),
+    # The kitchen's own invoice card.
+    ("billing.mjs", "const kept = c?.checked ? details(c) : null;", "const kept = c ? details(c) : null;"),
+    ("billing.mjs", "need(c.checked && same(c,asked(input)),", "need(c.checked,"),
+    ("billing.mjs", "c.want = {...want,at:now,by};", "Object.assign(c,want);"),
+    ("billing.mjs", "...(want ? {want} : {}),", ""),
+    ("billing.mjs", "same(was,now) ? {...(said", "true ? {...(said"),
+    ("billing.mjs", "need(c?.want && c.want.at === input.at,", "need(c?.want,"),
+    ("billing.mjs", "&& data.kitchens[k].pay.until > now) :", ") :"),
+    ("billing.mjs", "input.action === 'bills-link' && !payer", "input.action === 'bills-link'"),
+    ("billing.mjs", "key:live ? c.pay.key : newKey()", "key:newKey()"),
+    ("billing.mjs", "!hidden.test(w) && ", ""),
+    ("billing.mjs", "need((input.at || 0) === (c.want?.at || 0),", "need(true,"),
+    ("billing.mjs", " && c.pay.link === link;", ";"),
+    ("lrf-plan-sync.js", "if (!made.includes(found.link)) return reply(404,{error:'This link has ended.'});", ""),
+    ("lrf-plan-sync.js", "      if (meta.withdrawn || meta.paused) return chefGone('');\n      const {restaurant,farm}", "      const {restaurant,farm}"),
+    ("lrf-plan-sync.js", "const {buyer,link,...card} = answer;", "const card = answer;"),
 ]
 
 def test(folder):
@@ -156,7 +194,7 @@ with TemporaryDirectory() as temp:
         copytree(root / directory, scratch / directory, ignore=lambda d, names: [
             n for n in names if n not in ["fake_r2.mjs", "orders_test.mjs", "orders.js",
                 "sales.js", "cheflinks.js", "planshape.js", "chefsnap.js", "engine.js", "forecast.js", "sowing.js", "library.js", "towers.js", "net.js", "features.js", "merge.js",
-                "orders", "lrf-plan-sync.js", "book.mjs", "billing.mjs", "quickbooks.mjs", "connection.mjs", "service.mjs", "notifications.mjs"]])
+                "orders", "lrf-plan-sync.js", "book.mjs", "billing.mjs", "quickbooks.mjs", "connection.mjs", "items.mjs", "service.mjs", "notifications.mjs"]])
     farm_data = scratch / "tests" / "farm" / "data"
     farm_data.mkdir(parents=True)
     (farm_data / "backup-plan.json").write_bytes((root / "tests" / "farm" / "data" / "backup-plan.json").read_bytes())

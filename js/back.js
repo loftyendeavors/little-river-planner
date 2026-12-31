@@ -41,7 +41,12 @@
     },
     climate: { at: () => root.LRFClimateView.houseAt(), go: id => root.LRFClimateView.openAt(id), shut: () => root.LRFClimateView.closeHouse() },
     trays: { at: () => root.LRFTraysView.tab(), go: tab => root.LRFTraysView.setTab(tab) },
-    assume: { at: () => (root.LRFCropView.state.table ? 'one' : 'assume'), go: tab => root.LRFCropView.goTo(tab) },
+    assume: {
+      at: () => (root.LRFCropView.state.next ? 'next' : root.LRFCropView.state.table ? 'one' : 'assume'), go: tab => root.LRFCropView.goTo(tab),
+      // what lies over the page: a crop's varieties, and on a phone a crop of next year
+      over: () => root.LRFKindsPage.on() || (root.LRFCropView.state.next && !!root.LRFNextYearPage.opened()),
+      shut: () => (root.LRFKindsPage.on() ? root.LRFKindsPage.shut() : root.LRFNextYearPage.close())
+    },
     water: { at: () => root.LRFWaterView.pageNow(), go: page => root.LRFWaterView.turnTo(page) }
   };
   inside.kitchens = { at: () => root.LRFKitchenPage.id(), go: id => root.LRFKitchensPage.visit(id), shut: () => (root.LRFKitchenPage.popped() ? root.LRFKitchenPage.shut() : root.LRFKitchenPage.close()) };

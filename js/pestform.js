@@ -5,17 +5,18 @@
  *
  *   LRFPestForm.open()        asks what was done
  *   LRFPestForm.look(row)     looks again where a find was
+ *   LRFPestForm.find(sign, places)   a sign of js/pestlooks.js was found in one of these places: asks which, then its beds
  *   LRFPestForm.edit(id)      an entry as it was saved, to put right or take out
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, E = root.LRFEngine, P = root.LRFParts, F = root.LRFCore, Log = root.LRFPestLog, Page = root.LRFPestsPage, Products = root.LRFPestProducts, Finds = root.LRFWalkFinds, Thumbs = root.LRFThumbs;
+  const App = root.LRFApp, E = root.LRFEngine, P = root.LRFParts, F = root.LRFCore, Log = root.LRFPestLog, Page = root.LRFPestsPage, Products = root.LRFPestProducts, Finds = root.LRFWalkFinds, Looks = root.LRFPestLooks, Thumbs = root.LRFThumbs;
   const { h, num, toast } = root.LRFUI;
   const AGAIN = 7;        // days until a find is looked at again: a round of thrips or aphids in a warm house
   const TILES = 5;        // problems that have a picture to press at once; the rest are under Something Else
   const FIRST = ['thrips', 'leafMold', 'aphids', 'powderyMildew', 'mites', 'broadMites', 'bactSpot', 'bacterial', 'whitefly', 'grayMold'];   // what is met most often, first
   const UNITS = ['oz', 'fl oz', 'lb', 'g', 'ml', 'tsp', 'tbsp'];
-  const ASKS = { look: 'Where Did You Look?', spray: 'Where Did You Spray?', release: 'Where Did You Release?' };
+  const ASKS = { find: 'Where Did You See It?', look: 'Where Did You Look?', spray: 'Where Did You Spray?', release: 'Where Did You Release?' };
   const phone = () => P.onPhone(), book = () => App.state.plan?.lrfNext?.waterFeed || {}, stamp = () => new Date().toISOString();
   const { low, shortDay, weekDay } = Page;
   let box = null, now = null, trail = [];
@@ -85,12 +86,16 @@
   }
   function where() {
     const eng = App.state.engine, houses = F.houseIds(eng), today = App.today();
-    const all = eng.plan.gardens.filter(g => g.active !== false && Page.named(g.id) && Page.bedsOf(g.id).length && !Page.bedsOf(g.id).every(id => eng.isRack(eng.bedOf(id))));
+    const all = eng.plan.gardens.filter(g => (!now.among || now.among.includes(g.id)) && g.active !== false && Page.named(g.id) && Page.bedsOf(g.id).length && !Page.bedsOf(g.id).every(id => eng.isRack(eng.bedOf(id))));
     const group = (words, list) => (list.length ? [h('h3', words), list.map(g => h('button', { type: 'button', dataset: { hook: 'pest-where', garden: g.id }, onclick: () => {
+      if (now.among) {
+        now.gardenId = g.id;
+        return choose(now.code);
+      }
       Object.assign(now, { gardenId: g.id, beds: null, code: '', why: undefined, product: null });
       go(now.kind === 'look' ? 'look' : 'product');
     } }, h('b', g.name), h('small', Page.cropWords(Page.bedsOf(g.id), today, 2) || 'Nothing stands here now')))] : null);
-    stage(ASKS[now.kind], weekLong(now.day), h('div.np-pest-farm', group('Houses', all.filter(g => houses.includes(g.id))), group('Field', all.filter(g => !houses.includes(g.id)))));
+    stage(ASKS[now.among ? 'find' : now.kind], weekLong(now.day), h('div.np-pest-farm', group('Houses', all.filter(g => houses.includes(g.id))), group('Field', all.filter(g => !houses.includes(g.id)))));
   }
   const weekLong = iso => E.s2d(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const gardenName = () => Page.placeWords({ gardenId: now.gardenId, bedIds: [] });
@@ -135,7 +140,7 @@
   /** The finds of this garden in the last month, the newest first, one a problem. */
   function findsHere() {
     const from = Log.plus(now.day, -30), seen = new Set();
-    return Page.record().filter(row => row.kind === 'look' && row.code && row.day >= from && row.day <= now.day && row.places.some(p => p.gardenId === now.gardenId))
+    return Page.record().filter(row => row.kind === 'look' && !row.none && row.code && row.day >= from && row.day <= now.day && row.places.some(p => p.gardenId === now.gardenId))
       .filter(row => !seen.has(row.code) && seen.add(row.code));
   }
 
@@ -187,8 +192,8 @@
   const nameField = () => (now.product.id && !now.editing ? null : ask('Name', field('name', { type: 'text', 'aria-label': 'Name', placeholder: 'As its label says', dataset: { hook: 'pest-name' } })));
   /** What it was for: the finds of this garden first, then what its crops can have. */
   function why() {
-    const finds = findsHere(), codes = new Set(finds.map(x => x.code)), rest = Page.problemsAt(now.gardenId, now.day).filter(x => !codes.has(x.code));
-    const face = h('span.np-pest-face'), draw = () => face.replaceChildren(...(Page.picOf(now.why) ? [h('img', { src: Page.picOf(now.why), alt: '' })] : []));
+    const finds = findsHere(), codes = new Set(finds.map(x => x.code)), all = Page.problemsAt(now.gardenId, now.day), rest = all.filter(x => !codes.has(x.code)), pic = () => (x => (x ? x.pic : Page.picOf(now.why)))(all.find(x => x.code === now.why));
+    const face = h('span.np-pest-face'), draw = () => face.replaceChildren(...(pic() ? [h('img', { src: pic(), alt: '' })] : []));
     const pick = h('select', { 'aria-label': 'What for', dataset: { hook: 'pest-why' }, onchange: () => {
       set('why', pick.value);
       draw();
@@ -208,7 +213,7 @@
   function fieldsOf() {
     const same = now.editing ? { find: now.editing.find, epa: now.editing.epa } : { epa: now.product?.epa };
     const base = { ...same, id: now.id, kind: now.kind, day: now.day, places: places(), by: now.by, note: now.note, at: stamp() };
-    if (now.kind === 'look') return { ...base, by: undefined, ...(now.none ? { none: true } : { code: now.code, level: now.level, end: now.end, photos: now.photos.map(x => x.id), again: Log.plus(now.day, AGAIN) }) };
+    if (now.kind === 'look') return { ...base, by: undefined, ...(now.none ? { none: true, code: now.code } : { code: now.code, level: now.level, end: now.end, photos: now.photos.map(x => x.id), again: Log.plus(now.day, AGAIN) }) };
     const what_ = { product: now.product.id || now.id, name: now.name.trim(), why: now.why };
     const find = findsHere().find(x => x.code === now.why && !x.walk);
     if (find) what_.find = find.id;
@@ -292,10 +297,10 @@
       save();
     };
     stage(Page.placeWords(places()[0]), Page.cropWords(now.beds, now.day), [h('div.np-pest-tiles', tiles.map(x => tile(x)), h('button.np-pest-else', { type: 'button', dataset: { hook: 'pest-else' }, onclick: () => go('others') }, 'Something Else')),
-      h('div.np-pest-title', h('small', 'Press what you see'), h('h2', 'Anything Here?'))], h('div', photoKey(show), P.key('Nothing There', nothing, { look: 'go', big: true, hook: 'pest-nothing' })));
+      h('div.np-pest-title', h('small', tiles.length ? 'Illustrations. Press what you see' : 'Press what you see'), h('h2', 'Anything Here?'))], h('div', photoKey(show), P.key('Nothing There', nothing, { look: 'go', big: true, hook: 'pest-nothing' })));
   }
   const choose = code => {
-    Object.assign(now, { code, none: false, level: now.level || 'few', beds: now.from || (Page.bedsOf(now.gardenId).length > 1 ? [] : now.beds) });
+    Object.assign(now, { code, none: false, level: now.level || 'few', beds: now.from || (Page.bedsOf(now.gardenId).length > 1 ? [] : Page.bedsOf(now.gardenId)) });
     go('found');
   };
   const tile = x => {
@@ -312,21 +317,21 @@
       e.preventDefault();
       add();
     };
-    stage('What Did You See?', placeNote(), h('section.np-card', all.map(x => h('button.np-pest-prod.np-pest-seen', { type: 'button', dataset: { hook: 'pest-other', code: x.code }, onclick: () => choose(x.code) }, Page.pic('look', x.pic), h('p', h('b', x.name), x.say ? h('small', x.say) : null), P.icon('right')))),
+    stage('What Did You See?', placeNote(), [h('p.np-pest-tell', 'The pictures are illustrations.'), h('section.np-card', all.map(x => h('button.np-pest-prod.np-pest-seen', { type: 'button', dataset: { hook: 'pest-other', code: x.code }, onclick: () => choose(x.code) }, Page.pic('look', x.pic), h('p', h('b', x.name), x.say ? h('small', x.say) : null), P.icon('right'))))],
       h('div', h('label.np-pest-val', typed), P.key('Next', add, { look: 'go', big: true })));
   }
   function found() {
-    const known = Page.problemsAt(now.gardenId, now.day).find(x => x.code === now.code), name = Page.problemName(now.code), own = now.photos.at(-1)?.uri, src = own || Page.picOf(now.code);
+    const known = Page.problemsAt(now.gardenId, now.day).find(x => x.code === now.code), name = Page.problemName(now.code), own = now.photos.at(-1)?.uri, src = own || (now.sign ? now.sign.pic && Page.picOf(now.code, now.sign.pic) : known ? known.pic : Page.picOf(now.code)) || '';   // a sign with no true picture has words, not another crop's picture
     const pick = key => value => {
       now[key] = value;
       show();
     };
-    stage(gardenName(), Page.cropWords(Page.bedsOf(now.gardenId), now.day), [h('figure.np-pest-big', { 'data-none': !src }, src ? h('img', { src, alt: own ? 'Your photo' : '' }) : null, h('figcaption', name)), known?.say ? h('p.np-pest-tell', known.say) : null,
+    stage(gardenName(), Page.cropWords(Page.bedsOf(now.gardenId), now.day), [h('figure.np-pest-big', { 'data-none': !src }, src ? h('img', { src, alt: own ? 'Your photo' : '' }) : null, h('figcaption', name, src && !own ? h('small', 'Illustration') : null)), (say => (say ? h('p.np-pest-tell', say) : null))(now.sign?.say || known?.say || Looks.LOOKS.find(x => x.code === now.code)?.say),
       h('section.np-card', beds(), dayField(), ask('How many', P.segment('How many', [['few', 'A few'], ['many', 'Many'], ['all', 'All over']], now.level, pick('level'))), ask('Which end', P.segment('Which end', [['north', 'North'], ['middle', 'Middle'], ['south', 'South']], now.end, pick('end'))), noteField())], foundFoot());
   }
   /** An entry of nothing there, opened again: where, when and a note are all it holds. */
   function clean() {
-    stage('Nothing There', placeNote(), h('section.np-card', beds(), dayField(), noteField()), cleanFoot());
+    stage(now.code ? `No ${low(Page.problemName(now.code))}` : 'Nothing There', placeNote(), h('section.np-card', beds(), dayField(), noteField()), cleanFoot());
   }
   function cleanFoot() {
     const got = tried();
@@ -377,6 +382,11 @@
   const open = () => start({ step: 'what' });
   /** A look at a find again is a look at its own beds: nothing there says nothing of the others. */
   const look = row => start({ step: 'look', kind: 'look', gardenId: row.places[0].gardenId, from: row.places[0].bedIds.length ? row.places[0].bedIds : null });
+  /** A sign found on the day's walk. Among several places the grower says which, and the others are still to be answered. */
+  function find(sign, places) {
+    const code = sign.code, one = places.length === 1, gardenId = places[0].gardenId, all = Page.bedsOf(gardenId);
+    start(one ? { step: 'found', kind: 'look', code, sign, level: 'few', gardenId, beds: all.length > 1 ? [] : all } : { step: 'where', kind: 'look', code, sign, among: places.map(p => p.gardenId) });
+  }
   function edit(id) {
     const row = Log.entries(book()).find(x => x.id === id), place = row?.places[0];
     if (!row) return;
@@ -386,5 +396,5 @@
     start({ ...row, read: [], step: row.none ? 'clean' : row.kind === 'look' ? 'found' : row.kind, chosen: true, editing: row, gardenId: place.gardenId, beds: place.bedIds.length ? place.bedIds : Page.bedsOf(place.gardenId), product: { id: row.product, treats: [] },
       mixed: row.mixed?.n ?? null, used: row.used?.n ?? null, unit: row.used?.unit || 'oz', photos: (row.photos || []).map(x => ({ id: x, uri: Thumbs.get(x), kept: true })) });
   }
-  root.LRFPestForm = { open, look, edit };
+  root.LRFPestForm = { open, look, find, edit };
 })(window);

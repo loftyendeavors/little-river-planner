@@ -5,7 +5,7 @@
  *   #join=<the sync service's address, its passphrase and the farm's name, as base64url JSON>
  * The part after # never reaches a server. It is read once as the page opens and taken out of the address at once, so it is
  * not left in the address bar, a bookmark or a shared tab. The browser it opens in is asked before it connects; once
- * connected, where the cloud holds no plan yet, "Start a new plan…" opens. Nothing here keeps the passphrase: Cloud sync
+ * connected, where the cloud holds no plan yet, the farm's setup opens (js/farmsetup.js). Nothing here keeps the passphrase: Cloud sync
  * keeps a sign-in token, as when the passphrase is typed (js/sync.js).
  */
 (function (root) {
@@ -56,7 +56,7 @@
   }
 
   let asking = false;
-  /** Asked, then connected; on a computer where the cloud holds no plan yet and none is here, "Start a new plan…" opens. */
+  /** Asked, then connected; where the cloud holds no plan yet and none is here, the farm's setup opens with its name. */
   async function use(invite) {
     if (asking) return false;
     const s = App.sync();
@@ -77,14 +77,11 @@
       });
       if (!ok) return false;
       const now = await s.connect(at, invite.key, '', { invite: true });
-      const phone = document.body.classList.contains('phone');
       if (now && now.status === 'empty' && now.holdFirst) {
         UI.toast('Joined, and nothing was sent: the invited farm holds no plan yet, and this browser already holds a plan of its own.');
-      } else if (now && now.status === 'empty' && phone) {
-        UI.toast('Joined. The farm holds no plan yet. Start your plan at a computer; the phone follows it once it syncs.');
-      } else if (now && now.status === 'empty' && App.canStartPlan() && root.LRFStart) {
+      } else if (now && now.status === 'empty' && App.canStartPlan()) {
         UI.toast('Joined. The farm holds no plan yet: start yours.');
-        root.LRFStart.open(false, name);
+        root.LRFFarmSetup.open(name);
       } else {
         UI.toast('Joined. This browser now keeps its plan in step with the farm’s.');
       }
@@ -139,7 +136,7 @@
   function keys() {
     if (!trial()) return [];
     return [h('button.np-key', { type: 'button', id: 'inviteBtn', title: 'A link that connects another browser to a farm’s plan (trial)', dataset: { hook: 'invite-open' }, onclick: inviteDialog }, 'Invite someone'),
-      h('button.np-key', { type: 'button', id: 'startOverBtn', title: 'An empty plan in place of this one, this one kept under Earlier versions first (trial)', dataset: { hook: 'start-over' }, onclick: () => root.LRFStart.open(true) }, 'Start over')];
+      h('button.np-key', { type: 'button', id: 'startOverBtn', title: 'An empty plan in place of this one, this one kept under Earlier versions first (trial)', dataset: { hook: 'start-over' }, onclick: () => root.LRFStart.over() }, 'Start over')];
   }
 
   root.LRFInvite = { init, keys, make, take, use };

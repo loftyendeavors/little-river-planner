@@ -7,13 +7,16 @@
  * js/cropsowings.js works out every sowing. A proposal takes a tenth of a second to a second, so a press is drawn first and worked out after it;
  * what was on screen stays until the answer is there.
  *
- *   LRFSowingsPage.open({ cropId })   the page, on a crop where one is named
+ * What is sown for the kitchens on the heated benches is one line of the list, and a page of its own beside it (js/benchtrays.js).
+ *
+ *   LRFSowingsPage.open({ cropId, bench })   the page, on a crop where one is named, or on the bench trays
  *   LRFSowingsPage.inCrop(), toList() on a phone a crop lies over the list; toList() is one step back
  *   LRFSowingsPage.list(), toOthers()  'other' while the list is the crops that are not in the plan, and that list
  */
 (function (root) {
   'use strict';
   const App = root.LRFApp, E = root.LRFEngine, F = root.LRFForecast, P = root.LRFParts, UI = root.LRFUI, { $, h, add, clear, num, toast } = UI;
+  const Bench = () => root.LRFBenchTrays;
   const NUM = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'], word = n => NUM[n] || num(n);
   const WHERE = { bed: ['bed', 'beds', 'Beds'], tower: ['tower', 'towers', 'Towers'], containers: ['crate', 'crates', 'Crates'] };
   const MOST = 9, AT_A_TIME = 16;       // sowings at most, and towers planted in one of them
@@ -30,8 +33,8 @@
   const natural = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true });
 
   // id: the crop in hand. ask: what is asked for it (js/cropsowings.js), null where nothing is planned of it. row: the sowing of a proposal that is open;
-  // other: the list is of the crops that are not in the plan; pop: 'when', 'where' or 'ft', the choice that is open; kept: the first planting of the sowing in the plan that is open; crop: on a phone, whether a crop is open
-  const ui = { id: '', other: false, ask: null, row: null, pop: '', kept: '', all: false, more: false, crop: false, done: null, steps: [], shift: null, why: '' };
+  // bench: the bench trays are in hand, and no crop; other: the list is of the crops that are not in the plan; pop: 'when', 'where' or 'ft', the choice that is open; kept: the first planting of the sowing in the plan that is open; crop: on a phone, whether a crop is open
+  const ui = { id: '', other: false, bench: false, ask: null, row: null, pop: '', kept: '', all: false, more: false, crop: false, done: null, steps: [], shift: null, why: '' };
   let lens = null;   // the lengths last worked out: they stand until the answer to the last press is there
   let now = null, known = new Map(), shown = null, dues = new Map(), timer = 0, still = false;
 
@@ -172,11 +175,11 @@
   }
   function listParts() {
     if (ui.other) return otherParts();
-    const run = lacks(), ok = rest(), n = run.length > 4 ? 3 : 4, chosen = ok.find(c => c.id === ui.id), few = ok.slice(0, n), some = ui.all ? ok : chosen && !few.includes(chosen) ? [chosen, ...few.slice(0, n - 1)] : few, all = some.length === ok.length;
+    const run = lacks(), ok = rest(), n = run.length > 4 ? 3 : 4, chosen = ok.find(c => c.id === ui.id), few = ok.slice(0, n), some = ui.all ? ok : chosen && !few.includes(chosen) ? [chosen, ...few.slice(0, n - 1)] : few, all = some.length === ok.length, benches = Bench().row(ui.bench, () => toBench(true));
     const group = (name, list) => (list.length ? [h('h3', name), list.map(row)] : null);
     return [h('h2.np-cs-ans', run.length ? `${word(run.length)} ${run.length === 1 ? 'crop runs' : 'crops run'} out before the season ends.` : 'No crop runs out before the season ends.'),
-      group('Runs Out', run), group('No Break', some.filter(c => c.sown > 1 && !c.rests.length)), group('With A Break', some.filter(c => c.sown > 1 && c.rests.length)), group('Picked Once', some.filter(c => c.sown < 2)),
-      h('div.np-cs-ends', all ? null : P.key(`All ${num(run.length + ok.length)} Crops`, () => {
+      group('Runs Out', run), group('No Break', some.filter(c => c.sown > 1 && !c.rests.length)), group('With A Break', some.filter(c => c.sown > 1 && c.rests.length)), group('Picked Once', some.filter(c => c.sown < 2)), benches ? [h('h3', 'On The Benches'), benches] : null,
+      h('div.np-cs-ends', all || !ok.length ? null : P.key(`All ${num(run.length + ok.length)} Crops`, () => {
         ui.all = true;
         draw();
       }, { look: 'pale', hook: 'cs-all' }), all || phone() ? P.key('A Crop Not In The Plan', toOthers, { look: 'pale', hook: 'cs-new' }) : null,
@@ -351,7 +354,7 @@
 
   // ── the presses ──
   function choose(id, pressed) {
-    Object.assign(ui, { id, row: null, pop: '', kept: '', more: false, done: null, shift: null, why: '', steps: [], crop: ui.crop || !!pressed });
+    Object.assign(ui, { id, bench: false, row: null, pop: '', kept: '', more: false, done: null, shift: null, why: '', steps: [], crop: ui.crop || !!pressed });
     const c = crop();
     if (c) ui.other = !!c.isNew;
     ui.ask = begun(c);
@@ -365,7 +368,7 @@
   /** The list turned to the crops that are not in the plan, on the first there is seed of; on a phone the list alone. */
   function toOthers() {
     const all = now.of.others(), first = all.find(c => c.seeds) || all[0];
-    Object.assign(ui, { other: true, all: false, id: '', done: null });
+    Object.assign(ui, { other: true, bench: false, all: false, id: '', done: null });
     if (first) choose(first.id, !phone());
     if (phone() || !first) {
       ui.crop = false;
@@ -378,11 +381,18 @@
   }
   function toPlanned() {
     const first = lacks()[0] || rest()[0];
-    Object.assign(ui, { other: false, all: false, crop: false, id: '', done: null });
+    Object.assign(ui, { other: false, bench: false, all: false, crop: false, id: '', done: null });
     if (first) choose(first.id);
     draw(0);
     $('sowingsWrap').parentElement.scrollTop = 0;
     $('sowingsWrap').querySelector('.np-cs-ends button')?.focus({ preventScroll: true });
+  }
+  function toBench(pressed) {
+    Object.assign(ui, { id: '', bench: true, other: false, ask: null, row: null, pop: '', kept: '', done: null, crop: ui.crop || !!pressed });
+    if (!pressed) return;
+    draw(0);
+    (phone() ? $('sowingsWrap').parentElement : $('sowingsWrap').querySelector('.np-cs-one')).scrollTop = 0;
+    if (phone()) $('sowingsWrap').querySelector('.np-cs-back')?.focus({ preventScroll: true });
   }
   function ask(more, also) {
     ui.ask = { ...ui.ask, ...more };
@@ -538,12 +548,14 @@
     const host = $('sowingsWrap'), small = phone(), crops = now.of.crops(), was = { focus: root.LRFTowerSheets.held(host), list: host.querySelector('.np-cs-list')?.scrollTop || 0, one: host.querySelector('.np-cs-one')?.scrollTop || 0, page: host.parentElement.scrollTop };
     const toMap = P.key('Plan From A Bed', () => root.LRFSowView.openPage('map'), { icon: 'map', look: 'white', hook: 'cs-bed-first' });
     const head = small ? P.phoneHead('Successions', { keys: P.key('', () => root.LRFSowView.openPage('map'), { icon: 'map', look: 'white', label: 'Plan From A Bed' }) }) : P.head('Successions', { keys: toMap });
-    if (!crops.length && !ui.other) {
+    if (ui.bench && !Bench().any()) Object.assign(ui, { bench: false, crop: false });
+    if (!crops.length && !ui.other && !ui.bench && Bench().any()) toBench();
+    if (!crops.length && !ui.other && !ui.bench) {
       add(clear(host), head, h('section.np-card.np-cs-first', h('h2.np-cs-ans', 'Sow a crop again before it runs out.'), h('p', 'A succession is one crop sown several times, so there is always some to pick. Choose a crop, and the weeks it would be picked show here, with the beds that are open for it.'), P.key('Choose A Crop', toOthers, { look: 'go', hook: 'cs-new' })));
       return;
     }
     // a crop whose last planting is gone leaves the list of those in the plan, and one planted meanwhile the other list
-    if (!crop() || (!ui.done && !!crop().isNew !== ui.other)) {
+    if (!ui.bench && (!crop() || (!ui.done && !!crop().isNew !== ui.other))) {
       const first = ui.other ? now.of.others()[0] : lacks()[0] || rest()[0];
       ui.id = '';
       if (first) choose(first.id);
@@ -553,9 +565,9 @@
     if (crop() && crop().isNew && !ui.ask) ui.ask = begun(crop());
     // what was added is told of only while it stands: taken back anywhere in the planner, it is proposed again
     if (crop() && ui.done && (ui.done.id !== ui.id || !App.state.undo.includes(ui.done.step))) Object.assign(ui, { done: null, ask: ui.ask || begun(crop()) });
-    const list = !small || !ui.crop ? h('section.np-cs-list', { 'aria-label': 'Crops' }, listParts()) : null, one = crop() && (!small || ui.crop) ? h('section.np-cs-one', { 'aria-label': crop().name }) : null;
+    const list = !small || !ui.crop ? h('section.np-cs-list', { 'aria-label': 'Crops' }, listParts()) : null, one = (ui.bench || crop()) && (!small || ui.crop) ? h('section.np-cs-one', { 'aria-label': ui.bench ? 'Bench Trays' : crop().name }) : null;
     add(clear(host), one && small ? null : head, h('div.np-cs-two', list, one));
-    if (one) drawCrop(one);
+    if (one) (ui.bench ? Bench().draw : drawCrop)(one, toList);
     if (list) list.scrollTop = was.list;
     if (one) one.scrollTop = was.one;
     host.parentElement.scrollTop = was.page;
@@ -570,7 +582,7 @@
     ui.crop = false;
     draw(0);
     $('sowingsWrap').parentElement.scrollTop = 0;
-    $('sowingsWrap').querySelector(`.np-cs-crop[data-crop="${CSS.escape(ui.id)}"]`)?.focus({ preventScroll: true });
+    $('sowingsWrap').querySelector(ui.bench ? '.np-cs-crop[data-set="bench"]' : `.np-cs-crop[data-crop="${CSS.escape(ui.id)}"]`)?.focus({ preventScroll: true });
   }
   function init() {
     for (const what of ['plan', 'view', 'phone', 'date']) App.on(what, () => draw());
@@ -581,9 +593,10 @@
     });
     root.document.fonts?.ready.then(() => draw());   // a bar's name is chosen by its width in the page's own letters
   }
-  function open({ cropId = '' } = {}) {
+  function open({ cropId = '', bench = false } = {}) {
     root.LRFSowView.openPage('sowings');
     if (cropId && here() && read().of.crop(cropId)) choose(cropId, true);
+    else if (bench && here() && Bench().any()) toBench(true);
   }
   root.LRFSowingsPage = { init, open, draw, inCrop: () => phone() && ui.crop, toList, list: () => (ui.other ? 'other' : ''), toOthers, now: () => ({ ui, ...answer(), crop: here() ? crop() : null }) };
 })(window);

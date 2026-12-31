@@ -3,7 +3,7 @@
 // Only the few short fields below are taken, each held to its own form, so nothing of a plan and no free text can be kept.
 // The caller's address is never read or stored. There is no way to read the faults from here: the evening walk reads the
 // database through the farm's Cloudflare account (worker/README.md).
-const PLANNER = 'https://loftyendeavors.github.io';
+const PLANNERS = ['https://loftyendeavors.github.io', 'https://planner.farmerjosh.com'];
 const LONGEST = 2000;       // bytes of one report
 const MOST_ROWS = 5000;     // rows left by the daily clearing; past it those not seen for the longest go
 const KEEP_DAYS = 90;
@@ -37,7 +37,7 @@ const nothing = status => new Response(null, { status, headers: { 'cache-control
 export default {
   async fetch(request, env) {
     if (request.method !== 'POST') return nothing(405);
-    if (request.headers.get('origin') !== PLANNER) return nothing(403);
+    if (!PLANNERS.includes(request.headers.get('origin'))) return nothing(403);
     if (Number(request.headers.get('content-length')) > LONGEST) return nothing(413);
     if (env.PACE && !(await env.PACE.limit({ key: 'all' })).success) return nothing(429);
     const text = await request.text();

@@ -2,7 +2,7 @@
 
 *Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. Not open source: see [LICENSE](../LICENSE).*
 
-The one written picture of what the Little River Farm Planner is and where it is going. **Every design, build and reading starts here.** A decision made in a chat, in the dashboard or in a comment counts only once it is written here: the rule in its area, and what was decided, with its date, in a file of its own in [`docs/decisions/`](decisions/). A build reads the first two sections here and the page of the area it works in.
+The one written picture of what Planner, the app built at Little River Farm, is and where it is going. **Every design, build and reading starts here.** A decision made in a chat, in the dashboard or in a comment counts only once it is written here: the rule in its area, and what was decided, with its date, in a file of its own in [`docs/decisions/`](decisions/). A build reads the first two sections here and the page of the area it works in.
 
 `docs/ROADMAP.md` holds the order of work, `docs/IDEAS.md` the ideas not yet scheduled, `DESIGN.md` the screens' rules, `docs/glossary.md` the words, and `AGENTS.md` who does what.
 

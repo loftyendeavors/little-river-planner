@@ -3,7 +3,8 @@
  *
  * It is a backdrop and never a measure: it stays where it is while the Map moves, and the gardens are neither at its scale nor in their true
  * places on it. js/mapland.js, js/mapterrace.js and js/mapscene.js paint it once, away from the page's own work, and again only when the choice, the page's size or the gardens'
- * names change. What the gardens lie on is chosen here too (js/mapdraw.js draws it). The choices are this device's own, not the plan's; a photo is kept beside the plan (js/store.js, blob "backphoto").
+ * names change. What the gardens lie on is chosen here too (js/mapdraw.js draws it). The choices are this device's own, not the plan's. A photo added here
+ * is kept beside the plan (js/store.js, blob "backphoto"); until there is one, "Your photo" is the farm photo that the layout is drawn over, where the plan has it.
  *
  *   const back = LRFMapBack.create({ page, view, studio });
  *   back.dress()     what the gardens lie on is chosen for the land under them, before they are painted
@@ -12,6 +13,8 @@
  *   back.open()      all choices, over the foot of the Map; back.close()    either of the two
  *   LRFMapBack.word()                 what is chosen, in a word, for the farm's page
  *   LRFMapBack.quiet()                what lies behind every other page, and on a phone behind the Map as well (css/parts.css, .np-quiet): the farm's own land, very faint, or the drawn picture that is chosen, pale
+ *   LRFMapBack.photo()                a photo lies behind the Map, or would on a computer
+ *   LRFMapBack.add(done)              asks for a photo to lie behind the Map; done() once it does
  *   LRFMapBack.choose(chose)          the choices on a phone, in a window over the farm's page; chose() after each press
  */
 (function (root) {
@@ -71,9 +74,38 @@
     return reading;
   }
   async function kept() {
-    if (photo) return;
-    const text = await App.backPhoto().catch(() => null);
-    if (text && !photo) photo = await root.createImageBitmap(await (await fetch(text)).blob()).catch(() => null);
+    const farm = App.state.mapImageUrl;
+    if (photo && (!photo.farm || photo.farm === farm)) return;
+    const own = photo ? null : await App.backPhoto().catch(() => null), text = own || farm;
+    const picture = text ? await fetch(text).then(got => got.blob()).then(file => root.createImageBitmap(file)).catch(() => null) : null;
+    if (photo && !photo.farm) return;                                         // one was added meanwhile
+    photo = picture;
+    if (photo && !own) Object.assign(photo, { farm, at: farm });
+  }
+  /** The grower's own picture, made no larger than a screen needs, and kept on this device alone. */
+  async function take(file) {
+    const picture = await root.createImageBitmap(file).catch(() => null);
+    if (!picture) {
+      UI.toast('This picture can’t be opened here. A JPEG or a PNG can.');
+      return false;
+    }
+    const f = Math.min(1, LARGEST / Math.max(picture.width, picture.height)), c = h('canvas', { width: Math.round(picture.width * f), height: Math.round(picture.height * f) });
+    c.getContext('2d').drawImage(picture, 0, 0, c.width, c.height);
+    photo = await root.createImageBitmap(c);
+    photo.at = Date.now();
+    choice({ look: 'photo' });
+    if (!await App.backPhoto(c.toDataURL('image/jpeg', 0.86)).catch(() => false)) UI.toast('This browser can’t keep the photo. It is here until the page is closed.');
+    return true;
+  }
+  let files = null, choice = set;                                             // choice: how a look is chosen, by the Map once it stands
+  function add(done) {
+    if (!files) document.body.append(files = h('input', { type: 'file', accept: 'image/*', hidden: true, dataset: { hook: 'behind-photo' } }));
+    files.onchange = async () => {
+      const [file] = files.files;
+      files.value = '';
+      if (file && await take(file) && done) done();
+    };
+    files.click();
   }
 
   /** How much land a page shows: about 2,100 feet across on a laptop, 3,800 when wider; a small screen shows less of it, at a smaller scale. */
@@ -232,28 +264,9 @@
       step = feet || step;
       if (box && step) parts.lines.said.textContent = `One line every ${step < 1 ? `${step * 12} in` : `${step} ft`}`;
     };
-    /** The grower's own picture, made no larger than a screen needs, and kept on this device alone. */
-    async function take(file) {
-      const picture = file && await root.createImageBitmap(file).catch(() => null);
-      if (!file) return;
-      if (!picture) {
-        UI.toast('This picture can’t be opened here. A JPEG or a PNG can.');
-        return;
-      }
-      const f = Math.min(1, LARGEST / Math.max(picture.width, picture.height)), c = h('canvas', { width: Math.round(picture.width * f), height: Math.round(picture.height * f) });
-      c.getContext('2d').drawImage(picture, 0, 0, c.width, c.height);
-      photo = await root.createImageBitmap(c);
-      photo.at = Date.now();
-      choose({ look: 'photo' });
-      if (!await App.backPhoto(c.toDataURL('image/jpeg', 0.86)).catch(() => false)) UI.toast('This browser can’t keep the photo. It is here until the page is closed.');
-    }
     function make() {
-      parts.file = h('input', { type: 'file', accept: 'image/*', hidden: true, dataset: { hook: 'behind-photo' }, onchange: () => {
-        take(parts.file.files[0]);
-        parts.file.value = '';
-      } });
       parts.looks = new Map(LOOKS.map(([key, name]) => {
-        const picture = h('span.np-behind-picture'), button = h('button', { type: 'button', dataset: { look: key }, onclick: () => (key === 'photo' && !photo ? parts.file.click() : choose({ look: key })) }, h('span.np-behind-thumb', picture, gardens()), h('b', name));
+        const picture = h('span.np-behind-picture'), button = h('button', { type: 'button', dataset: { look: key }, onclick: () => (key === 'photo' && !photo ? add() : choose({ look: key })) }, h('span.np-behind-thumb', picture, gardens()), h('b', name));
         return [key, { button, picture }];
       }));
       parts.shows = h('div.np-behind-shows', h('h3', 'Show on your land'), h('div', row('lines', 'Height lines', ' '), row('water', 'Water', 'Ponds and shoreline')));
@@ -263,7 +276,7 @@
       parts.much = h('output');
       parts.slide = slider({ hook: 'behind-strength' });
       parts.strength = h('label.np-behind-strength', h('b', 'Strength'), parts.slide, parts.much);
-      parts.swap = Parts.key('Change photo', () => parts.file.click());
+      parts.swap = Parts.key('Change photo', () => add());
       parts.note = h('p');
       parts.where = h('p.np-behind-where', 'Your own land can lie here, in two greens or as terraced fields.', Parts.key('Say where your farm is', () => {
         close();
@@ -274,7 +287,7 @@
         if (e.key !== 'Escape') return;
         close();
         e.stopPropagation();
-      } }, h('header', h('h2', { id: 'behindMap' }, 'Behind the Map'), Parts.key('', close, { icon: 'close', look: 'white', label: 'Close' })), h('div.np-behind-looks', { role: 'group', 'aria-label': 'Behind the Map' }, [...parts.looks.values()].map(x => x.button)), parts.where, parts.shows, parts.gardens, h('footer', parts.scale, parts.strength, parts.swap), parts.note, parts.file);
+      } }, h('header', h('h2', { id: 'behindMap' }, 'Behind the Map'), Parts.key('', close, { icon: 'close', look: 'white', label: 'Close' })), h('div.np-behind-looks', { role: 'group', 'aria-label': 'Behind the Map' }, [...parts.looks.values()].map(x => x.button)), parts.where, parts.shows, parts.gardens, h('footer', parts.scale, parts.strength, parts.swap), parts.note);
       page.append(box);
     }
     function strong() {
@@ -307,7 +320,7 @@
       parts.strength.hidden = look === 'plain';
       parts.swap.hidden = look !== 'photo';
       parts.scale.replaceChildren(Parts.segment('How much land', [[false, 'Closer'], [true, 'Wider']], want.wide, wide => choose({ wide })));
-      parts.note.textContent = look === 'photo' ? 'Kept on this device. Use a picture you took, or one you may use; Google’s maps don’t allow it.' : '';
+      parts.note.textContent = look !== 'photo' ? '' : photo.farm ? 'The photo your layout is drawn over. Change photo puts another here, and leaves the layout as it is.' : 'Kept on this device. Use a picture you took, or one you may use; Google’s maps don’t allow it.';
       strong();
       every();
     }
@@ -324,7 +337,7 @@
       card.strength = h('div.np-near-strength', h('div', card.strip, card.slide, card.much), h('p', { 'aria-hidden': 'true' }, h('span', 'Quiet'), h('span', 'Full')));
       card.looks = new Map(['pads', 'valley', 'swell', 'terraces', 'deep', 'rich', 'photo', 'fields', 'plain'].map(key => {
         const picture = h('span.np-behind-picture'), name = LOOKS.find(([k]) => k === key)[1];
-        return [key, { picture, button: h('button', { type: 'button', 'aria-label': name, title: name, dataset: { look: key }, onclick: () => choose({ look: key }) }, picture) }];
+        return [key, { picture, button: h('button', { type: 'button', 'aria-label': name, title: name, dataset: { look: key }, onclick: () => (key === 'photo' && !photo ? add() : choose({ look: key })) }, picture) }];
       }));
       card.el = h('dialog.np-near', { 'aria-labelledby': 'nearBehind', dataset: { hook: 'near-behind' }, onkeydown: e => {
         if (e.key !== 'Escape') return;
@@ -355,9 +368,12 @@
       const look = shown();
       card.name.textContent = LOOKS.find(([key]) => key === look)[1];
       for (const [key, { button, picture }] of card.looks) {
-        button.hidden = (onLand(key) && !grid) || (key === 'photo' && !photo);   // a photo is added under All choices
+        button.hidden = onLand(key) && !grid;
+        button.toggleAttribute('data-none', key === 'photo' && !photo);
+        if (key === 'photo') for (const name of ['aria-label', 'title']) button.setAttribute(name, photo ? 'Your photo' : 'Add your photo');
         button.setAttribute('aria-pressed', String(key === look));
-        if (!button.hidden) thumb(key, picture);
+        if (key === 'photo' && !photo) picture.replaceChildren(Parts.icon('photo'));
+        else if (!button.hidden) thumb(key, picture);
       }
       card.strength.hidden = look === 'plain';
       strip(look);
@@ -390,6 +406,7 @@
       if (box) box.close();
       if (card.el) card.el.close();
     }
+    choice = choose;
     return { dress, farm, near, open, close };
   }
   // ── on a phone: one window with the farm's land and the drawn pictures, as they lie behind its pages ──
@@ -428,5 +445,5 @@
   App.on('view', later);
   App.on('phone', later);
   root.addEventListener('resize', later);
-  root.LRFMapBack = { create, word, quiet, choose };
+  root.LRFMapBack = { create, word, quiet, photo: () => want.look === 'photo', add, choose };
 })(window);

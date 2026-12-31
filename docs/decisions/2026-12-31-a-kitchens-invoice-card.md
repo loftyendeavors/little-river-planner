@@ -11,6 +11,8 @@
 - A kitchen is shown only what the grower has checked. Details nobody has checked may have been matched by name in QuickBooks, so they could be another business's. Such a kitchen is asked for its own instead.
 - Yes counts for the exact details that were shown. When they change later, the kitchen is asked again.
 - The link for whoever pays opens this card and nothing else. It ends after 30 days, and when the kitchen's page is turned off. "Send it again" starts the 30 days over.
-- An invoice already made keeps the address it was made with.
+- An invoice already made keeps the address printed on it. Send mails it to the emails in use on that day, as it did before, and names them above the press.
+- The kitchen and whoever pays share one card. Neither can wipe out an ask that is waiting without having been shown it.
+- The link for whoever pays belongs to the kitchen's page that made it: a new page needs a new one.
 
 The drawing is `docs/design/kitchen-invoice-card/round-2/`. It changes `docs/product/restaurants.md`.

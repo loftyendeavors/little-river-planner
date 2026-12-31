@@ -885,7 +885,7 @@
     const eng = App.state.engine, T = root.LRFTrays, c = r.c, color = eng.cropColor(c), name = T.short(c.name);
     const plan = p.liveTray ? (App.state.plan.liveTrayPlans || []).find(x => x.id === p.liveTray.planId) : null, row = plan ? plan.rows.find(x => x.id === p.liveTray.rowId) : null;
     const v = eng.variety(p.varietyId), price = eng.priceOf(p, c, v), sown = !!(p.done && p.done.sow);
-    const mates = plan && row ? App.state.plan.plantings.filter(q => q.liveTray && q.liveTray.planId === plan.id && q.liveTray.rowId === row.id).length : 1;
+    const spare = T.isSpare(p), mates = plan && row ? App.state.plan.plantings.filter(q => q.liveTray && q.liveTray.planId === plan.id && q.liveTray.rowId === row.id).length : 1;
     const varieties = eng.varietiesOf(p.cropId), variety = h('select', { id: 'fVariety', onchange: async e => {
       const id = e.target.value || null, label = id ? eng.variety(id).name : 'No variety';
       if (plan && row) { const done = await App.saveTrays(`${label} for ${name}`, { ...plan, rows: plan.rows.map(x => x.id === row.id ? { ...x, varietyId: id } : x) }); if (done && !done.unchanged) toast(`${label} for every ${name} batch not yet sown`, { label: 'Undo', run: App.undo }); else again(); }
@@ -897,17 +897,17 @@
     add(host,
       h('header.insp-head.planting', { style: { '--crop': color } },
         root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color, label: name, size: 64, cls: 'head' }),
-        h('p.eyebrow', 'Live tray batch'), h('h2', name),
+        h('p.eyebrow', spare ? 'Extra trays' : 'Live tray batch'), h('h2', name),
         !App.feature('nursery') ? null : h('button.link', { type: 'button', dataset: { hook: 'panel-live-trays' }, onclick: () => root.LRFTraysView.open('live') }, plan ? plan.name : 'Live trays'),
         h('button.icon-btn.close', { type: 'button', 'aria-label': 'Close', onclick: () => App.select(null) }, '×')),
       h('section.insp-section',
-        h('div.stats', stat('Trays', num(r.len)), stat('Days', num(c.dtm)), stat('Expected', money(r.len * price))),
+        h('div.stats', stat('Trays', num(r.len)), stat('Days', num(c.dtm)), spare ? null : stat('Expected', money(r.len * price))),
         h('ol.schedule',
           h('li' + (sown ? '.done' : ''), h('span', sown ? 'Sown' : 'Sow'), h('b', UI.dayLong(r.field).replace(/, \d{4}$/, ''))),
           h('li', h('span', 'Ready'), h('b', UI.dayLong(r.first).replace(/, \d{4}$/, '')))),
-        h('p.help', plan ? `From the weekly demand in ${plan.name}${sown ? '. It is sown, so it stays as recorded whatever the demand becomes.' : ': trays, days and dates are set there, and this batch follows them.'}` : 'This batch is not tied to a demand plan.'),
+        h('p.help', spare ? `Sown in case another tray fails, so they take seed and room and are not sold.${sown || !plan ? '' : ' How many is set under Bench Trays, in Successions.'}` : plan ? `From the weekly demand in ${plan.name}${sown ? '. It is sown, so it stays as recorded whatever the demand becomes.' : ': trays, days and dates are set there, and this batch follows them.'}` : 'This batch is not tied to a demand plan.'),
         !App.feature('nursery') ? null : h('button.btn', { type: 'button', id: 'fToLive', onclick: () => root.LRFTraysView.open('live') }, 'Open Live trays, in Nursery')),
-      varieties.length || v ? h('section.insp-section.form', field('Variety sown', variety, plan && row && mates > 1 ? `Applies to all ${num(mates)} ${name} batches not yet sown, so their seed comes off that variety’s stock.` : null)) : null,
+      !(spare && plan) && (varieties.length || v) ? h('section.insp-section.form', field('Variety sown', variety, plan && row && mates > 1 ? `Applies to all ${num(mates)} ${name} batches not yet sown, so their seed comes off that variety’s stock.` : null)) : null,
       App.sowingOf(p) ? h('section.insp-section', h('h3', 'Sowing'), sowingBox(p)) : null,
       plan ? null : h('div.insp-actions', h('button.btn.danger', { type: 'button', onclick: () => App.removePlantings([p.id]) }, 'Remove batch')));
   }
@@ -1240,7 +1240,7 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { newer: -1, apart: -0.6, climate: -0.5, water: -0.4, kitchens: -0.3, ground: 0, wait: 0.5, lots: 1, differ: 2, prices: 2.5, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
+  const LOOSE = { newer: -1, apart: -0.6, climate: -0.5, water: -0.4, kitchens: -0.3, picked: -0.2, ground: 0, wait: 0.5, lots: 1, differ: 2, prices: 2.5, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
   /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
   function askStillPicking(item) {
     const Week = root.LRFWeek;
@@ -1434,6 +1434,20 @@
       return !!now && now.date === a.date && App.commit(now.label, now.ops, { page: true });
     } };
   }
+  /** Harvests recorded alike on two devices, each with its two answers (js/recording.js, settleTwice). It opens the day's harvests, where an amount can be put right. */
+  function pickedTwice() {
+    const F = root.LRFForecast;
+    return App.askedTwice().map(({ id, counted, pick }) => {
+      const of = x => `${num(x.marketable, 3)} ${F.unitWord(x.marketable, x.unit)}`.trim(), culls = x => (x.culls ? ` and ${num(x.culls, 3)} culls` : ''), said = x => of(x) + culls(x);
+      const both = { ...counted, marketable: counted.marketable + pick.marketable }, on = E.validDate(E.s2d(pick.date)) ? day(E.s2d(pick.date)) : pick.date;
+      const from = [counted.who, pick.who].filter(Boolean).map(who => `from ${who}`);
+      const where = `${[counted.name, String(counted.space || '').replace(' · ', ' ')].filter(Boolean).join(', ')}, ${on}`;
+      const answer = (which, words, detail) => ({ words, phone: words, run: () => App.answerTwice(id, which), done: { name: detail, detail: where } });
+      return { name: 'Possible duplicate harvest', detail: `${where}. Two entries${said(counted) === said(pick) ? ` of ${said(pick)} each` : `: ${said(counted)}, and ${said(pick)}`}${from.length ? `, ${from.length > 1 ? from.join(' and ') : `one ${from[0]}`}` : ''}.`,
+        crop: counted.cropId, variety: (App.state.engine.planting(counted.plantingId) || {}).varietyId, open: () => root.LRFHarvestForm.open({ date: pick.date }),
+        answers: [answer('one', `Keep one: ${of(counted)}`, `One harvest: ${said(counted)}`), answer('both', `Keep both: ${of(both)}`, `Two harvests: ${of(both)}`)] };
+    });
+  }
   const cropIn = id => {
     const p = App.state.engine.planting(id);
     return p ? { crop: p.cropId, variety: p.varietyId } : {};
@@ -1454,6 +1468,8 @@
     }
     const asks = root.LRFKitchensPage.needsYou();
     if (asks.length) rows.push({ key: 'kitchens', kind: 'needs', name: 'Kitchens to answer', sign: 'crate', n: asks.length, go: 'Open', open: () => root.LRFKitchensPage.open(), items: most => asks.slice(0, most) });
+    const picked = pickedTwice();
+    if (picked.length) rows.push({ key: 'picked', kind: 'needs', name: 'Possible duplicate harvest', sign: 'crate', n: picked.length, here: true, open: picked[0].open, items: most => picked.slice(0, most) });
     const pages = all ? [root.LRFSeries, root.LRFSeeds, root.LRFCropView] : [root.LRFSeries, root.LRFSeeds];
     for (const page of pages) if (page && page.loose) rows.push(...page.loose());
     if (all) rows.push(...pullOutLooseRows());

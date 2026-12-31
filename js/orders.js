@@ -60,6 +60,20 @@
     }
     return picks;
   }
+  /** Every crop and unit sold: what the plan grows for sale, and what was picked for sale by another unit than the plan's. */
+  function soldAs(app,F) {
+    const eng = app.state.engine, seen = new Map(), kindOf = g => g==='produce' ? 'veg' : g;
+    const rows = F.kept(eng,{use:'commercial'}).rows;
+    // By the crop itself, because a flower picked for sale and no longer grown would else take the vegetables' account and tax.
+    const kindBy = crop => kindOf(F.groupOf(crop,eng.unitOf(crop),app.state.plan?.lrfNext?.groups));
+    const add = (key,cropId,thing,kind) => {
+      const planner = eng.crop(cropId)?.name;
+      if (planner && !seen.has(key)) seen.set(key,{sku:key,kind,planner,thing:thing ? eng.thingsOf?.(cropId)?.find(t=>t.id===thing)?.name || thing : ''});
+    };
+    for (const r of rows) add(sku(r),r.cropId,r.thing,kindOf(r.group));
+    for (const h of picksOf(app,F)) if (eng.crop(h.cropId)) add(h.sku,h.cropId,h.sku.split('|')[2],kindBy(eng.crop(h.cropId)));
+    return [...seen.values()];
+  }
   function harvestOf(app,F) {
     const weekly = new Map();
     for (const {row,sku,unit,week,amount} of picksOf(app,F)) {
@@ -270,17 +284,18 @@
     const top = document.createElement('div');
     top.className = 'np np-orders-top';
     function head() {
-      const P = root.LRFParts, on = source?.where?.() || {tab:'orders'}, stock = on.tab==='stock', bills = on.tab==='bills';
+      const P = root.LRFParts, on = source?.where?.() || {tab:'orders'}, names = on.names, stock = on.tab==='stock', bills = on.tab==='bills';
       const record = () => P.key(P.onPhone() ? '' : 'Harvest',()=>source.record(),{icon:'plus',look:'white',label:'Record harvest'});
       const days = () => on.ready ? P.key('Delivery days',()=>source.days(),{look:'white',hook:'orders-days'}) : null;
       if (P.onPhone()) {
         const o = on.order;
-        return top.replaceChildren(...(o ? [P.phoneHead(root.LRFUI.own(o.name),{note:o.word,back:()=>source.back()})] :
+        return top.replaceChildren(...(names ? [P.phoneHead('Invoice Names',{back:()=>source.show('bills')})] : o ? [P.phoneHead(root.LRFUI.own(o.name),{note:o.word,back:()=>source.back()})] :
           stock ? [P.phoneHead('Inventory',{back:()=>source.show('orders'),keys:record()})] :
           bills ? [P.phoneHead('Invoices',{note:on.toSend,back:()=>source.show('orders')})] :
           [P.phoneHead('Orders',{keys:source?.show ? [P.key('Inventory',()=>source.show('stock'),{look:'white',hook:'orders-inventory'}),P.key('Invoices',()=>source.show('bills'),{look:'white',hook:'orders-invoices'})] : null})]).filter(Boolean));
       }
       root.LRFDrawer.draw();
+      if (names) return top.replaceChildren(root.LRFUI.h('header.np-head.np-cn-head',P.key('',()=>source.show('bills'),{icon:'left',look:'white',label:'Back to Invoices'}),root.LRFUI.h('h1','Invoice Names'),names.key()));
       top.replaceChildren(P.head(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),{
         keys:bills ? [on.toSend ? root.LRFUI.h('span.np-or-tosend',on.toSend) : null,on.books ? P.key('QuickBooks',()=>source.show('qb'),{look:'white'}) : null] : [stock ? record() : days()]}));
     }
@@ -297,7 +312,7 @@
     let lastRead = 0;
     function counters(told) {
       work = told || null;
-      const count = told?.pending || 0;
+      const count = (told?.pending || 0)+(told?.bills || 0);
       if (count) tab.dataset.pending = String(count);
       else delete tab.dataset.pending;
       tab.setAttribute('aria-label',count ? 'Orders, '+count+' to review' : 'Orders');
@@ -483,7 +498,7 @@
   function mount(host,call,source) {
     host.classList.add('np-orders');
     let data, selected, busy = false, error = '', confirmed = '', confirm = '', timer;
-    // tab: 'orders', 'stock', 'bills', or 'share' while a short harvest is shared out, which no key of the row above leads to
+    // tab: 'orders', 'stock', 'bills', 'names' beside Invoices, or 'share' while a short harvest is shared out, which no key of the row above leads to
     let tab = source?.start || 'orders', query = '', finding = false, earlier = false, shareWeek = '';
     // Where one column fits, the list and the open order take turns.
     let modal = null, stale = false, opened = false;   // stale: a harvest was recorded here, and the book has not been read since
@@ -898,7 +913,7 @@
       const asks = confirm==='bill' && b.checked;
       return `<p>${j?.number?'Invoice '+esc(j.number)+'<br>':'Invoice<br>'}${word}</p>
         ${asks?`<div class="fo"><div class="ig-to"><b>Send this invoice to</b>${line1('mail',to.map(esc).join('<br>'))}
-          ${line1('pin',[b.business,...b.address].map(esc).join('<br>'))}</div></div>${nkey('bill-yes','Send','go')}${nkey('bc-show','Change where it goes')}${nkey('back','Not yet','quiet')}`:''}
+          ${line1('pin',[b.business,...b.address].map(esc).join('<br>'))}</div></div>${nkey('bill-yes','Send','go')}${b.want?'<p>The kitchen asked to change this.</p>':''}${nkey('bc-show',b.want?'See what it asks':'Change where it goes')}${nkey('back','Not yet','quiet')}`:''}
         ${m?.state==='sent'?`<div class="fo"><div class="ig-to">${line1('mail',m.to.split(', ').map(esc).join('<br>'))}</div></div>`:''}
         ${j?.state==='check' && !j.id && data.mode!=='off'?nkey('retry','Retry same invoice'):''}
         ${j?.id && data.quickbooks?nkey('pdf','View PDF','','aria-label="View the invoice PDF"'):''}
@@ -1091,6 +1106,52 @@
       }
       if (host.isConnected && tab==='bills' && !busy && !modal) paint();
     }
+    // ---- Invoice names (js/invoicenames.js) ----
+    let naming = null;
+    function names() {
+      if (naming || !source || !root.LRFInvoiceNames) return naming;
+      const {app,F} = source, engine = () => app.state.engine;
+      let rows = null, of = null;
+      return naming = root.LRFInvoiceNames.page({
+        rows:() => of===engine() ? rows : (of = engine(),rows = soldAs(app,F)),
+        example(crops) {
+          const known = new Set(crops.map(c=>c.sku)), keyOf = l => { const p = l.sku || productOf(app,F,l); return typeof p==='string' ? p : p ? sku(p) : ''; };
+          const o = root.LRFInvoiceNames.example(data.orders,l=>{ const k = keyOf(l); return known.has(k) ? k : ''; });
+          if (o) return {name:o.name,day:date(o.day),lines:o.lines.filter(l=>l.final ?? holdOf(l)).map(l=>({...l,sku:keyOf(l),amount:l.final ?? holdOf(l)}))};
+          // Before the first order: a few of the plan's own crops, one of each, at the plan's prices.
+          const prices = new Map(F.kept(engine(),{use:'commercial'}).rows.map(r=>[sku(r),r.total>0 ? Math.round(r.worth/r.total*100) : 0]));
+          const some = [...crops].filter(c=>!c.gone).sort((a,b)=>Number(b.short)-Number(a.short)).slice(0,6);
+          return {name:'',lines:some.map(c=>({sku:c.sku,kind:c.kind,name:c.name,variety:'',unit:c.unit,amount:1000,cents:prices.get(c.sku) || 0}))};
+        },
+        async ask(input,quiet) {
+          // A plan that has gone up since the orders were read asks for them again first. Orders may be open by the time they come, so it is drawn from them.
+          if (app.sync()?.chefBase?.()!==source.reviewed) {
+            if (quiet) return null;
+            data = await call({action:'list'});
+            if (tab!=='names' && host.isConnected) paint();
+          }
+          const next = await call(input);
+          // The orders that came with the answer are left out: a press on an order counts on the book that is on the screen.
+          data.itemsMade = next.itemsMade;
+          return next.names || {};
+        },
+        can:() => Array.isArray(data?.itemsMade),farm:() => app.state.plan?.settings?.farm || 'Your farm',line,cash,
+        books:() => host.onclick({target:{closest:s=>s==='[data-go]'?{dataset:{go:'qb'}}:null}}),head:() => source.drawHead?.()
+      });
+    }
+    // Connecting, or choosing what a kind bills under, changes what Invoice Names can do.
+    function shutModal() {
+      const was = modal;
+      modal = null;
+      paint();
+      if (tab==='names' && was?.kind==='books') names().look();
+    }
+    function namesCard() {
+      const page = names(), told = page && Array.isArray(data.itemsMade) && page.waiting(data.itemsMade);
+      if (data.itemsMade) page?.look(true)?.then(read=>{ if (read && host.isConnected && tab==='bills' && !busy && !modal) paint(); });
+      return told ? `<section class="np-or-card np-cn-in"><div><b>${esc(told.title)}</b><small>${esc(told.note)}</small></div>${nkey('names','Check Names')}</section>` : '';
+    }
+    const namesKey = () => names() && data.quickbooks && !names().waiting(data.itemsMade || []) || !Array.isArray(data.itemsMade) && names() ? nkey('names','Invoice Names','quiet') : '';
     function billsTab() {
       askPaid();
       const model = billsModel();
@@ -1195,18 +1256,39 @@
         ${books}${check.error?.id===k.id?`<p class="late" role="alert">${esc(check.error.text)}</p>`:''}
         ${editing(k)?'':`<button type="submit" class="main bc-yes" data-yes="${esc(k.id)}" ${waits(k)?'disabled':''}>${icon('check')}${open.emails || open.place?'Save, both are right':'Yes, both are right'}</button>${open.emails || open.place?button('bc-later','Save, not checked yet',`${id} class="txt bc-later" ${canKeep(k)?'':'hidden'}`):''}`}</form>`;
     }
+    // What a kitchen asked for on its own page, over what is used until the grower answers. Only what would change is named.
+    // A kitchen no longer on the plan can still have asked, and goes by the business name it gave.
+    const asking = () => {
+      const on = kitchens();
+      return Object.entries(data.billing || {}).filter(([,c])=>c.want).map(([id,c])=>on.find(k=>k.id===id) || {id,name:c.want.business});
+    };
+    const shortDay = t => new Date(t).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+    function askCard(k) {
+      const c = billing(k.id), w = c.want, at = new Date(w.at), id = `data-id="${esc(k.id)}"`;
+      const lines = (b,address) => [b,...address].map(esc).join('<br>');
+      const mail = String(w.emails)!==String(c.emails), place = lines(w.business,w.address)!==lines(c.business,c.address), all = !mail && !place;
+      const pair = (label,fresh,old) => `<div class="bc-l bc-new"><small>${label}</small><b>${fresh}</b></div>${old && !all?`<div class="bc-l"><small>Instead of</small><b class="bc-say">${old}</b></div>`:''}`;
+      const when = (at.toDateString()===new Date().toDateString()?'':shortDay(at)+', ')+at.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).toLowerCase();
+      return `<div class="bc-c bc-ask" data-ask="${esc(k.id)}"><h3 data-own>${esc(k.name)}</h3><p>${w.by==='payer'?'Asked by whoever pays':'Asked on its own page'}, ${when}</p>
+        ${mail || all?pair('Send invoices to',w.emails.map(esc).join('<br>'),c.emails.map(esc).join('<br>')):''}
+        ${place || all?pair('Mailing address on the invoice',lines(w.business,w.address),c.place?lines(c.business,c.address):''):''}
+        ${check.error?.id===k.id?`<p class="late" role="alert">${esc(check.error.text)}</p>`:''}
+        <div class="bc-two">${button('bc-no',c.emails.length && c.place?'Keep old':'No, thanks',id)}${button('bc-take',all?'Yes, use these':'Use the new one',`${id} class="main"`)}</div></div>`;
+    }
     function checkRow(k) {
-      const c = billing(k.id), day = c.checked && new Date(c.checked+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
+      const c = billing(k.id), day = c.checked && shortDay(c.checked+'T12:00:00');
+      const said = c.said && `${c.said.by==='payer'?'Whoever pays':'The kitchen'} said yes <span class="day">${shortDay(c.said.on+'T12:00:00')}</span>`;
       const note = {differs:'QuickBooks has something else',later:'QuickBooks has not answered',ask:'Which customer in QuickBooks?'}[c.books?.state];
       return `<button type="button" class="bc-r" data-go="bc-open" data-id="${esc(k.id)}"><span class="${day?'ok':'no'}">${day?icon('check'):''}</span><span class="t"><b>${esc(k.name)}</b>
-        <small>${day?`${c.emails.map(esc).join('<br>')}<br>${esc(c.place.street)}, ${esc(c.place.town)} · <span class="day">checked ${day}</span>${note?`<br><span class="late">${note}</span>`:''}`:'Not checked yet'}</small></span>${icon('right')}</button>`;
+        <small>${day?`${c.emails.map(esc).join('<br>')}<br>${said || `${esc(c.place.street)}, ${esc(c.place.town)} · <span class="day">checked ${day}</span>`}${note?`<br><span class="late">${note}</span>`:''}`:'Not checked yet'}</small></span>${icon('right')}</button>`;
     }
     function billingCheck() {
       const all = data.billing && data.billingRevision!==undefined ? kitchens() : [], done = all.filter(k=>billing(k.id).checked).length;
-      if (!all.length) return '';
-      const open = openCards(all);
+      const asked = data.billingRevision!==undefined ? asking() : [];
+      if (!all.length && !asked.length) return '';
+      const rest = all.filter(k=>!billing(k.id).want), open = openCards(rest);
       return `<section class="bc" aria-label="Where invoices go">${done<all.length?`<div class="bc-h"><h2>Do invoices go here?</h2><small>${done} of ${all.length} checked</small></div>`:''}
-        ${all.map(k=>open.has(k.id)?checkCard(k):checkRow(k)).join('')}</section>`;
+        ${asked.map(askCard).join('')}${rest.map(k=>open.has(k.id)?checkCard(k):checkRow(k)).join('')}</section>`;
     }
     // Yes saves both lines and puts the day on them. Save changes one line, which takes the day off until the next Yes.
     // Later keeps the empty lines that are filled in, and leaves the kitchen unchecked.
@@ -1264,6 +1346,15 @@
         if (!check.error) $('.bc-yes')?.focus({preventScroll:true});
       }
     }
+    // The grower's answer names the ask it was read from, so a later one is never answered unseen.
+    function answerAsk(id,take) {
+      const {want} = billing(id);
+      if (busy || !want) return;
+      return sendCheck(id,{action:'bill-answer',at:want.at,take},()=>{
+        check.error = null;
+        if (take) check.typed[id] = {};
+      });
+    }
     // From an invoice: that kitchen's card, in view.
     function showCheck(id) {
       Object.assign(check,{open:id,line:'',error:null});
@@ -1271,7 +1362,7 @@
       opened = false;
       tab = 'orders';
       paint();
-      $(`[data-check="${root.CSS.escape(id)}"]`)?.scrollIntoView?.({block:'start'});
+      $(`[data-${billing(id).want?'ask':'check'}="${root.CSS.escape(id)}"]`)?.scrollIntoView?.({block:'start'});
     }
 
     // ---- QuickBooks: connecting, the company and what crops bill under ----
@@ -1381,18 +1472,22 @@
       if (changing && !(active()?.state==='reserved' && changing===selected)) stopChange();
       const old = html => html ? `<div class="fo">${html}</div>` : '';
       host.innerHTML = `<p class="np-or-say" role="status" data-changes hidden><span>Orders changed.</span> ${nkey('refresh','Refresh','white')}</p>
-        ${modal?'':errorBar}${answer()}${old(deficits())}
-        ${tab==='orders'?ordersTab()+old(billingCheck()):tab==='stock'?stockTab():tab==='bills'?billsTab():old(nkey('orders',icon('back')+'All orders','quiet')+shareTab())}
-        <footer class="np-or-end" data-tab="${tab}"><small>${mail}</small>${tab==='orders' && source?.days && root.LRFParts?.onPhone()?nkey('days','Delivery days','quiet','data-hook="orders-days"'):''}${data.quickbooks?nkey('qb','QuickBooks','quiet'):''}${nkey('refresh',icon('refresh')+'Refresh','quiet')}</footer>
+        ${modal?'':errorBar}${answer()}${old(tab==='names'?'':deficits())}
+        ${tab==='orders'?ordersTab()+old(billingCheck()):tab==='stock'?stockTab():tab==='bills'?namesCard()+billsTab():tab==='names'?'<div class="np-cn" data-names></div>':old(nkey('orders',icon('back')+'All orders','quiet')+shareTab())}
+        ${tab==='names'?'':`<footer class="np-or-end" data-tab="${tab}"><small>${mail}</small>${tab==='orders' && source?.days && root.LRFParts?.onPhone()?nkey('days','Delivery days','quiet','data-hook="orders-days"'):''}${tab==='bills'?namesKey():''}${data.quickbooks?nkey('qb','QuickBooks','quiet'):''}${nkey('refresh',icon('refresh')+'Refresh','quiet')}</footer>`}
         ${old(!modal?'':modal.kind==='books'?`<dialog class="fo-dialog ig" aria-label="QuickBooks">${booksForm()}</dialog>`:
           `<dialog class="fo-dialog" aria-label="Other use"><h3>Other use</h3>${useForm()}</dialog>`)}`;
       source?.drawHead?.();
       drawPhotos();
       updatePack();
       if (tab==='share') checkSplits();
+      if (tab==='names') names().show($('[data-names]'));
       const box = $('dialog');
       if (box?.showModal) {
-        box.oncancel = e => { e.preventDefault(); modal = null; paint(); };
+        box.oncancel = e => {
+          e.preventDefault();
+          shutModal();
+        };
         box.showModal();
       }
       const back = at && $(at);
@@ -1662,7 +1757,8 @@
         groupWeek = confirm = '';
         return choose(b.dataset.key);
       }
-      if (['orders','stock','bills'].includes(k)) {
+      if (['orders','stock','bills','names'].includes(k)) {
+        if (k==='names') names().look();
         tab = k;
         opened = false;
         lot.opened = billsOpen = false;
@@ -1738,6 +1834,7 @@
         if (k==='bc-later') return saveCheck(id,false,true);
         if (k==='bc-replace') return tellBooks(id,{replace:true});
         if (k==='bc-again') return tellBooks(id);
+        if (k==='bc-take' || k==='bc-no') return answerAsk(id,k==='bc-take');
         if (k==='bc-who') return tellBooks(id,{customer:who});
         if (k==='bc-people') return books('qb').then(q=>{ check.people = q?.people || null; check.open = id; if (q) modal = null; paint(); });
         if (k==='bc-more') (check.typed[id] ||= {}).emails = [...formOf(kitchens().find(x=>x.id===id)).emails,''];
@@ -1850,7 +1947,10 @@
       if (k==='mless' || k==='mmore') {
         return step(b.closest('form').querySelector('[data-amount]'),data.stock[modal.index].unit,k==='mmore');
       }
-      if (k==='close') { modal = null; return paint(); }
+      if (k==='close') {
+        shutModal();
+        return;
+      }
     };
     host.onkeydown = e => {
       if (e.key!=='Escape' || !popped) return;
@@ -1862,7 +1962,7 @@
     if (source) {
       // For the head over the page: which page is on, the order open where one column fits, and what its keys do.
       const act = go => host.onclick({target:{closest:s=>s==='[data-go]'?{dataset:{go}}:null}});
-      Object.assign(source,{where:()=>({ready:!!data,tab:['stock','bills'].includes(tab)?tab:'orders',...(data && {aged:stockModel().old.length,toSend:root.LRFOrderBills.toSend(billsModel(),cash),books:!!data.quickbooks}),order:tab==='orders' && opened && active() ? {name:active().name,word:status(active())} :
+      Object.assign(source,{where:()=>({ready:!!data,tab:tab==='names'?'bills':['stock','bills'].includes(tab)?tab:'orders',names:tab==='names'?names():null,...(data && {aged:stockModel().old.length,toSend:root.LRFOrderBills.toSend(billsModel(),cash),books:!!data.quickbooks}),order:tab==='orders' && opened && active() ? {name:active().name,word:status(active())} :
         tab==='stock' && lot.opened && lotOf() ? {name:stockName(lotOf().slot,data,source),word:'Inventory'} :
         tab==='bills' && billsOpen && active() ? {name:active().name,word:active().invoice?.number ? 'Invoice '+active().invoice.number : 'Invoice'} : null}),
         show:act,back:()=>act('list'),record:()=>act('harvest'),
@@ -1888,7 +1988,7 @@
     host.innerHTML = '<p role="status">Checking restaurant orders…</p>';
     return run({action:'list'});
   }
-  const api = {init,enabled,visible,open,today,lastBook,bookIsOld,readBook,wanted,mount,picksOf,harvestOf,pickTotals,productOf,shareAvailable,splitBalance,
+  const api = {init,enabled,visible,open,today,lastBook,bookIsOld,readBook,wanted,mount,picksOf,soldAs,harvestOf,pickTotals,productOf,shareAvailable,splitBalance,
     deliveryDays,uncovered,crateDraft,splitStamp,
     stockName,otherUseConstraints,otherUseAmount,onHand,harvestSheet};
   if (typeof module === 'object' && module.exports) module.exports = api;

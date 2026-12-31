@@ -54,6 +54,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Seed count, by hand and by voice | `library/rating-board-3/count/` | **Kept** | #1261, #1262 |
 | The farm walk | branch `design/walk-round-12`, `round-13`, `round-14` | **Approved**; round 13 "the walk is nice"; stem size being simplified (10:31 pm) | The stem wheel; #1013 |
 | The chef's way through, orders, chef inbox, invoices | branch `design/chef-and-orders-round-1` | **Kept** (9:54 pm). Nothing changes before December 26 | #1308 |
+| Invoice names: how a line reads, and the check before items are made in QuickBooks | `invoice-names/round-2/` | **Kept** (December 31, 2026, 12:46 pm) | #348 |
 | A kitchen says where its invoices go, on its own page | `kitchen-invoice-card/round-2/` | Kept (Dec 31, 2026) | Not built yet; #1052 |
 | Print-outs: every sheet | branch `design/print-outs-round-1`, `round-3` | **Kept** (10:03 pm); the field sheet's table needs a clean-up and its own pages (10:36 pm) | Field sheet round 4, then #1310 |
 
@@ -66,6 +67,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Pests and diseases | branch `design/pests-page-round-2` | **Kept** (9:54 pm) | #1307 |
 | Correct a harvest where it stands | `harvest-correct/round-5/` | Approved as `round-4/`, page 260, with one more polish; `round-5/` is that, and what is built. `round-1/` was sent back to be simpler | #770 |
 | Pests: writing down a look, a spray or a release | `pests-and-diseases/record-1/` | **Kept** (Dec 29) | #1551 |
+| Pests: what to look for today, in photos, and what to leave alone | `pests-and-diseases/three-lists-2/` | **Kept** (Dec 31, 2026, 12:46 pm), built; the covers come next | #1307 |
 | Messages from the planner on a phone | `phone-messages/round-2/` | **Kept** (Dec 29) | #1720 |
 | When a planting fails | `rescue-plan/round-2/` | **Kept** (Dec 29) | #1721 |
 | When a planting fails in a house | `rescue-plan/house-1/`, form 1 | **Kept** (Dec 30) | #1824 |

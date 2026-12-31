@@ -1,0 +1,18 @@
+/* A drawing for issue #1307 (draw.js), in the planner's own colors, corners and distances. */
+.d4-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--np-space-16); }
+.d4-tile { display: block; min-width: 0; padding: 0; border: 0; background: none; color: var(--np-ink); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.d4-tile > span { position: relative; display: block; aspect-ratio: 5 / 6; margin-bottom: var(--np-space-12); overflow: hidden; border-radius: var(--np-corner-12); background: var(--np-g1); transition: scale 120ms ease-out; }
+.d4-tile:active > span { scale: 0.98; }
+.d4-tile img { width: 100%; height: 100%; }
+.d4-tile b { display: block; font: 600 var(--np-type-16)/20px var(--np-face); }
+.d4-tile small { display: block; }
+.d4-tile b + small { color: var(--np-ink); }
+.d4-tile[data-how]:not([data-how=""]) > span::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 4px var(--np-g4); }
+.d4-tile i { position: absolute; z-index: 1; top: 12px; right: 12px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--np-corner-round); background: var(--np-g4); color: #fff; }
+.d4-tile i svg { width: 20px; height: 20px; }
+.d4-quiet b, .d4-quiet small { display: block; }
+.d4-quiet b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-pest-win .np-pest-foot > .d4-two.d4-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-8); }
+.phone .d4-tiles { grid-template-columns: 1fr 1fr; }
+.phone .d4-tile > span { aspect-ratio: 1; }
+@media (prefers-reduced-motion: reduce) { .d4-tile > span { transition: none; } }

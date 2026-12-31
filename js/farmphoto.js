@@ -154,6 +154,11 @@
         change();
       },
       nearer: by => nearer(by),
+      /** The ground at (px, py) from the middle, put under the pin. */
+      to(px, py) {
+        at = { x: at.x + px / size(), y: at.y + py / size() };
+        change();
+      },
       draw,
       stop() {
         clearTimeout(rest);

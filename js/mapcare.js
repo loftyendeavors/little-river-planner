@@ -70,7 +70,8 @@
       return { ...m, week: here, today, level, now, at, tonight: !now && at === v.day, look: now ? 'hot' : at ? 'soon-water' : 'water' };
     });
     const known = zones.filter(z => z.known);
-    if (!known.length) return blank(v.blind ? 'Can’t Tell Which Beds Are Dry' : 'No Figures Yet', v.blind ? Page.noForecast(v) || v.blind : v.zones[0].row.why[0]?.text || 'No zone’s soil is worked out yet', true);
+    const leaks = leaksNow();
+    if (!known.length && !leaks.length) return blank(v.blind ? 'Can’t Tell Which Beds Are Dry' : 'No Figures Yet', v.blind ? Page.noForecast(v) || v.blind : v.zones[0].row.why[0]?.text || 'No zone’s soil is worked out yet', true);
     const under = z => z.level - z.row.refill, of = new Map(), names = new Map();
     // a bed on two valves is as dry as the drier of them
     for (const z of known) for (const b of z.beds) if (!of.has(b.id) || under(z) < under(of.get(b.id))) of.set(b.id, z);
@@ -83,9 +84,19 @@
       else if (first) names.set(g.id, { words: [`Dry ${day}`, day] });
       else if (mine.some(z => !z.known && z.beds.some(b => planted(b.id)))) names.set(g.id, { words: ['Can’t Tell'] });
     }
-    const marks = known.filter(z => z.at).sort(sooner), dry = marks.filter(z => z.now).length, bare = known.length < zones.length;
-    return { marks, of, names, title: dry ? `${count(dry, 'Zone')} ${dry === 1 ? 'Needs' : 'Need'} Water` : bare ? `Can’t Tell for ${count(zones.length - known.length, 'Zone')}` : 'No Zone Is Dry', keys: [['hot', 'Dry Now'], ['soon-water', 'Soon'], ['water', 'Wet'], ['none', bare ? 'Not Known' : 'No Valve']] };
+    for (const m of leaks) for (const g of new Set(m.beds.map(b => b.garden))) {
+      const was = names.get(g.id), short = m.sure ? 'Leak' : 'Check';
+      // a possible leak does not hide that a zone is dry
+      if (!was?.leak && (m.sure || !was?.hot)) names.set(g.id, { hot: true, leak: true, words: [m.verdict, short], badge: short });
+    }
+    const dries = known.filter(z => z.at).sort(sooner), now = dries.filter(z => z.now), dry = now.length, bare = known.length < zones.length;
+    const marks = [...leaks.filter(m => m.sure), ...now, ...leaks.filter(m => !m.sure), ...dries.filter(z => !z.now)];
+    const sure = leaks.filter(m => m.sure).length, title = leaks.length ? [sure ? count(sure, 'Leak') : count(leaks.length, 'Possible Leak'), dry ? count(dry, 'Dry Zone') : ''].filter(Boolean).join(', ') : dry ? `${count(dry, 'Zone')} ${dry === 1 ? 'Needs' : 'Need'} Water` : bare ? `Can’t Tell for ${count(zones.length - known.length, 'Zone')}` : 'No Zone Is Dry';
+    return { marks, of, names, title, keys: [['hot', 'Dry Now'], ['soon-water', 'Soon'], ['water', 'Wet'], ['none', bare ? 'Not Known' : 'No Valve']] };
   }
+  /** The leaks the planner reads (js/waterview.js), on the bed a meter or the walk points to, or on all the beds of the valve. sure: found or likely. */
+  const leaksNow = () => root.LRFWaterView.leaks().map(x => ({ ...x, id: `leak|${x.item.source}|${x.item.zoneIds.join()}`, leak: true, sure: x.item.verdict !== 'Possible', look: 'leak', garden: nameOf(x.item.gardenId), gardenId: x.item.gardenId,
+    beds: bedsOf(x.item.bedId ? [x.item.bedId] : x.item.zoneIds.flatMap(id => book().zones?.[id]?.beds || [])) })).filter(m => m.beds.length).sort((a, b) => Number(b.sure) - Number(a.sure));
   const sooner = (a, b) => a.at.localeCompare(b.at) || Number(b.now) - Number(a.now) || a.level - b.level;
   /** The minutes a zone's open valve has left, by what its clock last said; 0: it is shut, or nobody has asked the clock lately. */
   function runs({ status, at }, row) {
@@ -159,7 +170,7 @@
     const Log = root.LRFPestLog, walked = App.state.plan.gardens.filter(g => pests().named(g.id)).flatMap(g => root.LRFWalkLog.openFinds(book(), g.id, Log.plus(today, 1)).map(f => ({
       id: `${f.walk}|${f.find}`, day: f.lastDay || f.date, at: f.lastDay ? '' : f.row.at, since: f.date, code: f.code, level: f.severity, worse: f.lastAnswer === 'worse', better: f.lastAnswer === 'better', photos: f.row.photos || [],
       places: [{ gardenId: g.id, bedIds: [...new Set(f.places.map(x => x.bedId).filter(Boolean))] }] })));
-    const own = rows.filter(r => r.kind === 'look' && !r.walk && r.code && r.day <= today).map(r => ({ ...r, since: r.day, photos: r.photos || [] }));
+    const own = rows.filter(r => r.kind === 'look' && !r.none && !r.walk && r.code && r.day <= today).map(r => ({ ...r, since: r.day, photos: r.photos || [] }));
     return [...walked, ...own].sort((a, b) => (later(a, b) ? -1 : later(b, a) ? 1 : 0));
   }
   /** When each bed was last looked at: a look at it or at its whole garden, or a farm walk that came to the page of new finds. */
@@ -191,11 +202,11 @@
       const ids = (p.bedIds.length ? p.bedIds : Page.bedsOf(p.gardenId)).filter(id => {
         const key = `${id}|${f.code}`, first = !had.has(key);   // a newer look at the same trouble says how it is now
         had.add(key);
-        return first && stands(id, f.since) && !clean.some(c => later(c, f) && Log.covers(c, p.gardenId, id));
+        return first && stands(id, f.since) && !clean.some(c => (!c.code || c.code === f.code) && later(c, f) && Log.covers(c, p.gardenId, id));
       });
       if (!ids.length) return null;
-      const bad = f.worse || (!f.better && HOT.includes(f.level)), pic = f.photos.map(id => root.LRFThumbs.get(id)).find(Boolean) || Page.picOf(f.code);
-      return { ...f, id: `${f.id}|${p.gardenId}`, gardenId: p.gardenId, garden: nameOf(p.gardenId), ids, beds: bedsOf(ids), bad, look: bad ? 'hot' : 'watch', pic, name: f.code === 'unknown' ? 'Not Named Yet' : cap(Page.problemName(f.code)), out: out.get(p.gardenId) };
+      const bad = f.worse || (!f.better && HOT.includes(f.level)), own = f.photos.map(id => root.LRFThumbs.get(id)).find(Boolean), pic = own || Page.picOf(f.code);
+      return { ...f, id: `${f.id}|${p.gardenId}`, gardenId: p.gardenId, garden: nameOf(p.gardenId), ids, beds: bedsOf(ids), bad, look: bad ? 'hot' : 'watch', pic, own: !!own, name: f.code === 'unknown' ? 'Not Named Yet' : cap(Page.problemName(f.code)), out: out.get(p.gardenId) };
     })).filter(Boolean).sort((a, b) => Number(b.bad) - Number(a.bad) || (a.again || '9').localeCompare(b.again || '9') || b.day.localeCompare(a.day));
     for (const m of marks) for (const b of m.beds) of.set(b.id, [...(of.get(b.id) || []), m]);
     const looks = new Map(), unseen = id => !last.has(id) || E.dayDiff(E.s2d(today), E.s2d(last.get(id))) >= UNSEEN;
@@ -218,7 +229,7 @@
 
   // ── what is read, kept for a moment: every bed and every name asks for it ──
   const kept = {};
-  const markOf = x => JSON.stringify([x.title, x.note, x.keys, [...x.names], x.marks.map(m => [m.id, m.look, m.level, m.acres, m.at, m.day, m.out?.until, m.ids]), x.looks && [...x.looks], x.whys && [...x.whys], [...x.of].map(([id, z]) => [id, z.level ?? z.length])]);
+  const markOf = x => JSON.stringify([x.title, x.note, x.keys, [...x.names], x.marks.map(m => [m.id, m.look, m.verdict, m.says, m.level, m.acres, m.at, m.day, m.out?.until, m.ids]), x.looks && [...x.looks], x.whys && [...x.whys], [...x.of].map(([id, z]) => [id, z.level ?? z.length])]);
   function read(ask) {
     const was = kept[ask], eng = App.state.engine, on = lay();
     if (!was || was.eng !== eng || was.lay !== on || Date.now() - was.when > KEEPS) kept[ask] = { eng, lay: on, when: Date.now(), x: { water: readWater, fertility: readFertility, health: readHealth }[ask]() };
@@ -235,18 +246,20 @@
     const x = read(ask), said = (care, photo, word) => ({ state: 'crop', crops: [], parts: [{ f0: 0, f1: 1, photos: photo ? [photo] : [], rows: [] }], clash: false, word: [word || ''], care });
     if (meters(ask)) {
       // a bed two crops share answers for the one whose card is pressed
-      const z = (state.only && x.marks.find(m => m.id === state.only && m.beds.some(q => q.id === b.id))) || x.of.get(b.id);
-      return z ? said({ look: z.look, level: Math.max(0, Math.min(1, z.level / 100)), dim: !!state.only && state.only !== z.id }) : PLAIN;
+      const z = (state.only && x.marks.find(m => m.id === state.only && !m.leak && m.beds.some(q => q.id === b.id))) || x.of.get(b.id);
+      const leak = state.only && x.marks.find(m => m.id === state.only && m.leak), dim = leak ? !leak.beds.some(q => q.id === b.id) : !!state.only && state.only !== z?.id;
+      return z ? said({ look: z.look, level: Math.max(0, Math.min(1, z.level / 100)), dim }) : PLAIN;
     }
     const mine = x.of.get(b.id) || [], look = x.looks?.get(b.id), m = state.only ? mine.find(f => f.id === state.only) : mine[0];
     if (!look) return PLAIN;
     return said({ look: m ? m.look : look, dim: !!state.only && !m }, m?.pic, m?.name);
   }
   const name = (g, ask) => read(ask).names.get(g.id)?.words || [];
+  const leaking = (g, ask) => !!read(ask).names.get(g.id)?.leak;
   const hot = (g, ask) => !!read(ask).names.get(g.id)?.hot;
   function pointed(id, ask) {
     const x = read(ask), it = x.of.get(id);
-    if (ask === 'water') return it ? `${percent(it)} full${it.at ? `, ${soon(it).toLowerCase()}` : ''}` : '';
+    if (ask === 'water') return [it ? `${percent(it)} full` : '', it?.at ? soon(it).toLowerCase() : '', x.marks.find(m => m.leak && m.beds.some(b => b.id === id))?.verdict.toLowerCase()].filter(Boolean).join(', ');
     if (ask === 'fertility') return it ? `${it.atLeast ? 'at least ' : ''}${percent(it)} of the season’s nitrogen${it.atLeast ? ', an amount is missing' : it.look === 'fed' ? '' : `, ${UI.num(it.short, 0)} lb an acre behind`}` : x.whys?.get(id) || '';
     return it ? it.map(m => m.name).join(', ') : { unseen: 'not looked at in two weeks', fine: 'nothing found' }[x.looks?.get(id)] || '';
   }
@@ -292,7 +305,7 @@
   }
   function openedFind(m) {
     const Page = pests(), today = App.today(), days = E.dayDiff(E.s2d(today), E.s2d(m.since)), when = days < 7 && days > 1 ? weekday(m.since) : Page.dayWord(m.since), crop = Page.cropWords(m.ids, today, 1), until = m.out && m.out.until;
-    return h('section.np-care-open', { 'aria-label': `${m.name}, ${place(m)}`, dataset: { ask: 'health' } }, m.pic ? h('img', { src: m.pic, alt: '' }) : null,
+    return h('section.np-care-open', { 'aria-label': `${m.name}, ${place(m)}`, dataset: { ask: 'health' } }, m.pic ? h('img', { src: m.pic, alt: '' }) : null, m.pic && !m.own ? h('small.np-care-made', 'Illustration') : null,
       h('header', h('p', h('b', m.name), h('small', [place(m), crop.toLowerCase()].filter(Boolean).join(', ')))),
       h('ul', h('li', [`Found ${when}`, MUCH[m.level]].filter(Boolean).join(', ')), m.worse || m.better ? h('li', `${m.worse ? 'Worse' : 'Better'} ${Page.dayWord(m.day)}`) : null,
         m.out ? h('li', { 'data-hot': '' }, `Sprayed ${Page.dayWord(m.out.row.day)}. ${until ? `Keep out to ${hourOf(until, today)}` : 'Keep out until its label is entered'}`) : null, m.again ? h('li', h('b', `Look Again ${cap(again(m))}`)) : null),
@@ -300,11 +313,17 @@
   }
   /** A day to look again that has passed is today's work. */
   const again = m => pests().dayWord(m.again < App.today() ? App.today() : m.again);
-  const opened = (ask, m) => ({ water: openedWater, fertility: openedFeed, health: openedFind }[ask](m));
+  const opened = (ask, m) => (m.leak ? openedLeak : { water: openedWater, fertility: openedFeed, health: openedFind }[ask])(m);
+  function openedLeak(m) {
+    return h('section.np-care-open', { 'aria-label': `${m.verdict}, ${place(m)}`, dataset: { ask: 'leak' } },
+      h('header', h('p', h('b', place(m)), h('small', m.says)), h('p', { 'data-leak': '' }, h('b', m.verdict))),
+      m.chart(),
+      h('footer', h('small', m.item.open ? 'Its inches aren’t counted while it’s open.' : 'Nothing is cut until it’s checked.'), Parts.key(m.item.open ? 'Open To Do' : 'Check It on the Walk', m.check, { look: 'go' })));
+  }
 
   // ── a computer's foot ──
   const card = (ask, m, press) => h('button.np-care-card', { type: 'button', 'aria-pressed': String(state.only === m.id), dataset: { mark: m.id }, onclick: () => press(m) },
-    meters(ask) ? [tube(m), h('span', h('b', m.garden), h('small', { 'data-hot': m.look === 'hot' ? '' : null }, [listed(m.beds), ask === 'water' ? soon(m) : behind(m)].filter(Boolean).join(', '))), h('strong', percent(m), ask === 'fertility' ? h('small', 'of season') : null)]
+    m.leak ? [m.sign(), h('span', h('b', m.garden), h('small', { 'data-leak': '' }, [listed(m.beds), m.verdict].join(', ')))] : meters(ask) ? [tube(m), h('span', h('b', m.garden), h('small', { 'data-hot': m.look === 'hot' ? '' : null }, [listed(m.beds), ask === 'water' ? soon(m) : behind(m)].filter(Boolean).join(', '))), h('strong', percent(m), ask === 'fertility' ? h('small', 'of season') : null)]
       : [picture(m), h('span', h('b', m.name), h('small', { 'data-hot': m.out ? '' : null }, m.out ? `Keep out of ${m.garden}` : place(m)))]);
   const shut = () => document.querySelectorAll('.np-map > .np-care-open').forEach(el => el.remove());
   function foot(ask, { close, redraw }) {
@@ -327,13 +346,17 @@
       if (!page) return;
       const el = opened(ask, m), a = at.getBoundingClientRect(), p = page.getBoundingClientRect(), boxes = m.beds.flatMap(b => b.garden.beds).map(b => root.LRFMapPage.boxOf(b.id)).filter(Boolean);
       page.append(el);
-      const wide = el.offsetWidth, x0 = Math.min(...boxes.map(b => b.left)) - p.left, x1 = Math.max(...boxes.map(b => b.right)) - p.left;
+      const wide = el.offsetWidth, x0 = Math.min(...boxes.map(b => b.left)) - p.left, word = m.leak && root.LRFMapPage.view().names.get(m.beds[0].garden.id)?.el.querySelector('span'), x1 = Math.max(...boxes.map(b => b.right), word ? word.getBoundingClientRect().right : 0) - p.left;   // a house is narrower than its name with "Likely Leak"
       let left = a.left - p.left + a.width / 2 - wide / 2;
       if (boxes.length && left < x1 + 16 && left + wide > x0 - 16) left = x1 + 24 + wide < p.width - 24 ? x1 + 24 : x0 - 24 - wide;
       Object.assign(el.style, { left: `${Math.max(24, Math.min(left, p.width - wide - 24))}px`, bottom: `${p.bottom - a.top + 12}px` });
     }
     return { parts: [say, cards, x.door ? Parts.key('Open Water', openWater(), { look: 'white' }) : null, end].filter(Boolean), stand };
   }
+  /** The leaks whose sign stands on the Map: each { id, beds, marker }, the pressed one alone while a card is pressed. */
+  const signs = ask => (ask !== 'water' || Parts.onPhone() ? [] : read(ask).marks.filter(m => m.leak && (!state.only || state.only === m.id)));
+  /** A leak's sign on the Map does what its card at the foot does. */
+  const pressed = id => document.querySelector(`.np-care-card[data-mark="${CSS.escape(id)}"]`)?.click();
   function leave() {
     state.only = '';
     shut();
@@ -349,7 +372,7 @@
   /** The word on the corner of a tile whose garden needs somebody now, or is not to be entered. */
   function badge(g, ask) {
     const word = read(ask).names.get(g.id)?.badge;
-    return word ? h('span.np-care-fig', word) : null;
+    return word ? h('span.np-care-fig', { 'data-leak': leaking(g, ask) ? '' : null }, word) : null;
   }
   function words(ask) {
     const x = read(ask);
@@ -369,17 +392,18 @@
   function lines(ask, x, row, redraw) {
     if (!x.marks.length) return x.door ? [Parts.key('Open Water', openWater(), { look: 'pale' })] : x.keys && x.note ? [h('p.np-fm-none', x.note)] : [];
     return x.marks.flatMap(m => {
-      const on = state.only === m.id, line = ask === 'water' ? { pic: tube(m), name: place(m), detail: m.now ? 'Too Dry Now' : m.tonight ? 'Dry Tonight' : `Dry ${weekday(m.at)}`, word: percent(m), day: '' }
+      const on = state.only === m.id, line = m.leak ? { pic: m.sign(), name: place(m), detail: m.verdict, word: '', day: '' } : ask === 'water' ? { pic: tube(m), name: place(m), detail: m.now ? 'Too Dry Now' : m.tonight ? 'Dry Tonight' : `Dry ${weekday(m.at)}`, word: percent(m), day: '' }
         : ask === 'fertility' ? { pic: tube(m), name: place(m), detail: `${m.crop}, ${m.look === 'hot' ? 'feed now' : 'running low'}`, word: percent(m), day: 'of season' }
         : { pic: picture(m), name: m.name, detail: `${place(m)}${m.out ? ', keep out' : ''}`, word: m.again ? 'Look Again' : '', day: m.again ? cap(again(m)) : '' };
       const el = row({ beds: m.beds.map(b => b.id), ...line }, () => {
         state.only = on ? '' : m.id;
         redraw();
       });
-      if (m.look === 'hot' && meters(ask) || m.out) el.dataset.look = 'hot';
+      if (m.leak) el.dataset.look = 'leak';
+      else if (m.look === 'hot' && meters(ask) || m.out) el.dataset.look = 'hot';
       el.setAttribute('aria-expanded', String(on));
       return on ? [el, opened(ask, m)] : [el];
     });
   }
-  root.LRFMapCare = { is, bed, name, hot, pointed, summary: read, foot, tile, badge, words, rows, pictures, changed, leave };
+  root.LRFMapCare = { is, bed, name, hot, leaking, signs, pressed, pointed, summary: read, foot, tile, badge, words, rows, pictures, changed, leave };
 })(window);
