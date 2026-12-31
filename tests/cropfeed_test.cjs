@@ -126,10 +126,25 @@ t('a crop still standing after its last pick has this week too, and no week to c
   const late = E.d2s(E.addDays(eng.calc(p('a1')).last, 20)), rows = C.weeks(eng, p('a1'), late, { goal: { start: 160, n: 160 } }, { fed: [] });
   assert.equal(rows.length, 5); assert.equal(rows.at(-1).now, true);
 });
+t('of two crops in a bed the one that needs feed soonest is shown, whatever the other has reached', () => {
+  const at = (look, due, have) => ({ look, due, have, short: Math.max(0, due - have) }), hot = at('hot', 60, 24), sort = (...x) => x.sort(C.soonest).map(q => `${q.look} ${q.have}`).join();
+  assert.equal(sort(at('fed', 0, 0), hot), 'hot 24,fed 0', 'nothing due yet'); assert.equal(sort(at('fed', 11.9, 4), hot), 'hot 24,fed 4', 'a few pounds short is fed');
+  assert.equal(sort(at('low', 60, 40), hot, at('hot', 60, 6)), 'hot 6,hot 24,low 40'); assert.equal(C.soonest(at('fed', 0, 0), at('fed', 0, 0)), 0);
+});
+t('the week that runs into the new year keeps a standing crop’s due, and it has no week after', () => {
+  const e = E.create({ ...plan, plantings: [{ id: 'r', bedId: 'a', cropId: 'raspberry', date: '2027-05-01', plantedIn: 2027 }] }, Lib), rows = C.weeks(e, e.planting('r'), '2027-12-30', { goal: { start: 40, n: 40 } }, { fed: [] });
+  assert.equal(rows.at(-1).from, '2027-12-27'); assert.equal(rows.at(-1).now, true); assert.ok(rows.at(-1).due > 30 && rows.at(-1).due >= rows.at(-2).due && rows.at(-1).more >= 0, JSON.stringify(rows.slice(-2)));
+  const late = E.create({ ...plan, plantings: [{ id: 'r', bedId: 'a', cropId: 'raspberry', date: '2027-10-01', plantedIn: 2027 }] }, Lib), on = day => C.weeks(late, late.planting('r'), day, { goal: { start: 40, n: 40 } }, { fed: [] }).at(-1).from;
+  assert.ok(late.calc(late.planting('r')).last.getFullYear() === 2028); assert.deepEqual([on('2027-12-30'), on('2027-12-14')], ['2027-12-27', '2027-12-27']);
+  const over = E.create({ ...plan, plantings: [{ ...plant('w', 'a', '2027-11-15', 26, 2), dtm: 90 }] }, Lib), due = C.weeks(over, over.planting('w'), '2027-12-30', { goal: { start: 160, n: 160 } }, { fed: [] }).slice(-3).map(w => w.due);
+  assert.ok(due[0] < due[1] && due[1] < due[2], 'a crop that isn’t a standing one goes on through the winter: ' + due);
+});
 t('what is not known never passes for short or fed: no target, nothing written down, or an amount nobody entered', () => {
   const why = x => (r => [r.look, r.why].join())(standing(x));
   assert.equal(why({ have: 50, goal: null }), 'unknown,target'); assert.equal(why({ have: 0, feedings: 0 }), 'unknown,record');
   assert.equal(why({ have: null, unknown: 3 }), 'unknown,amount'); assert.equal(standing({ have: null, unknown: 1 }, '2027-04-17').look, 'unknown'); assert.equal(why({ have: 0, goal: null, feedings: 0 }), 'unknown,target'); assert.equal(why({ have: 20, unknown: 1 }), 'unknown,amount'); assert.equal(standing({ have: 150, unknown: 1 }).look, 'fed');
+  assert.equal(why({ have: 0, unknown: 1 }), 'unknown,amount'); assert.equal(standing({ have: 0, unknown: 1 }, '2027-04-17').look, 'unknown', 'nothing due yet, and fed an amount nobody knows');
+  assert.deepEqual([standing({ have: 150, unknown: 1 }).atLeast, standing({ have: 150 }).atLeast], [true, false]);
 });
 t('from the book itself: plain water is known to feed nothing, so the crop needs feed, and a full spreading covers it', () => {
   const stand = book => { const x = C.ofPlanting(eng, book, p('a1'), '2027-06-20', { goalOf: () => ({ start: 160, n: 160, k: null }) }); return C.dueNow(eng, p('a1'), '2027-06-20', x); };

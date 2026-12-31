@@ -125,13 +125,13 @@
           }
           // only beds that were fed alike, week for week, share a card
           const weeks = now.look === 'fed' ? [] : F.weeks(eng, p, today, x, { fed });
-          const key = [id, p.cropId, now.look, Math.round(now.level * 100), Math.round(now.due), Math.round(now.have), x.goal.n, x.k.have === null ? '' : Math.round(x.k.have), x.organic, x.compost, weeks.map(w => [w.due, w.fed].map(n => (n === null ? '' : Math.round(n))))].join('|');
+          const key = [id, p.cropId, now.look, Math.round(now.level * 100), Math.round(now.due), Math.round(now.have), x.goal.n, x.k.have === null ? '' : Math.round(x.k.have), x.organic, x.compost, now.atLeast, weeks.map(w => [w.due, w.fed].map(n => (n === null ? '' : Math.round(n))))].join('|');
           if (!groups.has(key)) groups.set(key, { id: key, garden: nameOf(id), gardenId: id, crop: eng.crop(p.cropId)?.name || '', ids: [], acres: 0, x, weeks, ...now, level: now.level * 100 });
           const m = groups.get(key), part = bed.l > 0 ? Math.min(1, r.len / bed.l) : 1;
           if (!m.ids.includes(bed.id)) m.ids.push(bed.id);
           m.acres += basis.areaOf(bed.id) * part / ACRE;
           // of two crops in a bed the one further behind is shown
-          if (!of.has(bed.id) || m.have * of.get(bed.id).due < of.get(bed.id).have * m.due) of.set(bed.id, m);
+          if (!of.has(bed.id) || F.soonest(m, of.get(bed.id)) < 0) of.set(bed.id, m);
         }
       }
     }
@@ -139,7 +139,7 @@
     for (const id of whys.keys()) if (of.get(id)?.look === 'fed') of.delete(id);
     const all = [...groups.values()].map(m => ({ m, beds: bedsOf(m.ids) }));
     for (const { m, beds } of all) m.beds = beds;
-    const marks = all.map(a => a.m).filter(m => m.look !== 'fed' && m.beds.length).sort((a, b) => Number(b.look === 'hot') - Number(a.look === 'hot') || a.have / a.due - b.have / b.due || b.short - a.short), hot = marks.filter(m => m.look === 'hot').length;
+    const marks = all.map(a => a.m).filter(m => m.look !== 'fed' && m.beds.length).sort(F.soonest), hot = marks.filter(m => m.look === 'hot').length;
     for (const g of lay().gardens) {
       const first = marks.find(m => m.beds.some(b => b.garden === g));
       if (first) names.set(g.id, first.look === 'hot' ? { hot: true, words: ['Feed Now', 'Now'], badge: 'Now' } : { words: ['Low'] });
@@ -234,7 +234,8 @@
   function bed(b, ask) {
     const x = read(ask), said = (care, photo, word) => ({ state: 'crop', crops: [], parts: [{ f0: 0, f1: 1, photos: photo ? [photo] : [], rows: [] }], clash: false, word: [word || ''], care });
     if (meters(ask)) {
-      const z = x.of.get(b.id);
+      // a bed two crops share answers for the one whose card is pressed
+      const z = (state.only && x.marks.find(m => m.id === state.only && m.beds.some(q => q.id === b.id))) || x.of.get(b.id);
       return z ? said({ look: z.look, level: Math.max(0, Math.min(1, z.level / 100)), dim: !!state.only && state.only !== z.id }) : PLAIN;
     }
     const mine = x.of.get(b.id) || [], look = x.looks?.get(b.id), m = state.only ? mine.find(f => f.id === state.only) : mine[0];
@@ -246,7 +247,7 @@
   function pointed(id, ask) {
     const x = read(ask), it = x.of.get(id);
     if (ask === 'water') return it ? `${percent(it)} full${it.at ? `, ${soon(it).toLowerCase()}` : ''}` : '';
-    if (ask === 'fertility') return it ? `${percent(it)} of the season’s nitrogen${it.look === 'fed' ? '' : `, ${UI.num(it.short, 0)} lb an acre behind`}` : x.whys?.get(id) || '';
+    if (ask === 'fertility') return it ? `${it.atLeast ? 'at least ' : ''}${percent(it)} of the season’s nitrogen${it.atLeast ? ', an amount is missing' : it.look === 'fed' ? '' : `, ${UI.num(it.short, 0)} lb an acre behind`}` : x.whys?.get(id) || '';
     return it ? it.map(m => m.name).join(', ') : { unseen: 'not looked at in two weeks', fine: 'nothing found' }[x.looks?.get(id)] || '';
   }
   const pictures = ask => (ask === 'health' && lay() ? [...new Set(read(ask).marks.map(m => m.pic).filter(Boolean))] : []);

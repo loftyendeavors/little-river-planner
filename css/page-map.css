@@ -786,7 +786,8 @@ body.phone:has(> .np-map:not([hidden])) .toast > span { text-wrap: balance; }
 .np-fm-tile .np-care-fig { position: absolute; top: -17px; right: -5px; padding: 0 var(--np-space-8); border-radius: var(--np-corner-round); background: var(--np-hot); color: #fff; font: 650 var(--np-type-13)/20px var(--np-face); white-space: nowrap; }
 .np-fm-farm:has(> .np-fm-tile[data-care]) { padding-top: var(--np-space-16); }
 .phone .np-fm-row > .np-care-tube { height: 44px; margin: 4px 6px; }
-.np-fm-row[data-look="hot"] > span small { color: var(--np-hot-ink); font-weight: 600; }
+.np-fm-row[data-look="hot"] small { color: var(--np-hot-ink); font-weight: 600; }
+.np-fm-row[data-look="hot"] > .np-care-tube ~ em small { color: var(--np-mut); font-weight: 400; }
 .phone .np-fm-words .np-care-key:not(:last-child) { margin-right: var(--np-space-8); }
 .phone .np-care-open { position: static; width: auto; margin: 0 0 var(--np-space-12); box-shadow: none; background: var(--np-field); }
 @media (max-width: 1500px) {
