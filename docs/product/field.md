@@ -77,7 +77,7 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **A week nobody wrote down is not one with nothing picked.** It stands pale and is not counted. Where that week's own record says there was nothing left to pick, nothing written down means nothing picked: so a planting that failed still counts as weeks that fell short.
 - **A part of the farm switched off** was a choice. What was forecast before that day of the weeks after it is not held against the Forecast. Once the part is on again, the weeks it was off are left out: their own record says nothing to pick, today's plan says something, and nothing was written down.
 - **Too little to say.** A crop is judged from three weeks at every distance, with at least two thirds of its due weeks written down. Until any crop is, the page gives the day the first one can be.
-- **It changes and saves nothing.** Promising a crop only so far ahead is a step of its own: a kitchen's page knows an amount for a week or none, and none reads as no harvest. It needs a "likely" week drawn for it first.
+- **It changes and saves nothing.** Promising a crop only so far ahead is a step of its own, drawn and kept but not built (#1876): beyond the promise a kitchen sees "Likely" and no amount ([Restaurants](restaurants.md), "A likely week").
 
 **What kitchens asked for is kept each week** (#1761, `js/asklog.js`), beside what the plan had to sell, so that a season's end can tell what ran out, when and by how much. No page shows it yet: the first is "How many beds of each crop next year", below.
 

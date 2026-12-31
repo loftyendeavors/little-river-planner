@@ -1,6 +1,6 @@
 # A likely week for kitchens, round 3 (Dec 31, 2026)
 
-Waits for "keep it". Round 2 came back with "slightly more polish". How it works is round 2's, and so is what its README lists for a build to settle.
+Kept on December 31, 2026, 12:21 pm ("Keep it"; `docs/decisions/2026-12-31-a-likely-week-for-kitchens.md`), and not built yet. Round 2 came back with "slightly more polish". How it works is round 2's, and so is what its README lists for a build to settle.
 
 `stills/polished-2` sets each part before and now; `stills/polished-2-full` shows the whole page on a phone and a laptop.
 
