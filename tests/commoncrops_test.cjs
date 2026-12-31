@@ -40,13 +40,18 @@ check('days with no start said, or from sowing with nothing to take off, are kep
 check('days from sowing are used for a transplant where a source says what to take off', figures('melons').dtm.said.some(s => s.from === 'sown' && s.used && s.off === 10 && s.days[0] === s.low - 10 && s.offBy.url));
 // in trays only: lisianthus and gomphrena, 12 to 13 and 6 to 8 weeks of them
 const trayed = ['lisianthus', 'gomphrena'].map(id => [id, figures(id).dtm.said.find(s => s.off), figures(id).gh.said]);
-check('or, for a crop its source never sows in open ground, the weeks that source has it in trays', trayed.every(([, s, gh]) => s && gh.some(w => w.source.by === s.source.by && (w.low + w.high) / 2 * 7 === s.off)), trayed);
+check('or, for a crop its source says not to sow in open ground, the weeks that source has it in trays', trayed.every(([, s, gh]) => s && gh.some(w => w.source.by === s.source.by && (w.low + w.high) / 2 * 7 === s.off)), trayed);
 check('and for no other: a flower that may be sown either way keeps its count from sowing unused', ids.filter(id => { const w = figures(id).dtm; return w && w.said.some(s => s.off > 14); }).join() === 'lisianthus,gomphrena' && !('dtm' in C.record('asters')) && figures('asters').dtm.said.every(s => !s.used && s.why));
 check('days counted from the bed have nothing taken off', said.every(([, f, s]) => f !== 'dtm' || s.from !== 'bed' || (s.used && !s.off && s.days[0] === s.low && s.days[1] === s.high)), said.filter(([, f, s]) => f === 'dtm' && s.from === 'bed' && s.off).map(x => x[0]));
 check('a crop sown in its bed counts the days as they are given', figures('dry_beans').dtm.said.every(s => s.used && s.days[0] === s.low) && C.record('dry_beans').dtm === 95, C.record('dry_beans').dtm);
 check('sources that share a stretch give its middle', figures('okra').inRow.how === 'shared' && figures('okra').inRow.said.length === 3);
 check('one source far from the rest does not pull a figure', figures('pumpkins').inRow.how === 'middle' && figures('pumpkins').inRow.said.some(s => s.high === 12) && C.record('pumpkins').inRow === 48, figures('pumpkins').inRow.value);
+// melons: two pages of Johnny's, 2 to 3 weeks and 4, beside two other publishers
+const trays = figures('melons').gh, by = trays.said.map(s => s.source.by);
+check('two pages of one publisher count once', new Set(by).size < by.length && trays.value === 3, trays);
 check('a yield by the foot of row is by the plant at the spacing given', C.record('popcorn').yBasis === 'plant' && Math.abs(C.record('popcorn').yield - 0.12 * C.record('popcorn').inRow / 12) < 0.001, C.record('popcorn'));
+check('a tender crop is of the warm season, a hardy one of the cool, and a stand that lives through the winter of none', !bad(id => { const r = C.record(id); return r.fieldSeason !== (r.frostTender === undefined ? undefined : r.frostTender ? 'warm' : r.perennial ? 'none' : 'cool'); }).length && okra.fieldSeason === 'warm' && C.record('parsnips').fieldSeason === 'cool' && C.record('rhubarb').fieldSeason === 'none');
+check('a stand that lives through the winter says so', ['asparagus', 'rhubarb', 'sorrel', 'blueberries', 'mint', 'thyme', 'yarrow', 'peonies'].every(id => C.record(id).perennial === true) && !['okra', 'parsnips', 'statice'].some(id => 'perennial' in C.record(id)));
 check('a crop cut for its head gives one a plant', !bad(id => C.record(id).baseUnit === 'head' && C.record(id).yield !== 1).length && C.record('romanesco').baseUnit === 'head');
 check('a tray is one that a source names', !bad(id => { const w = figures(id).tray; return w && !w.said.some(s => s.sizes.includes(w.value)); }).length);
 const wide = C.apart();
