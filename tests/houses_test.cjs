@@ -235,4 +235,25 @@ t('the last day: its average, and how many of its hours were damp', () => {
 t('seven days are asked for, today last, over a change of the clocks', () => {
   assert.deepEqual(H.dates(new Date(2027, 2, 16, 0, 30).getTime()), ['2027-03-10', '2027-03-11', '2027-03-12', '2027-03-13', '2027-03-14', '2027-03-15', '2027-03-16']);
 });
+require(path.resolve(app, 'js/housecontrols.js'));
+global.LRFUI = { s: () => null };
+require(path.resolve(app, 'js/housepicture.js'));
+const PIC = global.LRFHousePicture, OFF = { mode: 'OFF' }, AUTO = { mode: 'AUTO' };
+const seen = (id, outputs, minutes = 5) => ({ ...global.LRFHousesData.find(r => r.id === id), outputs, now: { at: new Date(Date.now() - minutes * MIN).toISOString(), tempF: 50 } });
+const QUIET = { h1: false, h2: false, c1: false, c2: false, c3: false, c4: false, vent3: 0, vent4: 0 };
+t('a house is drawn with what its own outputs work, and only that', () => {
+  assert.deepEqual(PIC.equipment(seen('a', { ...QUIET, h1: true, c2: true, vent4: 60 })), { heat: true, roof: 0, sides: null, louvers: false, exhaust: null });   // Cool 2 and Vent D move nothing there
+  assert.deepEqual(PIC.equipment(seen('glass', { ...QUIET, c2: true, vent4: 60 })), { heat: false, roof: 0, sides: 60, louvers: false, exhaust: true });
+});
+t('an old reading shows nothing as running, and what a reading leaves out is not called shut or off', () => {
+  assert.equal(PIC.equipment(seen('a', { ...QUIET, h1: true }, 50)), null);
+  assert.equal(PIC.words(seen('a', { ...QUIET, h1: true }, 50), null).main, 'Not read');
+  assert.deepEqual(PIC.equipment(seen('glass', { h1: false, c1: false, vent3: 0 })), { heat: false, roof: 0, sides: null, louvers: false, exhaust: null });
+});
+t('heat comes first in the words, then what lets air in; switched off is said only where all of it is', () => {
+  const both = PIC.words(seen('a', { ...QUIET, h1: true, vent3: 20 }), null), warm = PIC.words(seen('a', { ...QUIET, vent3: 20 }), null);
+  assert.deepEqual([both.look, warm.look, /20%/.test(both.more), /20%/.test(warm.main)], ['heat', 'air', true, true]);
+  const said = set => /switched off/.test(PIC.words(seen('a', QUIET), { h1: AUTO, c1: OFF, ...set }).more);
+  assert.deepEqual([said({ vent3: OFF }), said({ vent3: AUTO })], [true, false]);
+});
 finished = true;

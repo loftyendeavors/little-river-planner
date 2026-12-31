@@ -58,6 +58,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Part | Newest drawing | State | Next |
 |---|---|---|---|
 | Growing: climate, each house's page, water, fields | branch `design/growing-round-1` | **Kept** (9:54 pm) | #1306 |
+| The houses in 3D on All houses, with what runs in them lit | `houses-side-by-side/round-2/` | **Kept** (December 30, 2026, 5:55 pm) | #1815 |
 | Water and feed | `water-and-steering/` | Kept, being built | Its look joins the unification |
 | Pests and diseases | branch `design/pests-page-round-2` | **Kept** (9:54 pm) | #1307 |
 | Correct a harvest where it stands | `harvest-correct/round-5/` | Approved as `round-4/`, page 260, with one more polish; `round-5/` is that, and what is built. `round-1/` was sent back to be simpler | #770 |

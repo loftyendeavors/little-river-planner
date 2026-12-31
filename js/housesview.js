@@ -12,7 +12,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, P = root.LRFParts, K = root.LRFClimateKit, C = root.LRFClimateCharts, H = root.LRFHouses;
+  const App = root.LRFApp, UI = root.LRFUI, P = root.LRFParts, K = root.LRFClimateKit, C = root.LRFClimateCharts, H = root.LRFHouses, PIC = root.LRFHousePicture;
   const { SECTIONS, toWeek, named, plural, deg, listed, isOld, icon } = root.LRFHouseSections;
   const { h, s, num } = UI;
   const MINE = 3, NARROW = 1400, LONG = 44;   // LONG: a headline of more letters is set smaller, so that it keeps to a few lines
@@ -174,8 +174,8 @@
     }
     /** The houses at the top of a phone, each with its temperature: the farm in one look. */
     const strip = () => h('div.np-ov-strip', ASKS.houses().map(({ id, x, name }) => {
-      const old = !x || isOld(x), st = x && H.state(x, Date.now());
-      return named(h('button', { type: 'button', onclick: () => view.open(id), 'aria-label': `Open ${name}${old ? '' : `, ${deg(x.now.tempF)}`}` }, old ? h('small', { 'data-look': x ? 'hot' : null }, x ? 'no reading' : '') : h('strong', { 'data-look': st.level === 'ok' ? null : 'hot' }, deg(x.now.tempF)), P.houseOf(name)), 'strip.' + id);
+      const old = !x || isOld(x), st = x && H.state(x, Date.now()), told = PIC.words(x, x && x.settings && x.settings.set);
+      return named(h('button', { type: 'button', onclick: () => view.open(id), 'aria-label': `Open ${name}${old ? '' : `, ${deg(x.now.tempF)}`}${told ? `. ${told.main}. ${told.more}` : ''}` }, old ? h('small', { 'data-look': x ? 'hot' : null }, x ? 'no reading' : '') : h('strong', { 'data-look': st.level === 'ok' ? null : 'hot' }, deg(x.now.tempF)), PIC.draw(x) || P.houseOf(name), told && !old ? h('b', { 'data-look': told.look }, told.main) : null), 'strip.' + id);
     }));
     /** A question on a phone: a key with its first words, that unfolds every house under it. One is open at a time, at first the one that asks for something. */
     function tile(kind, open) {

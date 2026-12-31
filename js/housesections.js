@@ -11,7 +11,7 @@
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, K = root.LRFClimateKit, C = root.LRFClimateCharts, H = root.LRFHouses, D = root.LRFDosatrons;
+  const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, P = root.LRFParts, K = root.LRFClimateKit, C = root.LRFClimateCharts, H = root.LRFHouses, D = root.LRFDosatrons, PIC = root.LRFHousePicture;
   const { h, s, num, day } = UI;
   const FINDS = 3, MORE = 2, DAMP_LONG = 8;   // finds and further zones named in a place; hours of damp air a day that are marked
   const phone = () => document.body.classList.contains('phone');
@@ -164,32 +164,36 @@
     const drawnHouse = name => h('div.np-ov-none', P.houseOf(name));
 
     // ── the air ──
+    /** The house as it stands with what runs in it, and the same in words. A phone has the picture at the top of its page, so only the words are here. */
+    function running(x) {
+      const pic = phone() ? null : PIC.draw(x), told = PIC.words(x, x.settings && x.settings.set);
+      return pic || told ? h('figure.np-ov-house', { dataset: { hook: 'house-runs' } }, pic, told ? h('figcaption', h('b', { 'data-look': told.look }, told.main), h('small', told.more)) : null) : null;
+    }
     /** The dial, the day in three figures, its curve, and the week's one move where the house has one. */
     function air({ id, x, g, name }) {
       if (!x) return [drawnHouse(name), say('No thermometer yet', 'Its air is not read')];
       const old = isOld(x), dial = P.dial({ name, tempF: old ? null : x.now.tempF, ...view.stands(x) }, { ends: true });
       if (old) {
         const other = K.otherHeat(x), still = !other ? '' : x.ownThermostatF !== null ? `The boiler’s own thermostat still holds about ${deg(other.atF)}.` : `The backup heater still starts at ${deg(other.atF)}.`;
-        return [dial, say(x.now ? `No reading since ${of.readAt(x)}` : 'No reading', [x.now ? `It was ${deg(x.now.tempF)} then.` : '', still].filter(Boolean).join(' '), 'hot'), named(P.key('Read again', view.read), 'read.' + id)];
+        return [running(x), dial, say(x.now ? `No reading since ${of.readAt(x)}` : 'No reading', [x.now ? `It was ${deg(x.now.tempF)} then.` : '', still].filter(Boolean).join(' '), 'hot'), named(P.key('Read again', view.read), 'read.' + id)];
       }
       const d = K.dayStats(x, Date.now()), last = K.hasHum(x) && K.lastDay(x, C.DAMP), w = g && of.weekOf(id), piloted = BOARD.pilotSays(x);
-      return [dial, h('div.np-ov-facts', fact('high today', d.max === null ? null : deg(d.max)), fact('low', d.min === null ? null : deg(d.min)), last ? fact('damp air', !last.hours ? '–' : last.hours < 24 ? `${num(last.damp)} of ${num(last.hours)} h` : `${num(last.damp)} h`, last.damp >= DAMP_LONG ? 'blu' : null) : fact('gas today', d.usd ? K.money(d.usd) : null)),
+      return [running(x), dial, h('div.np-ov-facts', fact('high today', d.max === null ? null : deg(d.max)), fact('low', d.min === null ? null : deg(d.min)), last ? fact('damp air', !last.hours ? '–' : last.hours < 24 ? `${num(last.damp)} of ${num(last.hours)} h` : `${num(last.damp)} h`, last.damp >= DAMP_LONG ? 'blu' : null) : fact('gas today', d.usd ? K.money(d.usd) : null)),
         page.chart(x),
         piloted ? h('small', piloted) : null,
         w && w.air ? h('div.np-ov-move', icon(LEAF), h('p', h('b', w.title.replace(/, on the air$/, '')), h('small', `This week ${deg(w.air.day)} by day, ${deg(w.air.night)} by night`))) : null];
     }
-    /** How a house stands, beside its name: only what is not as usual, and the heat while it runs. */
+    /** How a house stands, beside its name: only what is not as usual. That it is heating is in its picture. */
     function standing({ x }) {
       if (!x || isOld(x)) return null;
       const st = H.state(x, Date.now());
-      return st.level !== 'ok' ? { words: st.word, look: st.level === 'alert' ? 'hot' : 'amb' } : x.now.heatOn ? { words: 'Heating', look: 'mut' } : null;
+      return st.level !== 'ok' ? { words: st.word, look: st.level === 'alert' ? 'hot' : 'amb' } : null;
     }
     /** The air outside: now, the day in three figures, and the sun. */
     function outside() {
       const out = view.out(), high = view.high(), { low } = view.night(), wind = view.wind();
-      return [h('div.np-ov-sky', h('strong', out ? deg(out.v) : '–'), h('span', out ? `outside ${out.tag || 'now'}` : 'no reading outside')),
+      return [bay(Date.now()), h('div.np-ov-sky', h('strong', out ? deg(out.v) : '–'), h('span', out ? `outside ${out.tag || 'now'}` : 'no reading outside')),
         h('div.np-ov-facts', fact('high today', high === null ? null : deg(high)), fact('tonight', low ? deg(low.v) : null), fact('mph gusts', wind ? num(wind.gust) : null)),
-        bay(Date.now()),
         K.W ? named(P.key('Full forecast', view.weather), 'forecast', 'climate-weather') : null];
     }
 
@@ -353,7 +357,8 @@
       const { say: words, look, keys } = head(kind), { name } = SECTIONS[kind];
       return h('section.np-ov-sec', { 'aria-label': name, dataset: { sec: kind } }, folded ? null : h('header', h('h3', name), h('p', { 'data-look': look }, words), keys ? h('div', keys()) : null),
         h('div.np-ov-places', { style: { '--cols': houses().length + 1 } }, places(kind).map(p => h('div.np-ov-place', { 'data-look': p.old ? 'old' : p.word?.look === 'hot' ? 'alert' : null, dataset: { place: p.id, hook: kind === 'air' ? 'climate-card' : undefined } },
-          h('div.np-ov-whose', p.press ? named(h('button.np-ov-who', { type: 'button', onclick: p.press }, p.name, P.icon('right')), `who.${kind}.${p.id}`) : h('b.np-ov-who', p.name), p.word ? h('b', { 'data-look': p.word.look }, p.word.words) : null), p.body))));
+          h('div.np-ov-whose', p.press ? named(h('button.np-ov-who', { type: 'button', onclick: p.press }, p.name, P.icon('right')), `who.${kind}.${p.id}`) : h('b.np-ov-who', p.name), p.word ? h('b', { 'data-look': p.word.look }, p.word.words) : null), p.body))),
+        kind === 'air' && houses().some(({ x }) => PIC.equipment(x)) ? h('small.np-ov-read-from', 'Shown as the controller last asked for it. What runs on a thermostat of its own, such as a backup heater, is not read and is drawn faint.') : null);
     }
 
     // ── with nothing growing ──
