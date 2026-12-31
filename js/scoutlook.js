@@ -15,6 +15,7 @@
   const CAN = 'lrf-scout-can-look';
   const WAIT = 60000;   // a little longer than the service itself waits
   const REACH = 10000;
+  const HELD = 7 * 86400000;   // an answer stays on the device this long, so that Undo of a name or a photo can't lose what was paid for
   const CROPS = ['tomato', 'cucumber', 'pepper'];
   const BLIGHT = 'If it could be late blight, have a lab or your extension office confirm it before you pull or spray anything.';
   const SAID = {
@@ -41,8 +42,8 @@
   const tell = () => [...listeners].forEach(fn => fn());
 
   /**
-   * What was sent from this device and is not in the plan yet: { key: { walk, find, crop, names, photos: [id], at, more?, left?, got? } }. `more` is a
-   * photo added to ones Scout has looked at, `left` when the photos went. Another window of this browser reads and writes the same list.
+   * What was sent from this device, and for some days what came back: { key: { walk, find, crop, names, photos: [id], at, more?, left?, got?, kept? } }. `more` is a
+   * photo added to ones Scout has looked at, `left` when the photos went, `kept` once the plan has had the answer. Another window of this browser reads and writes the same list.
    */
   let asks = {}, isStored = true;
   function load() {
@@ -99,7 +100,6 @@
   const namesFor = (entries, crop) => entries.filter(x => F.PROBLEMS[x.code] && (!F.PROBLEMS[x.code].crops?.length || F.PROBLEMS[x.code].crops.includes(crop)))
     .map(({ code, words }) => ({ code, words: (WORDS[code] || words).replace(/[^a-zA-Z ,()'’-]+/g, ' ').trim().slice(0, 80) }));
 
-  const walkOf = ask => App.state.plan?.lrfNext?.waterFeed?.walks?.[ask.walk];
   const isOpen = row => isObj(row) && row.code === 'unknown' && !row.keptUnknown;
   const idsOf = row => (row.photos?.length ? row.photos : [row.photo]).filter(Boolean);
   /** Whether what was sent still stands in the plan: the find has no name, its photos are the ones sent, and sending them was not undone. */
@@ -206,25 +206,28 @@
     const [gardenId, day] = ask.walk.split('|'), { state, names, check, askedAt, at } = outcomeOf(book, ask);
     return K.suggest(book, gardenId, day, { find: ask.find, state, askedAt, names, check, at });
   };
-  /** Puts what came back into the plan, once no walk is open. */
+  /** Whether a book has nothing to take from an ask: it holds what came back, or the ask no longer stands there. */
+  function isSettled(book, ask) {
+    if (!isMeant(ask, book)) return true;
+    const kept = book.walks[ask.walk].suggestions?.[ask.find], due = outcomeOf(book, ask);
+    return kept?.state === due.state && kept.askedAt === due.askedAt && (due.askedAt === ask.at || kept.check === due.check);
+  }
+  /** Puts what came back into the plan, once no walk is open, and once only: undone, it stays undone until the grower goes on with the find. */
   function keep() {
     if (root.LRFWalkView.isOpen() || !App.state.ready || App.windowState()) return;
     load();
     for (const [key, ask] of Object.entries(asks).filter(([, x]) => x.got)) {
-      if (isMeant(ask) && !isSettled(ask)) {
+      if (Date.now() - Date.parse(ask.got.at) > HELD) delete asks[key];
+      else if (!ask.kept && isMeant(ask)) {
+        const book = App.state.plan.lrfNext.waterFeed;
         try {
-          if (!App.saveWaterFeed(into(App.state.plan.lrfNext.waterFeed, ask), 'Scout looked at your photos')) return;
+          if (!isSettled(book, ask) && !App.saveWaterFeed(into(book, ask), 'Scout looked at your photos')) return;
         } catch { /* a find that can't take it is named by hand */ }
-      }
-      delete asks[key];
+        asks[key] = { ...ask, kept: true };
+      } else continue;
       store();
     }
   }
-  /** Whether the plan took this answer already, in the save of something else. */
-  const isSettled = ask => {
-    const kept = walkOf(ask)?.suggestions?.[ask.find];
-    return kept?.state === 'answered' && kept.askedAt === ask.at;
-  };
 
   /** Sends a find's photos, which the plan holds by now. at: when the plan says they were sent; more: one was added to photos Scout has looked at. */
   function ask(item, { crop, names }, { at = stamp(), photos, more = false }) {
@@ -248,10 +251,9 @@
   root.LRFScoutLook = {
     ready: isReady,
     cropOf, namesFor, ask, stateOf, BLIGHT,
-    /** The book with an answer the plan doesn't hold yet, so that it is kept in the same save as what the grower does next. */
-    settle(book, item) {
-      const mine = asks[keyOf(item)];
-      return mine?.got && isMeant(mine, book) && outcomeOf(book, mine).state === 'answered' ? into(book, mine) : book;
+    /** The book with the answers the plan doesn't hold yet. A walk works from it, so that they are kept with what the grower does next and are not undone with it. */
+    settle(book) {
+      return Object.values(asks).reduce((to, ask) => (ask.got && !isSettled(to, ask) && outcomeOf(to, ask).state === 'answered' ? into(to, ask) : to), book);
     },
     on(fn) {
       listeners.add(fn);

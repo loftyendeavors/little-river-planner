@@ -440,7 +440,7 @@
     /** What Scout says, and the key that sends the photos, or leads to what came back. */
     function scout() {
       const look = lookOf(ctx, item), words = ASK.names.scout, waits = ['looking', 'queued'].includes(look?.state);
-      const question = Look.ready() && uris.length && !waits ? questionOf(ctx, item.date, item.places) : null;
+      const question = Look.ready() && uris.length && !waits && !item.row.keptUnknown ? questionOf(ctx, item.date, item.places) : null;
       const key = look?.state === 'answered' ? P.key(words.see, () => ctx.go('guess:' + itemKey(item)), { look: 'white', big: true })
         : question ? P.key(ASK.photos.send, () => {
           const at = stamp();
@@ -482,7 +482,7 @@
     });
     const file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', hidden: true });
     const speck = look.names.some(x => x.code === 'bacterial') && catalog.groups.fruit.pics.some(x => x.code === 'bactSpeck');
-    const question = Look.ready() && ids.length && ids.length < ASK.photos.shots.length ? questionOf(ctx, item.date, item.places) : null;
+    const question = Look.ready() && !item.row.keptUnknown && ids.length && ids.length < ASK.photos.shots.length ? questionOf(ctx, item.date, item.places) : null;
     const more = question ? P.key(speck ? words.fruit : words.photo, () => file.click(), { look: 'white' }) : null;
     if (more) more.dataset.hook = 'walk-more';
     // Late blight is never acted on from a photo alone, so that stands with the page's own words, where it can't be rolled out of sight.
@@ -515,8 +515,7 @@
         if (!(await App.keepThumb(id, uri))) return ctx.fail('Could not keep the picture on this phone. Try again.');
         if (!file.isConnected) return;
         const { photo, beds, spots, ...row } = item.row;   // its places say the beds and the spots
-        // The guesses there are go into the plan with it, so that a second look that fails takes nothing away.
-        ctx.save(() => K.problem(Look.settle(ctx.book, item), ctx.house.id, item.date, { ...row, id: row.id || item.find, photos: [...ids, id], at: stamp() }), 'Photo sent to Scout', () => {
+        ctx.save(() => K.problem(ctx.book, ctx.house.id, item.date, { ...row, id: row.id || item.find, photos: [...ids, id], at: stamp() }), 'Photo sent to Scout', () => {
           Look.ask(item, question, { photos: [...ids, id], more: true });
           ctx.redraw();
         });
@@ -538,7 +537,7 @@
     const house = ctx.house.id, id = item.row.id || item.find, at = stamp();
     const said = item.lastAnswer !== 'better' && !Object.values(ctx.walk?.answers || {}).some(row => row?.walk === item.walk && row.find === item.find && row.answer === 'better');
     ctx.save(() => {
-      let book = K.name(Look.settle(ctx.book, item), house, ctx.day, item.find, { walk: item.walk, by, at, ...(code ? { code } : { keptUnknown: true }) });
+      let book = K.name(ctx.book, house, ctx.day, item.find, { walk: item.walk, by, at, ...(code ? { code } : { keptUnknown: true }) });
       for (const task of K.tasks(book)) {
         if (task.gardenId === house && task.from?.key === 'name:' + id && !book.tasks[task.id].tick?.on) book = K.tick(book, task.id, ctx.day, at);
       }

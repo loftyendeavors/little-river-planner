@@ -2190,7 +2190,7 @@ try:
         look.wait_for_function("Object.values(JSON.parse(localStorage.getItem('lrf-scout-look'))).some(x => x.got)")
         look_open = [look_walk.is_visible(), look_book()]   # the answer doesn't close the walk it comes in on
         look_walk.locator('[data-hook="walk-close"]').click()
-        look.wait_for_function("localStorage.getItem('lrf-scout-look') === '{}'")
+        look.wait_for_function("Object.values(JSON.parse(localStorage.getItem('lrf-scout-look'))).at(-1)?.kept")
         look_back = look_book()
         look_asked = [sorted(look_sent[0]), look_sent[0]['crop'], len(look_sent[0]['photos']), [k for k in ('House A', 'house-a', 'Bed', '2027', 'Example Farm') if k in json.dumps([look_sent[0]['crop'], look_sent[0]['names']])]]
         look_house('2027-06-29')
@@ -2220,7 +2220,7 @@ try:
         look_photograph()
         look.wait_for_function("Object.values(JSON.parse(localStorage.getItem('lrf-scout-look'))).some(x => x.got)")
         look_walk.locator('[data-hook="walk-close"]').click()
-        look.wait_for_function("localStorage.getItem('lrf-scout-look') === '{}'")
+        look.wait_for_function("Object.values(JSON.parse(localStorage.getItem('lrf-scout-look'))).at(-1)?.kept")
         look_house('2027-07-01')
         look_tap(look_walk.locator('[data-garden="g-house-a"] [data-hook="walk-name"]'))
         look.wait_for_timeout(320)
@@ -2247,9 +2247,6 @@ try:
             look_says.clear()
             look_says.update(json=guess('bacterial', 'lateBlight'))
             look_house(day)
-        def look_photo(name, change=False):
-            look_tap(look_walk.locator('[data-hook="walk-change"]' if change else '[data-hook="walk-shots"]'))
-            look_walk.locator('input[type=file]').set_input_files(Path(sys.argv[1]) / 'pictures' / name)
         look_done = lambda: look.wait_for_function("Object.values(JSON.parse(localStorage.getItem('lrf-scout-look'))).every(x => x.got)")
         look_fresh('2027-06-28')
         look_photograph(keep=True)
@@ -2262,7 +2259,7 @@ try:
         look_undone = [look_book()[0][3]]
         look.evaluate('LRFApp.undo()')
         look.context.set_offline(False)
-        look.wait_for_function("localStorage.getItem('lrf-scout-look') === '{}'")
+        look_done()
         look_undone += [len(look_sent), look_book()[0][3]]
         look_fresh('2027-06-28')
         look_says.update(lost=True)
@@ -2270,7 +2267,7 @@ try:
         look_done()
         look.evaluate("window.dispatchEvent(new Event('online'))")
         look_walk.locator('[data-hook="walk-close"]').click()
-        look.wait_for_function("localStorage.getItem('lrf-scout-look') === '{}'")
+        look.wait_for_function("Object.values(JSON.parse(localStorage.getItem('lrf-scout-look'))).at(-1)?.kept")
         look_lost = [len(look_sent), look_book()[0][3]]
         look_fresh('2027-06-28')
         look.context.set_offline(True)
@@ -2291,6 +2288,52 @@ try:
         look_walk.locator('.np-walk-page:not([data-gone]) input[type=file]').set_input_files(Path(sys.argv[1]) / 'pictures' / 'find-t-speck.webp')
         look.wait_for_function("Object.values(JSON.parse(localStorage.getItem('lrf-scout-look'))).some(x => x.more && x.got)")
         look_second = [look_walk.locator('.np-walk-guess b').all_inner_texts(), '$5' in ' '.join(look_walk.locator('.np-walk-check').all_inner_texts()), look_book()[0][2:]]
+        look.evaluate('LRFApp.undo()')
+        look_kept = [look_book()[0][2:]]   # the second photo is taken back, not the guesses of the first
+        def look_guesses():
+            look_fresh('2027-06-28')
+            look_photograph()
+            look_done()
+            look_tap(look_walk.locator('[data-hook="walk-shots"]'))
+            look_tap(look_walk.locator('[data-page^="unnamed"] .np-walk-photos button, [data-page^="unnamed"] [data-photo]').first)
+        look_guesses()
+        look_tap(look_walk.locator('[data-hook="walk-change"]'))
+        look_walk.locator('.np-walk-page:not([data-gone]) input[type=file]').set_input_files(Path(sys.argv[1]) / 'pictures' / 'find-t-speck.webp')
+        look_walk.locator('.np-walk-page:not([data-gone]) [data-shot="1"] img').wait_for()
+        look_tap(look_walk.locator('[data-hook="walk-shots-done"]'))
+        look_tap(look_key)
+        look_tap(look_key)
+        look.wait_for_timeout(200)
+        look_kept += [look_book()[0][2:], len(look_sent)]
+        look_guesses()
+        look_tap(look_walk.locator('.np-walk-guess[data-problem="bacterial"]'))
+        look_tap(look_key)
+        look.wait_for_timeout(200)
+        look_walk.locator('[data-hook="walk-close"]').click()
+        look_kept += [look_book()[0][0]]
+        look.evaluate('LRFApp.undo()')
+        look_kept += [look_book()[0][:4:3], len(look_sent)]
+        look_house('2027-06-29')
+        look_tap(look_walk.locator('[data-garden="g-house-a"] [data-hook="walk-name"]'))
+        look_asks = [look_walk.locator('[data-hook="walk-more"]').count()]
+        look_tap(look_walk.locator('[data-hook="walk-leave"]'))
+        look.wait_for_timeout(200)
+        if look_walk.is_visible():
+            look_walk.locator('[data-hook="walk-close"]').click()
+        look_house('2027-06-30')
+        look_tap(look_walk.locator('[data-garden="g-house-a"] [data-hook="walk-house"]'))
+        for _ in range(20):
+            look.wait_for_timeout(320)
+            if look_walk.locator('[data-hook="walk-name"]:visible').count():
+                break
+            look_key.click()
+        look_tap(look_walk.locator('.np-walk-page:not([data-gone]) [data-hook="walk-name"]'))
+        look_walk.locator('.np-walk-guess').first.wait_for()
+        look_asks += [look_walk.locator('.np-walk-page:not([data-gone]) [data-hook="walk-more"]').count()]
+        look_tap(look_walk.locator('.np-walk-guess[data-problem="bacterial"]'))
+        look_tap(look_key)
+        look.wait_for_timeout(200)
+        look_asks += [look_book()[0][:2]]
         look.evaluate('window.lookUnheard = true')
         look_fresh('2027-06-28')
         look.evaluate("localStorage.setItem('lrf-scout-can-look', 'https://lrf-plan-sync.example.workers.dev')")
@@ -2304,6 +2347,10 @@ try:
               look_undone == ['waiting', 0, ''] and look_lost == [1, 'failed', 0], [look_undone, look_lost])
         check('Guesses that came on this walk stand when one more photo brings none, and it is said why',
               look_second == [['Bacterial spot or speck', 'Late blight'], True, [2, 'answered', ['bacterial', 'lateBlight']]], look_second)
+        check('Undo of a name or of one more photo, and a change of the photos, leave the guesses that came on this walk',
+              look_kept == [[1, 'answered', ['bacterial', 'lateBlight']], [2, 'answered', ['bacterial', 'lateBlight']], 1, 'bacterial', ['unknown', 'answered'], 1], look_kept)
+        check('A find kept unknown offers no sending, and can still take a name from its guesses',
+              look_asks == [1, 0, ['bacterial', 'scout']], look_asks)
         check('A planner opened with no signal still takes photos for Scout, and sends them once the service is heard',
               look_cold == [0, 'waiting', 1], look_cold)
 

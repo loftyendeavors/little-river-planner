@@ -17,6 +17,8 @@
   const { h, num } = UI;
 
   const book = () => F.waterFeedOf(App.state.engine);
+  /** The book with the guesses Scout has sent back that the plan does not hold yet. */
+  const heard = (of = book()) => (root.LRFScoutLook ? root.LRFScoutLook.settle(of) : of);
   const zoneTime = () => Q.farmTimeZone(App.state.plan);
   const today = () => Q.farmDayOf(Date.now(), zoneTime());
   const stamp = () => new Date().toISOString();
@@ -927,9 +929,9 @@
       if (day !== today()) return fail('A new farm day has started. Reopen the walk to record this check.');
       try {
         const next = atHouse ? withPassed(atHouse, make()) : make();
-        const before = App.state.undo.at(-1);
+        const before = App.state.undo.at(-1), raw = book(), was = heard(raw);
         committing = true;
-        if (!App.saveWaterFeed(next, label)) return;
+        if (!App.saveWaterFeed(next, label, was === raw ? undefined : was)) return;
         plan = App.state.plan;
         saved = App.state.undo.at(-1);
         if (saved !== before) made.push(saved);
@@ -1059,10 +1061,10 @@
         day,
         dialog,
         get walk() {
-          return kept(stop);
+          return heard().walks?.[K.keyOf(stop.gardenId, day)];
         },
         get book() {
-          return book();
+          return heard();
         },
         get engine() {
           return App.state.engine;
