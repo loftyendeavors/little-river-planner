@@ -2118,6 +2118,123 @@ try:
               and shots_left == [shot(by='grower', left=True), name_job(True)] and not errors,
               [not_kept, shots_first, shots_asked, shots_named, shots_undone, shots_left, errors])
 
+        # Photos go to Scout on one press, wait for signal, and come back as guesses that name nothing until the grower does. A service that answers here stands in for the farm's own.
+        look = browser.new_page(viewport={'width': 360, 'height': 640}, timezone_id='UTC', reduced_motion='reduce')
+        look.set_default_timeout(8000)
+        look.add_init_script(SIDE_PANEL)
+        look.on('pageerror', lambda err: errors.append(str(err)))
+        look_sent, look_says = [], {}
+        open_to_all = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*'}
+        def look_answer(route):
+            if not route.request.url.endswith('/look'):
+                return route.fulfill(status=404, json={}, headers=open_to_all)
+            if route.request.method != 'OPTIONS':
+                look_sent.append(route.request.post_data_json)
+            route.fulfill(status=look_says.get('status', 200), json=look_says.get('json', {}), headers=open_to_all)
+        look.route('https://lrf-plan-sync.example.workers.dev/**', look_answer)
+        look.goto(f'http://127.0.0.1:{server.server_port}/')
+        look.wait_for_function('window.LRFApp?.state.ready && LRFThumbs.count() > 0')
+        look.evaluate("""() => {
+            const s = { base: 'https://lrf-plan-sync.example.workers.dev', key: 'k' }, sync = LRFApp.sync();
+            LRFApp.linkService = () => s;
+            LRFApp.sync = () => ({ ...sync, riverEnabled: () => true });
+            LRFClimateView.walkDays = () => null;
+            LRFApp.setView('water');
+        }""")
+        look_walk = look.locator('[data-hook="walk"]')
+        look_key = look_walk.locator('[data-hook="walk-next"]')
+        def look_tap(target):
+            look.wait_for_timeout(320)
+            target.click()
+        def look_book():
+            """Each find's name, who named it and its photos, and how it stands with Scout."""
+            return look.evaluate("""() => LRFWalkLog.walks(LRFApp.state.plan.lrfNext.waterFeed || {}, 'g-house-a').flatMap(w => Object.entries(w.problems || {}).map(([k, r]) =>
+                [r.code, r.namedBy || '', (r.photos || []).length, w.suggestions?.[k]?.state || '', (w.suggestions?.[k]?.names || []).map(n => n.code)]))""")
+        def look_house(day):
+            look.clock.set_fixed_time(day + 'T13:00:00Z')
+            look.evaluate('LRFWalkView.open()')
+        def look_photograph(keep=False):
+            look_tap(look_walk.locator('[data-garden="g-house-a"] [data-hook="walk-house"]'))
+            for _ in range(20):
+                look.wait_for_timeout(320)
+                at = look.evaluate("document.querySelector('.np-walk-page:not([data-gone])')?.dataset.page || ''")
+                if at == 'new':
+                    break
+                if at.startswith('open:'):
+                    look_walk.locator('[data-word="same"]').click()
+                look_key.click()
+            look_tap(look_walk.locator('[data-hook="walk-shots"]'))
+            look_walk.locator('input[type=file]').set_input_files(Path(sys.argv[1]) / 'pictures' / 'find-t-bact.webp')
+            look_walk.locator('[data-shot="0"] img').wait_for()
+            look_tap(look_walk.locator('[data-hook="walk-shots-done"]'))
+            look_tap(look_key)
+            look_tap(look_walk.locator('[data-bed="house-a-2"][data-spot="middle"]'))
+            look_tap(look_walk.locator('[data-hook="walk-keep"]') if keep else look_key)
+            look_walk.locator('[data-page="new"]').wait_for()
+        guess = lambda *codes: {'guesses': [{'code': c, 'likely': 'less likely' if i else 'most likely', 'why': 'Seen.'} for i, c in enumerate(codes)], 'check': 'Turn a leaf over.'}
+        look_house('2027-06-28')
+        look_photograph(keep=True)
+        look.wait_for_timeout(200)
+        kept_here = [len(look_sent), look_book()]
+        look.evaluate('LRFApp.undo()')
+        if look_walk.is_visible():
+            look_walk.locator('[data-hook="walk-close"]').click()
+        look_says.update(json=guess('bacterial', 'lateBlight', 'madeUp'))
+        look.context.set_offline(True)
+        look_house('2027-06-28')
+        look_photograph()
+        look_waits = [len(look_sent), look_book()]
+        look.context.set_offline(False)
+        look.wait_for_function("Object.values(JSON.parse(localStorage.getItem('lrf-scout-look'))).some(x => x.got)")
+        look_open = [look_walk.is_visible(), look_book()]   # the answer doesn't close the walk it comes in on
+        look_walk.locator('[data-hook="walk-close"]').click()
+        look.wait_for_function("localStorage.getItem('lrf-scout-look') === '{}'")
+        look_back = look_book()
+        look_asked = [sorted(look_sent[0]), look_sent[0]['crop'], len(look_sent[0]['photos']), [k for k in ('House A', 'house-a', 'Bed', '2027', 'Example Farm') if k in json.dumps([look_sent[0]['crop'], look_sent[0]['names']])]]
+        look_house('2027-06-29')
+        look_tap(look_walk.locator('[data-garden="g-house-a"] [data-hook="walk-name"]'))
+        look.wait_for_timeout(320)
+        look_page = [look_walk.locator('.np-walk-guess b').all_inner_texts(), look_key.is_disabled(), 'extension office' in look_walk.locator('.np-walk-words').inner_text(), look_book()[0][0]]
+        look_says.update(json=guess('bactSpeck', 'bactSpot'))
+        look_walk.locator('.np-walk-page input[type=file]').set_input_files(Path(sys.argv[1]) / 'pictures' / 'find-t-speck.webp')
+        look_walk.locator('.np-walk-guess[data-problem="bactSpeck"]').wait_for()
+        look_tap(look_walk.locator('.np-walk-guess[data-problem="bactSpeck"]'))
+        look_tap(look_key)
+        look.wait_for_timeout(200)
+        look_named = [look_book(), [len(x['photos']) for x in look_sent]]
+        look.evaluate('LRFApp.undo()')
+        if look_walk.is_visible():
+            look_walk.locator('[data-hook="walk-close"]').click()
+        look.wait_for_timeout(100)
+        look_house('2027-06-29')
+        look_tap(look_walk.locator('[data-garden="g-house-a"] [data-hook="walk-name"]'))
+        look_tap(look_walk.locator('[data-hook="walk-leave"]'))
+        look.wait_for_timeout(200)
+        look_left = look_book()[0][:2]
+        if look_walk.is_visible():
+            look_walk.locator('[data-hook="walk-close"]').click()
+        look_says.update(status=429, json={'why': 'month'})
+        look_house('2027-06-30')
+        look_photograph()
+        look.wait_for_function("Object.values(JSON.parse(localStorage.getItem('lrf-scout-look'))).some(x => x.got)")
+        look_walk.locator('[data-hook="walk-close"]').click()
+        look.wait_for_function("localStorage.getItem('lrf-scout-look') === '{}'")
+        look_house('2027-07-01')
+        look_tap(look_walk.locator('[data-garden="g-house-a"] [data-hook="walk-name"]'))
+        look.wait_for_timeout(320)
+        look_month = [look_walk.locator('.np-walk-words > :last-child').inner_text(), look_walk.locator('[data-group="leaves"]').is_visible(), look_book()[-1]]
+        look.close()
+        check('Photos kept are sent to nobody',
+              kept_here == [0, [['unknown', '', 1, '', []]]], kept_here)
+        check('Photos sent with no signal wait, go by themselves with only the crop and its names, and the answer doesn\'t close the walk',
+              look_waits == [0, [['unknown', '', 1, 'waiting', []]]] and look_open == [True, [['unknown', '', 1, 'waiting', []]]] and look_asked == [['crop', 'names', 'photos'], 'tomato', 1, []]
+              and look_back == [['unknown', '', 1, 'answered', ['bacterial', 'lateBlight']]], [look_waits, look_open, look_asked, look_back])
+        check('Scout\'s guesses name nothing, late blight comes with a lab, one more photo is looked at with the first, and "That\'s it" names the find',
+              look_page == [['Bacterial spot or speck', 'Late blight'], True, True, 'unknown'] and look_named[0][0][:3] == ['bactSpeck', 'scout', 2] and look_named[1] == [1, 2] and look_left == ['unknown', 'grower'] and not errors,
+              [look_page, look_named, look_left, errors])
+        check('With the month\'s money spent it says so, and the find is named by hand',
+              '$5' in look_month[0] and look_month[1] and look_month[2][0] == 'unknown' and look_month[2][3] == 'failed', look_month)
+
         # The walk's job pages over two Mondays on a small phone: the week's list, a job of the grower's own, and what got done.
         jobs = browser.new_page(viewport={'width': 360, 'height': 640}, timezone_id='UTC', reduced_motion='reduce')
         jobs.set_default_timeout(8000)

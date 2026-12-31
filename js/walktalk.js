@@ -564,6 +564,7 @@
     find: (t, q, bare, p) => (YES.test(bare) || /^(?:next|thats it)$/.test(bare) ? only('yes') : findOnly(t, q, bare, p)),
     photos: (t, q, bare) => (/^(?:thats all|thats enough|enough|done|next|no more|thats it|im done)$/.test(bare) ? only('done') : null),
     unnamed: (t, q, bare) => (/^(?:new|new photos|take new photos|a new one)$/.test(bare) ? only('new') : null),
+    guess: (t, q, bare, p) => READ.names(t, q, bare, p),
     names: (t, q, bare, p) => (/^(?:unknown|leave it unknown|leave it|keep it unknown|i dont know|not sure|no idea|skip|skip it)$/.test(bare) ? only('unknown') : findOnly(t, q, bare, p)),
     much(t, q, bare, p) {
       const got = findOnly(t, q, bare, p);
@@ -780,6 +781,7 @@
     find: { ask: () => ['Is this the one?'], again: () => ['Yes, or say its name.'] },
     photos: { ask: () => ['Press the green key for each photo. Say that’s all when you’re done.'], again: () => ['Press the green key for a photo, or say that’s all.'] },
     unnamed: { ask: () => ['Press the photo you mean.'], again: () => ['Press the photo you mean.'] },
+    guess: { ask: q => ['Scout has guesses for your photos.', q.blight ? 'It could be late blight. Have a lab confirm that before you pull or spray anything.' : null, 'Which one is it? Say its name, or keep it unknown.'], again: () => ['Say its name, or say unknown.'] },
     names: { ask: () => ['What is it? Say its name, or leave it unknown.'], again: () => ['Say its name, or say unknown.'] },
     much: { ask: () => ['A few plants, patches, or most of them?'], again: () => ['A few, patches or most?'] },
     where: { ask: q => [q.bed ? 'South, middle or north?' : 'Which bed, and is it south, middle or north?'], again: q => [q.bed ? 'South, middle or north?' : 'Which bed, and south, middle or north?'] },

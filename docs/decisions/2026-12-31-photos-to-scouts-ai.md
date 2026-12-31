@@ -11,5 +11,9 @@
 - What the farm expects in that bed is not sent: told a wrong expectation on purpose, the trial's answers leaned to it.
 - The photos are asked for on the route on which nobody keeps them. Cloudflare's own code sends that request on one address only, so the service uses that address and has no second way: if it fails, the grower is told, and names the find by hand.
 - The month is counted in the service itself, from what each answer cost.
+- Photos that ran out of time on the way are not sent again unasked, because the first try may have been paid for.
+- "Keep the photos" stays beside "Send to Scout", and a spoken word only keeps them.
+- An answer that comes during a walk is put in the plan when the walk closes.
+- One more photo is sent together with the first ones, as a new look that is paid for again.
 
 **The rule** is in `docs/product/scout.md`.

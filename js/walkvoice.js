@@ -27,7 +27,8 @@
   const all = (sel, p = at) => [...p.el.querySelectorAll(sel)];
   const does = (name, p = at) => find(`[data-does="${name}"]`, p);
   const wordKey = v => find(`[data-word="${CSS.escape(String(v))}"]`);
-  const green = () => does('next');
+  /** The key that goes on. Photos go to Scout only on a press of its own key, never on a word: said, they are kept. */
+  const green = () => find('[data-does="photos-keep"]:not([hidden])') || does('next');
   const textOf = sel => find(sel)?.textContent.trim() || '';
   const said = { ask: () => textOf('.np-walk-words > p:first-child'), word: () => textOf('.np-walk-words h1'), line: () => textOf('.np-walk-words h1 + p') };
   const press = el => el && at.walk.press(el);
@@ -490,7 +491,7 @@
     if (p.id === home) return turn();
     on.prev = null;
     if (p.walk.reached(home)) p.ctx.returnTo(home);
-    else if (home === 'new' && isBehind(home)) p.ctx.go(home);   // the walk was taken up after it
+    else if ((home === 'new' && isBehind(home)) || p.name === 'guess') p.ctx.go(home);   // the walk was taken up after it, or the name is none of Scout's guesses
     else turn();
   }
   /** On the way to the page of a problem that was said: the next key to press, or nothing to press here. */
@@ -698,6 +699,20 @@
       }
     },
     unnamed: { answer: (p) => (p.arg === 'today' ? go() : miss()) },
+    guess: {
+      facts: () => ({ blight: Boolean(problemKey('lateBlight')) }),
+      /** A name Scout guessed is taken here; any other is looked for in the walk's own lists. */
+      answer(p, r) {
+        const key = r.codes?.length === 1 && !r.fix ? problemKey(r.codes[0]) : null;
+        if (r.do === 'answer') {
+          tell(T.word('names', 'unknown'));
+          return go(() => does('leave-unknown') || green());
+        }
+        if (!key) return found(p, r);
+        press(key);
+        go();
+      }
+    },
     names: {
       ahead: p => toFind(p, code => find(`[data-group="${groupOf(p.ctx, code)}"]`)),
       answer(p, r) {

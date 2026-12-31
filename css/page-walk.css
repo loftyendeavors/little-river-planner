@@ -131,6 +131,15 @@
 .np-walk-shots b { display: block; margin-top: var(--np-space-4); overflow: hidden; font: 600 var(--np-type-15)/20px var(--np-face); text-overflow: ellipsis; white-space: nowrap; }
 .np-walk-shots[data-bare] { grid-template-columns: none; grid-auto-columns: 80px; grid-auto-flow: column; width: auto; }
 .np-walk-shots[data-bare] button { padding: var(--np-space-4); }
+/* Scout's guesses: the grower's photos, then a picture, a name and a reason for each */
+.np-walk-yours { display: flex; justify-content: center; gap: var(--np-space-8); width: 100%; }
+.np-walk-yours img { width: 72px; height: 72px; border-radius: var(--np-corner-8); object-fit: cover; }
+.np-walk-choice.np-walk-guess { flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--np-space-12); }
+.np-walk-guess img { flex: none; width: 72px; height: 72px; border-radius: var(--np-corner-8); object-fit: cover; }
+.np-walk-guess :is(span, b, small) { display: block; min-width: 0; }
+.np-walk-line.np-walk-check { flex-direction: column; align-items: stretch; padding: var(--np-space-12) var(--np-space-16); }
+.np-walk-check b { display: block; }
+.np-walk-check .np-key { flex: none; background: var(--np-field); }
 .np-walk-groups { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--np-space-8); }
 .np-walk-groups > * { grid-column: span 2; min-width: 0; padding-inline: var(--np-space-4); }
 .np-walk-groups > :nth-child(n + 4) { grid-column: span 3; }

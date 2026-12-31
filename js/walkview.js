@@ -214,7 +214,8 @@
       word: n => n + ' photos',
       line: 'You can name it later, or leave it unknown.',
       keep: 'Keep the photos',
-      today: { ask: 'Not named yet', word: 'Your photos', line: 'Press one to change it.', key: 'Take new photos' }
+      send: 'Send to Scout',
+      today: { ask: 'Not named yet', word: 'Your photos', line: 'Press one to change it.', guessed: 'Press it for Scout’s guesses.', key: 'Take new photos' }
     },
     names: {
       open: 'Name the photos',
@@ -224,7 +225,29 @@
       word: 'What is it?',
       line: 'Press where you saw it.',
       leave: 'Leave it unknown',
-      key: 'Name it that'
+      key: 'Name it that',
+      scout: {
+        looking: 'Scout is looking at your photos.',
+        queued: 'Waiting for signal. They go to Scout by themselves.',
+        away: 'Sent to Scout from another device.',
+        answered: 'Scout has guesses for your photos.',
+        see: 'See the guesses',
+        most: name => 'Scout: ' + name,
+        short: { looking: 'Scout is looking', queued: 'Waiting for signal', failed: 'Scout couldn’t say' }
+      }
+    },
+    guess: {
+      word: 'Scout’s best guesses',
+      line: 'Nothing is named until you press “That’s it”.',
+      yours: 'Your photos',
+      made: 'The pictures beside the names are illustrations.',
+      check: 'Check',
+      photo: 'Send Scout another photo',
+      fruit: 'Send Scout a green fruit',
+      other: 'Another name',
+      leave: 'Keep it unknown',
+      off: 'Press a name above',
+      key: 'That’s it'
     },
     new: { ask: 'Press where you see it', word: 'Anything new?', more: 'Anything else?', line: 'Pests, spots, a leak, a dry spot.', outside: 'A leak, a dry spot, a puddle.' },
     lowered: {
@@ -755,7 +778,7 @@
     return held.length ? h('p.np-walk-held', { dataset: { hook: 'walk-held' } }, outWords(held)) : null;
   };
   /** Pages answered without going in. */
-  const FROM_AFAR = ['lab', 'names', 'end'];
+  const FROM_AFAR = ['lab', 'names', 'guess', 'end'];
 
   let active;
   function open(gardenId, item) {
@@ -1488,7 +1511,7 @@
         const names = state.at || App.crew ? '' : kit.namesAt?.(makeContext(stop));   // naming a find from its photos is the grower's
         return h('section.np-walk-house', { dataset: { garden: stop.gardenId } },
           h('img', { src: pictureSrc('pictures/walk-house-' + (main.tomato ? 'tomato' : 'cucumber') + '.webp'), alt: '' }),
-          h('div', h('h2', { 'data-own': true, 'data-long': stop.name.length > 12 }, stop.name), out, state.lines.map(line => h('p', line)),
+          h('div', h('h2', { 'data-own': true, 'data-long': stop.name.length > 12 }, stop.name), out, state.lines.map(line => h('p', line)), names && kit.scoutSays?.(makeContext(stop)) ? h('p', kit.scoutSays(makeContext(stop))) : null,
             tagged(P.key(state.done ? 'Change an answer' : state.at ? 'Carry on' : UI.own(stop.name, 'Walk '), () => walkHouse(stop), { look: lead ? 'go' : 'white', big: true }), { hook: 'walk-house', does: 'walk' }),
             // Not on a house half walked: its own pages ask about the photos still to come.
             names ? tagged(P.key(ASK.names.open, () => openWalk(stop, names, { single: true, onExit: () => housesPage(route(day, gardenId).filter(isHouse), back) }), { look: 'white', big: true }), { hook: 'walk-name' }) : null));
@@ -1593,5 +1616,5 @@
     paintStrip, glider, plantBox, stillMotion, lookFromWalk, stemFromWalk, lastWalkLook, isStemDue, pickStemTarget, stemHintOf, signsFor, leakReason, middayReason
   };
 
-  root.LRFWalkView = { open, asks, houses, register, has, names, kit };
+  root.LRFWalkView = { open, isOpen: () => Boolean(active), asks, houses, register, has, names, kit };
 })(window);
