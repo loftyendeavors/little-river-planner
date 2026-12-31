@@ -1295,7 +1295,8 @@
           copies: () => root.LRFCrew.copies(),
           ready: () => root.LRFCrew.ready()
         },
-        farmday: root.LRFFarmDay
+        farmday: root.LRFFarmDay,
+        waterings: () => root.LRFWaterFeed.historyRows((state.plan.lrfNext || {}).waterFeed)
       });
       sync.on(info => { if (statusNow) showStatus(statusNow); emit('sync'); if (info.status === 'in-step') flushSnapshots(); });
       readApart();

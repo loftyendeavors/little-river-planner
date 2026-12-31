@@ -2,7 +2,7 @@
 
 | File | What it is |
 |---|---|
-| `lrf-plan-sync.js` | Cloud sync of the plan (R2 bucket `PLAN`, secret `SYNC_KEY`). Set-up is below. Bound to the D1 database `lrf-history` as `HISTORY`, it also keeps every run the clocks make, season after season; its tables are in `migrations/`. Without that database everything else works as before. |
+| `lrf-plan-sync.js` | Cloud sync of the plan (R2 bucket `PLAN`, secret `SYNC_KEY`). Set-up is below. Bound to the D1 database `lrf-history` as `HISTORY`, it also keeps every run the clocks make (`waterings`) and the plan's own water records (`water_records`: waterings, tank refills and soil meters' days, sent by the planner once the plan they are in is stored), season after season; its tables are in `migrations/`. A clock's run the grower added to the plan is in both, so whoever adds water up reads one of the two. Without that database everything else works as before. |
 | `lrf-variety-fetch.js` | Fetches supplier pages for the seed library's reader (secret `LRF_KEY`). |
 | `lrf-order-import.js` | Reads order mail from the farm's Gmail and leaves each order under `incoming/` in the plan's bucket. |
 | `lrf-ecowitt-collector.js` | Polls configured Ecowitt gateways on a timer (soil meters, and the air and leaf sensors in a crop's canopy), fills history gaps, and serves the normalized readings, read only. |
