@@ -31,6 +31,17 @@ def alone(cmd, timeout, env=None, cwd=None):
     return out, err
 
 NODE = [
+  ('worker: photos go the way on which they may be kept', 'worker/lrf-plan-sync.js', "'cf-aig-zdr':'true', ", '', 'worker'),
+  ('worker: a photo goes with where and when it was taken', 'worker/lrf-plan-sync.js', '    if (!note || (mark === 0xe2', '    if (note || (mark === 0xe2', 'worker'),
+  ("worker: what follows a photo's end goes with it", 'worker/lrf-plan-sync.js', 'bytes.slice(i, end + 2)', 'bytes.slice(i)', 'worker'),
+  ('worker: a request may say more than the crop, the names and the photos', 'worker/lrf-plan-sync.js', 'Object.keys(input).length !== 3 ||', 'false ||', 'worker'),
+  ("worker: the month's money is not looked at", 'worker/lrf-plan-sync.js', 'takeOfDay(bucket, month, LOOK.HOLD, LOOK.MONTH)', 'takeOfDay(bucket, month, LOOK.HOLD, 1e12)', 'worker'),
+  ('worker: what was set aside is never put right', 'worker/lrf-plan-sync.js', 'if (used.every(Number.isFinite)) await costs(', 'if (false) await costs(', 'worker'),
+  ('worker: a call turned away is paid for', 'worker/lrf-plan-sync.js', '      await costs(0);\n', '', 'worker'),
+  ('worker: late blight is guessed with nothing said of a lab', 'worker/lrf-plan-sync.js', "guesses.some(g => g.code === 'lateBlight') ? LOOK.BLIGHT : ''", "''", 'worker'),
+  ('worker: a name that was not offered is guessed', 'worker/lrf-plan-sync.js', "(g?.code === 'healthy' || known.has(g?.code))", 'g?.code', 'worker'),
+  ('worker: a guess it is not sure of is called the likeliest', 'worker/lrf-plan-sync.js', "!healthy && reply.sure !== 'cannot tell' &&", '!healthy &&', 'worker'),
+  ('worker: a refusal is read as an answer', 'worker/lrf-plan-sync.js', "if (reply?.stop_reason !== 'end_turn') return", 'if (false) return', 'worker'),
   ('water records: a device that is behind may write them', 'worker/lrf-plan-sync.js', "  if (!plan || plan.etag !== request.headers.get('x-lrf-base')) {\n    return json(412", '  if (!plan) {\n    return json(412', 'client'),
   ('water records: another farm\'s are counted and read', 'worker/lrf-plan-sync.js', 'SELECT kind, taken_back, left_at, body FROM water_records WHERE farm = ? AND', 'SELECT kind, taken_back, left_at, body FROM water_records WHERE farm >= ? AND', 'client'),
   ('water records: one taken back is not marked', 'worker/lrf-plan-sync.js', 'back: m.takenBack === true ? 1 : 0', 'back: 0', 'client'),

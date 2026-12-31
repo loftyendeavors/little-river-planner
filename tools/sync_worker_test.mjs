@@ -1778,6 +1778,76 @@ for (const wildcard of [true, false, 'throws']) {
   check('without the AI bound it says so', (await say({ e:{ ...s.env, RIVER_AI:undefined } })).status === 503);
 }
 
+// ── a name for a photo (/look) ──
+{
+  const s = make(), token = (await login(s)).token, runs = [];
+  const b64 = (...parts) => Buffer.from(parts.flat()).toString('base64'), words = w => [...Buffer.from(w)];
+  const seg = (mark, inside) => [0xff, mark, (inside.length + 2) >> 8, (inside.length + 2) & 255, ...inside];
+  const START = [0xff, 0xd8], JFIF = seg(0xe0, words('JFIF\0')), SIZE = (wide = 640, tall = 480) => seg(0xc0, [8, tall >> 8, tall & 255, wide >> 8, wide & 255, 1, 1, 17, 0]);
+  const SCAN = [...seg(0xda, [1, 1, 0, 0, 63, 0]), 1, 2, 3, 0xff, 0xd9], COLOR = seg(0xe2, words('ICC_PROFILE\0 P3'));
+  const PHOTO = b64(START, JFIF, SIZE(), SCAN);
+  const NAMES = [['grayMold', 'gray mold on leaves or stems'], ['lateBlight', 'late blight'], ['septoria', 'Septoria leaf spot'], ['edema', 'edema']].map(([code, words]) => ({ code, words }));
+  const said = (codes, sure = 'likely', check = 'Look for gray fuzz early in the morning.') => JSON.stringify({ guesses:codes.map(code => ({ code, reason:'Seen for ' + code + '.' })), sure, check });
+  const answer = (text, more) => Response.json({ stop_reason:'end_turn', content:[{ type:'thinking', thinking:'' }, { type:'text', text }], usage:{ input_tokens:2000, output_tokens:400 }, ...more });
+  let gives = () => answer(said(['grayMold', 'septoria']));
+  s.env.RIVER_AI = { run:async () => { throw Error('not this way'); }, fetch:async (...given) => { runs.push(given); return gives(); } };
+  const good = { crop:'tomato', names:NAMES, photos:[PHOTO] };
+  const look = (data = good, opts = {}) => ask(s, 'look', { method:'POST', token, body:JSON.stringify(data), ...opts });
+  const key = () => [...s.store.keys()].find(k => k.startsWith('river/look/')), spent = async () => (key() ? (await s.bucket.get(key())).json() : 0);
+
+  check('photos are looked at only for the owner, from the planner', (await look(good, { token:null })).status === 401 && (await look(good, { origin:'http://localhost:8000' })).status !== 200 &&
+    (await ask(s, 'f/friend/look', { method:'POST', token, body:JSON.stringify(good) })).status !== 200 && !runs.length);
+  check('the page can tell that photos can be looked at', (await (await ask(s, 'state', { token })).json()).look === true);
+  const refused = [{ ...good, crop:'basil' }, { ...good, bed:'House A bed 3' }, { ...good, photos:[] }, { ...good, photos:[PHOTO, PHOTO, PHOTO, PHOTO] }, { ...good, photos:['aGVsbG8='] },
+    { ...good, names:[] }, { ...good, names:[{ code:'edema', words:'edema, 40% likely here' }] }, { ...good, names:[{ ...NAMES[0], level:'High' }] },
+    { ...good, photos:[b64(START, SIZE(4032, 3024), SCAN)] }, { ...good, photos:[b64(START, JFIF, SCAN)] }, null];
+  const answers = [];
+  for (const data of refused) answers.push((await look(data)).status);
+  check('anything but a crop, its names and up to three small photos is refused, and costs nothing', answers.every(x => x === 400) && !runs.length && !key(), answers.join());
+
+  let r = await look(), got = await r.json(), [href, sent] = runs[0], asked = JSON.parse(sent.body);
+  check('the guesses come back likeliest first, each with its reason, and the check', r.status === 200 && JSON.stringify(got) === JSON.stringify({
+    guesses:[{ code:'grayMold', likely:'most likely', why:'Seen for grayMold.' }, { code:'septoria', likely:'less likely', why:'Seen for septoria.' }], check:'Look for gray fuzz early in the morning.' }), JSON.stringify(got));
+  check('the photos go the way on which nobody keeps them, unlogged and once', /\/gateways\/scout\/anthropic\/v1\/messages$/.test(href) && sent.headers['cf-aig-zdr'] === 'true' &&
+    sent.headers['cf-aig-collect-log'] === 'false' && sent.headers['cf-aig-skip-cache'] === 'true' && sent.headers['cf-aig-max-attempts'] === '1');
+  check('only the photo, the crop and the names are sent', asked.messages.length === 1 && asked.messages[0].content.length === 2 && asked.messages[0].content[0].source.data === PHOTO &&
+    asked.system.includes('tomato') && NAMES.every(n => asked.system.includes(n.words)));
+  check('nothing is kept but what the month has cost: 2,000 tokens in and 400 out are 0.84 cents', [...s.store.keys()].filter(k => k.startsWith('river/')).join() === key() && (await spent()) === 8400, String(await spent()));
+
+  await look({ ...good, photos:[b64(START, JFIF, seg(0xe1, words('Exif\0\0 41.7 N 70.2 W')), COLOR, seg(0xfe, words('House A')), seg(0xed, words('Photoshop')), SIZE(), SCAN, words('a film after it'))] });
+  const went = JSON.parse(runs.at(-1)[1].body).messages[0].content[0].source.data;
+  check('where and when a photo was taken is taken out of it, and its colors stay', went === b64(START, JFIF, COLOR, SIZE(), SCAN));
+
+  gives = () => answer(said(['grayMold', 'lateBlight'])); got = await (await look()).json();
+  check('late blight among the guesses always asks for a lab or extension first', /lab or your extension office/.test(got.check) && got.check.startsWith('Look for gray fuzz'));
+  gives = () => answer(said(['lateBlight'], 'sure', '')); got = await (await look()).json();
+  check('even when it is sure and names no check', /lab or your extension office/.test(got.check));
+  gives = () => answer(said(['septoria', 'edema'], 'cannot tell')); got = await (await look()).json();
+  check('when it cannot tell, the first is only a maybe', got.guesses[0].likely === 'could be' && !/extension/.test(got.check));
+  gives = () => answer(said(['aliens', 'septoria', 'septoria', 'edema'], 'sure')); got = await (await look()).json();
+  check('a name that was not offered is left out, and what is left is no longer the likeliest', got.guesses.map(g => g.code + g.likely).join() === 'septoriacould be', JSON.stringify(got));
+  gives = () => answer(said(['healthy'], 'sure')); got = await (await look()).json();
+  check('nothing wrong is an answer, and no name', got.healthy === true && !got.guesses.length);
+  gives = () => answer(said(['septoria', 'edema', 'grayMold', 'lateBlight'])); got = await (await look()).json();
+  check('never more than three', got.guesses.length === 3);
+
+  const put = n => s.bucket.put(key(), JSON.stringify(n));
+  const fails = async (give, n = 1000) => { await put(n); gives = give; const x = await look(); return [x.status, (await x.json()).why, await spent()].join(); };
+  check('an answer that cannot be read is said, and paid for', (await fails(() => answer('It is septoria.'))) === '502,unread,9400' && (await fails(() => answer(said(['aliens'])))) === '502,unread,9400');
+  check('a refusal and an answer cut short are not guesses', (await fails(() => answer(said(['edema']), { stop_reason:'refusal' }))) === '502,refused,9400' && (await fails(() => answer(said(['edema']), { stop_reason:'max_tokens' }))) === '502,stopped,9400');
+  check('a call turned away costs nothing, and its words are not passed on', (await fails(() => Response.json({ error:[{ code:2045, message:'secret' }] }, { status:429 }))) === '502,budget,1000' &&
+    (await fails(() => new Response('insufficient credits', { status:402 }))) === '502,credits,1000' && (await fails(() => new Response('', { status:529 }))) === '502,error 529,1000');
+  check('a call that never answers stays counted, as it may be charged for', (await fails(() => { throw Error('timeout'); })) === '502,slow,81000');
+  const before = runs.length;
+  gives = () => answer(said(['edema']));
+  await put(5e6 - 80000);
+  const both = (await Promise.all([look(), look()])).map(x => x.status).sort().join();
+  check('two photos sent at once cannot both take the last of the month', both === '200,429' && runs.length === before + 1, both);
+  await put(5e6 - 79999); r = await look();
+  check('at $5 a month it stops, and says so', r.status === 429 && (await r.json()).why === 'month' && runs.length === before + 1);
+  check('without the AI bound it says so', (await look(good, { e:{ ...s.env, RIVER_AI:undefined } })).status === 503);
+}
+
 // ── Scout's voice (/say) ──
 {
   const s = make(), token = (await login(s)).token, runs = [], real = globalThis.fetch, wait = globalThis.setTimeout, fetched = [];
