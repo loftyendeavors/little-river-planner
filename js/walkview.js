@@ -1464,7 +1464,7 @@
       while (monday.getDay() !== 1) monday = E.addDays(monday, 1);
       put(h('div.np-walk-page', { dataset: { kind: 'start', start: 'lab' } }, startTop(),
         h('div.np-walk-houses', cards.map(card => h('section.np-walk-house', { dataset: { sample: card.key } },
-          h('img', { src: card.src, alt: '' }),
+          h('img', { src: card.src, alt: '' }), card.sign ? kit.made() : null,
           h('div', h('h2', { 'data-long': true }, card.name), card.lines.map(line => h('p', line)),
             tagged(P.key(card.done ? ASK.lab.card.change : 'Lab result', () => openWalk(card.stop, 'lab:' + card.key, { single: true }), { look: card === first ? 'go' : 'white', big: true }), { hook: 'walk-lab' }))))),
         h('div.np-walk-outside', h('p', h('b', ASK.next.word), h('small', walked ? monday.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : ASK.next.due)),

@@ -25,7 +25,7 @@ module.exports = [
   ...[
     't-aphids', 't-bact', 't-bdef', 't-ber', 't-blotchy', 't-canker', 't-crack', 't-drop', 't-fedef', 't-ghost', 't-graystem', 't-kdef', 't-mites', 't-mold', 't-ndef', 't-pdef', 't-pm', 't-roots', 't-sept', 't-speck', 't-spot', 't-thrips', 't-whitefly', 't-wilt', 't-ylow',
     'c-abort', 'c-cadef', 'c-crooked', 'c-dm', 'c-fedef', 'c-gray', 'c-kdef', 'c-mites', 'c-ndef', 'c-pm', 'c-stem', 'c-wilt', 'c-ylow',
-    'p-aphids', 'p-bact', 'p-ber', 'p-broad', 'p-mg', 'p-pale', 'p-sunscald', 'p-thrips',
+    'p-aphids', 'p-ber', 'p-broad', 'p-mg', 'p-pale', 'p-sunscald', 'p-thrips',
     // the signs of field insects and of basil's mildew, for the looks of the Pests page
     'b-maggot', 'n-downy', 'o-leafminer', 'o-maggot', 'p-borer', 's-maggot',
     'puddle', 's-spot'
