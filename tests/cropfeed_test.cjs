@@ -70,6 +70,16 @@ t('a garden’s figure is over the beds with a crop in them, and has a target on
   near(x.n.have, LB / 800 * 43560); near(x.n.goal, 150); assert.equal(x.k.goal, null);
   assert.equal(C.ofGarden(eng, book, 'g', '2027-12-20', { goalOf }), null);
 });
+t('crops side by side in one bed each count by their own rows, and one without a target leaves the garden without', () => {
+  const side = (id, rowStart, rowCount) => ({ ...plant(id, 'a', '2027-04-15', 26, 2), ft: 100, rowsPerBed: 4, inRow: 20, rowSp: 12, bedLayout: { v: 1, groupId: 's', rowStart, rowCount, startFt: 0 } });
+  const e = E.create({ ...plan, plantings: [side('s1', 0, 3), side('s2', 3, 1)] }, Lib), goal = of => C.ofGarden(e, water(base, '2027-06-10'), 'g', '2027-06-20', { goalOf: (_, x) => of[x.id] }).n.goal;
+  near(goal({ s1: { n: 100, k: null }, s2: { n: 200, k: null } }), 125); assert.equal(goal({ s1: { n: 100, k: null }, s2: null }), null);
+});
+t('a crop that goes in on the day the last one comes out starts from nothing too, but has what is spread that day', () => {
+  const out = C.given(eng, base, p('a1'), '2027-12-01').last, e = E.create({ ...plan, plantings: [p('a1'), { ...p('a2'), date: out }] }, Lib), next = e.planting('a2');
+  const spread = day => C.given(e, W.put(base, 'reports', { id: 's', job: 's', kind: 'spread', gardenId: 'g', at: `${day}T16:00:00.000Z`, entered: `${day}T16:00:00.000Z`, label: 'Pellets', beds: ['a'], items: { x: { name: 'Pellets', lb: 10, n: 5, p: 4, k: 3 } } }), next, '2027-12-01');
+  assert.equal(spread('2027-06-20').from, out); assert.equal(spread('2027-06-20').n, 0); near(spread(out).n, 0.5 * ACRE);
+});
 t('what was spread while the first crop stood is not counted for the second', () => {
   const book = W.put(base, 'reports', { id: 's', job: 's', kind: 'spread', gardenId: 'g', at: '2027-06-20T12:00:00.000Z', entered: '2027-06-20T12:00:00.000Z', label: 'Pellets', beds: ['a'], items: { x: { name: 'Pellets', lb: 10, n: 5, p: 4, k: 3 } } });
   assert.equal(C.given(eng, book, p('a2'), '2027-08-20').n, 0); near(C.given(eng, book, p('a1'), '2027-06-25').n, 0.5 * ACRE);

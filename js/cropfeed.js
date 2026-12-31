@@ -51,7 +51,8 @@
   /**
    * What a planting was fed up to a day: { n, k, unknown, days, week }. n and k are null where every feeding of it is of an unknown amount,
    * and 0 where it had none. unknown: how many feedings are not in them. week: pounds an acre a day over the last week, null where part of it isn't known.
-   * What was spread on the bed after the crop before it came out, within a year, was spread for this one.
+   * What was spread on the bed after the crop before it came out, within a year, was spread for this one; on a day when one goes out and the
+   * next goes in, it is the next one's.
    */
   function given(eng, book, planting, today, fed = null) {
     const r = eng.calc(planting), bed = eng.bedOf(planting.bedId), garden = bed && eng.plan.gardens.find(g => g.id === bed.gardenId);
@@ -61,8 +62,8 @@
       const x = eng.calc(p);
       return x ? E.d2s(new Date(+W.spanOf(eng, p, x)[1])) : '';
     };
-    const before = eng.plantingsIn(bed.id).filter(p => p !== planting && p.id !== planting.id).map(ends).filter(day => day && day < from).sort().at(-1) || '';
-    const since = [before, plus(from, -365)].sort().at(-1);
+    const before = eng.plantingsIn(bed.id).filter(p => p !== planting && p.id !== planting.id).map(ends).filter(day => day && day <= from).sort().at(-1) || '', eve = plus(from, -1);
+    const since = [before < eve ? before : eve, plus(from, -365)].sort().at(-1);
     const own = (fed || feedings(eng, book, garden)).filter(x => x.day <= end && (x.spread ? x.day > since : x.day >= from)).map(x => ({ ...x, lb: x.on(bed.id) })).filter(x => x.lb !== undefined);
     const whole = own.filter(x => x.lb && FOODS.every(k => finite(x.lb[k]))), sum = k => {
       const known = own.filter(x => x.lb && finite(x.lb[k]));
@@ -103,14 +104,14 @@
     return { ...each(k => stands(got, goal ? goal[k] : null, k)), unknown: got.unknown, feedings: got.feedings, compost: got.compost, last: got.last, got, goal };
   }
   /**
-   * A garden's two figures, over the beds with a crop in them today, each by its ground. A target stands only where every one of those
+   * A garden's two figures, over the crops that stand in its beds today, each by its own ground: its bed's, or its share where crops lie side by side. A target stands only where every one of those
    * crops has its own. null where nothing is in its soil beds.
    */
   function ofGarden(eng, book, gardenId, today, { goalOf } = {}) {
     const garden = eng.plan.gardens.find(g => g.id === gardenId), fed = garden && feedings(eng, book, garden), { areaOf } = garden ? W.bedBasis(eng, garden) : {};
     const rows = !garden ? [] : G.groundOf(eng, garden).planted(today).flatMap(id => {
-      const here = eng.plantingsIn(id).map(p => ofPlanting(eng, book, p, today, { goalOf, fed })).filter(x => x && x.last >= today);
-      return here.length ? [{ area: areaOf(id), x: here.sort((a, b) => a.got.from.localeCompare(b.got.from))[0] }] : [];
+      const bed = eng.bedOf(id);
+      return eng.plantingsIn(id).map(p => ({ area: areaOf(id) * Math.min(1, eng.calc(p)?.len / bed.l || 1), x: ofPlanting(eng, book, p, today, { goalOf, fed }) })).filter(row => row.x && row.x.last >= today);
     }).filter(x => x.area > 0);
     if (!rows.length) return null;
     const mean = of => (rows.some(x => !finite(of(x.x))) ? null : rows.reduce((t, x) => t + of(x.x) * x.area, 0) / rows.reduce((t, x) => t + x.area, 0));
