@@ -167,7 +167,7 @@
   // ── a new kitchen ──
   function openedFresh() {
     const add = () => {
-      const name = ui.fresh.name.trim(), taken = (App.state.plan.customers || []).some(c => String(c.name || '').trim().toLowerCase() === name.toLowerCase());
+      const name = ui.fresh.name.trim(), taken = (App.state.plan.customers || []).some(c => F.buyerKey(c.name) === F.buyerKey(name));
       // a name that starts so is the farm's own stand, which gets no page (js/cheflinks.js)
       ui.fresh.trouble = !name ? 'Give the kitchen a name.' : /^(retail|farm stand|farmstand)\b/i.test(name) ? 'That name is kept for the farm’s own stand.' : taken ? 'You already have a buyer by that name.' : '';
       const after = { id: App.uid(), name, kind: 'wholesale', share: 0, prices: {} };

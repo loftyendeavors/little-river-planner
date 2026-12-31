@@ -98,7 +98,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1720 | A house near freezing reaches a locked phone. The service is in (#1733). **Left:** the greenhouse service's own emergencies, once its readings are back, then the phone's side | the houses online | the first cold night with a crop in |
 | #1298 | Saving itself. In on farms with an address of their own: two devices joined (#1792), any day to go back to (#1797), no signal (#1799). **Left:** sign-in by a code (#1796), then the owner's plan changes over | the owner's choice of how the code is sent | the owner's plan changes over last |
 | #1305 | Successions. The Map plans an open bed week by week, with the harvest as hills (#1740). Successions now plans from a crop, for beds, towers and crates. **Left:** bench trays, overplanting, comparing a shorter planting and a crop not yet in the plan, which the older page still holds | a drawing | none set |
-| #1376 | Autopilot, every ask on one page | sending: #695 | |
+| #1376 | Autopilot: every ask is on one page. **Left:** sending the approved water (#695), and a Hold that every device keeps | #695 | |
 | #1307 | Pests and diseases, the later steps: insects by degree days and the forecast, plant disorders, suggested spray and release dates | the owner's answer to the proposal | |
 | #1378 | Which bed: finds in the fields marked on the Map's own beds | what #1551 shows is missing | |
 | #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | figures for about 100 crops | |

@@ -62,6 +62,7 @@ for n in "$@"; do
     mapback) python3 -I $T/mapback_check.py $APP $S/mapback 2>&1 | tally mapback ;;   # what lies behind the Map: the choices kept, no greens without heights, words 4 to 1 on every ground, at 1480 and 390
     advice) python3 -I $T/advice_record_check.py $APP 2>&1 | tally advice ;;   # #317: the season's record of advice on the Water page, through a backup, and hidden with Water and feed off
     climate-page) python3 -I $T/climate_page_check.py $APP $S/climate-page 2>&1 | tally climate-page ;;   # the Climate page (#505): the houses as read, the controls only where the service takes changes, two presses to send; Climate off makes no call
+    autopilot) python3 -I $T/autopilot_check.py $APP $S/autopilot 2>&1 | tally autopilot ;;   # #1376: every ask for a yes on one page, each once, answered and taken back; a house on Hold; nothing sent; WIDTH=390 for the phone
     controller) python3 -I $T/controller_check.py $APP $S/controller 2>&1 | tally controller ;;   # the irrigation controllers (#272): Start, Stop and Stop all against a stand-in service; WIDTH=390 for a phone
     tape) python3 -I $T/tape_check.py $APP 2>&1 | tally tape ;;   # H0: lines of tape on the panel, the card and the bed; a garden's tape on the Water page
     ahead) python3 -I $T/ahead_check.py $APP $S/ahead 2>&1 | tally ahead ;;

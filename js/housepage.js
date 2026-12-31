@@ -34,10 +34,13 @@
     let waiting = false;
 
     // ── which houses there are ──
-    const garden = id => {
+    const placed = id => {
       const house = root.LRFHousesData.find(r => r.id === id);
-      return house && App.feature('water') && root.LRFWaterSeason ? root.LRFWaterSeason.resolveGarden(App.state.engine, house) : null;
+      return house && root.LRFWaterSeason ? root.LRFWaterSeason.resolveGarden(App.state.engine, house) : null;
     };
+    const garden = id => (App.feature('water') ? placed(id) : null);
+    /** The name a house's Hold is kept under. */
+    const holdKey = id => placed(id)?.id || id;
     const bare = () => root.LRFHousesData.filter(r => r.offController && garden(r.id));   // no controller: water and crops only
     const nameOf = id => (view.houseOf(id) ? K.viewName(view.houseOf(id)) : garden(id)?.name || root.LRFHousesData.find(r => r.id === id).name);
     const order = () => [...view.houses().map(x => x.id), ...bare().map(r => r.id)];
@@ -105,7 +108,7 @@
       }
     };
     /** What the rules would move in a house and has not been left: { list, still, press, leave }, or null. Left, it stays away until tomorrow or until they would move something else. */
-    function asks(x) {
+    function askOf(x) {
       const { list, still, press } = BOARD.moves(x), key = JSON.stringify([H.dateKey(Date.now()), list.map(m => [m.id, m.key, m.to])]);
       if (!list.length || waits()[x.id] === key) return null;
       return { list, still, press, leave() {
@@ -117,6 +120,9 @@
         root.LRFPanels.drawLoose();
       } };
     }
+    const held = x => root.LRFAutopilotPage.holds(holdKey(x.id));
+    /** The same, but nothing for a house on Hold (js/autopilotpage.js). */
+    const asks = x => (held(x) ? null : askOf(x));
     /** What the rules would move, with one yes. */
     function move(x) {
       const asked = asks(x);
@@ -146,7 +152,7 @@
       const st = H.state(x, Date.now()), old = !x.now || H.isOld(x, Date.now()), age = K.readingAgeMin(x), piloted = BOARD.pilotSays(x);
       return h('section.np-card.np-hs-air', { 'aria-label': 'Air', 'data-bad': old || st.level === 'alert' }, phone() ? null : h('header', h('div', h('h2', { 'data-own': true }, K.viewName(x)), h('p', [crops(x.id), x.now ? `read at ${readAt(x)}` : ''].filter(Boolean).join(', '))), h('span.np-hs-state', { 'data-look': st.level }, st.level === 'ok' ? 'Well' : st.word)),
         old ? [P.dial({ name: K.viewName(x), tempF: null, ...view.stands(x) }, { ends: true }), unread(x)] : [P.dial({ name: K.viewName(x), tempF: x.now.tempF, ...view.stands(x) }, { ends: true }), humidity(x), age > OLDEST ? h('p.np-hs-damp', named(P.key('Read again', view.read, { look: 'quiet' }), 'read')) : null],
-        piloted ? h('p.np-hs-damp', piloted) : null, old ? null : move(x), phone() ? null : setPoints(x));
+        piloted ? h('p.np-hs-damp', piloted) : null, held(x) ? h('p.np-hs-damp', 'Its suggestions are on Hold') : null, old ? null : move(x), phone() ? null : setPoints(x));
     }
     const step = (name, words, value, by, o = {}) => {
       const el = P.stepper(words, value, '', by, o);
@@ -504,7 +510,7 @@
       width = innerWidth;
       draw();
     });
-    return { open, close, back, draw, bar, at: () => at.id, of: { garden, bare, readAt, asks, weekOf } };
+    return { open, close, back, draw, bar, at: () => at.id, of: { garden, bare, readAt, asks, askOf, holdKey, weekOf } };
   }
   root.LRFHousePage = { start };
 })(window);
