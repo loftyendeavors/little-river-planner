@@ -1336,8 +1336,9 @@ function chefFood(s) {
   const line = item => {
     requireField(Array.isArray(item.weekly) && item.weekly.length === mondays.length);
     requireField(item.weekly.every(q => Number.isFinite(q) && q >= 0));
+    requireField(item.ahead === undefined || Number.isInteger(item.ahead) && item.ahead >= 1 && item.ahead <= 53);
     return { id: id(item.id), name: label(item.name, 40), price: price(item.price),
-      photo: item.photo ? id(item.photo) : '', weekly: item.weekly };
+      photo: item.photo ? id(item.photo) : '', weekly: item.weekly, ...(item.ahead && { ahead: item.ahead }) };
   };
   const crops = s.crops.map(c => {
     requireField(c.kind === 'flower' ? ['stem','each','bunch'].includes(c.unit) :
@@ -1381,13 +1382,61 @@ function chefFood(s) {
   return sheet;
 }
 
+// `ahead` on a crop is how many weeks before its week the farm promises an amount. The farm's figure for a later week stays
+// here: the kitchen is told only that the week is likely. The day is the farm's own, so a week gets its amount on time
+// with no planner open. A crop without `ahead` goes out exactly as it was published.
+function chefKitchen(sheet, now = Date.now() / 1000) {
+  const today = Date.parse(hsDay(now).day);
+  const line = item => {
+    if (!item.ahead) return item;
+    const later = i => Date.parse(sheet.mondays[i]) - item.ahead * 604800000 > today;
+    const hold = weekly => weekly.map((q, i) => later(i) ? 0 : q);
+    return { ...item, weekly: hold(item.weekly), likely: item.weekly.flatMap((q, i) => q > 0 && later(i) ? [i] : []),
+      ...(item.varieties && { varieties: item.varieties.map(v => v.weekly ? { ...v, weekly: hold(v.weekly) } : v) }) };
+  };
+  return { ...sheet, crops: sheet.crops.map(line), ...(sheet.trays && { trays: { mixes: sheet.trays.mixes.map(line) } }) };
+}
+
+// The farm's promises, crop by crop: { row id: weeks ahead }. A planner that knows of them sends them all with every sheet,
+// also for crops that are not on it. One still open from before it knew sends none, and then the farm's last ones hold on
+// whatever it publishes, a new link too: or every amount held back would show.
+const PROMISES = 'chef/promises.json';
+function chefPromises(value) {
+  const rows = value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value) : null;
+  if (!rows || rows.length > 2000 || !rows.every(([id, n]) => /^[a-zA-Z0-9_-]{1,60}$/.test(id) && Number.isInteger(n) && n >= 1 && n <= 53)) throw Error();
+  return new Map(rows);
+}
+async function holdPromises(bucket, sheet, sent) {
+  const kept = await bucket.get(PROMISES), text = kept ? await kept.text() : '{}';
+  const now = sent && JSON.stringify(Object.fromEntries(sent));
+  if (sent && now !== text) await bucket.put(PROMISES, now, { httpMetadata: { contentType: 'application/json' } });
+  const promises = sent || chefPromises(JSON.parse(text));
+  for (const row of [...sheet.crops, ...(sheet.trays?.mixes || [])]) {
+    // a crop sold by a second unit has a row of its own there (cucumber__each), and one promise covers both
+    const ahead = promises.get(row.id) || promises.get(row.id.split('__')[0]);
+    if (ahead) row.ahead = ahead;
+    else delete row.ahead;
+  }
+}
+
 // Each restaurant has one current request for its season. Use the very same
 // conditional object as publication and revocation. No separate order ledger.
-function chefItems(sheet, input) {
+function chefItems(sheet, input, earlier = []) {
   const require = ok => { if (!ok) throw new Error('Invalid request'); };
   require(Array.isArray(input) && input.length <= 512);
   const products = new Map([...sheet.crops, ...(sheet.trays?.mixes || [])].map(r => [r.id, r]));
   const seen = new Set(), totals = new Map();
+  // A likely week can be given less than the kitchen asked for, or nothing. What it asked stays in its plan until it answers,
+  // and a plan for other weeks can still be sent meanwhile. `asked` is each line as it was sent, `sums` a crop's total by week.
+  const asked = new Map(), sums = new Map();
+  for (const { kind, row, variant, dates, amount, variantName } of earlier) {
+    if (!products.get(row)?.ahead) continue;
+    for (const date of dates) {
+      const key = row + '/' + date;
+      asked.set(key + '/' + variant + '/' + kind, { amount, variantName });
+      if (kind === 'amount') sums.set(key, (sums.get(key) || 0) + amount);
+    }
+  }
   let count = 0;
   return input.map(item => {
     if (item.kind === 'suggest') {
@@ -1403,22 +1452,25 @@ function chefItems(sheet, input) {
     require(Number.isInteger(amount / step) && (!amount || amount >= (r.min || 1)));
     const varieties = r.varieties || [];
     const named = varieties.find(v => v.id === variant);
+    let variantName = variant === '@mix' ? 'Mix' : named?.name || '';
     for (const date of dates) {
       const i = sheet.mondays.indexOf(date);
-      require(++count <= 4096 && i >= 0 && r.weekly[i] > 0);
-      require(!variant || (variant === '@mix' ? varieties.filter(v => v.weeks.includes(i)).length >= 2 : named?.weeks.includes(i)));
       const key = row + '/' + date;
       const line = key + '/' + variant + '/' + kind;
+      const likely = !!r.likely?.includes(i), stands = asked.get(line);
+      const offered = (likely || r.weekly[i] > 0) &&
+        (!variant || (variant === '@mix' ? varieties.filter(v => v.weeks.includes(i)).length >= 2 : named?.weeks.includes(i)));
+      require(++count <= 4096 && i >= 0 && (offered || amount <= stands?.amount));
+      variantName ||= stands?.variantName || '';
       require(!seen.has(line));
       seen.add(line);
       if (kind === 'amount') {
         const total = (totals.get(key) || 0) + amount;
-        require(total <= r.weekly[i]);
+        require(likely || total <= r.weekly[i] || total <= sums.get(key));
         totals.set(key, total);
       }
     }
-    return { kind, row, variant, unit, dates, amount, name: r.name,
-      variantName: variant === '@mix' ? 'Mix' : named?.name || '' };
+    return { kind, row, variant, unit, dates, amount, name: r.name, variantName };
   });
 }
 
@@ -1471,6 +1523,15 @@ async function saveChefChoices(bucket, key, record, raw, sheet, input) {
   const previous = raw._choices;
   // A crop off the sheet for now cannot be answered, so its last answer stays.
   const listed = new Set([...sheet.crops, ...(sheet.trays?.mixes || [])].map(r => r.id));
+  // A promised crop with no harvest left is on the sheet with no variety to answer for, so the varieties liked before stay.
+  for (const r of sheet.crops) {
+    if (r.varieties.length || r.weekly.some(Boolean)) continue;
+    const liked = previous?.items.find(x => x.row === r.id)?.varieties;
+    if (!liked?.length) continue;
+    const item = items.find(x => x.row === r.id);
+    if (item) item.varieties = liked;
+    else items.push({ row: r.id, name: r.name, answer: '', varieties: liked });
+  }
   items.push(...(previous?.items || []).filter(x => !listed.has(x.row)));
   if (JSON.stringify(items) === JSON.stringify(previous?.items || [])) return reply(200, { saved: true, version: record.etag });
   if (input.version !== record.etag) return reply(412, { changed: true });
@@ -1505,7 +1566,7 @@ async function chefSubmit(request, bucket, token) {
     const bytes = await body(request, 65536);
     if (!bytes) return reply(413, { error: 'Check the plan size.' });
     const raw = await record.json();
-    const sheet = chefFood(raw);
+    const food = chefFood(raw), sheet = chefKitchen(food);
     let id, items;
     try {
       const input = JSON.parse(new TextDecoder().decode(bytes));
@@ -1515,7 +1576,15 @@ async function chefSubmit(request, bucket, token) {
       id = input.id;
       if (typeof id !== 'string' || !/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) throw Error();
       if (raw._batch?.id !== id && input.version !== record.etag) return reply(412, { changed: true });
-      items = chefItems(sheet, input.items);
+      const earlier = raw._batch?.items;
+      try {
+        items = chefItems(sheet, input.items, earlier);
+      } catch (_) {
+        // Good while its weeks were still likely: a week can get its amount while the kitchen has the page open, so the page is
+        // told to read the sheet again. With no promise on the sheet this fails as before.
+        chefItems(chefKitchen(food, 0), input.items, earlier);
+        return reply(412, { changed: true });
+      }
     } catch (_) {
       return reply(400, { error: 'Check the amounts and dates.' });
     }
@@ -1566,7 +1635,7 @@ async function chefRead(bucket, token, origin, ordering) {
     if (record.customMetadata?.withdrawn) return chefGone(origin);
     if (record.customMetadata?.paused) return json(410, { paused: true }, origin);
     const raw = await record.json();
-    return json(200, { sheet: chefFood(raw), ...(ordering && !raw.planning ? {ordersEnabled:true} : {}), version: record.etag, notes: raw._notes || [], batch: raw.planning ? null : raw._batch || null,
+    return json(200, { sheet: chefKitchen(chefFood(raw)), ...(ordering && !raw.planning ? {ordersEnabled:true} : {}), version: record.etag, notes: raw._notes || [], batch: raw.planning ? null : raw._batch || null,
       choices: raw.planning ? null : raw._choices?.items || null }, origin);
   } catch (_) {
     return json(503, { error: 'Harvest unavailable.' }, origin);
@@ -1606,7 +1675,7 @@ async function chefLinks(request, bucket, origin, path) {
     }
     const bytes = await body(request, 262144);
     if (!bytes) return json(413, { error: 'The sheet is empty or too large.' }, origin);
-    let payload, sheet, create, pause, setup;
+    let payload, sheet, create, pause, setup, promises;
     const note = () => Object.hasOwn(payload, 'note');
     try {
       payload = JSON.parse(new TextDecoder().decode(bytes));
@@ -1614,6 +1683,7 @@ async function chefLinks(request, bucket, origin, path) {
       if (!pause && !note()) {
         sheet = chefFood(payload.sheet);
         setup = chefSetup(payload.setup, sheet);
+        promises = payload.promises === undefined ? null : chefPromises(payload.promises);
       }
       create = payload.create === true;
     } catch (_) {
@@ -1653,6 +1723,7 @@ async function chefLinks(request, bucket, origin, path) {
         return json(409, { error: 'Open the current link for this restaurant.' }, origin);
       }
     }
+    await holdPromises(bucket, sheet, promises);
     const put = await bucket.put(key, JSON.stringify({ ...sheet, ...keep }), {
       onlyIf: old ? { etagMatches: old.etag } : new Headers({ 'if-none-match': '*' }),
       customMetadata: { account, year, base },
@@ -1713,8 +1784,10 @@ async function orderBridge(request, env, bucket, origin, token) {
         if (!token && (meta.account !== choice.buyer || meta.year !== choice.year)) {
           return reply(412,{error:'The restaurant link changed. Review the order again.'});
         }
-        published.set(key,sheet);
-        sheets.push(sheet);
+        // A kitchen orders only what it was promised. The farm reviews its own figures.
+        const shown = token ? chefKitchen(sheet) : sheet;
+        published.set(key,shown);
+        sheets.push(shown);
       }
     }
     if (selections.length && (await bucket.head('plan'))?.etag !== plan.etag) {
