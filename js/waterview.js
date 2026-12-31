@@ -330,7 +330,7 @@
     const weak = leakSign(item, 'weak');
     const blockage = Boolean(d?.low && tasks.some(t => t.kind === 'blockage' && (item.zoneIds || []).includes(t.zoneId)));
     const metered = meters.some(m => item.zoneIds.includes(m.zoneId));
-    // a check nothing was read for is not a check passed
+    // a check nothing was read for is not a check passed, and neither is a draw past its line that was answered, mended or named on another zone
     const row = (title, hit, said, read, limit) => h('li', { className: hit ? 'lk-hit' : read ? 'lk-clear' : '' }, h('i', { 'aria-hidden': 'true' }, hit ? '!' : read ? root.LRFParts.icon('tick') : '–'),
       h('div', h('strong', title), h('p', hit ? said : read ? 'Not seen' : 'Can’t tell')), note(limit));
     const drew = d && (d.measured ? num(d.actual, 1) + ' gal on its last run, ' : d.tank + ' at ') + num(d.percent, 1) + '%';
@@ -338,10 +338,10 @@
     return h('div.lk-reasons', { hidden: true, dataset: { hook: 'wf-leak-signs' } },
       h('h4', 'Why: ' + (item.open ? 'found on the walk' : seen > 1 ? COUNTED[seen] + ' signs agree' : 'one sign')),
       h('ul',
-        row('More than its minutes allow', Boolean(activeDraw), drew, d, d?.learning ? 'Line ' + num(d.upper, 1) + '% until six fills, then 125%' + wider : 'Line ' + num(d?.upper ?? 125, 1) + '%,' + wider),
+        row('More than its minutes allow', Boolean(activeDraw), drew, d && !d.high, d?.learning ? 'Line ' + num(d.upper, 1) + '% until six fills, then 125%' + wider : 'Line ' + num(d?.upper ?? 125, 1) + '%,' + wider),
         row('Rise with no run', Boolean(rise), rise && leakPlace(rise) + ', ' + points(rise.gain), metered, 'Line 8 points in 6 hours, no run in the 2 hours before, no rain'),
         row('Run with no rise', Boolean(weak), weak && leakPlace(weak) + ', ' + points(weak.gain) + ' after ' + num(weak.minutes, 1) + ' min', metered, 'Line a third of its usual rise, two runs in a row of 10 min or more'),
-        row('Less than its minutes allow', blockage, drew, d, 'Line ' + num(d?.lower ?? 75, 1) + '%: a blockage, a closed valve or a stalled Dosatron')),
+        row('Less than its minutes allow', blockage, drew, d && !d.low, 'Line ' + num(d?.lower ?? 75, 1) + '%: a blockage, a closed valve or a stalled Dosatron')),
       note('Each line is learned from this zone’s own record, so ordinary scatter never raises a leak. High current is never a leak.'),
       item.signs.filter(x => x.points && x !== shown).map(signal => meterChart(signal, meters)));
   }
