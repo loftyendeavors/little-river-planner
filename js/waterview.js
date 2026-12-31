@@ -173,9 +173,9 @@
   const leakAction = item => item.open ? 'Mend it: on To do' : item.action;
   const leakPlace = item => [bedShort(App.state.engine.bedOf(item.bedId)), item.spot].filter(Boolean).join(', ');
   const leakName = item => [item.name, leakPlace(item)].filter(Boolean).join(' · ');
-  const leakDrop = verdict => s('svg', { viewBox: '0 0 12 14', 'aria-hidden': 'true' },
-    s('path', { d: 'M6 0.6C6 0.6 1 6.4 1 9.2A5 5 0 0 0 11 9.2C11 6.4 6 0.6 6 0.6Z', fill: verdict === 'Possible' ? '#d92d20' : '#fff' }));
-  const leakMark = verdict => h('span.lk-mark.' + verdict.toLowerCase(), leakDrop(verdict));
+  const leakDrop = () => s('svg', { viewBox: '0 0 12 14', 'aria-hidden': 'true' },
+    s('path', { d: 'M6 0.6C6 0.6 1 6.4 1 9.2A5 5 0 0 0 11 9.2C11 6.4 6 0.6 6 0.6Z', fill: 'currentColor' }));
+  const leakMark = verdict => h('span.lk-mark.' + verdict.toLowerCase(), leakDrop());
 
   function checkLeak(item) {
     root.dispatchEvent(new CustomEvent('lrf:leak-walk', { detail: item, cancelable: true }));
@@ -184,125 +184,186 @@
   const leakSign = (item, kind) => (item.signs || []).find(x => x.kind === kind) || null;
   const leakDraw = item => leakSign(item, 'draw');
   const leakMeter = item => leakSign(item, 'rise') || leakSign(item, 'weak') || (item.signs || []).find(x => x.points) || null;
+  const points = n => (n > 0 ? '+' : '') + num(n, 1) + (Math.abs(n) === 1 ? ' point' : ' points');
+  const lowerFirst = text => text.charAt(0).toLowerCase() + text.slice(1);
+  const farmDayAt = ms => E.farmDayOf(ms, E.farmTimeZone(App.state.plan));
+  const farmTime = (ms, how) => new Date(ms).toLocaleString('en-US', { timeZone: E.farmTimeZone(App.state.plan), ...how })
+    .replace(':00', '').replace('AM', 'am').replace('PM', 'pm');
+  const monthDay = ms => farmTime(ms, { month: 'short', day: 'numeric' });
+  const dayAndHour = ms => farmTime(ms, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-  function leakFigure(item) {
-    if (item.open) return ['Not counted', 'Inches while the leak is open'];
+  /** What a flow meter read, a farm day at a time, beside what that day's minutes allow. */
+  function meteredDays(d) {
+    const days = new Map();
+    for (const run of d.history) {
+      const ms = Date.parse(run.at), key = farmDayAt(ms), day = days.get(key) || { key, ms, actual: 0, expected: 0 };
+      day.actual += run.actual;
+      day.expected += run.expected;
+      days.set(key, day);
+    }
+    return [...days.values()].map(day => ({ ...day, over: day.actual > day.expected * d.upper / 100 }));
+  }
+  /** The gallons past what the minutes allow, over the days in a row that ran over since the last repair. */
+  function leakExcess(item, states) {
+    const d = leakDraw(item), fixed = Math.max(...item.zoneIds.map(id => states[id]?.fixed ?? -Infinity));
+    const days = meteredDays({ ...d, history: d.history.filter(run => Date.parse(run.at) > fixed) });
+    const over = days.slice(days.findLastIndex(day => !day.over) + 1);
+    if (!over.length) return { gallons: d.actual - d.expected, since: 'on its last run' };
+    const [first] = over, ago = Math.round((Date.parse(farmToday()) - Date.parse(first.key)) / 86400000);
+    const name = ago < 7 ? farmTime(first.ms, { weekday: 'long' }) : monthDay(first.ms);
+    return { gallons: over.reduce((sum, day) => sum + day.actual - day.expected, 0), since: ago === 0 ? 'today' : (over.length > 1 ? 'since ' : 'on ') + name };
+  }
+
+  function leakFigure(item, states) {
+    if (item.open) return ['Not counted', 'its inches, while the leak is open'];
     const d = leakDraw(item);
-    if (d?.measured) return [num(d.actual, 2) + ' gal', 'Measured · ' + num(d.expected, 2) + ' gal allowed by its minutes'];
-    if (d) return [num(d.percent, 1) + '%', 'of what its minutes allow · estimated'];
+    if (d?.measured) {
+      const { gallons, since } = leakExcess(item, states);
+      return ['+' + num(gallons, gallons < 10 ? 1 : 0) + ' gal', 'more than its minutes allow ' + since];
+    }
+    if (d) return [num(d.percent, 1) + '%', 'of what its minutes allow' + (d.learning ? ', estimated' : '')];
     const meter = leakMeter(item);
     if (!meter) return ['Check on walk', 'Bed meter reading'];
-    if (meter.kind === 'weak') return [(meter.gain > 0 ? '+' : '') + num(meter.gain, 1) + ' points', 'after ' + num(meter.minutes, 1) + ' min at the bed meter'];
-    return [(meter.gain > 0 ? '+' : '') + num(meter.gain, 1) + ' points', 'of usable water at the bed meter'];
+    return [points(meter.gain), meter.kind === 'weak' ? 'after ' + num(meter.minutes, 1) + ' min at the bed meter' : 'of usable water at the bed meter'];
   }
-
-  function leakReason(item) {
-    if (item.open) return 'Found on the walk · ' + whenInZone(item.open.foundAt, E.farmTimeZone(App.state.plan));
-    const d = leakDraw(item);
-    const rise = leakSign(item, 'rise');
-    const weak = leakSign(item, 'weak');
-    const line = d?.measured ? 'Flow meter' : d?.tank;
+  /** Which flow meter read it: the one on the zone's clock, by the clock's own name. */
+  function flowMeter(item) {
+    const clock = String(rows('zones').find(z => z.id === item.zoneIds[0])?.controller || '');
+    return 'the flow meter' + (clock ? ' on ' + (/^\d+$/.test(clock) ? 'clock ' : '') + clock : '');
+  }
+  /** What stands behind the verdict, a line for each thing seen. */
+  function leakSeen(item) {
+    if (item.open) return ['Found on the walk, ' + dayAndHour(Date.parse(item.open.foundAt)) + '.'];
+    const d = leakDraw(item), rise = leakSign(item, 'rise'), weak = leakSign(item, 'weak'), led = !d;
     return [
-      line,
-      d && 'Line ' + num(d.upper, 1) + '%',
-      rise && 'Meter up ' + num(rise.gain, 1) + ' points with no run or rain',
-      weak && 'Two runs with less than a third of the usual rise'
-    ].filter(Boolean).join(' · ');
+      d && (d.measured ? 'Measured by ' + flowMeter(item) : d.tank + ' · line ' + num(d.upper, 1) + '%'),
+      rise && (led ? 'It rose with no run and no rain.' : bedShort(App.state.engine.bedOf(rise.bedId)) + '’s meter rose ' + num(rise.gain, 1) + ' points with no run and no rain.'),
+      weak && 'Two runs with less than a third of the usual rise.'
+    ].filter(Boolean);
+  }
+  /** The same in one sentence, for the small card on the map. */
+  function leakSentence(item, states) {
+    if (item.open) return leakSeen(item)[0] + ' Its inches are not counted.';
+    const d = leakDraw(item), meter = leakMeter(item), [figure, unit] = leakFigure(item, states);
+    const drew = d && (d.measured ? 'It drew ' + figure.slice(1) + ' ' + unit : d.tank + ' drew ' + figure + ' ' + unit);
+    const read = meter && bedShort(App.state.engine.bedOf(meter.bedId)) + '’s meter ' + (meter.kind === 'weak' ? 'rose less than a third of its usual, two runs in a row' : 'rose ' + num(meter.gain, 1) + ' points with no run and no rain');
+    return [drew, read && (drew ? lowerFirst(read) : read)].filter(Boolean).join(', and ') + '.';
   }
 
-  // Keep labels outside the SVG so that an axis stays legible on the phone.
-  function leakChart(d, signal, activeDraw = false) {
-    const meter = !!signal;
-    const measured = !meter && d.measured;
-    const rows = meter ? signal.points : d.history.slice(-12);
-    const caption = meter ? leakPlace(signal) + ' meter · % of usable water' : measured
-      ? 'Measured gallons per run · dark line shows what the minutes allow'
-      : 'Stock drawn at each fill · amber line at ' + num(d.upper, 1) + '% of what the minutes allow';
-    const values = rows.map(r => meter ? r.value : measured ? r.actual : r.percent);
-    const target = rows.map(r => measured ? r.expected : d?.upper);
-    const scale = meter ? values : [...values, ...target];
-    const ceiling = Math.max(...scale, measured ? 1 : meter ? 100 : 160);
-    const floor = Math.min(...scale, measured ? 0 : meter ? 40 : 60);
-    const step = Math.max(measured ? 1 : 20, Math.ceil((ceiling - floor) / 50) * 10);
-    const low = Math.floor(floor / step) * step;
-    const high = Math.ceil(ceiling / step) * step;
-    const unit = measured ? ' gal' : '%';
-    const timeZone = E.farmTimeZone(App.state.plan);
-    const date = r => new Date(r.at).toLocaleString('en-US', { timeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-      .replace(':00 ', ' ').replace('AM', 'am').replace('PM', 'pm');
-    const x = i => (i + 0.5) * 300 / rows.length;
-    const y = v => 124 - 116 * (v - low) / (high - low);
-    const path = data => data.map((v, i) => x(i) + ',' + y(v)).join(' ');
-    const plot = s('svg', { viewBox: '0 0 300 132', role: 'img', 'aria-label': caption + ', latest ' + num(values.at(-1), 2) + unit });
-    const labels = [];
-    for (let v = high; v >= low; v -= step) {
-      labels.push(h('span', num(v) + unit));
-      plot.append(s('line', { x1: 0, x2: 300, y1: y(v), y2: y(v), stroke: '#d9e2dc' }));
-    }
-    if (!meter && !measured) plot.append(s('line', { x1: 0, x2: 300, y1: y(d.upper), y2: y(d.upper), stroke: '#a8650f', 'stroke-width': 2 }));
-    if (meter) plot.append(s('polyline', { points: path(values), stroke: '#1f5a99', 'stroke-width': 3, fill: 'none' }));
-    for (const [i, v] of values.entries()) {
-      const title = s('title', date(rows[i]) + ' · ' + num(v, 2) + unit);
-      const hot = i === values.length - 1 && (meter || (activeDraw && d.high));
-      const fill = hot ? '#d92d20' : '#3f7fc0';
-      const width = 175 / rows.length;
-      plot.append(measured
-        ? s('rect', { x: x(i) - width / 2, y: y(v), width, height: y(0) - y(v), rx: 2, fill }, title)
-        : s('circle', { cx: x(i), cy: y(v), r: hot ? 5 : 3, fill }, title));
-    }
-    if (measured) plot.append(s('polyline', { points: '0,' + y(target[0]) + ' ' + path(target) + ' 300,' + y(target.at(-1)), stroke: '#13241c', 'stroke-width': 2, fill: 'none' }));
-    return h('figure.lk-chart', h('div.lk-axis', labels), plot,
-      h('div.lk-dates', h('span', date(rows[0])), rows.length > 1 ? h('span', date(rows.at(-1))) : null),
-      h('figcaption', caption));
+  // The leak's charts. Their letters are part of the drawing, which is as wide as a phone's card, so they are never smaller there than they
+  // are set. Colors are classes, css/app.css's.
+  const PLOT = { left: 34, right: 252, top: 12, wide: 320 };
+  const text = (x, y, look, words) => s('text.' + look, { x, y }, words);
+  const across = (x0, x1, y, look) => s('line.' + look, { x1: x0, x2: x1, y1: y, y2: y });
+  /** The scale's steps, from a little under what is drawn to a little over it. */
+  function scaleOf(values, step, from, to) {
+    const low = Math.floor(Math.min(...values, from) / step) * step, high = Math.ceil(Math.max(...values, to) / step) * step;
+    const by = step * Math.ceil((high - low) / step / 5), top = low + by * Math.ceil((high - low) / by);
+    return { low, high: top, steps: Array.from({ length: (top - low) / by + 1 }, (_, i) => low + i * by) };
+  }
+  function frame(scale, foot, unit) {
+    const y = v => foot - (foot - PLOT.top) * (v - scale.low) / (scale.high - scale.low);
+    return { y, lines: scale.steps.flatMap(v => [across(PLOT.left, PLOT.right, y(v), 'lk-grid'), text(PLOT.left - 6, y(v) + 4, 'lk-side', num(v) + (unit === '%' || v === scale.high ? unit : ''))]) };
+  }
+  const band = (y, from, to, look) => s('rect.' + look, { x: PLOT.left, width: PLOT.right - PLOT.left, y: y(to), height: Math.max(3, y(from) - y(to)) });
+  /** A few of the marks' own names under them, the last one always, none touching the next. */
+  const ticks = (at, y) => at.filter((t, i) => i === at.length - 1 || at.at(-1).x - t.x >= 44).reduce((kept, t, i, all) => (i === all.length - 1 || !kept.length || t.x - kept.at(-1).x >= 44 ? [...kept, t] : kept), [])
+    .map(t => text(t.x, y, 'lk-tick', t.name));
+  const chartOf = (title, words, height, ...parts) => h('figure.lk-chart', h('figcaption', title), s('svg', { viewBox: '0 0 ' + PLOT.wide + ' ' + height, role: 'img', 'aria-label': title + ': ' + words }, parts));
+
+  /** What was drawn at each fill, against the line that raises a leak and the range its own fills keep to. */
+  function fillChart(d, foot = 168) {
+    const fills = d.history.slice(-12), last = fills.at(-1), past = d.history.slice(0, -1).map(f => f.percent).filter(p => p <= d.upper && p >= d.lower);
+    const { y, lines } = frame(scaleOf([...fills.map(f => f.percent + 12), ...fills.map(f => f.percent), d.upper], 20, 60, 160), foot, '%');
+    const gap = (PLOT.right - PLOT.left - 24) / Math.max(1, fills.length - 1), x = i => PLOT.right - 12 - (fills.length - 1 - i) * gap;
+    const usual = past.length > 2 && [Math.floor(Math.min(...past) / 5) * 5, Math.ceil(Math.max(...past) / 5) * 5], beside = PLOT.right + 6;
+    const middle = usual && Math.max(y((usual[0] + usual[1]) / 2), y(d.upper) + 18);
+    return chartOf('Stock drawn at each fill, as % of what the minutes allow', 'the last fill drew ' + num(last.percent, 1) + '%, against a line at ' + num(d.upper, 1) + '%', foot + 20,
+      usual && band(y, ...usual, 'lk-ideal'), lines, across(PLOT.left, PLOT.right, y(d.upper), 'lk-line'), text(beside, y(d.upper) + 4, 'lk-line-word', 'Line ' + num(d.upper, 1) + '%'),
+      usual && [text(beside, middle, 'lk-ideal-word', 'Usual'), text(beside, middle + 14, 'lk-ideal-word', usual[0] === usual[1] ? usual[0] + '%' : usual[0] + ' to ' + usual[1] + '%')],
+      fills.map((f, i) => s('circle.' + (f === last ? 'lk-hot' : 'lk-fill'), { cx: x(i), cy: y(f.percent), r: f === last ? 6 : 4 }, s('title', dayAndHour(f.at) + ', ' + num(f.percent, 1) + '%'))),
+      text(PLOT.right, y(last.percent) - 11, 'lk-hot-word', num(last.percent, 1) + '% · ' + monthDay(last.at)), ticks(fills.map((f, i) => ({ x: x(i), name: monthDay(f.at) })), foot + 16));
+  }
+  /** Each day's gallons by the flow meter, and what the day's minutes allow. */
+  function gallonsChart(d, foot = 168) {
+    const days = meteredDays(d).slice(-8), last = days.at(-1), most = Math.max(...days.flatMap(day => [day.actual, day.expected]));
+    const { y, lines } = frame(scaleOf([most * 1.08], 10 ** Math.floor(Math.log10(Math.max(1, most))), 0, 0), foot, ' gal');
+    const each = (PLOT.right - PLOT.left) / days.length, x = i => PLOT.left + i * each, wide = Math.min(28, each * 0.6), near = last.ms - days[0].ms < 7.5 * 86400000;
+    return chartOf('Water used each day, measured by the flow meter', num(last.actual, 1) + ' gal on ' + monthDay(last.ms) + ', where its minutes allow ' + num(last.expected, 1) + ' gal', foot + 20, lines,
+      days.map((day, i) => s('rect.' + (day.over ? 'lk-hot' : 'lk-water'), { x: x(i) + (each - wide) / 2, width: wide, y: y(day.actual), height: foot - y(day.actual), rx: 3 },
+        s('title', monthDay(day.ms) + ', ' + num(day.actual, 1) + ' gal, where its minutes allow ' + num(day.expected, 1)))),
+      s('polyline.lk-ink', { points: days.flatMap((day, i) => [x(i) + ',' + y(day.expected), x(i + 1) + ',' + y(day.expected)]).join(' ') }),
+      days.map((day, i) => text(x(i) + each / 2, Math.min(y(day.actual), Math.abs(y(day.actual) - y(day.expected)) < 16 ? y(day.expected) : Infinity) - 5, day.over ? 'lk-hot-figure' : 'lk-figure-word', num(day.actual))),
+      text(PLOT.right + 6, y(last.expected) + 1, 'lk-ink-word', 'Its minutes'), text(PLOT.right + 6, y(last.expected) + 15, 'lk-start', num(last.expected, 1) + ' gal'),
+      ticks(days.map((day, i) => ({ x: x(i) + each / 2, name: near ? farmTime(day.ms, { weekday: 'short' }) : monthDay(day.ms) })).filter((t, i) => !near || days.length < 6 || (days.length - 1 - i) % 2 === 0), foot + 16));
+  }
+  /** A bed's meter over the two days up to the sign, with the runs and the rain that could account for it. */
+  function meterChart(signal, meters, foot = 156) {
+    const HOUR = 3600000, sign = signal.points.map(p => ({ ...p, ms: Date.parse(p.at) })), [first] = sign, end = sign.at(-1).ms, weak = signal.kind === 'weak';
+    const meter = meters.find(m => m.bedId === signal.bedId && m.spot === signal.spot), from = Math.min(first.ms, end - 48 * HOUR);
+    const read = meter ? meter.points.filter(p => p.ms >= from && p.ms <= end && p.scale === first.scale).sort((a, b) => a.ms - b.ms) : sign, start = Math.min(read[0].ms, first.ms);
+    const placement = meter && book().probePlacements?.[meter.placementId], bands = root.LRFCore.meterReading(placement, { eng: App.state.engine, book: book(), date: farmDayAt(end) })?.bands;
+    const x = ms => PLOT.left + (PLOT.right - PLOT.left) * (ms - start) / (end - start), scale = scaleOf(read.map(p => p.value), 20, 40, 100), { y, lines } = frame(scale, foot, '%');
+    // a weak run is the last one: from the reading before it to the last after it
+    const since = weak ? sign[1].ms : first.ms, left = x(since), high = read.filter(p => p.ms >= since).every(p => y(p.value) > PLOT.top + 40);
+    const middle = Math.min(PLOT.right - 46, Math.max(PLOT.left + 46, (left + PLOT.right) / 2)), words = high ? PLOT.top + 14 : foot - 22;
+    const runs = runGroups().map(g => g.chosen).filter(r => r.zoneId === meter?.zoneId && r.status !== 'Skipped' && Date.parse(r.at) >= start && Date.parse(r.at) <= end);
+    const nights = [];
+    for (let ms = Math.ceil(start / HOUR) * HOUR; ms < end; ms += HOUR) if (ms > start && farmDayAt(ms) !== farmDayAt(ms - 1)) nights.push({ x: x(ms), name: farmTime(ms, { weekday: 'short' }) + ' 12 am' });
+    const covered = ['heated', 'tunnel'].includes(App.state.engine.envOf(App.state.engine.bedOf(signal.bedId))), base = foot + 34 + (covered ? 16 : 0);
+    const beside = (at, look, name) => text(PLOT.right + 6, y(at) + 4, look, name);
+    return chartOf(leakPlace(signal) + ' meter, % of usable water', points(signal.gain) + ' up to ' + dayAndHour(end), base + 6,
+      bands && band(y, bands.ideal[0], bands.ideal[1], 'lk-ideal'), bands && bands.refill > scale.low && band(y, scale.low, bands.refill, 'lk-dry'), lines,
+      nights.map(n => s('line.lk-night', { x1: n.x, x2: n.x, y1: PLOT.top, y2: foot })),
+      bands && [beside((bands.ideal[0] + bands.ideal[1]) / 2, 'lk-ideal-word', 'Ideal'), bands.refill > scale.low && beside((scale.low + bands.refill) / 2, 'lk-dry-word', 'Too dry')],
+      ['ink', 'rise'].map(look => s('polyline.lk-' + look, { points: read.filter(p => look === 'ink' || p.ms >= since).map(p => x(p.ms) + ',' + y(p.value)).join(' ') })), read.map(p => s('circle.lk-reach', { cx: x(p.ms), cy: y(p.value), r: 10 }, s('title', dayAndHour(p.ms) + ', ' + num(p.value, 1) + '%'))),
+      text(middle, words, 'lk-said', points(signal.gain)), text(middle, words + 14, 'lk-said-more', weak ? 'after ' + num(signal.minutes, 1) + ' min' : 'no run, no rain'),
+      ticks(nights, foot + 16), text(PLOT.left - 6, foot + 34, 'lk-side', 'Runs'), runs.map(r => s('rect.lk-water', { x: x(Date.parse(r.at)) - 1.5, width: Math.max(4, x(Date.parse(r.at) + (r.elapsed || 0) * 60000) - x(Date.parse(r.at))), y: foot + 25, height: 10, rx: 2 }, s('title', dayAndHour(r.at)))),
+      !runs.length && text(PLOT.left + 4, foot + 34, 'lk-start', 'none'), covered && [text(PLOT.left - 6, foot + 50, 'lk-side', 'Rain'), text(PLOT.left + 4, foot + 50, 'lk-start', 'none, under cover')]);
   }
 
-  function leakReasons(item, tasks = []) {
+  const COUNTED = ['', '', 'two', 'three'];
+  function leakReasons(item, { tasks, meters }, shown) {
     const d = item.draw;
     const activeDraw = leakDraw(item);
     const rise = leakSign(item, 'rise');
     const weak = leakSign(item, 'weak');
     const blockage = Boolean(d?.low && tasks.some(t => t.kind === 'blockage' && (item.zoneIds || []).includes(t.zoneId)));
-    const drawSaid = activeDraw
-      ? (activeDraw.measured
-        ? num(activeDraw.actual, 2) + ' gal measured · ' + num(activeDraw.percent, 1) + '% of what its minutes allow'
-        : num(activeDraw.percent, 1) + '% of what its minutes allow')
-      : 'No sign recorded';
-    const lowSaid = blockage ? num(d.percent, 1) + '% of what its minutes allow' : 'No sign recorded';
-    const row = (title, hit, said, limit) => h('li', { className: hit ? 'lk-hit' : '' },
-      h('strong', title), h('p', said), note(limit));
-    const upper = d ? 'Line ' + num(d.upper, 1) + '% · ' : '';
-    const lower = d ? 'Line ' + num(d.lower, 1) + '% · ' : '';
-    return h('div.lk-pair.lk-reasons', { hidden: true, dataset: { hook: 'wf-leak-signs' } },
+    const metered = meters.some(m => item.zoneIds.includes(m.zoneId));
+    // a check nothing was read for is not a check passed, and neither is a draw past its line that was answered, mended or named on another zone
+    const row = (title, hit, said, read, limit) => h('li', { className: hit ? 'lk-hit' : read ? 'lk-clear' : '' }, h('i', { 'aria-hidden': 'true' }, hit ? '!' : read ? root.LRFParts.icon('tick') : '–'),
+      h('div', h('strong', title), h('p', hit ? said : read ? 'Not seen' : 'Can’t tell')), note(limit));
+    const drew = d && (d.measured ? num(d.actual, 1) + ' gal on its last run, ' : d.tank + ' at ') + num(d.percent, 1) + '%';
+    const seen = [activeDraw, rise, weak].filter(Boolean).length, wider = ' or wider where its own ' + (d?.measured ? 'runs' : 'fills') + ' vary more';
+    return h('div.lk-reasons', { hidden: true, dataset: { hook: 'wf-leak-signs' } },
+      h('h4', 'Why: ' + (item.open ? 'found on the walk' : seen > 1 ? COUNTED[seen] + ' signs agree' : 'one sign')),
       h('ul',
-        row('More than its minutes allow', Boolean(activeDraw), drawSaid, upper + (d?.measured
-          ? 'Learned from metered runs' : '150% until six fills, then 125% or wider if the fills vary more')),
-        row('Rise with no run', Boolean(rise), rise ? leakPlace(rise) + ' · +' + num(rise.gain, 1) + ' points' : 'No sign recorded',
-          '8 points in 6 hours, no run in the 2 hours before and no rain'),
-        row('Run with no rise', Boolean(weak), weak ? leakPlace(weak) + ' · ' + num(weak.gain, 1) + ' points after ' + num(weak.minutes, 1) + ' min' : 'No sign recorded',
-          'Less than a third of its usual rise twice running, after runs of at least 10 min'),
-        row('Less than its minutes allow', blockage, lowSaid, lower + 'Check for a blockage, closed valve or stalled Dosatron')),
-      h('div', item.signs.filter(x => x.points).map(signal => leakChart(null, signal)),
-        !rise && !weak ? note('No bed meter sign for this leak.') : null, note('High current is a wire or solenoid check.')));
+        row('More than its minutes allow', Boolean(activeDraw), drew, d && !d.high, d?.learning ? 'Line ' + num(d.upper, 1) + '% until six fills, then 125%' + wider : 'Line ' + num(d?.upper ?? 125, 1) + '%,' + wider),
+        row('Rise with no run', Boolean(rise), rise && leakPlace(rise) + ', ' + points(rise.gain), metered, 'Line 8 points in 6 hours, no run in the 2 hours before, no rain'),
+        row('Run with no rise', Boolean(weak), weak && leakPlace(weak) + ', ' + points(weak.gain) + ' after ' + num(weak.minutes, 1) + ' min', metered, 'Line a third of its usual rise, two runs in a row of 10 min or more'),
+        row('Less than its minutes allow', blockage, drew, d && !d.low, 'Line ' + num(d?.lower ?? 75, 1) + '%: a blockage, a closed valve or a stalled Dosatron')),
+      note('Each line is learned from this zone’s own record, so ordinary scatter never raises a leak. High current is never a leak.'),
+      item.signs.filter(x => x.points && x !== shown).map(signal => meterChart(signal, meters)));
   }
 
-  function leakCard(item, tasks = []) {
-    const [figure, unit] = leakFigure(item);
+  function leakCard(item, alerts) {
+    const [figure, unit] = leakFigure(item, alerts.states);
     const activeDraw = leakDraw(item);
     const activeMeter = leakMeter(item);
-    const chart = activeDraw ? leakChart(activeDraw, null, true) : activeMeter ? leakChart(null, activeMeter) : null;
-    const why = leakReasons(item, tasks);
+    const chart = activeDraw ? (activeDraw.measured ? gallonsChart(activeDraw) : fillChart(activeDraw)) : activeMeter ? meterChart(activeMeter, alerts.meters) : null;
+    const why = leakReasons(item, alerts, activeDraw ? null : activeMeter);
     const toggle = h('button.btn', { type: 'button', 'aria-expanded': 'false', dataset: { hook: 'wf-leak-why' }, onclick: () => {
       why.hidden = !why.hidden;
       toggle.setAttribute('aria-expanded', String(!why.hidden));
     } }, 'Why');
     const dismiss = () => save(root.LRFAdviceLog.notALeak(book(), item, farmToday(), now()), 'Marked as not a leak');
     const marks = ['Possible', 'Likely', 'Found'].map(v => h('span', { className: v === item.verdict ? 'lk-current' : '' }, leakMark(v), v));
-    return h('section.lk-box', { tabIndex: -1, dataset: { hook: 'wf-leak-card' } }, h('div.lk-pair',
+    return h('section.lk-box', { tabIndex: -1, dataset: { hook: 'wf-leak-card' } }, h('div.lk-top',
       h('div', h('b.lk-place', leakName(item)), h('h3.lk-verdict', leakMark(item.verdict), leakVerdict(item)),
-        h('div.lk-marks', marks), h('div.lk-figure', h('strong', figure), h('span', unit)), h('p', leakReason(item)),
+        h('div.lk-marks', marks), h('div.lk-figure', h('strong', figure), h('span', unit)), leakSeen(item).map(words => h('p', words)),
         h('div.lk-actions', h('button.btn.primary', { type: 'button', onclick: () => checkLeak(item), dataset: { hook: 'wf-leak-walk' } }, leakAction(item)),
           !item.open && h('button.btn', { type: 'button', onclick: dismiss, dataset: { hook: 'wf-leak-dismiss' } }, 'Not a leak'), toggle),
-        note(item.open ? 'These inches leave the balance. The zone runs as approved.' : 'Until it’s checked the zone runs as approved.')),
+        note(item.open ? 'These inches leave the balance. The zone runs as approved.' : 'Until it’s checked nothing is cut: the zone runs as approved.')),
       chart), why);
   }
 
@@ -321,7 +382,7 @@
   /** Every bed the farm shows, as it lies on the map. */
   const bedShapes = () => App.state.plan.beds.filter(visibleBed).map(waterShape).filter(Boolean);
 
-  function waterMap(items, select) {
+  function waterMap({ items, states }, select) {
     const { plan, mapImageUrl } = App.state;
     const geo = root.LRFMapGeo;
     const shapes = bedShapes();
@@ -338,12 +399,23 @@
     for (const shape of shapes) {
       const { x, y, rot, W, L, round, id } = shape;
       const attrs = round ? { r: W / 2 } : { x: -W / 2, y: -L / 2, width: W, height: L, rx: W / 12 };
-      image.append(s(round ? 'circle' : 'rect', { ...attrs, transform: 'translate(' + x + ' ' + y + ') rotate(' + rot + ')',
-        fill: attention.has(id) ? '#d1571f' : '#f6f9f6', stroke: '#66756d', 'vector-effect': 'non-scaling-stroke', 'stroke-width': 0.6 }));
+      image.append(s((round ? 'circle' : 'rect') + (attention.has(id) ? '.lk-bed-on' : '.lk-bed'), { ...attrs, transform: 'translate(' + x + ' ' + y + ') rotate(' + rot + ')' }));
     }
     const corner = h('aside.lk-corner', { hidden: true, dataset: { hook: 'wf-leak-corner' } });
+    // Pointed at, a drop's card stands until the pointer leaves the map, so its key can be reached; pressed, it stays until the next press.
+    let held = null;
+    const shut = () => {
+      held = null;
+      corner.hidden = true;
+    };
     const map = h('div.lk-map', { onkeydown: e => {
-      if (e.key === 'Escape') corner.hidden = true;
+      if (e.key !== 'Escape' || corner.hidden) return;
+      if (corner.contains(document.activeElement)) held?.focus({ preventScroll: true });
+      shut();
+    }, onmouseleave: () => {
+      if (!held) shut();
+    }, onclick: e => {
+      if (!e.target.closest('button, .lk-corner')) shut();
     } }, image, corner);
     for (const item of items) {
       const where = item.bedId ? [item.bedId] : beds(item);
@@ -354,25 +426,26 @@
       const [dx, dy] = geo.outOf(own[0].rot, 0, own[0].L * offset);
       const left = (box.u + dx - x0) * 100 / width;
       const top = (box.v + dy - y0) * 100 / height;
-      const showCard = () => {
+      const show = () => {
         select(item);
-        const [figure, unit] = leakFigure(item);
-        corner.replaceChildren(h('button.lk-close', { type: 'button', 'aria-label': 'Close leak card', onclick: () => {
-          corner.hidden = true;
-          marker.focus({ preventScroll: true });
-        } }, '×'), h('b.lk-place', leakName(item)), h('strong', leakVerdict(item)),
-          h('p', figure + ' ' + unit), h('p', leakReason(item)),
+        corner.replaceChildren(h('b.lk-place', leakName(item)), h('strong', leakVerdict(item)), h('p', leakSentence(item, states)),
           h('button.lk-more', { type: 'button', onclick: () => checkLeak(item) }, leakAction(item) + ' ›'));
         corner.classList.toggle('lk-left', left > 50);
         corner.hidden = false;
       };
       const marker = h('button.lkm.' + item.verdict.toLowerCase(), { type: 'button', 'aria-label': leakVerdict(item) + ', ' + leakName(item),
         dataset: { hook: 'wf-leak-marker', bed: item.bedId || '' }, style: { left: left + '%', top: top + '%' },
-        onmouseenter: showCard, onclick: showCard }, leakDrop(item.verdict));
+        onmouseenter: () => {
+          if (!held) show();
+        }, onclick: () => {
+          if (held === marker) return shut();
+          held = marker;
+          show();
+        } }, leakDrop());
       map.append(marker);
     }
     if (!map.querySelector('button')) return null;
-    return h('figure.lk-box.lk-farm', map, h('figcaption', leakMark('Likely'), 'Leak', h('span', 'Point at a drop or press it for its card.')));
+    return h('figure.lk-box.lk-farm', map, h('figcaption', leakMark('Likely'), 'Leak, pulses while likely', h('span', 'Press a drop for its card.')));
   }
 
   function waterAlerts() {
