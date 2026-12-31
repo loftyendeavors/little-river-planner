@@ -1131,7 +1131,8 @@ function MonthGrid({rows,month,data,heart,review,jump,commit,apply,report,want}:
           {hidden>0?<button className="head" aria-label={r.name+', '+count+' in '+MONTH[month.m]} aria-expanded={open}
             onClick={()=>expand(prev=>open?prev.filter(id=>id!==r.id):[...prev,r.id])}>{heading}</button>:<div className="head">{heading}</div>}
           <div className="rateAction"><span className="monthRate">{priceOf(r)}</span>
-            <button className="moreKey" aria-label={'Want more? '+foodName(r)} onPointerDown={()=>{intent.current=intentFor(r)}} onClick={e=>{
+            {/* a month the crop shows in only for an ask that lost its harvest has no date to want more on */}
+            {month.weeks.some((i:number)=>inSeason(r)[i])&&<button className="moreKey" aria-label={'Want more? '+foodName(r)} onPointerDown={()=>{intent.current=intentFor(r)}} onClick={e=>{
               // A likely week has no most to go past, so its own field takes any amount.
               const soon=month.weeks.find((i:number)=>likely(r,i))
               if(soon!==undefined&&!month.weeks.some((i:number)=>harvest(r)[i])){
@@ -1140,7 +1141,7 @@ function MonthGrid({rows,month,data,heart,review,jump,commit,apply,report,want}:
               }
               want(r,e.detail&&intent.current?.row===r.id?intent.current:intentFor(r))
               intent.current=undefined
-            }}><MessageCircle size={14}/>Want more?</button>
+            }}><MessageCircle size={14}/>Want more?</button>}
           </div>
         </div>
         <WeekBand r={r} tools={tools}/>
