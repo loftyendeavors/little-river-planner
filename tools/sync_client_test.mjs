@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker from '../worker/lrf-plan-sync.js';
 import { fakeBucket } from './fake_r2.mjs';
+import { fakeMail } from './fake_mail.mjs';
 import { fakeD1 } from './fake_d1.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url)), require = createRequire(import.meta.url);
@@ -1767,6 +1768,31 @@ for (const joins of [false, true]) {
   check('a friend\'s farm on the same service is never offered the AI', at.status !== 'off' && f.sync.configured() && f.sync.riverEnabled() === false, [at.status, f.sync.riverEnabled()]);
 }
 
+// ── a new device signs in with a mailed code ──
+{
+  const wm = world(), mail = Object.assign([], { key: 'mail key' }), putBack = fakeMail(mail), old = browser(wm, 'laptop', planOf(3, 'laptop'));
+  await old.sync.connect(URL_, KEY, 'Laptop');
+  check('a service with no mail says so, and the planner keeps to the passphrase', await old.sync.byCode.open(URL_) === false);
+  Object.assign(wm.env, { SIGNIN_OPEN: '1', SIGNIN_FROM: 'code@farm.example', RESEND_KEY: mail.key });
+  await old.sync.people.add('grower@farm.example');
+  const phone = browser(wm, 'phone'), by = phone.sync.byCode, open = await by.open(URL_), { ticket } = await by.send(URL_, 'grower@farm.example'), code = mail.at(-1).text.match(/\d{3} \d{3}/)[0].replace(' ', '');
+  const wrong = await by.check(URL_, ticket, code === '111111' ? '222222' : '111111').catch(error => error);
+  check('a wrong code is told as one, and signs in nothing', open && wrong.kind === 'code' && /4 more tries/.test(wrong.message) && !phone.sync.configured(), [open, wrong.kind, wrong.message]);
+  const farms = await by.check(URL_, ticket, code), got = await by.enter(URL_, farms[0], 'Phone');
+  check('the right one opens the farm\'s plan on the new device', got.status === 'in-step' && phone.plan && phone.plan.plantings.length === 3, [got.status, phone.plan]);
+  await phone.change('from the phone'); await old.sync.run('poll');
+  check('and it works as a device signed in with the passphrase does', JSON.stringify(old.plan) === JSON.stringify(phone.plan) && old.sync.info().status === 'in-step', old.sync.info().status);
+  check('neither the code nor the address is kept on it', !phone.saved.includes(code) && !phone.saved.includes('@'), phone.saved);
+  const phoneId = (await phone.sync.devices.look()).devices.find(d => d.here).id;
+  await old.sync.devices.out(phoneId); await phone.change('typed after it was shut out');
+  check('a phone signed out from the laptop is told so, sends nothing more and keeps what was typed on it', phone.sync.info().status === 'signin' && /signed out/.test(phone.sync.info().error) && !(await wm.text('plan')).includes('typed after') && JSON.stringify(phone.plan).includes('typed after'), [phone.sync.info().status, phone.sync.info().error]);
+  const spent = await by.check(URL_, ticket, code).catch(error => error);
+  check('a code used once says to send a new one', spent.kind === 'old' && /Send a new one/.test(spent.message), spent.message);
+  const mine = browser(wm, 'other', planOf(5, 'other')), t2 = (await mine.sync.byCode.send(URL_, 'grower@farm.example')).ticket;
+  const held = await mine.sync.byCode.enter(URL_, (await mine.sync.byCode.check(URL_, t2, mail.at(-1).text.match(/\d{3} \d{3}/)[0].replace(' ', '')))[0], 'Other');
+  check('a device that holds a plan of its own is asked which to keep, and nothing is replaced', held.status === 'conflict' && mine.plan.plantings.length === 5 && old.plan.plantings.length === 4, held.status);
+  putBack();
+}
 // ── the plan's water records, kept season after season by the service (its database here is SQLite with Cloudflare's limits) ──
 {
   const Water = require(path.join(DIR, 'waterfeed.js')), DAY = '2026-07-08T13:00:00.000Z';

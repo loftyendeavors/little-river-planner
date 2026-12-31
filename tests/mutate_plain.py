@@ -47,7 +47,7 @@ PAGE = [
  ("words: the quiet move's window says the season stays at again", "js/cropcheck.js", "no dollar changes (projected revenue stays at ${money(view.worth[0])})", "no dollar changes (the season stays at ${money(view.worth[0])})"),
 ]
 WORKER = [
- ("a supplier page is read for anyone", "worker/lrf-plan-sync.js", "      const left = await tokenLeft(scope, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);\n      if (!left) return json(401, { error: 'signin' }, origin);", "      const left = scope.path === '/fetch' ? 1e9 : await tokenLeft(scope, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);\n      if (!left) return json(401, { error: 'signin' }, origin);"),
+ ("a supplier page is read for anyone", "worker/lrf-plan-sync.js", "      const left = known ? known.left : await tokenLeft(", "      const left = scope.path === '/fetch' ? 1e9 : known ? known.left : await tokenLeft("),
  ("the reader's header opens everything", "worker/lrf-plan-sync.js", "const viaKey = scope.path === '/fetch' && !request.headers.get('authorization') ? request.headers.get('x-lrf-key') : null;", "const viaKey = !request.headers.get('authorization') ? request.headers.get('x-lrf-key') : null;"),
  ("any site is fetched", "worker/lrf-plan-sync.js", "if (!onList(u, sites)) return { status: 403,", "if (false) return { status: 403,"),
  ("a plain http address is fetched", "worker/lrf-plan-sync.js", "if (u.protocol !== 'https:' || u.username", "if (u.username"),

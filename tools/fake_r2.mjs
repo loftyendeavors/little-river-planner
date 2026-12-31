@@ -54,7 +54,7 @@ export function fakeBucket(options = {}) {
       log.push(['put', key]);
       if (options.wildcard === 'throws' && typeof Headers !== 'undefined' && opts.onlyIf instanceof Headers) throw new TypeError('conditional headers are not supported');
       if (!passes(opts.onlyIf, store.get(key))) return null;
-      const rec = { bytes, etag: createHash('md5').update(bytes).digest('hex'), version: 'v' + (++n), uploaded: new Date(), httpMetadata: { ...(opts.httpMetadata || {}) }, customMetadata: { ...(opts.customMetadata || {}) } };
+      const rec = { bytes, etag: createHash('md5').update(bytes).digest('hex'), version: 'v' + (++n), uploaded: new Date(Date.now()), httpMetadata: { ...(opts.httpMetadata || {}) }, customMetadata: { ...(opts.customMetadata || {}) } };
       store.set(key, rec);
       return view(key, rec, false);
     },
