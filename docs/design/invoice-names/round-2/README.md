@@ -1,6 +1,6 @@
 # Invoice names, round 2: the invoice first, drawn in full (#348)
 
-Drawn December 31, 2026, from the form the owner picked that day (`../round-1`, A). **Not kept yet: it waits for "keep it".** Nothing here is built, and nothing was made or changed in QuickBooks.
+Drawn December 31, 2026, from the form the owner picked that day (`../round-1`, A). **Kept the same day, 12:46 pm.** Not built yet; nothing was made or changed in QuickBooks.
 
 **The goal, in the grower's words.** A kitchen opens an invoice and reads what it bought, one crop to a line. Before the planner makes those names in QuickBooks, the grower sees them on an invoice and changes any that read wrong.
 
