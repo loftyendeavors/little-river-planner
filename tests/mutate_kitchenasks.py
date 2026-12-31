@@ -7,11 +7,13 @@ from pathlib import Path
 app, scratch, tests, plan = [Path(x).resolve() for x in sys.argv[1:5]]
 mode = sys.argv[5] if len(sys.argv) > 5 else "node"; words = [w.lower() for w in sys.argv[6:]]
 K, M, S = "js/kitchenasks.js", "js/merge.js", "js/planshape.js"
+P, L, C = "js/promise.js", "js/cheflinks.js", "js/chefsnap.js"
 FAULTS = [
  ("a farm stand is a kitchen", K, " && x.kind !== 'retail'", "", "read crop by crop"),
  ("pounds are held against heads", K, "asked && !a.apart ?", "asked ?", "read crop by crop"),
  ("a week with nothing is offered", K, "have < asked * SHORT", "have < 0", "short under 80%"),
- ("a yes takes the short weeks too", K, "ask.weeks.filter(w => !w.short).map", "ask.weeks.map", "a yes keeps its weeks"),
+ ("a yes takes the short weeks too", K, "!w.short && !w.likely", "!w.likely", "a yes keeps its weeks"),
+ ("a yes takes the likely weeks too", K, "!w.short && !w.likely", "!w.short", "promised two weeks ahead"),
  ("another amount is not kept", K, "[w.key, amount || w.asked]", "[w.key, w.asked]", "weeks left out and another amount"),
  ("a yes to a crop not grown is taken", K, "!(ask.row && weeks.length)", "false", "weeks left out and another amount"),
  ("the next kitchen is offered what was promised", K, "- promised(row, week, id)", "", "not there for the next"),
@@ -41,6 +43,16 @@ FAULTS = [
  ("more with no figure is dropped", K, "n > 0 || asksMore(ask.parts.get(date))", "n > 0", "wanting more with no figure"),
  ("months of two years are mixed", K, "years.size > 1 ?", "false ?", "turn of the year"),
  ("words that are no words come in", S, "!badKeyIn(x, ['answer', 'name', 'unit', 'product', 'asked', 'at', 'told'])", "true", "held at the door"),
+ ("a week is told a week late", P, "weeks > 0 && toldOn(monday, weeks) > today", "weeks > 0 && toldOn(monday, weeks) >= today", "promised two weeks ahead"),
+ ("advice that was left counts as one never given", P, "(all[key] === 0 || fits(all[key]))", "fits(all[key])", "0 where advice was left"),
+ ("a promise of half a week is kept", P, "Number.isInteger(n) && n >= 1", "n >= 1", "0 where advice was left"),
+ ("a promise taken back leaves its box", P, "Object.keys(all).length ? { ...rest, promised: all } : rest", "({ ...rest, promised: all })", "0 where advice was left"),
+ ("a promise misses the crop's other unit", P, "all[id] || all[id.split('__')[0]] || 0", "all[id] || 0", "listed by the sheet’s own names"),
+ ("a crop sold by another unit since shows its later amounts", P, "!all[id] && !left(plan, engine, id)", "false", "listed by the sheet’s own names"),
+ ("a line no kitchen can order by is sent", L, "if (!offered.includes(kind) || !orders(kind, unit)) continue;", "", "whose harvest is gone stays"),
+ ("a promised crop goes with its last planting", L, "      if (price > 0) empty(", "      if (false) empty(", "whose harvest is gone stays"),
+ ("a crop the kitchen has no share of comes on its sheet", L, " || !(F.buyerAmount(1000, cropId, options) > 0)", "", "whose harvest is gone stays"),
+ ("a crop with nothing left is cleaned away", C, "(c.weekly.some(Boolean) || none.has(c.id))", "c.weekly.some(Boolean)", "whose harvest is gone stays"),
  ("an amount that is no number comes in", S, "Number.isFinite(n) && n >= 0)", "true)", "held at the door"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)
@@ -48,7 +60,7 @@ faults = [f for f in FAULTS if not words or any(w in f[0].lower() for w in words
 copy = scratch / "mutant-kitchenasks"
 if copy.exists(): shutil.rmtree(copy)
 shutil.copytree(app, copy, ignore=shutil.ignore_patterns("dev"))
-originals = {f: (copy / f).read_text(encoding="utf-8") for f in (K, M, S)}
+originals = {f: (copy / f).read_text(encoding="utf-8") for f in (K, M, S, P, L, C)}
 def run():
     out = subprocess.run(["node", str(tests / "kitchenasks_test.cjs"), str(copy), str(plan)], capture_output=True, text=True, timeout=120)
     try: return json.loads(out.stdout.strip().splitlines()[-1])

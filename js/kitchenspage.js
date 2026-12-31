@@ -62,7 +62,7 @@
   const buyerOf = id => (App.state.plan.customers || []).find(c => c.id === id);
   const pageOf = id => book.pages.find(x => x.account === id && x.year === String(modelNow().year));
   /** An ask with one amount every week in place of what was asked: the same weeks, short where the farm has too little for that. */
-  const weeksOf = (a, amount) => (amount ? a.weeks.map(w => ({ ...w, short: a.apart ? !(w.have > 0) : w.have < amount * SHORT })) : a.weeks);
+  const weeksOf = (a, amount) => (amount ? a.weeks.map(w => ({ ...w, short: w.likely ? false : a.apart ? !(w.have > 0) : w.have < amount * SHORT })) : a.weeks);
 
   // ── answering ──
   function save(label, change) {
@@ -211,7 +211,7 @@
     const by = new Map(a.weeks.map(w => [w.key, w])), short = months.length > 8;
     return h('span.np-kt-weeks', { role: 'img', 'aria-label': `You have ${K.canOf(a).length} of ${plural(a.weeks.length, 'week')}` }, months.map(m =>
       h('span', { 'data-off': !m.weeks.some(w => by.has(w)), style: { flexGrow: m.weeks.length } }, h('small', MONTHS[monthOf(m.key)].slice(0, short ? 1 : 3)),
-        h('i', m.weeks.map(w => h('u', { dataset: { is: !by.has(w) ? 'off' : by.get(w).short ? 'short' : 'have' } }))))));
+        h('i', m.weeks.map(w => h('u', { dataset: { is: !by.has(w) ? 'off' : by.get(w).likely ? 'likely' : by.get(w).short ? 'short' : 'have' } }))))));
   }
   function card(a, k, months) {
     const can = K.canOf(a), on = ui.card?.key === a.key, told = a.answer, act = (say, words, small) =>
@@ -220,7 +220,7 @@
       h('button.np-kt-face', { type: 'button', 'aria-expanded': String(on), 'aria-haspopup': 'dialog', 'aria-label': `${a.name}, ${saysOf(a)}`, dataset: { at: `face/${a.key}`, hook: 'kt-face' }, onclick: () => (on ? back() : openCard(a)) },
         photo(a, 96), h('span.np-kt-what', h('b', a.name), h('small', { title: saysOf(a) }, saysOf(a))), a.weeks.length ? squares(a, months) : null),
       told ? h('span.np-kt-done', { dataset: { is: told.answer, hook: 'kt-done' } }, h('b', DONE[told.answer]), told.answer === 'yes' ? h('small', plural(Object.keys(told.weeks || {}).length, 'week')) : null)
-        : a.row && can.length ? act('yes', 'Approve', plural(can.length, 'week')) : act('no', 'Decline'),
+        : a.row && can.length ? act('yes', 'Approve', plural(can.length, 'week')) : a.weeks.some(w => w.likely) ? act('hold', 'Hold') : act('no', 'Decline'),
       on ? openedCard(a) : null);
   }
 
@@ -233,7 +233,7 @@
     draw();
     $('ktWrap').querySelector('.np-kt-open')?.focus({ preventScroll: true });
   }
-  const picksOf = (a, c) => a.weeks.filter((w, i) => (c.weeks ? c.weeks.has(w.key) : !weeksOf(a, c.amount)[i].short)).map(w => w.key);
+  const picksOf = (a, c) => a.weeks.filter((w, i) => (c.weeks ? c.weeks.has(w.key) : !weeksOf(a, c.amount)[i].short && !w.likely)).map(w => w.key);
   /** What Successions opens on: the first weeks the farm is short, with what is missing in the worst of them. Null where it can't plan the crop in this unit. */
   function moreOf(a, weeks) {
     const run = [], missing = w => (ui.card.amount || w.asked) - w.have;
@@ -254,6 +254,7 @@
     };
     const have = w => (w.have < 10 ? num(w.have, 1) : num(w.have, 0));
     const notes = [a.more ? 'They want more and gave no amount. Ask them how much.' : '', a.words ? `They asked for ${a.words}.` : '', a.apart ? `You count it in ${F.unitWord(2, a.row.unit, a.row.group) || 'pieces'}, so the amounts can’t be compared.` : '',
+      a.weeks.some(w => w.likely) ? `Their page says “Likely” from the week of ${shortDay(a.weeks.find(w => w.likely).key)}. Approve a week only when you are sure of it.` : '',
       a.was ? `You answered “${DONE[a.was.answer]}” before they changed what they ask for.` : '', a.answer?.told ? `They were told on ${shortDay(a.answer.told)}.` : ''].filter(Boolean);
     return h('div.np-kt-open', { role: 'dialog', 'aria-label': a.name, tabIndex: -1, dataset: { hook: 'kt-open' } },
       h('header', h('h3', { 'data-own': true }, a.name), asked ? h('label.np-kt-amount', h('input', { type: 'number', min: 0, step: 'any', inputMode: 'decimal', value: c.typed ?? String(asked), 'aria-label': `Amount a week${unit ? `, ${unit}` : ''}`, dataset: { at: 'amount' },
@@ -263,9 +264,9 @@
           draw();
         } }), h('small', unit ? `${unit} a week` : 'a week')) : null, P.key('', back, { icon: 'close', label: 'Close', look: 'quiet' })),
       notes.map(x => h('p.np-kt-say', x)),
-      a.weeks.length ? h('div.np-kt-days', weeks.map(w => h('button', { type: 'button', 'aria-pressed': String(picks.includes(w.key)), 'data-short': w.short, 'aria-label': `Week of ${shortDay(w.key)}, you have ${have(w)}${w.short ? ', short' : ''}`, dataset: { at: `week/${w.key}`, hook: 'kt-week' }, onclick: () => turn(w.key) },
+      a.weeks.length ? h('div.np-kt-days', weeks.map(w => h('button', { type: 'button', 'aria-pressed': String(picks.includes(w.key)), 'data-short': w.short, 'aria-label': `Week of ${shortDay(w.key)}, you have ${have(w)}${w.short ? ', short' : w.likely ? ', not promised yet' : ''}`, dataset: { at: `week/${w.key}`, hook: 'kt-week' }, onclick: () => turn(w.key) },
         h('small', shortDay(w.key)), h('b', have(w))))) : null,
-      a.weeks.length ? h('div.np-kt-under', h('p', 'What you have each week. Press a week to leave it out.'), plan ? P.key('Plan more', () => {
+      a.weeks.length ? h('div.np-kt-under', h('p', `What you have each week. Press a week to ${a.weeks.some(w => w.likely) ? 'take it in or leave' : 'leave'} it out.`), plan ? P.key('Plan more', () => {
         shut();
         App.openAhead(plan);
       }, { look: 'quiet', hook: 'kt-plan' }) : null) : null,
@@ -338,7 +339,7 @@
     if (ui.tell && !list.some(k => k.id === ui.tell.id && K.untold(k.asks).length)) ui.tell = null;
     const plus = P.key(small ? '' : 'New kitchen', () => (ui.fresh ? back() : openFresh()), { icon: 'plus', look: 'white', label: small ? 'New kitchen' : null, shut: !book.inbox, hook: 'kt-new' });
     plus.dataset.at = 'new';
-    const legend = list.some(k => k.asks.some(a => a.weeks.length)) ? h('p.np-kt-key', h('u', { dataset: { is: 'have' } }), 'You have it', h('u', { dataset: { is: 'short' } }), 'Short') : null;
+    const legend = list.some(k => k.asks.some(a => a.weeks.length)) ? h('p.np-kt-key', h('u', { dataset: { is: 'have' } }), 'You have it', h('u', { dataset: { is: 'short' } }), 'Short', list.some(k => k.asks.some(a => a.weeks.some(w => w.likely))) ? [h('u', { dataset: { is: 'likely' } }), 'Not promised yet'] : null) : null;
     // wide enough for its squares, and for its name beside its key
     $('ktWrap').style.setProperty('--np-kt-wide', `${Math.max(264, 76 + months.reduce((n, m) => n + m.weeks.length * 11 + 2, 0))}px`);
     const fresh = ui.fresh ? openedFresh() : null;

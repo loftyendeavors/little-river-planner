@@ -18,7 +18,7 @@ if (lacking.length && !process.argv.includes('--drop')) {
 }
 // The same from the other side: the app's own index.html is kept apart from this repo, so it can be the stale part. Every script in the
 // app folder must be one the page loads; a script nothing loads is work that would be served and never run (and what leans on it would break).
-const UNWIRED = new Set(['pwa.js', 'cropclock.js']); // rules built while index.html waits on the redesign (#351)
+const UNWIRED = new Set(['pwa.js', 'cropclock.js']); // rules that wait for a page to use them (#351)
 const loaded = new Set([...read('index.html').matchAll(/<script src="js\/([\w.-]+)"><\/script>/g)].map(m => m[1]));
 const unloaded = fs.readdirSync(path.join(appDir, 'js')).filter(f => f.endsWith('.js') && !UNWIRED.has(f) && !loaded.has(f));
 if (unloaded.length) {
@@ -38,6 +38,8 @@ for (const file of require('./walk_pictures.cjs')) {
 
 // The reader of packet labels: kept with the app like its scripts, so that a bin is read where there is no signal. Its page loads it when it is first used.
 for (const file of ['readers/zxing.js', 'readers/zxing.wasm']) files.push(put(file, fs.readFileSync(path.join(appDir, file))));
+// The frosts of a new farm's weather station: served, and not kept for use offline, where no farm can be looked up either.
+put('readers/frosts.txt', read('readers/frosts.txt'));
 
 const FONTS = [
   ['Bricolage Grotesque', 'bricolage-grotesque', 'bricolage-grotesque-latin-standard-normal.woff2', '200 800', '75% 100%'],

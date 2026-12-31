@@ -19,6 +19,7 @@ NODE = [
   ('a hold rule weakened: an id twice is let through', PS, "if (!isObj(x) || !usable(x.id) || seen.has(x.id)) return null;", "if (!isObj(x) || !usable(x.id)) return null;", 'a planting’s id twice is held'),
   ('a hold rule weakened: seed lots are no longer held to their ids', PS, "['seedInventory.lots', 'seed lots', inv ? inv.lots : undefined], ", "", 'a seed lot’s id twice is held'),
   ('the check skipped at the join', MG, "return Shape ? Shape.why(plan) : 'cannot be checked (js/planshape.js is not loaded)';", "return '';", 'the join refuses a plan with a planting’s id twice'),
+  ('a promise of no number of weeks is let by without a word', PS, "Number.isInteger(n) && n >= 0 && n <= 53)", "true)", 'no number of weeks is noted'),
   ('a note holds the plan', PS, "const out = [], note = (where, what) => out.push({ level: 'note', where, what });", "const out = [], note = (where, what) => out.push({ level: 'hold', where, what });", 'a planting in a bed that is not there: noted, nothing held'),
   ('without js/planshape.js the join joins anyway', MG, " : 'cannot be checked (js/planshape.js is not loaded)';", " : '';", 'the join without js/planshape.js refuses every join'),
   ('the join no longer counts what it notes', MG, "    if (Shape) Shape.record('join', Shape.notes(r.plan));\n", "", 'the join: a planting in a bed that is not there is joined, with a note'),

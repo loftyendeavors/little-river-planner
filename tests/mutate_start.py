@@ -1,4 +1,4 @@
-"""Deliberate faults for a plan started from nothing ("Start a new plan…" on the first screen): each is put into a copy of the
+"""Deliberate faults for a plan started from nothing (the farm's setup, js/farmsetup.js): each is put into a copy of the
 app folder, and a line of start_plan_check.py (page) or of start_plan_test.cjs (node) that passed with no fault in it must fail.
 usage: python3 -I mutate_start.py <app> <scratch> <tests-dir> [page | node | list] [words…]     env FROM=, TO= to run a part
 page: against start_plan_check.py (about a quarter of a minute a fault). node: against start_plan_test.cjs (a second).
@@ -26,34 +26,26 @@ def alone(cmd, timeout, env=None, cwd=None):
             if mark.encode() in open("/proc/%s/environ" % pid, "rb").read().split(b"\0"): os.kill(int(pid), signal.SIGKILL)
         except OSError: pass
     return out, err
-AP, MN, IO, FD, IX = "js/app.js", "js/main.js", "js/planio.js", "js/farmdates.js", "index.html"
+AP, AS, FS, IO, FD = "js/app.js", "js/appsave.js", "js/farmsetup.js", "js/planio.js", "js/farmdates.js"
 PAGE = [
- ("the first screen does not offer it", MN, "  $('firstStart').addEventListener('click', startDialog);\n", ""),
  ("it is offered where a stored plan could not be opened", AP, "canStartPlan: () => isSample() && !state.unreadable && !elsewhere()", "canStartPlan: () => isSample() && !elsewhere()"),
  ("a plan is started where the stored one could not be opened", AP, "    if (!isSample() || state.unreadable) return refuse('A plan is already in this browser.", "    if (!isSample()) return refuse('A plan is already in this browser."),
- ("it is offered on a device set up for Cloud sync", AP, " && !elsewhere() && !cloudMayHoldPlan(),", " && !elsewhere(),"),
- ("a plan is started on a device set up for Cloud sync", AP, "    if (cloudMayHoldPlan()) return refuse('This device is connected to Cloud sync.", "    if (false) return refuse('This device is connected to Cloud sync."),
- ("a device whose cloud holds no plan can never start one", AP, "return !!c.configured && c.status !== 'empty'; }", "return !!c.configured; }"),
+ ("it is offered on a device set up for Cloud sync", AP, " && !elsewhere() && !save.cloudMayHoldPlan(),", " && !elsewhere(),"),
+ ("a plan is started on a device set up for Cloud sync", AP, "    if (save.cloudMayHoldPlan()) return refuse('This device is connected to Cloud sync.", "    if (false) return refuse('This device is connected to Cloud sync."),
+ ("a device whose cloud holds no plan can never start one", AS, "return !!c.configured && c.status !== 'empty';", "return !!c.configured;"),
  ("it is offered in a second window", AP, "canStartPlan: () => isSample() && !state.unreadable && !elsewhere() && ", "canStartPlan: () => isSample() && !state.unreadable && "),
- ("a day typed for a frost is lost when the year lacks it", MN, "const d = typed.get(el); if (d) el.value = `${y}-${d}`; } });", "const d = md(el); if (d) el.value = `${y}-${d}`; } });"),
- ("it is offered on the phone's page", MN, "    $('firstStart').hidden = !App.canStartPlan() || document.body.classList.contains('phone');", "    $('firstStart').hidden = !App.canStartPlan();"),
- ("it does not come back when the window is wide again", MN, "  root.addEventListener('resize', () => root.setTimeout(firstRun, 0));", "  void 0;"),
- ("Enter in a field does nothing", MN, "go = h('button.btn.primary', { type: 'submit', dataset: { hook: 'start-go' } }, 'Start the plan');", "go = h('button.btn.primary', { type: 'button', onclick: () => form.requestSubmit(), dataset: { hook: 'start-go' } }, 'Start the plan');\n    name.addEventListener('keydown', e => { if (e.key === 'Enter') e.preventDefault(); });"),
- ("the frosts stay in the year first offered", MN, "for (const el of [last, first]) { const d = typed.get(el); if (d) el.value = `${y}-${d}`; } });", "void y; });"),
+ ("a day typed for a frost is lost when the year lacks it", FS, "parts.year.replaceWith(parts.year = Parts.stepper('Year of the plan', told.year, '', by => {\n      told.year += by;", "parts.year.replaceWith(parts.year = Parts.stepper('Year of the plan', told.year, '', by => {\n      told.year += by;\n      if (!real(told.last)) told.last = '';"),
+ ("the frosts stay in the year first offered", FS, "box.value = real(md) ? `${told.year}-${md}` : '';", "box.value = real(md) ? `2027-${md}` : '';"),
  ("frosts that leave no season are refused in words about other dates", AP, "    if (FD.check(dates).length) return { ok: false, key: 'frostFirst', why: 'The two frosts are too close together, or too near the year’s end, for a season of field planting.' };", "    if (FD.check(dates).length) return { ok: false, key: 'frostFirst', why: FD.check(dates)[0].text };"),
  ("a plan can be started with no name", AP, "    if (!farm) return { ok: false, key: 'farm', why: 'Give the farm a name.' };\n", ""),
  ("frosts out of order are not refused", AP, "    if (!(dates.frostLast < dates.frostFirst)) return { ok: false, key: 'frostFirst', why: 'The first fall frost has to come after the last spring frost.' };\n    // the field dates are worked, not typed: where they make no season, that is said of the frosts, which were\n    if (FD.check(dates).length) return", "    if (false) return"),
- ("the dates worked from the frosts are not said", MN, "says.textContent = c.ok ? `Cool-season crops from", "says.textContent = c.ok && false ? `Cool-season crops from"),
  ("the year offered is always the year to come", IO, "(today || new Date()).getMonth() >= 9 ? 1 : 0", "1"),
  ("the farm's name is not kept", IO, "...start.dates, farm: start.farm, year: start.year }", "...start.dates, year: start.year }"),
  ("the year typed is not kept", IO, "...start.dates, farm: start.farm, year: start.year }", "...start.dates, farm: start.farm }"),
- ("only the two frosts are written: the field dates stay the built-in ones", IO, "...JSON.parse(JSON.stringify(lib.defaults)), ...start.dates, farm:", "...JSON.parse(JSON.stringify(lib.defaults)), frostLast: start.dates.frostLast, frostFirst: start.dates.frostFirst, farm:"),
+ ("only the two frosts are written: the field dates stay the built-in ones", IO, "{ ...neutral(lib.defaults), ...start.dates, farm:", "{ ...neutral(lib.defaults), frostLast: start.dates.frostLast, frostFirst: start.dates.frostFirst, farm:"),
  ("the new plan keeps the sample's ground", IO, "      v: 3, gardens: [], beds: [], plantings: [], crops: [],", "      v: 3, gardens: JSON.parse(JSON.stringify(lib.sampleGardens)), beds: JSON.parse(JSON.stringify(lib.sampleBeds)), plantings: [], crops: [],"),
- ("the layout is not opened", MN, "{ dialog.close(); if (root.LRFMapEdit) root.LRFMapEdit.open(); }", "{ dialog.close(); }"),
- ("the window stays open over the new plan", MN, "{ dialog.close(); if (root.LRFMapEdit) root.LRFMapEdit.open(); }", "{ if (root.LRFMapEdit) root.LRFMapEdit.open(); }"),
- ("the plan is said to be loaded from a file", AP, "    core.lrfNext = extra.fresh ? {", "    core.lrfNext = extra.fresh && false ? {"),
- ("the page does not say what to do first", AP, "    toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser. Press New garden… and drag a block on the map.`", "    toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser.`"),
- ("a plan that could not be written is said to be kept", AP, "    if (kept) try { await store.saveNow(state.plan); } catch (_) { kept = false; }\n", ""),
+ ("the plan is said to be loaded from a file", AS, "      core.lrfNext = extra.fresh ? {", "      core.lrfNext = extra.fresh && false ? {"),
+ ("a plan that could not be written is said to be kept", AP, "    if (kept) try { await shared.store.saveNow(state.plan); } catch (_) { kept = false; }\n", ""),
  ("a backup's file is named as before for every farm", AP, "return `${farm || (name ? 'farm' : 'little-river')}-plan`; };", "return 'little-river-plan'; };"),
  ("a plan is started over one already in the browser", AP, "    if (!isSample() || state.unreadable) return refuse('A plan is already in this browser. Download a copy of it before starting another.');\n", ""),
 ]
@@ -64,7 +56,7 @@ NODE = [
  ("a frost that is no day is worked from all the same", FD, "    if (!real(frostLast) || !real(frostFirst) || !real(defaults.frostLast) || !real(defaults.frostFirst)) return null;\n", "    if (!real(defaults.frostLast) || !real(defaults.frostFirst)) return null;\n"),
  ("the dates are worked in one fixed year whatever the plan's", FD, "Y = Number.isInteger(year) ? year : 2001;", "Y = 2001;"),
  ("Feb 29 is taken for a day of any year", FD, "real = md => validMonthDay(md) && E.validDate(day(md)) && E.d2s(day(md)) === `${Y}-${md}`,", "real = md => validMonthDay(md),"),
- ("the empty plan is given the sample's mark", IO, "settings: { ...JSON.parse(JSON.stringify(lib.defaults)), ...start.dates, farm: start.farm, year: start.year }, cropUnits: {}, salesMix: {}, products: []\n    };\n  }\n  /** The year", "settings: { ...JSON.parse(JSON.stringify(lib.defaults)), ...start.dates, farm: start.farm, year: start.year }, cropUnits: {}, salesMix: {}, products: [], lrfNext: { sample: true }\n    };\n  }\n  /** The year"),
+ ("the empty plan is given the sample's mark", IO, "      settings, cropUnits: {}, salesMix: {}, products: []\n", "      settings, cropUnits: {}, salesMix: {}, products: [], lrfNext: { sample: true }\n"),
  ("October is still this year", IO, "getMonth() >= 9 ? 1 : 0", "getMonth() >= 10 ? 1 : 0"),
 ]
 if mode == "list": print(json.dumps({"page": len(PAGE), "node": len(NODE)})); sys.exit(0)

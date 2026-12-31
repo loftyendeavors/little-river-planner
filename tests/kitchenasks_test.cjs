@@ -45,6 +45,62 @@ check('a week is short under 80% of what is asked, and an open ask is every week
   assert.deepEqual(carrots.weeks.map(w => [w.key.slice(5), w.have, w.short]), [['07-05', 38, false], ['07-12', 38, false], ['07-19', 26, false], ['07-26', 16, false], ['08-02', 0, true], ['08-09', 0, true], ['08-16', 0, true], ['08-23', 0, true], ['08-30', 0, true]]);
   assert.ok(cilantro.weeks.length > 10 && cilantro.weeks.every(w => w.have > 0 && w.asked === 0));
 });
+const Promised = js('promise.js'), Asked = js('asked.js');
+check('a crop promised two weeks ahead: later weeks are likely, never short, and not approved unless the grower picks them', () => {
+  const settings = Promised.put(farm.settings, 'basil|lb', 2), inbox = { batches: [batch([item('basil', 'lb', ['2027-06-28', '2027-07-05', '2027-07-12', '2027-07-19'], 900)])] };
+  const at = (more, day) => look(inbox, {}, more, day)[0].asks[0], was = at({}, '2027-06-27'), now = at({ settings }, '2027-06-27');
+  assert.deepEqual(was.weeks.map(w => [w.key.slice(5), w.short, !!w.likely]), [['06-28', true, false], ['07-05', true, false], ['07-12', true, false], ['07-19', true, false]]);
+  assert.deepEqual(now.weeks.map(w => [w.key.slice(5), w.short, !!w.likely]), [['06-28', true, false], ['07-05', true, false], ['07-12', false, true], ['07-19', false, true]]);
+  assert.deepEqual([was.sign, was.weeks.map(w => [w.asked, w.have])], [now.sign, now.weeks.map(w => [w.asked, w.have])], 'the ask itself reads the same');
+  assert.deepEqual(K.canOf(now), []);
+  assert.deepEqual(Object.keys(K.give({}, now, 'yes', { weeks: ['2027-07-12'] })[now.key].weeks), ['2027-07-12']);
+  assert.deepEqual(at({ settings }, '2027-07-05').weeks.map(w => [w.key.slice(5), w.short]), [['07-05', true], ['07-12', true], ['07-19', true]], 'a week gets its amount on its Monday less two weeks');
+  // the Forecast's Asked keeps the ask and calls it short from that day on
+  const p = { ...plan(), settings }, eng = E.create(p, Lib), model = F.kept(eng, { use: 'commercial' });
+  const ledger = Asked.read(model, eng, { batches: inbox.batches, today: '2027-06-27' }).rows.get('basil|lb');
+  assert.deepEqual([...ledger.weeks].map(([key, w]) => [key.slice(5), w.asked, w.missing > 0]), [['06-28', 900, true], ['07-05', 900, true], ['07-12', 900, false], ['07-19', 900, false]]);
+});
+check('a promise is a whole number of weeks, kept by the row, 0 where advice was left, and leaves nothing behind when it is taken back', () => {
+  const one = Promised.put({ year: 2027 }, 'basil|lb', 3), two = Promised.put(one, 'kale|bunch', 1);
+  assert.deepEqual(two, { year: 2027, promised: { 'basil|lb': 3, 'kale|bunch': 1 } });
+  assert.deepEqual([Promised.put(two, 'basil|lb', 3) === two, Promised.put(Promised.put(two, 'basil|lb', null), 'kale|bunch', null)], [true, { year: 2027 }]);
+  const left = Promised.put(two, 'basil|lb', 0);
+  assert.deepEqual([Promised.answer({ settings: left }, 'basil|lb'), Promised.weeksOf({ settings: left }, 'basil|lb'), Promised.answer({ settings: left }, 'pea|lb')], [0, 0, null]);
+  for (const bad of [-1, 1.5, 54, '2']) assert.throws(() => Promised.put({}, 'basil|lb', bad));
+  for (const promised of [null, 'x', { 'basil|lb': '2' }, { 'basil|lb': 0 }]) assert.equal(Promised.weeksOf({ settings: { promised } }, 'basil|lb'), 0);
+});
+check('a kitchen’s sheet is the same with a promise as without, and the promises are listed by the sheet’s own names', () => {
+  const p = { ...plan(), customers: [{ id: 'marsh', name: 'Marsh Table', kind: 'wholesale', share: 20 }] }, setup = { mode: 'live', hidden: [], kinds: ['veg', 'micro', 'flower'] };
+  const sheet = settings => { const q = { ...p, settings }, eng = E.create(q, Lib); return Links.buildSheet(q, eng, 'marsh', F.kept(eng, { use: 'commercial' }), setup); };
+  const was = sheet(p.settings), eng = E.create(p, Lib), tray = F.kept(eng, { use: 'commercial' }).rows.find(r => r.group === 'micro' && (was.trays?.mixes || []).some(m => m.id === r.cropId));
+  assert.ok(tray, 'the farm sells a tray');
+  const settings = Promised.put(Promised.put(p.settings, 'basil|lb', 2), tray.key, 4);
+  assert.deepEqual(sheet(settings), was);
+  assert.deepEqual(Promised.list({ settings }, eng), { basil: 2, [tray.cropId]: 4 });
+  // sold by another unit too: one promise covers both, unless the other has its own
+  assert.deepEqual(['lb', 'bunch'].map(unit => Promised.ahead({ settings }, eng, { cropId: 'basil', unit })), [2, 2]);
+  assert.deepEqual(['lb', 'bunch'].map(unit => Promised.ahead({ settings: Promised.put(settings, 'basil|bunch', 5) }, eng, { cropId: 'basil', unit })), [2, 5]);
+  // sold by another unit since: the promise made by the old one still holds the crop back, the shorter of two, unless the new one was answered
+  const moved = more => Promised.ahead({ settings: { promised: { 'basil|bunch': 3, 'basil|each': 2, ...more } } }, eng, { cropId: 'basil', unit: 'lb' });
+  assert.deepEqual([moved(), moved({ 'basil|lb': 0 }), moved({ 'basil|lb': 4 })], [2, 0, 4]);
+  assert.deepEqual(Promised.list({ settings: { promised: { 'basil|lb': 0, 'no such|lb': 2, 'x y|lb': 3 } } }, eng), {});
+});
+check('a promised crop whose harvest is gone stays on the sheet with nothing in any week; without a promise, or hidden, it goes', () => {
+  const p = { ...plan(), customers: [{ id: 'marsh', name: 'Marsh Table', kind: 'wholesale', share: 20 }] }, settings = Promised.put(p.settings, 'basil|lb', 2);
+  const basil = (more, hidden = []) => { const q = { ...p, ...more }, eng = E.create(q, Lib); return Links.buildSheet(q, eng, 'marsh', F.kept(eng, { use: 'commercial' }), { mode: 'live', hidden, kinds: ['veg'] }).crops.find(c => c.id === 'basil'); };
+  const had = basil({ settings }), gone = { settings, plantings: p.plantings.filter(x => x.cropId !== 'basil') }, small = { settings, customers: [{ ...p.customers[0], shares: { basil: 0.01 } }] };
+  for (const now of [basil(gone), basil(small)]) {
+    assert.ok(now, 'it stays');
+    assert.deepEqual([now.weekly.every(n => n === 0), now.weekly.length, now.varieties, now.name, now.unit, now.price, now.min], [true, had.weekly.length, undefined, had.name, had.unit, had.price, had.min]);
+  }
+  // by a unit a kitchen can't order by, it is left off as it would be with a harvest: the service refuses a whole sheet for one such line
+  for (const unit of ['stem', 'tray']) {
+    const by = { ...gone, settings: Promised.put(p.settings, 'basil|' + unit, 2), customers: [{ ...p.customers[0], prices: { basil: { unit, price: 3 } } }] };
+    assert.equal(basil(by), undefined, unit);
+  }
+  const none = { ...gone, customers: [{ ...p.customers[0], shares: { basil: 0 } }] };
+  assert.deepEqual([basil({ ...gone, settings: p.settings }), basil(gone, ['basil']), basil(none)], [undefined, undefined, undefined]);
+});
 check('a yes keeps its weeks and amount, moves nothing else, and says so in the chef’s words', () => {
   const inbox = { conversations: [MARSH] }, kitchens = look(inbox), before = F.kept(E.create(plan(), Lib), { use: 'commercial' });
   let answers = {};

@@ -170,7 +170,7 @@
     const Log = root.LRFPestLog, walked = App.state.plan.gardens.filter(g => pests().named(g.id)).flatMap(g => root.LRFWalkLog.openFinds(book(), g.id, Log.plus(today, 1)).map(f => ({
       id: `${f.walk}|${f.find}`, day: f.lastDay || f.date, at: f.lastDay ? '' : f.row.at, since: f.date, code: f.code, level: f.severity, worse: f.lastAnswer === 'worse', better: f.lastAnswer === 'better', photos: f.row.photos || [],
       places: [{ gardenId: g.id, bedIds: [...new Set(f.places.map(x => x.bedId).filter(Boolean))] }] })));
-    const own = rows.filter(r => r.kind === 'look' && !r.walk && r.code && r.day <= today).map(r => ({ ...r, since: r.day, photos: r.photos || [] }));
+    const own = rows.filter(r => r.kind === 'look' && !r.none && !r.walk && r.code && r.day <= today).map(r => ({ ...r, since: r.day, photos: r.photos || [] }));
     return [...walked, ...own].sort((a, b) => (later(a, b) ? -1 : later(b, a) ? 1 : 0));
   }
   /** When each bed was last looked at: a look at it or at its whole garden, or a farm walk that came to the page of new finds. */
@@ -202,7 +202,7 @@
       const ids = (p.bedIds.length ? p.bedIds : Page.bedsOf(p.gardenId)).filter(id => {
         const key = `${id}|${f.code}`, first = !had.has(key);   // a newer look at the same trouble says how it is now
         had.add(key);
-        return first && stands(id, f.since) && !clean.some(c => later(c, f) && Log.covers(c, p.gardenId, id));
+        return first && stands(id, f.since) && !clean.some(c => (!c.code || c.code === f.code) && later(c, f) && Log.covers(c, p.gardenId, id));
       });
       if (!ids.length) return null;
       const bad = f.worse || (!f.better && HOT.includes(f.level)), pic = f.photos.map(id => root.LRFThumbs.get(id)).find(Boolean) || Page.picOf(f.code);
