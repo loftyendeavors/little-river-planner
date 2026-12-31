@@ -69,7 +69,8 @@ In use for planning the 2027 season on one farm. It is not offered to the public
 | Timeline, Successions, crop figures | Sign-in with an email address and a code | Insects by degree days, and suggested spray and release dates |
 | Nursery, jobs, harvest sheet, seed stock and orders, pest records, every suggestion that waits for a yes on one page | | Approved watering sent to the irrigation clocks |
 | Forecast, restaurant links, kitchens, orders | | The house's weekly move sent to the greenhouse |
-| On an invited farm, work that saves itself: two devices joined, any day of the season to go back to, no signal needed. The first farm changes over last | | How many beds of each crop to grow next year |
+| On an invited farm, work that saves itself: two devices joined, any day of the season to go back to, no signal needed. The first farm changes over last | | Next year's plan, started from this year's beds |
+| How many beds of each crop to grow next year, once a season is recorded | | |
 | Climate readings and controls, water records, the farm walk by thumb or by voice, one weekly approval for every irrigation zone, disease risk for each house | | |
 | **A Season with Scout,** a walk through the farm's year, and parts of the farm switched off when they aren't needed | | |
 

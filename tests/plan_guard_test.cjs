@@ -235,6 +235,11 @@ if (Before) tryCase('the build before keeps where the farm is: in a backup, in t
   const file = clone(old('planio.js').join(put, old('planio.js').split(backup).attic)), stored = old('store.js').toParts(put, {}), joined = Before.joinTexts(text(FARM), text(edited(FARM, q => { q.settings.farm = 'Renamed'; })), text(worked));
   return [[old('planio.js').split(file).core, old('store.js').fromParts(stored.parts, stored.buckets), joined.plan].every(p => M.same(p.settings.place, place)) && joined.plan.settings.farm === 'Renamed', joined.why];
 });
+tryCase('an answer about next year’s beds that can’t be read is noted, and the plan opens; one that keeps every bed is not', () => {
+  const line = more => ({ year: 2026, set: [{ key: 'kale|bunch', beds: 3, out: ['p1'], add: [{ from: '2026-09-07', to: '2026-10-04' }], ...more }] }), put = beds => edited(FARM, q => { q.settings.nextBeds = beds; });
+  const wrong = ['yes', { year: 2026 }, line({ key: 4 }), line({ beds: '3' }), line({ out: 'p1' }), line({ add: [{ from: 'May', to: '2026-10-04' }] })].map(beds => Shape.gate(put(beds), 'import', opt)), fine = [line(), line({ out: [], add: [] }), { year: 2026, set: [] }].flatMap(beds => Shape.check(put(beds), opt));
+  return [wrong.every(g => g.ok && g.problems.length === 1 && g.problems[0].where === 'settings.nextBeds') && !fine.length, [wrong, fine]];
+});
 // where a harvest was picked, and the order the gardens are walked in at harvest
 tryCase('the rows of a harvest are read in the order of the rows, and a line that is none, or a row said twice, is passed over', () => {
   const line = (row, from, to) => ({ row, from, to }), read = Shape.pickPart([line(3, 0, 8), line(1, 2.5, 8), line(3, 8, 12), line(0, 0, 8), line(2, 8, 8), line(2, -1, 8), line(4, 0, '8'), null]);

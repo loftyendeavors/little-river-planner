@@ -162,6 +162,8 @@ Before a new date is applied, the window says which harvests and yields would ch
 
 ## Crop figures
 
+**Crops › Next year** asks, after the season, how many beds of each crop to plant next year. A crop has a question when more was picked than sold, or when kitchens asked for more than there was. Its beds stand under the weeks they were picked, with the ones that didn't sell in pale: leave them out, keep them, or press another bed. What you save moves no planting; it waits for next year's plan. A crop needs its pickings written down before it can be judged, and beds are called too many only once your sales are in the planner.
+
 **Crops › Figures** holds every number the plan is worked from. Gray is a default and bold is yours. Empty a box to go back to the default. Each change says how many plantings move and what it does to projected revenue, with an Undo.
 
 - **Picked** says how a harvest comes in. *Gradually:* the yield is a week's picking, so a longer harvest gives more. *Clear:* all of it, the day the crop is ready. *On demand:* a total, spread over the harvest.
