@@ -10,7 +10,7 @@
   const { h, num } = UI, WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
   // the crop on screen; open: on a phone, a crop is open; every: all its beds are listed there
   const state = { key: '', open: false, every: false };
-  const settle = new Set(), pressed = new Map();   // the crops counted as sold out before their time, and what is pressed for a crop: { marks, done }, both by year and crop
+  const settle = new Set(), pressed = new Map();   // the crops counted as sold out before their time, and what is pressed for a crop: { marks, done, add }, both by year and crop
   let kept = null;
 
   const total = (list, of) => list.reduce((n, x) => n + of(x), 0), wordOf = n => WORDS[n] || num(n), upper = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -18,20 +18,24 @@
   const plural = (n, one) => (n === 1 ? one : one + 's'), beds = n => `${num(n)} ${plural(n, 'bed')}`, are = x => (/s$/.test(nameOf(x)) ? 'are' : 'is');
   const big = n => num(n, n < 10 ? 1 : 0), usd = n => `$${num(Math.round(n))}`, unitOf = (x, n = 2) => F.unitWord(n, x.unit, x.group) || 'each', day = iso => UI.day(E.s2d(iso)), long = iso => E.s2d(iso).toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
   const names = list => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);
-  const many = x => x.out.length >= x.add.length;
+  const asks = x => x.out.length + x.add.length > 0, many = x => x.out.length >= x.add.length;
   const own = () => App.state.plan.lrfNext || {};
 
   /** The season as js/nextyear.js reads it, worked out once for a plan, a day and what is counted as sold out. */
   function season() {
-    const plan = App.state.plan, year = App.planYear(), today = App.today(), key = JSON.stringify([year, today, [...settle]]);
+    const plan = App.state.plan, said = Next.answerOf(plan), saved = said && said.year === App.planYear() ? said.set : [], year = App.planYear(), today = App.today(), key = JSON.stringify([year, today, [...settle]]);
     if (kept && kept.plan === plan && kept.key === key) return kept.led;
     // a part of the farm left out has no forecast from that day on, so the season is read from the beds as they were before (js/yieldask.js does the same)
     const eng = App.state.engine, shows = App.shows(eng), seen = App.seenEngine(), entries = App.harvestEntries();
-    const [model, picks] = shows.all ? [root.LRFHarvestView.model('commercial'), entries] : [F.kept(seen, { year, use: 'commercial' }), entries.filter(x => shows.planting(eng.planting(x.plantingId)))];
-    const mine = new Set([...settle].filter(k => k.startsWith(year + '|')).map(k => k.slice(String(year).length + 1)));
-    const led = Next.read(model, seen, { entries: picks, sales: root.LRFSales.live(own().sales), book: own().waterFeed, today, settle: mine });
-    const asks = led.rows.filter(x => x.out.length || x.add.length);
-    led.list = [...asks.filter(many), ...asks.filter(x => !many(x))];
+    const inSight = x => shows.planting(eng.planting(x.plantingId)), model = shows.all ? root.LRFHarvestView.model('commercial') : F.kept(seen, { year, use: 'commercial' });
+    // an invoice doesn't say which part of the farm a crop came from, so what was picked on a part switched off is counted as there to sell
+    const [picks, elsewhere] = shows.all ? [entries, []] : [entries.filter(inSight), entries.filter(x => !inSight(x) && F.pickUse(eng, x) === 'commercial')];
+    // a crop with an answer saved has been settled, on this device or another
+    const mine = new Set([...settle].filter(k => k.startsWith(year + '|')).map(k => k.slice(String(year).length + 1)).concat(saved.map(x => x.key)));
+    const led = Next.read(model, seen, { entries: picks, elsewhere, sales: root.LRFSales.live(own().sales), book: own().waterFeed, today, settle: mine });
+    const some = led.rows.filter(asks), told = new Set(saved.filter(x => x.out.length || x.add.length).map(x => x.key));
+    // and one whose saved answer changes its beds stays on the page, also where the season no longer asks for it
+    led.list = [...some.filter(many), ...some.filter(x => !many(x)), ...led.rows.filter(x => !asks(x) && told.has(x.key))];
     const each = led.rows.filter(x => x.each > 0);
     led.usual = each.length > 1 ? total(each, x => x.each) / each.length : 0;
     kept = { plan, key, led };
@@ -45,28 +49,27 @@
     return said && said.year === led.year ? said : null;
   };
   /** A crop's bars in the order they are picked: { bed, fresh, name, id }. */
-  const barsOf = x => [...x.beds.map(bed => ({ bed, id: bed.ids.join(), name: bedName(bed) })), ...x.add.map((bed, i) => ({ bed, id: `new ${i} ${bed.from}`, fresh: true, name: 'New bed' }))].sort((a, b) => (a.bed.from < b.bed.from ? -1 : a.bed.from > b.bed.from ? 1 : 0));
+  const barsOf = (x, add) => [...x.beds.map(bed => ({ bed, id: bed.ids.join(), name: bedName(bed) })), ...add.map((bed, i) => ({ bed, id: `new ${i} ${bed.from}`, fresh: true, name: 'New bed' }))].sort((a, b) => (a.bed.from < b.bed.from ? -1 : a.bed.from > b.bed.from ? 1 : 0));
   function bedName(bed) {
     const b = App.state.engine.bedOf(bed.bedId), g = b && App.state.engine.gardenOf(b);
     return b ? `${g ? g.name + ' ' : ''}${b.bed}` : 'A bed';
   }
-  /** What stands for a crop: { marks, done }. The marks are the beds to leave out and the ones to add: as pressed, or as saved, or as the season says. */
+  /** What stands for a crop: { marks, done, add }. `add` are its beds to add, and the marks the ones of all its beds that change: as pressed, or as saved, or as the season says. */
   function sayOf(led, x) {
-    const now = pressed.get(pressKey(led, x)), bars = barsOf(x), said = (saidOf(led)?.set || []).find(s => s.key === x.key);
-    if (now) return { ...now, bars };
-    if (!said) return { marks: new Set([...x.out.map(b => b.ids.join()), ...bars.filter(b => b.fresh).map(b => b.id)]), done: false, bars };
-    const days = said.add.map(b => b.from), took = b => {
-      const i = days.indexOf(b.bed.from);
-      if (i >= 0) days.splice(i, 1);
-      return i >= 0;
-    };
-    return { marks: new Set(bars.filter(b => (b.fresh ? took(b) : b.bed.ids.some(id => said.out.includes(id)))).map(b => b.id)), done: true, bars };
+    const now = pressed.get(pressKey(led, x)), said = (saidOf(led)?.set || []).find(s => s.key === x.key);
+    if (now) return { ...now, bars: barsOf(x, now.add) };
+    if (!said) return { ...asRead(x), bars: barsOf(x, x.add) };
+    const add = said.add.map(b => Next.bedOn(led, x, b)), bars = barsOf(x, add);
+    return { marks: new Set(bars.filter(b => b.fresh || b.bed.ids.some(id => said.out.includes(id))).map(b => b.id)), done: true, add, bars };
   }
+  /** A crop as the season asks for it, with nothing answered yet. */
+  const asRead = x => ({ marks: new Set([...x.out.map(b => b.ids.join()), ...barsOf(x, x.add).filter(b => b.fresh).map(b => b.id)]), done: false, add: x.add });
   const split = say => ({ out: say.bars.filter(b => !b.fresh && say.marks.has(b.id)).map(b => b.bed), add: say.bars.filter(b => b.fresh && say.marks.has(b.id)).map(b => b.bed) });
   const bedsNext = (x, say) => x.beds.length - split(say).out.length + split(say).add.length;
   const draw = key => root.LRFCropView.focusNext(key);
-  function put(led, x, marks, done, focus) {
-    pressed.set(pressKey(led, x), { marks, done });
+  function put(led, x, say, focus) {
+    const { marks, done, add } = say;
+    pressed.set(pressKey(led, x), { marks, done, add });
     if (done) state.every = false;
     draw(focus);
   }
@@ -83,12 +86,13 @@
     if (over && few) return `${upper(wordOf(over))} ${plural(over, 'bed')} more than you sold, and ${wordOf(few)} too few.`;
     if (over) return `${upper(wordOf(over))} ${plural(over, 'bed')} more than you sold.`;
     if (few) return `Kitchens asked for ${wordOf(few)} more ${plural(few, 'bed')}.`;
+    if (!led.sales) return led.asked ? 'Kitchens asked for no more beds.' : 'No bed can be judged yet.';
     return led.rows.length === 1 ? `${nameOf(led.rows[0])} sold about as grown.` : `${upper(wordOf(led.rows.length))} crops sold about as grown.`;
   }
   /** What the list leaves out, and why. */
   function rest(led) {
     const about = led.rows.length - led.list.length, why = of => led.unread.filter(x => of.includes(x.why)), said = [];
-    if (about && led.list.length) said.push(`${led.list.length ? 'The other ' : ''}${about === 1 ? 'crop' : `${num(about)} crops`} sold about what ${about === 1 ? 'it' : 'they'} gave.`);
+    if (about && led.list.length && led.sales) said.push(`The other ${about === 1 ? 'crop' : `${num(about)} crops`} sold about what ${about === 1 ? 'it' : 'they'} gave.`);
     const picking = led.later.filter(x => x.picking);
     if (picking.length) said.push(`${upper(wordOf(picking.length))} ${picking.length === 1 ? 'is' : 'are'} still picked; ${low(picking[0])} can be settled first, from ${day(picking[0].day)}.`);
     const few = why(['few']), books = why(['books', 'unit']), others = why(['split', 'place']);
@@ -104,25 +108,28 @@
     const row = x => {
       const say = says.get(x.key), n = many(x) ? x.out.length : x.add.length;
       return h('button.np-ny-crop', { type: 'button', 'aria-current': String(!phone && x === at), dataset: { hook: 'ny-crop', crop: x.key, key: 'ny|' + x.key }, onclick: () => show(x, phone ? 'ny-answer' : 'ny|' + x.key) },
-        P.tile(thumb(x)), h('b', { 'data-own': true }, nameOf(x)), h('span', { 'data-done': String(say.done) }, say.done ? [P.icon('check'), beds(bedsNext(x, say))] : `${num(n)} too ${many(x) ? 'many' : 'few'}`));
+        P.tile(thumb(x)), h('b', { 'data-own': true }, nameOf(x)), h('span', { 'data-done': String(say.done) }, say.done ? [P.icon('check'), beds(bedsNext(x, say))] : n ? `${num(n)} too ${many(x) ? 'many' : 'few'}` : 'About right'));
     };
     const store = x => h('button.np-ny-crop', { type: 'button', 'aria-current': String(!phone && x === at), dataset: { hook: 'ny-store', crop: x.key, key: 'ny|' + x.key }, onclick: () => show(x, phone ? 'ny-answer' : 'ny|' + x.key) }, P.tile(thumb(x)), h('b', { 'data-own': true }, nameOf(x)), h('span', { 'data-done': 'true' }, `Until ${day(x.day)}`));
-    const groups = [['Grew more than sold', led.list.filter(many), row], ['Ran out', led.list.filter(x => !many(x)), row], ['May still sell', led.later.filter(x => !x.picking), store]].filter(g => g[1].length);
+    const groups = [['Grew more than sold', led.list.filter(x => asks(x) && many(x)), row], ['Ran out', led.list.filter(x => !many(x)), row], ['Settled before', led.list.filter(x => !asks(x)), row], ['May still sell', led.later.filter(x => !x.picking), store]].filter(g => g[1].length);
     return h('section.np-ny-list', { 'aria-label': 'Crops to settle' }, h('h2.np-ny-ans', { 'data-own': true }, headline(led)),
       groups.map(([words, rows, line]) => [h('h3', words), h('div', rows.map(line))]), foot(led, says, done));
   }
   /** What the answers come to, and the key that saves them. Saved, they can be taken back until next year's plan is made. */
   function foot(led, says, done) {
-    const next = led.year + 1, set = done.map(x => ({ row: x, ...split(says.get(x.key)) })), said = saidOf(led), answers = Next.answer(led.year, set), same = !!said && JSON.stringify(said) === JSON.stringify(answers);
+    const next = led.year + 1, set = done.map(x => ({ row: x, ...split(says.get(x.key)) })), said = saidOf(led), answers = Next.keeping(said, Next.answer(led.year, set), new Set(led.list.map(x => x.key))), same = Next.sameAnswer(said, answers), kept = answers.set.length - set.length;
     const less = total(set, s => s.out.length), more = total(set, s => s.add.length), gain = total(set, s => total(s.add, b => b.amount) * s.row.price);
-    const sums = less || more ? `${upper([less ? `${wordOf(less)} ${plural(less, 'bed')} less` : '', more ? `${wordOf(more)}${less ? '' : ` ${plural(more, 'bed')}`} more` : ''].filter(Boolean).join(', '))}.${gain >= 1 ? ` About ${usd(gain)} more to sell.` : ''}` : 'Every bed stays.';
-    const keys = same ? P.key('Take them back', () => App.setNextBeds(null), { look: 'pale', hook: 'ny-back' }) : P.key(done.length === 1 ? `Save this one for ${next}` : `Save these ${num(done.length)} for ${next}`, () => App.setNextBeds(answers), { look: 'go', hook: 'ny-save' });
+    const sums = [less || more ? `${upper([less ? `${wordOf(less)} ${plural(less, 'bed')} less` : '', more ? `${wordOf(more)}${less ? '' : ` ${plural(more, 'bed')}`} more` : ''].filter(Boolean).join(', '))}.${gain >= 1 ? ` About ${usd(gain)} more to sell.` : ''}` : set.length ? 'Every bed stays.' : ''];
+    if (!answers.set.length) sums.push('Nothing is settled now, but the saved answers stand.');
+    if (kept) sums.push(`${upper(wordOf(kept))} more ${kept === 1 ? 'answer stays' : 'answers stay'} as saved.`);
+    const keys = same || !answers.set.length ? P.key('Take them back', () => App.setNextBeds(null), { look: 'pale', hook: 'ny-back' }) : P.key(done.length === 1 ? `Save this one for ${next}` : `Save these ${num(done.length)} for ${next}`, () => App.setNextBeds(answers), { look: 'go', hook: 'ny-save' });
     if (keys) keys.dataset.key = 'ny-foot';
-    return h('div.np-ny-foot', done.length ? [h('p', { dataset: { hook: 'ny-sums' } }, same ? h('b', `Your answers wait for the ${next} plan. `) : null, sums), keys] : h('p', `${rest(led)}${led.list.length ? ' Nothing changes until you say so.' : ''}`));
+    return h('div.np-ny-foot', done.length || said ? [h('p', { dataset: { hook: 'ny-sums' } }, same ? h('b', `Your answers wait for the ${next} plan. `) : null, sums.filter(Boolean).join(' ')), keys] : h('p', `${rest(led)}${led.list.length ? ' Nothing changes until you say so.' : ''}`));
   }
 
   // ── one crop ──
   const answer = x => {
+    if (!asks(x)) return `${nameOf(x)}: nothing more to change.`;
     const lost = x.out.length, all = x.beds.length, few = `${wordOf(x.add.length)} more ${plural(x.add.length, 'bed')}`;
     const sold = lost === all ? (all === 1 ? 'The one bed didn’t sell' : `None of ${wordOf(all)} beds sold`) : `${upper(wordOf(lost))} of ${wordOf(all)} beds didn’t sell`;
     return lost && x.add.length ? `${sold}, and kitchens asked for ${few}.` : lost ? `${sold}.` : `Kitchens asked for ${few}.`;
@@ -156,13 +163,6 @@
   }
 
   const STEPS = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000], brief = n => (n >= 1000 ? `${num(n / 1000, 1)}k` : String(n));
-  /** Whole numbers that still add up to their total. */
-  function whole(list) {
-    const out = list.map(n => Math.floor(n + 1e-9));
-    let left = Math.round(total(list, n => n)) - total(out, n => n);
-    for (const i of list.map((n, j) => [n - out[j], j]).sort((a, b) => b[0] - a[0]).map(a => a[1])) if (left-- > 0) out[i]++;
-    return out;
-  }
   /** The weeks a crop's chart runs over, and where a day stands on it. */
   function span(led, bars, x) {
     const weeks = [...bars.flatMap(b => (b.bed.weeks.size ? [...b.bed.weeks.keys()] : [led.at(b.bed.from), led.at(b.bed.to)])), ...x.rest.weeks.keys()], from = Math.min(...weeks) - 1, to = Math.max(...weeks) + 2;
@@ -178,8 +178,8 @@
     const top = Math.max(...way([...all, ...add]).map(p => p[1])), step = STEPS.find(s => top / s <= 3.5) || top / 3, scale = [];
     for (let v = 0; v <= top; v += step) scale.push([v, v ? `${brief(v)}${v + step > top && !phone ? ' a week' : ''}` : '0']);
     const starts = Array.from({ length: 13 }, (_, m) => at(E.d2s(new Date(led.year, m, 1)))), months = starts.slice(0, 12).map((a, m) => [Math.max(a, from), Math.min(starts[m + 1], to), m]).filter(([a, z, m]) => z - a > 1.6 || all.concat(add).some(b => b.months.get(m) > 0 && z - a > 0));
-    const mid = ([a, z]) => (a + z) / 2, each = list => whole(months.map(([, , m]) => total(list, b => b.months.get(m) || 0)));
-    const was = each(all), less = each(out), more = each(add), then = was.map((n, i) => n - less[i] + more[i]);   // from the figures as they stand, so a month with no change reads the same in both rows
+    const mid = ([a, z]) => (a + z) / 2, each = list => months.map(([, , m]) => total(list, b => b.months.get(m) || 0));
+    const { was, then } = Next.months(each(all), each(out), each(add));
     const cells = (list, look) => list.map((n, i) => [mid(months[i]), n ? brief(n) : '', look]), sum = list => (phone ? null : num(total(list, n => n)));
     const pins = [], peak = list => {   // of equal weeks the middle one
       const weeks = way(list), high = Math.max(...weeks.map(p => p[1])), same = weeks.filter(p => p[1] > high - 1e-6);
@@ -187,7 +187,7 @@
     };
     if (x.out.length) pins.push({ list: x.out, sheet: Math.max(picked, 0), name: 'Didn’t sell', n: x.unsold });
     if (x.add.length) pins.push({ list: x.add, sheet: taken < 0 ? front : taken, name: x.more ? 'Asked for, at least' : 'Asked for', n: total([...x.short.values()], n => n) });
-    const most = peak(pins[0].list)[0];
+    const most = peak(pins.length ? pins[0].list : all)[0];
     return P.land({ label: `${nameOf(x)}, ${unitOf(x)} a week. ${answer(x)}`, from, to, tall: phone ? 160 : 190, high: top * (phone ? 1.5 : 1.36), sheets, scale, shade: months.filter(m => m[2] % 2).map(([a, z]) => [a, z]),
       at: (months.find(([, z]) => most < z) || months[months.length - 1]).slice(0, 2), pins: pins.map(p => ({ x: peak(p.list)[0], sheet: p.sheet, name: p.name, figure: `${big(p.n)} ${unitOf(x, p.n)}`, look: 'strong', above: true })),
       places: months.map(m => [mid(m), UI.MONTHS[m[2]]]),
@@ -198,7 +198,7 @@
   function press(led, x, say, b) {
     const marks = new Set(say.marks);
     if (!marks.delete(b.id)) marks.add(b.id);
-    put(led, x, marks, false, 'ny-bed|' + b.id);
+    put(led, x, { ...say, marks, done: false }, 'ny-bed|' + b.id);
   }
   /** The beds under the weeks they were picked, side by side in as few lines as they need. A bar says its bed's name where most have the room, and what the bed gave where they don't. */
   function lanes(led, x, say) {
@@ -238,15 +238,12 @@
     if (say.done) {
       const i = led.list.indexOf(x), after = [...led.list.slice(i + 1), ...led.list.slice(0, i)].find(y => !sayOf(led, y).done);
       return h('div.np-ny-keys', h('p.np-ny-done', P.icon('check'), `${beds(bedsNext(x, say))} next year`),
-        key('Undo', () => {
-          pressed.set(pressKey(led, x), { marks: new Set([...x.out.map(b => b.ids.join()), ...say.bars.filter(b => b.fresh).map(b => b.id)]), done: false });
-          draw('ny-yes');
-        }, 'pale', 'ny-undo'),
+        key('Undo', () => put(led, x, asRead(x), 'ny-yes'), 'pale', 'ny-undo'),
         after ? key(`Next: ${nameOf(after)}`, () => show(after, 'ny-answer'), 'go', 'ny-next') : phone ? key('See them all', () => show(null, 'ny-foot'), 'go', 'ny-next') : null,
         h('p', { dataset: { hook: 'ny-says' } }, says(out, add, true)));
     }
     const yes = [out.length ? `Leave out ${num(out.length)}` : '', add.length ? `${out.length ? 'add' : 'Add'} ${num(add.length)}` : ''].filter(Boolean).join(', '), to = () => (led.list.some(y => y !== x && !sayOf(led, y).done) || phone ? 'ny-next' : 'ny-undo');
-    return h('div.np-ny-keys', n ? key(yes, () => put(led, x, new Set(say.marks), true, to()), 'go', 'ny-yes') : null, key(`Keep ${num(x.beds.length)}`, () => put(led, x, new Set(), true, to()), n ? 'pale' : 'go', 'ny-keep'), h('p', { dataset: { hook: 'ny-says' } }, says(out, add, false)));
+    return h('div.np-ny-keys', n ? key(yes, () => put(led, x, { ...say, done: true }, to()), 'go', 'ny-yes') : null, key(`Keep ${num(x.beds.length)}`, () => put(led, x, { ...say, marks: new Set(), done: true }, to()), n ? 'pale' : 'go', 'ny-keep'), h('p', { dataset: { hook: 'ny-says' } }, says(out, add, false)));
   }
   const says = (out, add, done) => [out.length ? `${done ? 'Left out' : 'Leave out'}: ${names(out.map(bedName))}.` : '', add.length ? `${done ? 'Added, with the first picking' : 'First picking'} ${names(add.map(b => long(b.from)))}.` : ''].filter(Boolean).join(' ') || 'Every bed stays as it was.';
   function crop(led, x, phone) {
@@ -254,7 +251,11 @@
     if (x.day) {
       const now = P.key('Settle it now', () => {
         settle.add(pressKey(led, x));
-        draw('ny-answer');
+        if (season().list.some(y => y.key === x.key)) return void draw('ny-answer');
+        // nothing to ask about it, so the page goes back to the list and says why
+        const why = season().unread.find(y => y.key === x.key);
+        UI.toast(why ? (why.why === 'few' ? `${nameOf(x)}: too little is written down to judge.` : `${nameOf(x)} can’t be judged by the bed.`) : led.sales ? `${nameOf(x)} sold about as grown.` : `Kitchens asked for no more ${low(x)}.`);
+        show(null, 'ny-foot');
       }, { look: 'go', big: phone, hook: 'ny-settle' });
       return h('section.np-ny-one', { 'aria-label': nameOf(x), dataset: { hook: 'ny-one' } }, top(`${nameOf(x)} may still sell until ${day(x.day)}.`, h('p', `The last picking is over, and ${low(x)} ${are(x) === 'are' ? 'keep' : 'keeps'} until then. If none ${are(x) === 'are' ? 'are' : 'is'} left to sell, settle it now.`)), h('div.np-ny-keys', now));
     }
@@ -279,14 +280,15 @@
   function page(host, phone) {
     const led = season(), store = led.later.filter(x => !x.picking), choices = [...led.list, ...store];
     if (!led.rows.length && !store.length) return UI.add(host, early(led));
-    const at = choices.find(x => x.key === state.key) || choices[0];
-    if (!at) state.open = false;
+    // a crop that has left the page is never answered for by the one that stands first
+    const mine = choices.find(x => x.key === state.key), at = mine || choices[0];
+    if (!mine) state.open = false;
     return UI.add(host, h('div.np-ny', { 'data-alone': !at, dataset: { hook: 'next-year' } }, phone && state.open ? null : list(led, at, phone), at && (!phone || state.open) ? crop(led, at, phone) : null));
   }
   /** On a phone: the crop open over the list, or ''. */
   function opened() {
     if (!state.open || !P.onPhone()) return '';
-    const led = season(), x = [...led.list, ...led.later].find(y => y.key === state.key);
+    const led = season(), x = [...led.list, ...led.later.filter(y => !y.picking)].find(y => y.key === state.key);
     return x ? nameOf(x) : '';
   }
   root.LRFNextYearPage = { draw: page, opened, close: () => show(null, state.key ? 'ny|' + state.key : null) };

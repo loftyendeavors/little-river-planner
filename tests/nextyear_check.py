@@ -167,6 +167,53 @@ with sync_playwright() as pw:
         page.wait_for_function("!LRFApp.state.plan.settings.nextBeds")
         check("taken back, they ask again", dict(page.evaluate(ROWS)) == rows, page.evaluate(ROWS))
 
+        page = opened(browser, "2027-11-22T08:00:00-05:00", 1440, 900)
+        page.evaluate(SEASON)
+        look(page)
+        page.locator('[data-hook="ny-store"][data-crop="beet|bunch"]').click()
+        hook(page, "ny-settle").click()
+        wait_text(page, "ny-yes", "3")
+        hook(page, "ny-yes").click()
+        hook(page, "ny-save").click()
+        hook(page, "ny-back").wait_for()
+        page.wait_for_function("!LRFApp.state.saving && !LRFApp.state.dirty")
+        page.wait_for_timeout(600)
+        page.reload()
+        ready(page)
+        look(page)
+        page.locator('[data-hook="ny-crop"][data-crop="bean_bush|lb"]').click()
+        page.locator('[data-hook="ny-one"][aria-label="Bush beans"]').wait_for()
+        hook(page, "ny-yes").click()
+        hook(page, "ny-save").click()
+        hook(page, "ny-back").wait_for()
+        said = page.evaluate(SAID)
+        check("beets settled early and saved stay answered when another crop is saved on another day", sorted((s["key"], len(s["out"]), len(s["add"])) for s in said["set"]) == [("bean_bush|lb", 0, 1), ("beet|bunch", 3, 0)], said)
+        page.evaluate("LRFApp.commit('No asks', [{ kind: 'own', key: 'waterFeed', before: LRFApp.state.plan.lrfNext.waterFeed, after: { ...LRFApp.state.plan.lrfNext.waterFeed, asks: {} } }])")
+        page.locator('[data-hook="ny-crop"][data-crop="bean_bush|lb"]').click()
+        page.locator('[data-hook="ny-one"][aria-label="Bush beans"]').wait_for()
+        check("a bed saved to add is still there when the season no longer asks for it", page.evaluate(SAID) == said and hook(page, "ny-back").count() == 1 and hook(page, "ny-bed").locator("visible=true").filter(has_text="New").count() == 1, hook(page, "ny-one").inner_text())
+
+        page = opened(browser, "2027-12-20T08:00:00-05:00", 1440, 900)
+        page.evaluate(SEASON)
+        page.evaluate("LRFApp.commit('No sales', [{ kind: 'own', key: 'sales', before: LRFApp.state.plan.lrfNext.sales, after: [] }])")
+        look(page)
+        hook(page, "next-year").wait_for()
+        text = hook(page, "next-year").inner_text()
+        check("with no sales known the page doesn't say that crops sold", "sold about" not in text and "too many" in text, text)
+        both = page.evaluate("""() => {
+          const N = LRFNextYear, was = N.read, all = LRFApp.harvestEntries().length;
+          LRFApp.setFeature('greenhouses', false);
+          return new Promise(done => {
+            N.read = (model, eng, more) => {
+              N.read = was;
+              done({ all, seen: more.entries.length, elsewhere: more.elsewhere.length });
+              return was(model, eng, more);
+            };
+            LRFCropView.focusNext('');
+          });
+        }""")
+        check("with the greenhouses switched off, what was picked there still counts as there to sell", both["elsewhere"] > 0 and both["seen"] + both["elsewhere"] == both["all"], both)
+
         phone = opened(browser, "2027-12-20T08:00:00-05:00", 390, 844, has_touch=True, is_mobile=True, device_scale_factor=2)
         phone.evaluate(SEASON)
         look(phone, True)
@@ -189,6 +236,13 @@ with sync_playwright() as pw:
         hook(phone, "ny-crop").first.wait_for()
         check("the phone's own Back leads to the crops", hook(phone, "ny-one").count() == 0 and hook(phone, "ny-save").count() == 1)
         still(phone, "phone-foot")
+        plain = hook(phone, "ny-store").first
+        name = plain.locator("b").inner_text()
+        plain.click()
+        phone.locator(f'[data-hook="ny-one"][aria-label="{name}"]').wait_for()
+        hook(phone, "ny-settle").click()
+        hook(phone, "ny-settle").wait_for(state="detached")
+        check("a crop settled early with nothing to ask leads back to the crops, never to the question of another", hook(phone, "ny-one").count() == 0 and hook(phone, "ny-crop").count() == 3, phone.locator("body").inner_text()[:600])
         check("no script failed", not wrong, wrong)
     except Exception as e:
         failed.append("stopped: " + str(e)[:300])

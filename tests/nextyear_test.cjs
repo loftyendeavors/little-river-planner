@@ -23,7 +23,7 @@ const CROP = { family: 'Other', method: 'DS', baseUnit: 'bunch', price: 3.5, dtm
 const crops = [{ ...CROP, id: 'beets', name: 'Beets' }, { ...CROP, id: 'chard', name: 'Chard', freshDays: 7, price: 4 }];
 const farm = (plantings, more = {}) => E.create({ ...core, settings: { ...core.settings, year: 2027, turnover: 7, frostLast: '04-01', frostFirst: '12-01', firstCoolField: '03-01', firstWarmField: '04-15', lastOutdoorField: '11-15' },
   gardens: [{ id: 'g', name: 'Front Field', type: 'field', active: true, order: 0, dtmFactor: 1, frost: false }], beds: Array.from({ length: 14 }, (_, i) => ({ ...soil, id: 'b' + (i + 1), gardenId: 'g', bed: String(i + 1), l: 30, active: true, ...(more.beds || {}) })),
-  plantings, crops: more.crops || crops, varieties: [], customers: [], lrfNext: {}, assumptions: { v: 1, crops: {} } }, Lib);
+  plantings, crops: more.crops || crops, varieties: [], customers: [], lrfNext: {}, assumptions: { v: 1, crops: {}, ...more.figures } }, Lib);
 // each bed is picked twice, half on its first day and half a week later
 const GOOD = [31, 51, 51, 51, 51, 51, 51, 68], LATE = [68, 68, 67], SOWN = [...GOOD.map((_, i) => plus('2027-04-18', 14 * i)), ...LATE.map(() => '2027-08-29')];
 const beets = SOWN.map((date, i) => ({ id: 'p' + (i + 1), bedId: 'b' + (i + 1), cropId: 'beets', date }));
@@ -81,6 +81,19 @@ const pair = farm([...beets, { id: 'p12', bedId: 'b9', cropId: 'beets', date: '2
 check('two plantings of a day in one bed are one bed, left out together', two.beds.length === 11 && two.beds.some(b => b.ids.join() === 'p9,p12' && b.amount === 78) && ids(two.out) === 'p9,p12,p10,p11', two);
 const apart = read({ sales: sales.map(s => ({ ...s, product: 'beets|lb', unit: 'lb' })) });
 check('beets picked by the bunch and sold by the pound are not held against each other', !apart.rows.length && apart.unread[0].why === 'unit', apart);
+const partly2 = read({ sales: [...sales, sale('2027-10-26', 150, { product: 'beets|lb', unit: 'lb' })] });
+check('beets sold by the bunch, and the late ones by the pound: what the pounds were taken from is not known, so no bed is called unsold', !partly2.rows.length && partly2.unread[0].why === 'unit', partly2);
+const baby = read({ eng: farm(beets, { figures: { sell: { beets: { things: { baby: { id: 'baby', n: 1, name: 'Baby beets', from: 'bed', share: 40, yield: 2, unit: 'lb', price: 5 } } } } } }) });
+check('a bed that gives baby beets as well is not judged on its bunches alone', !baby.rows.length && baby.unread.length === 1 && baby.unread[0].why === 'split', baby);
+const house = of1(read({ sales: [...sales, sale('2027-10-26', 203)], elsewhere: [pick('h1', '2027-10-25', 203)] }));
+check('beets sold from a part of the farm that is switched off were there to sell: the late beds in sight are still too many', house.picked === 811 && house.unsold === 203 && ids(house.out) === 'p9,p10,p11' && house.beds.length === 11, house);
+const winter = [beets[0], { ...beets[10], date: '2027-10-20' }], cold = { eng: farm(winter), today: '2028-01-31', sales: sales.slice(0, 2), entries: [...entries.slice(0, 2), pick('p11', '2027-12-20', 20), pick('p11', '2027-12-27', 20)] };
+const stock = of1(read({ ...cold, sales: [...cold.sales, sale('2028-01-05', 40)] })), fresh = of1(read({ ...cold, sales: [...cold.sales, sale('2028-01-05', 40)], entries: [...cold.entries, pick('n1', '2028-01-03', 40, { use: 'commercial' })] }));
+check('what is sold in January may be December’s picking, unless that January picked as much', stock.unsold === 0 && !stock.out.length && fresh.unsold === 40 && ids(fresh.out) === 'p11', [stock, fresh]);
+const hung = [pick('o1', '2026-12-28', 40, { use: 'commercial' })], ages = [sale('2026-12-01', 5), sale('2027-01-04', 20), sale('2027-01-11', 20)], january = { eng: farm([{ ...beets[0], date: '2026-11-08' }]), entries: [pick('p1', '2027-01-04', 20), pick('p1', '2027-01-11', 20)], sales: ages };
+check('and what was left of last December’s picking goes before January’s', of1(read(january)).unsold === 0 && of1(read({ ...january, entries: [...hung, ...january.entries] })).unsold === 40, [read(january), read({ ...january, entries: [...hung, ...january.entries] })]);
+const spring = of1(read({ sales: [...sales, sale('2027-02-10', 300, { price: 10 })] }));
+check('last year’s beets, sold in February, are no part of what a bed brought this year', near(spring.each, 405 * 3.5 / 11), spring.each);
 const august = read({ sales: sales.filter(s => s.date >= '2027-08-07') }), first = read({ sales: sales.filter(s => s.date >= '2027-07-10') });
 check('beets picked and gone weeks before the first sale in the planner are not called unsold', !august.rows.length && august.unread[0].why === 'books' && first.rows.length === 1, [august, first]);
 const tower = farm(beets, { beds: { type: 'tower' } });
@@ -108,11 +121,20 @@ check('a kitchen that wanted more without a figure is told, and adds no bed', of
 const both = of1(read({ book: asked({ '2027-05-24': 25, '2027-05-31': 25 }) }));
 check('beds too late and kitchens asking too early: three are left out and one is added', ids(both.out) === 'p9,p10,p11' && both.add.length === 1 && both.add[0].from === '2027-05-24', both);
 
+// ── the figures of the months ──
+const flat = N.months([10.5, 10.5], [0, 10.5], [0, 0]), grown = N.months([33.4, 20.2], [0, 0], [0, 12.4]);
+check('a month whose whole picking is left out gives nothing next year, never less', flat.was.join() === '11,10' && flat.then.join() === '11,0', flat);
+check('a month with no change reads the same in both rows, and one with a bed added reads more', grown.then[0] === grown.was[0] && grown.then[1] === 33, grown);
+
 // ── the answers ──
 const kept = N.answer(2027, [{ row: x, out: x.out, add: [] }, { row: one, out: [], add: one.add }]);
 check('an answer keeps the season, how many beds there were, the plantings to leave out and the days an added bed is picked', JSON.stringify(kept) === JSON.stringify({ year: 2027, set: [{ key: 'beets|bunch', beds: 11, out: ['p9', 'p10', 'p11'], add: [] }, { key: 'chard|bunch', beds: 3, out: [], add: [{ from: '2027-08-30', to: '2027-09-12' }] }] }), kept);
 const bad = [{ ...kept, year: '2027' }, { ...kept, set: [{ ...kept.set[0], out: [4] }] }, { ...kept, set: [{ ...kept.set[1], add: [{ from: '2027-09-12', to: '2027-08-30' }] }] }, { year: 2027 }, null];
 check('it is read back from the plan, and what is no answer is not', N.answerOf({ settings: { nextBeds: kept } }) === kept && bad.every(b => N.answerOf({ settings: { nextBeds: b } }) === null) && N.answerOf({ settings: {} }) === null);
+const early2 = N.bedOn(all, x, { from: '2027-08-30', to: '2027-09-12' });
+check('a saved bed to add stands again in its two weeks, as large as an average bed of the crop', near(early2.amount, 608 / 11) && early2.weeks.size === 2 && near(sum([...early2.weeks.values()]), 608 / 11) && early2.from === '2027-08-30', early2);
+const others = { year: 2027, set: [kept.set[1]] }, joined = N.keeping(others, N.answer(2027, [{ row: x, out: x.out, add: [] }]), new Set(['beets|bunch']));
+check('what was saved for a crop that is not on the page now stays saved beside a new answer', JSON.stringify(joined.set.map(s => s.key)) === '["beets|bunch","chard|bunch"]' && N.sameAnswer(joined, kept) && N.keeping(kept, N.answer(2027, []), new Set(['beets|bunch', 'chard|bunch'])).set.length === 0, joined);
 const before = JSON.stringify(farm(beets).plan), held = farm(beets);
 read({ eng: held });
 check('reading the season changes nothing in the plan', JSON.stringify(held.plan) === before);

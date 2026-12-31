@@ -107,44 +107,57 @@
   /**
    * The season read. model: the commercial forecast of the year. entries: the harvest records. sales: the sale records. book: the water and feed
    * book, which holds what kitchens asked for. today: 'YYYY-MM-DD'. settle: keys of crops the grower counts as sold out before their time.
+   * elsewhere: what was picked for sale on a part of the farm that is switched off. No bed there is asked about, but it was there to sell.
    *
    * Gives { year, rows, later, unread, sales, asked, week }:
-   *   rows     the crops that can be settled: { key, cropId, name, unit, group, color, price, beds, rest, picked, sold, over, unsold, none, out, add, short, more, each }
+   *   rows     the crops that can be settled: { key, cropId, name, unit, group, color, price, beds, rest, picked, size, sold, over, unsold, none, out, add, short, more, each }
    *              beds: [{ ids, bedId, amount, told, from, to, weeks, months }], `told` whether a picking was written down; weeks: week number -> amount, months: 0 to 11 -> amount
-   *              rest: { weeks, months }, what came from no bed that can be left out: towers, crates, a planting that failed
+   *              rest: { weeks, months }, what came from no bed that can be left out: towers, crates, a planting that failed, a part that is switched off
+   *              size: what a bed of it gave, on average
    *              sold: null where no sale is known; over: sold and never written down as picked; none: no invoice names the crop
    *              out: the beds of `beds` that didn't sell; add: [{ from, to, amount, weeks, months }], the beds asked for; short: week number -> amount asked for and not there
    *              more: a kitchen wanted more without saying how much; each: what a bed brought, in dollars, by its share of the picking
    *   later    the crops still picked or sold: { key, …, day, picking }, the first day they can be settled first
-   *   unread   those that can't be: { key, …, why }: 'few' too little written down, 'split' packed two ways, 'unit' sold by another unit, 'place' only in towers or crates,
+   *   unread   those that can't be: { key, …, why }: 'few' too little written down, 'split' sold as more than one product, 'unit' sold by another unit too, 'place' only in towers or crates,
    *              'books' picked and gone before the first sale the planner knows of
    *   sales, asked   whether any sale of the season is known, and any week of asks;  held: invoice lines that name no crop
    *   week     week number -> its Monday
    */
-  function read(model, eng, { entries = [], sales = [], book = null, today, settle = new Set() }) {
+  function read(model, eng, { entries = [], elsewhere = [], sales = [], book = null, today, settle = new Set() }) {
     const start = `${model.year}-01-01`, end = `${model.year}-12-31`, inYear = x => !!x && x.date >= start && x.date <= end, zero = F.monday(E.s2d(start));
-    const at = iso => Math.round(E.dayDiff(F.monday(E.s2d(iso)), zero) / 7), week = n => E.d2s(E.addDays(zero, 7 * n)), now = at(today);
+    const at = iso => Math.round(E.dayDiff(F.monday(E.s2d(iso)), zero) / 7), week = n => E.d2s(E.addDays(zero, 7 * n));
     const picks = new Map(), sold = new Map(), asks = Asks.read(book).filter(rec => rec.week >= week(0) && rec.week <= end);
-    for (const x of entries) {
-      if (!inYear(x) || x.date > today || x.thing || F.pickUse(eng, x) !== 'commercial' || !(+x.marketable > 0 || +x.marketable === 0)) continue;
-      const key = x.cropId + '|' + x.unit, of = picks.get(key) || picks.set(key, new Map()).get(key), one = of.get(x.plantingId) || of.set(x.plantingId, { from: x.date, to: x.date, weeks: new Map(), months: new Map() }).get(x.plantingId);
+    // the pickings and sales of the years on either side, which the sales of this one's first and last weeks may belong to
+    const lots = { before: new Map(), after: new Map() }, sides = { before: new Map(), after: new Map() }, side = date => (date < start ? 'before' : 'after');
+    const near = (map, key) => map.get(key) || map.set(key, new Map()).get(key);
+    const take = (x, id) => {
+      if (!x || x.date > today || x.thing || !(+x.marketable >= 0)) return;
+      const key = x.cropId + '|' + x.unit;
+      if (!inYear(x)) return void put(near(lots[side(x.date)], key), at(x.date), +x.marketable);
+      const of = near(picks, key), one = of.get(id) || of.set(id, { from: x.date, to: x.date, weeks: new Map(), months: new Map() }).get(id);
       if (x.date < one.from) one.from = x.date;
       if (x.date > one.to) one.to = x.date;
       put(one.weeks, at(x.date), +x.marketable);
       put(one.months, E.s2d(x.date).getMonth(), +x.marketable);
-    }
+    };
+    for (const x of entries) if (F.pickUse(eng, x) === 'commercial') take(x, x.plantingId);
+    for (const x of elsewhere) take(x, 'elsewhere ' + x.plantingId);
     // what was stored is sold into the next year too, so a sale after December 31 counts as long as the crop keeps
-    const placed = sales.filter(x => x && !x.gone && !x.held && x.product && x.date >= start && x.amount > 0);
-    for (const x of placed) {
-      const of = sold.get(x.product) || sold.set(x.product, { weeks: new Map(), worth: 0, crop: x.cropId }).get(x.product);
-      put(of.weeks, at(x.date), +x.amount);
-      of.worth += x.amount * (x.price || 0);
+    const lines = sales.filter(x => x && !x.gone && !x.held && x.product && isDay(x.date) && x.amount > 0), placed = lines.filter(x => x.date >= start);
+    for (const x of lines) {
+      if (!inYear(x)) put(near(sides[side(x.date)], x.product), at(x.date), +x.amount);
+      if (x.date < start) continue;
+      const of = sold.get(x.product) || sold.set(x.product, { weeks: new Map(), worth: new Map(), all: new Map(), crop: x.cropId }).get(x.product);
+      if (inYear(x)) put(of.weeks, at(x.date), +x.amount);
+      put(of.all, at(x.date), +x.amount);
+      put(of.worth, at(x.date), x.amount * (x.price || 0));
     }
     const known = placed.some(x => x.date <= end), since = known ? Math.min(...placed.map(x => at(x.date))) : 0, rows = [], later = [], unread = [];
     const whole = asks.length && (eng.plan.plantings || []).some(failed) ? unfailed(model, eng) : model;
 
     for (const row of model.rows) {
-      if (row.thing || row.group === 'micro' || !(row.pickedTotal > EPS)) continue;
+      // a crop grown only for its other products has a row for each, and is named once
+      if (row.group === 'micro' || !(row.pickedTotal > EPS) || (row.thing && model.rows.some(y => y.cropId === row.cropId && y.pickedTotal > EPS && (!y.thing || y.key < row.key)))) continue;
       const { key, cropId, name, unit, group, color } = row, base = { key, cropId, name, unit, group, color };
       const stands = x => x.p.established === true || !!(x.r.c && eng.isPerennial(x.r.c)), inBed = row.plantings.filter(x => eng.spaceKind(eng.bedOf(x.p.bedId)) === 'bed' && !failed(x.p));
       if (row.plantings.every(stands)) continue;   // it stands for years: how many beds of it is no question of one season
@@ -155,7 +168,7 @@
         later.push({ ...base, day, picking: last >= today });
         continue;
       }
-      if (row.plantings.some(x => Picked.packedTwoWays(eng, x))) {
+      if (row.thing || row.plantings.some(x => (eng.soldOf(x.p, x.r, eng.yieldOf(x.p, x.r)) || []).length > 1)) {
         unread.push({ ...base, why: 'split' });
         continue;
       }
@@ -163,12 +176,12 @@
         unread.push({ ...base, why: 'place' });
         continue;
       }
-      if (!written(model, row, own)) {
+      if (!written(model, row, new Map(row.plantings.filter(x => own.has(x.p.id)).map(x => [x.p.id, own.get(x.p.id)])))) {
         unread.push({ ...base, why: 'few' });
         continue;
       }
       const sale = sold.get(key);
-      if (!sale && [...sold].some(([other, x]) => x.crop === cropId && other.split('|').length === 2)) {
+      if ([...sold].some(([other, x]) => other !== key && x.crop === cropId && other.split('|').length === 2 && [...x.all.keys()].some(w => w <= at(last) + keep) && !model.rows.some(y => y.key === other))) {
         unread.push({ ...base, why: 'unit' });
         continue;
       }
@@ -197,7 +210,10 @@
       }
       const list = [...beds.values()].sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
       const others = [...own].filter(([id]) => !mine.has(id)).map(([, x]) => x), rest = { weeks: added(others.map(x => x.weeks)), months: added(others.map(x => x.months)) }, all = added([...list.map(b => b.weeks), rest.weeks]), picked = total([...all.values()], n => n);
-      const first = Math.min(...all.keys()), wants = new Map([...(sale ? sale.weeks : [])].filter(([w]) => w >= first && w <= at(last) + keep)), got = fill(all, wants, keep), price = row.total > EPS ? row.worth / row.total : 0;
+      const first = Math.min(...all.keys()), reach = ([w]) => w >= first && w <= at(last) + keep, price = row.total > EPS ? row.worth / row.total : 0;
+      // the sales that this year's picking may have filled: not those that what was left of last year's could, nor those that next year's own picking could
+      const old = fill(lots.before.get(key) || [], sides.before.get(key) || [], keep).left, mineToFill = fill(sides.before.size ? old : [], sale ? sale.weeks : [], keep).open;
+      const wants = new Map([...added([mineToFill, fill(lots.after.get(key) || [], sides.after.get(key) || [], keep).open])].filter(reach)), got = fill(all, wants, keep);
       const told = list.filter(b => b.amount > EPS), out = known ? tooMany(told, rest.weeks, wants, keep) : [];
 
       // what there was in a week: what the plan had to sell when the asks were read, the plan as it is now with its failed beds in it, or what was picked if that was more
@@ -212,23 +228,46 @@
       }
       const spans = told.map(b => at(b.to) - at(b.from) + 1).sort((a, b) => a - b), starts = told.map(b => at(b.from)), amount = told.length ? total(told, b => b.amount) / told.length : 0;
       const wanted = short.size && told.length ? tooFew(short, { amount, span: spans[spans.length >> 1], keep, first: Math.max(0, Math.min(...starts) - REACH), last: Math.min(at(end), Math.max(...starts) + REACH) }) : [];
-      // each week's picking falls in the months of its days
-      const monthsOf = x => {
-        const out = new Map();
-        for (const [w, n] of x.weeks) for (let i = 0; i < 7; i++) {
-          const d = E.addDays(E.s2d(week(w)), i);
-          put(out, d.getFullYear() > model.year ? 11 : d.getMonth(), n / 7);
-        }
-        return out;
-      };
-      const add = wanted.map(x => ({ from: week(x.start), to: [E.d2s(E.addDays(E.s2d(week(x.start)), 7 * x.weeks.size - 1)), end].sort()[0], weeks: x.weeks, months: monthsOf(x), amount }));
-      const worth = known ? (sale ? sale.worth : 0) : picked * price;
-      rows.push({ ...base, price, beds: list, rest, picked, sold: known ? got.n : null, over: known ? Math.max(0, total([...wants.values()], n => n) - got.n) : 0, unsold: known ? picked - got.n : 0, none: known && !sale, out, add, short, more, each: list.length ? worth * total(list, b => b.amount) / picked / list.length : 0 });
+      const add = wanted.map(x => ({ from: week(x.start), to: [E.d2s(E.addDays(E.s2d(week(x.start)), 7 * x.weeks.size - 1)), end].sort()[0], weeks: x.weeks, months: monthsOf(model.year, week, x.weeks), amount }));
+      const paid = sale ? [sale.all, sale.worth].map(map => total([...map].filter(reach), ([, n]) => n)) : [0, 0];
+      const worth = known ? (paid[0] ? got.n * paid[1] / paid[0] : 0) : picked * price;
+      rows.push({ ...base, price, beds: list, rest, picked, size: amount, sold: known ? got.n : null, over: known ? Math.max(0, total([...wants.values()], n => n) - got.n) : 0, unsold: known ? picked - got.n : 0, none: known && !sale, out, add, short, more, each: list.length ? worth * total(list, b => b.amount) / picked / list.length : 0 });
     }
     const size = x => total(x.out, b => b.amount) * x.price + total(x.add, b => b.amount) * x.price;
     rows.sort((a, b) => size(b) - size(a) || a.name.localeCompare(b.name));
     later.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.name.localeCompare(b.name)));
     return { year: model.year, rows, later, unread, sales: known, asked: asks.length > 0, held: sales.filter(x => x && !x.gone && x.held && (!x.date || inYear(x))).length, week, at };
+  }
+
+  /** Each week's picking, by the months of its days: week number -> amount becomes 0 to 11 -> amount. */
+  function monthsOf(year, week, weeks) {
+    const out = new Map();
+    for (const [w, n] of weeks) for (let i = 0; i < 7; i++) {
+      const d = E.addDays(E.s2d(week(w)), i);
+      put(out, d.getFullYear() > year ? 11 : d.getMonth(), n / 7);
+    }
+    return out;
+  }
+  /** A bed added to a crop of a season read, from the days it was saved with: as large as the crop's average bed. */
+  function bedOn(led, row, { from, to }) {
+    const n = Math.max(1, Math.ceil((E.dayDiff(E.s2d(to), E.s2d(from)) + 1) / 7)), start = led.at(from), weeks = new Map(Array.from({ length: n }, (_, i) => [start + i, row.size / n]));
+    return { from, to, weeks, months: monthsOf(led.year, led.week, weeks), amount: row.size };
+  }
+  /** Whole numbers that still add up to their total. */
+  function whole(list) {
+    const out = list.map(n => Math.floor(n + 1e-9));
+    let left = Math.round(total(list, n => n)) - total(out, n => n);
+    for (const i of list.map((n, j) => [n - out[j], j]).sort((a, b) => b[0] - a[0]).map(a => a[1])) if (left-- > 0) out[i]++;
+    return out;
+  }
+  /** What was picked in each month and what next year's beds would give, in whole numbers. A month with no change reads the same in both, and one that only loses, or only gains, never reads the other way. */
+  function months(picked, less, more) {
+    const was = whole(picked), then = picked.map((n, i) => {
+      if (less[i] <= EPS && more[i] <= EPS) return was[i];
+      const next = Math.max(0, Math.round(n - less[i] + more[i]));
+      return more[i] <= EPS ? Math.min(was[i], next) : less[i] <= EPS ? Math.max(was[i], next) : next;
+    });
+    return { was, then };
   }
 
   /** The same year's forecast with the beds that failed still in it: a kitchen that went without because one failed is no reason for one more. */
@@ -261,7 +300,13 @@
   /** The answers as they are kept. settled: [{ row, out: beds left out, add: beds added }]. */
   const answer = (year, settled) => ({ year, set: settled.map(({ row, out, add }) => ({ key: row.key, beds: row.beds.length, out: out.flatMap(b => b.ids), add: add.map(({ from, to }) => ({ from, to })) })) });
 
-  const api = { read, fill, answer, answerOf, reads, HEARD, LOSS, WORTH };
+  /** New answers with the saved ones of crops that are not on the page now: a crop still picked, or one that can no longer be judged. `listed`: the keys that are on it. */
+  const keeping = (said, next, listed) => (said && said.year === next.year ? { ...next, set: [...next.set, ...said.set.filter(x => !listed.has(x.key) && !next.set.some(y => y.key === x.key))] } : next);
+  const inKeys = said => JSON.stringify([said.year, [...said.set].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map(({ key, beds, out, add }) => [key, beds, out, add.map(x => [x.from, x.to])])]);
+  /** Whether two answers say the same, in whatever order their crops stand. */
+  const sameAnswer = (a, b) => !!a && !!b && inKeys(a) === inKeys(b);
+
+  const api = { read, fill, answer, bedOn, months, keeping, sameAnswer, answerOf, reads, HEARD, LOSS, WORTH };
   if (node) module.exports = api;
   else root.LRFNextYear = api;
 })(typeof window === 'undefined' ? globalThis : window);
