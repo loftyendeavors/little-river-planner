@@ -178,6 +178,7 @@ node $T/advice_record_test.cjs $APP $PLAN | named "advice record"   # #317: the 
 node $T/pest_products_test.cjs $APP | named "pest products"   # #1551: what is offered to spray and release in a place, by its label and its crop
 node $T/pest_record_test.cjs $APP $PLAN | named "pest record"   # #1551: looks, sprays and releases: when a house and a bed open again, the next release, the shape, the notes and the join
 node $T/forecast_log_test.cjs $APP $PLAN | named "forecast log"   # what the Forecast said each week: made once, never changed, shaped, noted, joined from two devices and carried with a whole plan
+node $T/lookback_test.cjs $APP $PLAN | named "look back at the forecast"   # #1701: which weeks are judged, how far ahead a crop can be promised, and when it is the yield that is wrong
 node $T/ask_log_test.cjs $APP $PLAN | named "ask log"   # #1761: what kitchens asked for each week beside what there was to sell: followed until the week is over, shaped, noted, joined from two devices and carried with a whole plan
 node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm walk's readings, the week they feed, the grower's tasks and the run-off check: kept, shaped, noted and joined from two phones
 node $T/walk_jobs_test.cjs $APP $PLAN | named "walk jobs"   # #1174: every walk job is one row in tasks, no second store, kept on Finish and listed on What got done?
