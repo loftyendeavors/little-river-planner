@@ -110,6 +110,8 @@
 .np-walk-tag { position: absolute; z-index: 2; height: 32px; padding: 0 var(--np-space-12); border-radius: var(--np-corner-8); background: var(--np-white); font: 600 var(--np-type-16)/32px var(--np-face); white-space: nowrap; pointer-events: none; }
 .np-walk-plant + .np-walk-tag { left: 16px; }
 .np-walk-tag[data-foot] { left: 50%; transform: translateX(-50%); }
+.np-walk-made { position: absolute; z-index: 2; top: 8px; left: 8px; height: 24px; padding: 0 var(--np-space-8); border-radius: var(--np-corner-8); background: var(--np-white); font: 400 var(--np-type-13)/24px var(--np-face); white-space: nowrap; pointer-events: none; }
+.np-walk-made[hidden] { display: none; }
 /* a report's three figures, side by side over the foot of the picture */
 .np-walk-figures { position: absolute; z-index: 2; left: 50%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--np-space-4); width: min(560px, calc(100% - 24px)); padding: var(--np-space-4); transform: translateX(-50%); border-radius: var(--np-corner-12); background: var(--np-g1); }
 .np-walk-figures label { display: block; padding: var(--np-space-12) var(--np-space-4); border-radius: var(--np-corner-8); text-align: center; cursor: text; }
@@ -326,6 +328,7 @@
 .phone .np-walk-plate p:last-child { padding-top: var(--np-space-8); }
 .phone .np-walk-marks { margin-top: var(--np-space-8); }
 .phone .np-walk-marks i { flex: 1; width: auto; }
+.phone :is(.np-walk-page[data-kind="picture"], .np-walk-house:first-child) .np-walk-made { top: calc(72px + env(safe-area-inset-top, 0px)); left: 12px; }
 .phone .np-walk-error { top: calc(72px + env(safe-area-inset-top, 0px)); }
 .phone .np-walk-page[data-kind="picture"] > .np-walk-see { position: absolute; inset: 0; border-radius: 0; background: none; }
 .phone .np-walk-page[data-kind="list"] > .np-walk-see { flex: 1; margin: var(--np-space-12) var(--np-space-12) 0; }

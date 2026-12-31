@@ -19,7 +19,7 @@
 
   const { h } = UI;
   const { ASK, WORDS, CROPS, SPOT_ORDER, pictureSrc, stamp, shortDate, cap, low, place, bed, bedsLabel, spotOf, weekdayOf, choice, overRoom, paintStrip, plantBox, lookFromWalk,
-    lastWalkLook, findPicture, findName } = Walk.kit;
+    lastWalkLook, findPicture, findName, made } = Walk.kit;
   const MAX_LETTERS = 90;
 
   // ── what a job looks like ──
@@ -233,16 +233,17 @@
     const { codes, words, say } = ASK.set;
     const before = ctx.walk?.set?.[crop]?.answer || null;
     let picked = before;
-    const photo = clusterPhoto('look-sign-shoot');
+    const photo = clusterPhoto('look-sign-shoot'), label = made();
     const bar = P.scale(ASK.set.word, codes.map((code, i) => [code, words[i]]), { chosen: picked, tint: 'leak', choose: code => {
       picked = code;
       show();
     } });
-    const page = ctx.page({ see: photo, bar, ask: ASK.set.ask(highOf(ctx)) });
+    const page = ctx.page({ see: [photo, label], bar, ask: ASK.set.ask(highOf(ctx)) });
     function show() {
       const at = codes.indexOf(picked);
       bar.set(picked);
       photo.src = pictureSrc(`pictures/${picked === 'dropping' ? 'find-t-drop' : 'look-sign-shoot'}.webp`);
+      label.hidden = picked !== 'dropping';
       page.say(at < 0 ? { word: ASK.set.word, line: ASK.set.line } : { word: words[at], line: say[at] });
       ctx.key(at < 0 ? 'Press a word above' : 'Next', at < 0);
     }

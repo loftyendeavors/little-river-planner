@@ -776,6 +776,7 @@ body.phone:has(> .np-map:not([hidden])) .toast > span { text-wrap: balance; }
 .np-care-open li small[data-rain] { font-weight: 600; color: #1c5596; }
 .np-care-open footer { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-12); margin-top: var(--np-space-16); }
 .np-care-open > img { display: block; width: 100%; height: 180px; object-fit: cover; border-radius: var(--np-corner-12); margin-bottom: var(--np-space-16); }
+.np-care-open > .np-care-made { display: block; margin: calc(-1 * var(--np-space-8)) 0 var(--np-space-12); }
 .np-care-open ul { margin: var(--np-space-12) 0 0; padding: 0; list-style: none; font: 400 var(--np-type-16)/24px var(--np-face); }
 /* a crop's bed, a week to a column, on the ground of its garden: --line is what was due by the week's end, --level what was on */
 .np-care-open .np-care-weeks { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: var(--np-space-16) 0 0; padding: var(--np-space-12); border-radius: var(--np-corner-12); background: var(--np-ground-ground); color: var(--np-ground-ink); }

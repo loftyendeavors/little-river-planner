@@ -85,7 +85,8 @@
     }
     const all = crops.size ? [...crops.values()] : [{ key: '', tomato: false, occupants: [{ weight: 1 }] }], got = Finds.catalogOf({ house: { crops: all } });
     const rows = ['pests', 'leaves', 'fruit', 'stems'].flatMap(id => [...got.groups[id].pics, ...got.groups[id].more]);
-    return rows.map(x => ({ code: x.code, name: Finds.nameOf(x.code, got), words: x.words, pic: picOf(x.code, x.pic), say: Finds.sayOf(x.code, got) }));
+    const twice = x => x.kind !== got.kind && rows.some(y => y.code === x.code && y.kind === got.kind);   // one row a problem: the sign of the crop that holds the most ground
+    return rows.filter(x => !twice(x)).map(x => ({ code: x.code, name: Finds.nameOf(x.code, got), words: x.words, pic: x.pic === null ? '' : picOf(x.code, x.pic), say: Finds.sayOf(x.code, got, x.kind) }));
   }
   const picOf = (code, pic) => (name => (name ? Finds.findPic(name) : ''))(pic || Finds.PICS[code] || Looks.PICS[code]);
   const problemName = code => (F.PROBLEMS[code] ? Finds.nameOf(code) : code);
