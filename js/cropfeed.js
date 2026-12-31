@@ -23,9 +23,10 @@
   const plus = (iso, n) => E.d2s(E.addDays(E.s2d(iso), n));
   const each = of => Object.fromEntries(FOODS.map(k => [k, of(k)]));
 
+  const partly = x => !COMPOST.test(x.name) && ORGANIC.test(x.name) && x.n > 0;
   /** The pounds of each food that a dry product gives this crop. Compost's nitrogen is left out of the sum, and `compost` says so. */
   function spreadTotals(items) {
-    const give = items.map(x => (COMPOST.test(x.name) ? { ...x, n: 0 } : ORGANIC.test(x.name) && finite(x.n) ? { ...x, n: x.n * FIRST_YEAR } : x));
+    const give = items.map(x => (COMPOST.test(x.name) ? { ...x, n: 0 } : partly(x) ? { ...x, n: x.n * FIRST_YEAR } : x));
     return W.nutrientTotals(give);
   }
   /** Every feeding of a garden's beds: { day, on(bedId): pounds an acre of each food or null where the amount isn't known; undefined where the bed had none }. */
@@ -43,7 +44,7 @@
     const spreads = W.groups(book, 'spread').filter(g => g.chosen.gardenId === garden.id && W.hasTime(g.chosen.at)).map(g => {
       const beds = g.chosen.beds?.length ? g.chosen.beds : ground.basis.beds.map(b => b.id), totals = g.unsettled.length ? null : spreadTotals(Object.values(g.chosen.items));
       const area = beds.reduce((t, id) => t + areaOf(id), 0);
-      return { day: Q.farmDayOf(g.chosen.at, zone), spread: true, compost: Object.values(g.chosen.items).some(x => COMPOST.test(x.name)), on: id => (beds.includes(id) ? over(totals, 1, area) : undefined) };
+      return { day: Q.farmDayOf(g.chosen.at, zone), spread: true, compost: Object.values(g.chosen.items).some(x => COMPOST.test(x.name)), organic: !!totals && Object.values(g.chosen.items).some(partly), on: id => (beds.includes(id) ? over(totals, 1, area) : undefined) };
     });
     return [...runs, ...spreads];
   }
@@ -70,7 +71,7 @@
       return own.length && !known.length ? null : known.reduce((t, x) => t + x.lb[k], 0);
     };
     const lately = own.filter(x => !x.spread && x.day > plus(end, -WEEK)), rate = k => (end < plus(from, WEEK - 1) || lately.some(x => !x.lb || !finite(x.lb[k])) ? null : lately.reduce((t, x) => t + x.lb[k], 0) / WEEK);
-    return { ...each(sum), unknown: own.length - whole.length, feedings: own.length, compost: own.some(x => x.compost), from, last, end, week: each(rate) };
+    return { ...each(sum), unknown: own.length - whole.length, feedings: own.length, compost: own.some(x => x.compost), organic: own.some(x => x.organic), from, last, end, week: each(rate) };
   }
 
   /** The target of a planting as js/croptargets.js has it, on the acres of its bed; null where the crop has none. */
@@ -101,7 +102,7 @@
     const got = given(eng, book, planting, today, fed);
     if (!got || got.from > today) return null;
     const goal = goalOf(eng, planting);
-    return { ...each(k => stands(got, goal ? goal[k] : null, k)), unknown: got.unknown, feedings: got.feedings, compost: got.compost, last: got.last, got, goal };
+    return { ...each(k => stands(got, goal ? goal[k] : null, k)), unknown: got.unknown, feedings: got.feedings, compost: got.compost, organic: got.organic, last: got.last, got, goal };
   }
   /**
    * A garden's two figures, over the crops that stand in its beds today, each by its own ground: its bed's, or its share where crops lie side by side. A target stands only where every one of those
@@ -117,10 +118,10 @@
     const mean = of => (rows.some(x => !finite(of(x.x))) ? null : rows.reduce((t, x) => t + of(x.x) * x.area, 0) / rows.reduce((t, x) => t + x.area, 0));
     // its beds share a rate only while every crop in it stands: past the first last day there is no day to name, and no pounds it would stop at
     const last = rows.map(x => x.x.last).sort()[0], got = { ...each(k => mean(x => x.got[k])), week: each(k => mean(x => x.got.week[k])), end: today, last };
-    return { ...each(k => ({ ...stands(got, mean(x => (x.goal ? x.goal[k] : null)), k), by: null })), unknown: rows.reduce((t, x) => Math.max(t, x.x.unknown), 0), feedings: rows.reduce((t, x) => t + x.x.feedings, 0), compost: rows.some(x => x.x.compost), goal: { provisional: rows.some(x => x.x.goal?.provisional) }, last };
+    return { ...each(k => ({ ...stands(got, mean(x => (x.goal ? x.goal[k] : null)), k), by: null })), unknown: rows.reduce((t, x) => Math.max(t, x.x.unknown), 0), feedings: rows.reduce((t, x) => t + x.x.feedings, 0), compost: rows.some(x => x.x.compost), organic: rows.some(x => x.x.organic), goal: { provisional: rows.some(x => x.x.goal?.provisional) }, last };
   }
 
-  const api = { FOODS, feedings, given, target, stands, growsIn, ofPlanting, ofGarden };
+  const api = { FOODS, FIRST_YEAR, feedings, given, target, stands, growsIn, ofPlanting, ofGarden };
   if (node) module.exports = api;
   else root.LRFCropFeed = api;
 })(typeof self !== 'undefined' ? self : globalThis);

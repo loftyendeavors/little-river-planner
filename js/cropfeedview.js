@@ -26,6 +26,7 @@
       on.length ? `At last week’s rate ${on.map((f, i) => `${f[0]} ${i ? '' : 'gets there '}about ${monthDay(f[1].on)}`).join(' and ')}` : '',
       by.length ? `By the last pick, ${monthDay(x.last)}, ${by.map((f, i) => `${f[0]} ${i ? '' : 'stops '}near ${num(f[1].by, 0)}`).join(' and ')}` : '',
       !x.unknown ? '' : foods.every(f => f[1].have === null) ? 'Its waterings don’t say what feed they carried' : 'Some waterings don’t say what feed they carried, so they aren’t counted',
+      x.organic ? `Organic fertilizer counts at ${num(C.FIRST_YEAR * 100, 0)}% of its nitrogen` : '',
       x.compost ? 'Compost’s nitrogen isn’t counted' : ''].filter(Boolean).join('. ');
   }
   /** The two figures, or null where no crop is in the soil. Where nothing was written down it says so: a bed with no record isn't known to have had nothing. */

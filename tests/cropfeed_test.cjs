@@ -56,6 +56,7 @@ t('organic fertilizer gives 65% of its nitrogen the first year and all its potas
   const organic = spread('Kreher’s 4-3-10', 10), soluble = spread('Potassium nitrate', 10), compost = spread('Compost', 10);
   near(organic.n, 0.26 * ACRE); near(organic.k, ACRE); near(soluble.n, 0.4 * ACRE);
   assert.deepEqual([compost.n, compost.compost, organic.compost], [0, true, false]); near(compost.k, ACRE);
+  assert.deepEqual([organic, soluble, compost].map(x => x.organic), [true, false, false], 'only a figure that holds part of an organic product’s nitrogen says so');
 });
 t('the day a target is reached at the last week’s rate, or how far it gets by the last pick', () => {
   const got = { n: 84, k: 84, week: { n: 2, k: 2 }, end: '2027-07-12', last: '2027-08-31' };
