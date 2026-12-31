@@ -346,11 +346,18 @@
       item.signs.filter(x => x.points && x !== shown).map(signal => meterChart(signal, meters)));
   }
 
+  function leakChart(item, alerts) {
+    const draw = leakDraw(item), meter = leakMeter(item);
+    return draw ? (draw.measured ? gallonsChart(draw) : fillChart(draw)) : meter ? meterChart(meter, alerts.meters) : null;
+  }
+  /** Its sign on a map, to press. */
+  const leakMarker = (item, more) => h('button.lkm.' + item.verdict.toLowerCase(), { type: 'button', 'aria-label': leakVerdict(item) + ', ' + leakName(item), ...more }, leakDrop());
+
   function leakCard(item, alerts) {
     const [figure, unit] = leakFigure(item, alerts.states);
     const activeDraw = leakDraw(item);
     const activeMeter = leakMeter(item);
-    const chart = activeDraw ? (activeDraw.measured ? gallonsChart(activeDraw) : fillChart(activeDraw)) : activeMeter ? meterChart(activeMeter, alerts.meters) : null;
+    const chart = leakChart(item, alerts);
     const why = leakReasons(item, alerts, activeDraw ? null : activeMeter);
     const toggle = h('button.btn', { type: 'button', 'aria-expanded': 'false', dataset: { hook: 'wf-leak-why' }, onclick: () => {
       why.hidden = !why.hidden;
@@ -433,19 +440,25 @@
         corner.classList.toggle('lk-left', left > 50);
         corner.hidden = false;
       };
-      const marker = h('button.lkm.' + item.verdict.toLowerCase(), { type: 'button', 'aria-label': leakVerdict(item) + ', ' + leakName(item),
-        dataset: { hook: 'wf-leak-marker', bed: item.bedId || '' }, style: { left: left + '%', top: top + '%' },
+      const marker = leakMarker(item, { dataset: { hook: 'wf-leak-marker', bed: item.bedId || '' }, style: { left: left + '%', top: top + '%' },
         onmouseenter: () => {
           if (!held) show();
         }, onclick: () => {
           if (held === marker) return shut();
           held = marker;
           show();
-        } }, leakDrop());
+        } });
       map.append(marker);
     }
     if (!map.querySelector('button')) return null;
     return h('figure.lk-box.lk-farm', map, h('figcaption', leakMark('Likely'), 'Leak, pulses while likely', h('span', 'Press a drop for its card.')));
+  }
+
+  /** The farm's leaks as another page shows them: each with its words, its sign and marker, its chart, and the key that goes to the walk. */
+  function leaks() {
+    const alerts = waterAlerts();
+    return alerts.items.map(item => ({ item, verdict: item.open ? 'Leak Found' : item.verdict + ' Leak', says: item.open ? leakSeen(item)[0] : leakFigure(item, alerts.states).join(' '), sign: () => leakMark(item.verdict),
+      marker: onclick => leakMarker(item, { onclick }), chart: () => leakChart(item, alerts), check: () => checkLeak(item) }));
   }
 
   function waterAlerts() {
@@ -1749,5 +1762,5 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,forToday,forFields,forAutopilot,needsYou,emptyTanks,clocksRead,openClock,openPart,bedShapes,openShelf,openTests,openGarden,writeWatering,gardenSoil,setUpStation,openDosatrons,pageNow,turnTo,on,wordsNow,wordNow};
+  root.LRFWaterView={init,render,tasks,forToday,forFields,forAutopilot,needsYou,emptyTanks,clocksRead,openClock,openPart,bedShapes,openShelf,openTests,openGarden,writeWatering,gardenSoil,leaks,setUpStation,openDosatrons,pageNow,turnTo,on,wordsNow,wordNow};
 })(window);
