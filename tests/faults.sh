@@ -91,6 +91,7 @@ gardentests
 labtests
 walk
 pests
+farmsetup
 forecastlog
 lookback
 soldlast
@@ -240,6 +241,7 @@ script() {
     labtests) SCRIPT=$T/mutate_labtests.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # #628 (#416 build 2): the unified lab test record: legacy reconciliation, printed readings, comparability, baseline renewal, shape, notes, join and backup count (node)
     walk) SCRIPT=$T/mutate_walk.py; ARGS="$APP $F $T $PLAN" ;;   # #451: the farm walk's records: their writers, shape, notes and join (node); a walk's photo through a backup and a restore (page)
     pests) SCRIPT=$T/mutate_pest_record.py; ARGS="$APP $F $T $PLAN" ;;   # #1551: looks, sprays and releases: their writers, what they answer, shape, notes and join (node)
+    farmsetup) SCRIPT=$T/mutate_farmsetup.py; ARGS="$APP $F $T" ;;   # a new farm's setup: the weather station, the address and the name (node); its steps on a page
     forecastlog) SCRIPT=$T/mutate_forecast_log.py; ARGS="$APP $F $T $PLAN" ;;   # what the Forecast said each week: its rules, shape, notes and join (node); when it is written and what keeps it (page)
     soldlast) SCRIPT=$T/mutate_soldlast.py; ARGS="$APP $F $T $PLAN" ;;   # #347: last year's sales beside the plan, and a file of invoices read twice (node)
     lookback) SCRIPT=$T/mutate_lookback.py; ARGS="$APP $F $T $PLAN" ;;   # #1701: which weeks are judged, how far ahead a crop is promised, when it is the yield (node)

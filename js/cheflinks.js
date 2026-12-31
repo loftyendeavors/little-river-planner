@@ -6,6 +6,7 @@
   const node = typeof module === 'object' && module.exports;
   const F = node ? require('./forecast.js') : root.LRFForecast;
   const Snap = node ? require('./chefsnap.js') : root.LRFChefSnap;
+  const Promised = node ? require('./promise.js') : root.LRFPromise;
   const Shape = node ? require('./planshape.js') : root.LRFPlanShape;
   const slug = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
   const safeKey = s => typeof s === 'string' && /^[a-zA-Z0-9_-]{1,60}$/.test(s);
@@ -80,6 +81,10 @@
     const label = [crop?.id, crop?.name, name].filter(Boolean).join(' ').replace(/[_-]+/g, ' ');
     return HERB_NAME.test(label);
   }
+  /** Whether a kitchen can order it by this unit. The sync service refuses a whole sheet for one line it can't. */
+  const orders = (kind, unit) => (kind === 'micro' ? unit === 'tray' : Snap.UNITS.includes(unit) && (kind === 'flower' ? ['stem', 'each', 'bunch'].includes(unit) : unit !== 'stem'));
+  /** The smallest amount a week worth promising. A kitchen's page can't be read with a crop that has none. */
+  const leastOf = (unit, crop, name) => (unit === 'tray' ? 1 : unit === 'stem' ? 10 : unit === 'lb' ? (isHerb(crop, name) ? 0.5 : 1) : 2);
   function parsePrice(raw) {
     if (typeof raw === 'number') return Number.isFinite(raw) && raw > 0 ? raw : 0;
     const text = String(raw || '').trim();
@@ -145,12 +150,6 @@
     const rounded = Math.round(p * 100) / 100;
     return rounded > 0 && rounded !== Math.round(cropPrice * 100) / 100 ? rounded : 0;
   }
-  function defaultUnitOf(engine, cropId, micro) {
-    if (micro) return 'tray';
-    const crop = engine.crop?.(cropId);
-    if (crop && typeof engine.unitOf === 'function') return normUnit(engine.unitOf(crop));
-    return normUnit(engine.harvestFor?.(cropId)?.unit?.value);
-  }
   /** told: a list that is given, for each line of the forecast, { cropId, id } of its line on the sheet, or { cropId, why } it is left off: 'price', 'unit' or 'little'. */
   function buildSheet(plan, engine, account, model = F.kept(engine, { use: 'commercial' }), setup = null, told = null) {
     if (model.use !== 'commercial') throw new Error('Only commercial harvests may be shared.');
@@ -174,7 +173,15 @@
     const data = F.seasonSheet(model, options);
     const crops = [];
     const mixes = [];
-    const seenIds = new Set();
+    const seenIds = new Set(), promises = Promised.list(plan, engine);
+    // A promised crop whose harvest is gone stays with nothing in any week: a kitchen may have asked for weeks it was told were likely, and off
+    // the sheet its ask would go without a word.
+    function empty(row, line) {
+      const id = Promised.idOf(engine, row);
+      if (seenIds.has(id) || !safeKey(id)) return;
+      seenIds.add(id);
+      (line.kind === 'micro' ? mixes : crops).push({ ...line, id, weekly: periods.map(() => 0), varieties: [], empty: true });
+    }
     const offered = setup?.kinds || buyer.chef?.kinds || ['veg', 'micro'];
     const hidden = new Set(setup?.hidden || []);
     const permitted = setup && new Set(selected(catalog(plan, engine, model, 'live'), setup).map(c => c.id));
@@ -185,7 +192,7 @@
         const kind = kindOf(row.group);
         if (!offered.includes(kind) || (permitted && !permitted.has(row.cropId))) continue;
         const leave = why => told?.push({ cropId: row.cropId, why });
-        if ((kind === 'flower' ? !['stem', 'each', 'bunch'].includes(row.unit) : row.unit === 'stem') || (micro ? row.unit !== 'tray' : !Snap.UNITS.includes(row.unit))) {
+        if (!orders(kind, row.unit)) {
           leave('unit');
           continue;
         }
@@ -198,8 +205,7 @@
           leave('price');
           continue;
         }
-        const herb = unit === 'lb' && isHerb(engine.crop?.(row.cropId), name);
-        const min = micro ? 1 : unit === 'stem' ? 10 : unit === 'lb' ? (herb ? 0.5 : 1) : 2;
+        const min = leastOf(unit, engine.crop?.(row.cropId), name);
         const quantity = (series, col) => F.sum(series, col.i0, col.i1);
         const weekly = periods.map(col => {
           const supply = restricted ? row.varieties.reduce((total, v) =>
@@ -210,11 +216,11 @@
         });
         if (!weekly.some(Boolean)) {
           leave('little');
+          if (Promised.ofLine(promises, Promised.idOf(engine, row))) empty(row, { name, unit, price, min, photo, kind });
           continue;
         }
         const baseId = row.thing ? row.cropId + '_' + row.thing : row.cropId;
-        const defaultUnit = defaultUnitOf(engine, row.cropId, micro);
-        let id = !micro && !row.thing && defaultUnit && unit !== defaultUnit ? baseId + '__' + unit : baseId;
+        let id = Promised.idOf(engine, row);
         if (seenIds.has(id)) id = baseId + '__' + unit;
         if (!safeKey(id)) throw new Error('A crop needs a stable identifier.');
         seenIds.add(id);
@@ -246,6 +252,17 @@
         }
         crops.push({ id, name, unit, price, min, photo, kind, weekly, varieties });
       }
+    }
+    // a promised crop with no planting left, or too little for this kitchen; not one it has no share of, nor one whose planted varieties are all hidden
+    const planted = new Set(model.rows.map(r => r.cropId));
+    const sold = new Map((Object.keys(promises).length ? selected(catalog(plan, engine, model, 'library'), { hidden: [...hidden], kinds: offered }) : []).map(c => [c.id, c]));
+    for (const key of Object.keys(plan.settings?.promised || {})) {
+      const [cropId, unit, thing] = key.split('|'), c = sold.get(cropId), h = c && engine.harvestFor?.(cropId);
+      if (!c || thing || !Promised.weeksOf(plan, key) || !(F.buyerAmount(1000, cropId, options) > 0) || (permitted && planted.has(cropId) && !permitted.has(cropId))) continue;
+      const kind = kindOf(F.groupOf(engine.crop(cropId), unit, plan.lrfNext?.groups));
+      if (!offered.includes(kind) || !orders(kind, unit)) continue;
+      const price = customerPrice(buyer, cropId, unit) || (h && normUnit(h.micro ? 'tray' : h.unit?.value) === normUnit(unit) ? harvestPrice(h) : 0);
+      if (price > 0) empty({ cropId, unit, thing }, { name: c.name, unit, price, min: leastOf(unit, engine.crop?.(cropId), c.name), photo: c.photo, kind });
     }
     const sheet = Snap.clean({ v: 1, farm: { name: plan.settings?.farm || 'Farm', phone: Shape.phone(plan.settings?.phone) },
       restaurant: { id: buyer.id, name: buyer.name }, updated: today(),
@@ -340,6 +357,9 @@
       if (strict === true && !ok) throw new Error('Chef links could not be updated.');
       return ok;
     }
+    // Every sheet goes with the whole list of promises: the service holds back a crop's later amounts by it, on every kitchen's page. A page of an
+    // older version sends none, and then the service keeps the list it has rather than show the amounts that were held back.
+    const promises = () => Promised.list(app.state.plan, app.state.engine);
     async function refresh(ctx) {
       try {
         const { links } = await call(ctx, 'GET');
@@ -357,7 +377,7 @@
               continue;
             }
             const sheet = buildSheet(app.state.plan, app.state.engine, link.account, model, link.setup);
-            await call(ctx, 'PUT', link.token, { sheet, setup: link.setup, version: link.version });
+            await call(ctx, 'PUT', link.token, { sheet, setup: link.setup, version: link.version, promises: promises() });
           } catch (_) {
             failed = true;
           }
@@ -407,7 +427,7 @@
         if (!sheet.crops.length && !sheet.trays?.mixes.length && !sheet.planning?.catalog.length) throw new Error('Select a crop or check shares and prices.');
         const token = found?.token || btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
           .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-        await call(now, 'PUT', token, { sheet, create: !found, version: found?.version, setup });
+        await call(now, 'PUT', token, { sheet, create: !found, version: found?.version, setup, promises: promises() });
         return open(token);
       };
       if (found) return { ...open(found.token), setup: found.setup, paused: found.paused, save,

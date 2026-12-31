@@ -267,6 +267,7 @@ def run(browser):
         sample = browser.new_page()
         sample.route('**/data/**', lambda route: route.abort())
         open_plan(sample, page.url)
+        sample.click('[data-hook="setup-had"]')   # the setup of a new farm stands over the sample
         sample.evaluate("LRFCropView.open('farm')")
         sample_field = sample.locator('[data-key="farm|over"]')
         if sample_field.count() == 1 and sample_field.is_visible():

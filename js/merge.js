@@ -2630,7 +2630,7 @@
     return t;
   }
   /**
-   * What the grower answered to Scout's figures, a key to an answer (js/gaps.js). Taking the last answer away takes the map with it, so a
+   * What the grower answered, a key to an answer: to Scout's figures (js/gaps.js), and how far ahead a crop is promised (js/promise.js). Taking the last answer away takes the map with it, so a
    * side without one holds no answers: the other side's own stay, and the map goes when none is left.
    */
   function joinAnswers(ctx, pat, path, s, m, t) {
@@ -2657,6 +2657,7 @@
     'seedInventory.lots[].pouredFrom[].quantity': (ctx, pat, path, s, m, t) => t,   // what each lot brought is worked out with the count of the packet it is in
     'lrfNext.sales[]': joinSale,
     'lrfNext.harvestEntries[]': joinPick,
+    'settings.promised': joinAnswers,
     'settings.scoutGaps': joinAnswers,
     'settings.scoutGaps.*': joinGap,
     'lrfNext.kitchenAnswers.*': joinAnswer,

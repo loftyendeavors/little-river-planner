@@ -20,6 +20,8 @@
  *   GET    /chef/s/<link>    the single published restaurant sheet
  *   GET    /chef/requests   latest chef plans for the signed-in farm
  *   POST   /chef/s/<link>/batches   replace one request, add a note or keep the interview's answers, via the chef Worker binding
+ *   POST   /chef/s/<link>/bills   where this kitchen's invoices go: read, say yes, ask for a change (kept by the order service), via the chef Worker binding
+ *   POST   /chef/i/<key>/bills    the same card for whoever pays, by a key that opens nothing else
  *   GET    /chef/links      this farm's links
  *   PUT or DELETE /chef/links/<link>   publish from a saved plan or withdraw
  *
@@ -112,9 +114,9 @@
  *      stored here carries a number, a send that carries a lower one is refused, in a sentence the older page shows
  *      as it is. It is refused with 409, which leaves that page signed in. Fetching the plan is not refused.
  *
- * Browsers are answered only from the planner's own address. The plan is never logged.
+ * Browsers are answered only from the planner's own addresses. The plan is never logged.
  */
-const PLANNERS = ['https://loftyendeavors.github.io'];
+const PLANNERS = ['https://loftyendeavors.github.io', 'https://planner.farmerjosh.com'];   // both open the same planner, and devices use either
 const LIMITS = { plan: 8 * 1024 * 1024, file: 16 * 1024 * 1024, meta: 1800, days: 30, season: 400, hours: 48, autos: 20, snaps: 300, merges: 10, mergeHours: 24 };
 const GUARD = { key: 'guard', tries: 5, window: 15 * 60, lock: 15 * 60, longest: 24 * 3600, forget: 24 * 3600 };
 const TOKEN = { life: 180 * 24 * 3600, renew: 7 * 24 * 3600 };
@@ -1803,6 +1805,43 @@ async function orderBridge(request, env, bucket, origin, token) {
   }
 }
 
+// Where a kitchen's invoices go, asked on its own page (token) or on the page of whoever pays (payer, a key the order service made).
+// It needs no harvest, so it also answers on Season Planning and while a sheet is made again. A page turned off ends both.
+async function billBridge(request, env, bucket, token, payer) {
+  const reply = (status,data) => json(status,data,'',{'cache-control':'no-store'});
+  const digest = async text => Array.from(await sha(text),n => n.toString(16).padStart(2,'0')).join('');
+  if (!env.ORDERS) return reply(503,{error:'Ordering is not connected.'});
+  const ask = async (path,sent) => {
+    const result = await env.ORDERS.fetch('https://orders/' + path,{method:'POST',body:JSON.stringify(sent)});
+    return [result.status,await result.json()];
+  };
+  try {
+    const bytes = await body(request,16384);
+    if (!bytes) return reply(413,{error:'Check what you typed.'});
+    const {input} = JSON.parse(new TextDecoder().decode(bytes));
+    if (!input || typeof input.action !== 'string' || !/^bills(-[a-z]+)?$/.test(input.action)) return reply(400,{error:'Choose what to do.'});
+    if (token) {
+      const record = await bucket.get(chefFile(token)), meta = record?.customMetadata;
+      if (!record || (!meta?.withdrawn && !meta?.account)) return chefUnknown('');
+      if (meta.withdrawn || meta.paused) return chefGone('');
+      const {restaurant,farm} = chefFood(await record.json());
+      if (restaurant.id !== meta.account) return chefUnknown('');
+      return reply(...await ask('kitchen',{input,link:await digest(token),sheet:{restaurant:{id:restaurant.id,name:restaurant.name},farm:{name:farm.name}}}));
+    }
+    const [status,found] = await ask('payer',{key:payer,input:{action:'bills'}});
+    if (status !== 200) return reply(status,found);
+    // The key works only while the very page that made it is open.
+    const pages = (await listAll(bucket,chefPrefix)).filter(e => e.customMetadata?.account === found.buyer && !e.customMetadata.paused && !e.customMetadata.withdrawn);
+    const made = await Promise.all(pages.map(e => digest(e.key.slice(chefPrefix.length,-'.json'.length))));
+    if (!made.includes(found.link)) return reply(404,{error:'This link has ended.'});
+    const [done,answer] = input.action === 'bills' ? [status,found] : await ask('payer',{key:payer,input});
+    const {buyer,link,...card} = answer;
+    return reply(done,card);
+  } catch {
+    return reply(503,{error:'Could not confirm. Try again in a moment.'});
+  }
+}
+
 // ── Scout's questions ──
 // Owner token and planner origin are checked before entry. Nothing here reads or writes the plan, keeps a question, or runs
 // anything. The AI may ask the planner for one of eleven records at a time; the planner looks it up on the device and sends it.
@@ -2670,6 +2709,8 @@ export default {
         const chef = resolveScope(url.pathname, env, farms);
         const order = url.pathname.match(/^\/chef\/s\/([A-Za-z0-9_-]{43})\/orders$/);
         if (order && ready && keyed) return orderBridge(request,env,env.PLAN,null,order[1]);
+        const bills = url.pathname.match(/^\/chef\/(s|i)\/([A-Za-z0-9_-]{43})\/bills$/);
+        if (bills && ready && keyed) return billBridge(request,env,env.PLAN,bills[1] === 's' ? bills[2] : '',bills[2]);
         const suffix = '/batches';
         const match = chef.path?.endsWith(suffix) && chef.path.slice(0, -suffix.length).match(chefPath);
         if (!match || !ready || !chef.key || chef.unset || chef.slug) return chefUnknown(origin);

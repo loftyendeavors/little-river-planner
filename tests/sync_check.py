@@ -261,6 +261,7 @@ with sync_playwright() as pw:
         b0 = B.evaluate("({ sample: LRFApp.isSample(), strip: !document.getElementById('firstRun').hidden, text: document.getElementById('firstNone').textContent, cloud: !document.getElementById('firstCloud').hidden, map: !!LRFApp.state.mapImageUrl })")
         check('a browser with no plan offers "Get it from the cloud" on its strip', b0['sample'] and b0['strip'] and b0['cloud'] and 'from the cloud' in b0['text'] and not b0['map'], b0)
         check('the strip still fits at 1280', B.evaluate(FIT) == [], B.evaluate(FIT))
+        B.click('[data-hook="setup-had"]')   # the setup of a new farm asks first: this one has a plan already
         B.click('#firstCloud')
         appears(B, "!!document.querySelector('#syncDlg[open]')")
         settle(B)
@@ -622,6 +623,7 @@ with sync_playwright() as pw:
         C = device(1280, sample=True)
         C.goto(url)
         ready(C)
+        C.click('[data-hook="setup-had"]')
         C.click('#firstCloud')
         appears(C, "!!document.querySelector('#syncDlg[open]')")
         settle(C)

@@ -17,6 +17,7 @@ NODE = [
   ('going back leaves out what was taken back since', "{ ...then, lrfNext: whole(back, records) }", "{ ...then, lrfNext: back }", 'taken back since, beside the ones since'),
   ('going back drops a mark with the record it is on', "const MARKS = ['voids', 'accepted', 'review', 'cancelled'];", "const MARKS = [];", 'taken back since, beside the ones since'),
   ('going back strikes a reading again', ".filter(([id]) => !known.has(id))", "", 'a record both hold stands as it is now'),
+  ("the last promise taken back on one device takes the other's with it", "    'settings.promised': joinAnswers,\n", "", 'two crops promised on two devices'),
   ('going back joins what both hold as if neither came of the other', "lrfNext: whole(back, began) }", "lrfNext: back }", 'a record both hold stands as it is now'),
   ('going back gives back what was cleared in a record', "    if (!holds && ![joinKept, joinDayParts].includes(ruleAt(pat))) return then;   // one record, or one part of it that is read as one\n    const own = (key, value) => holds && ", "    const own = (key, value) => ", 'stays cleared, wherever the record is'),
   ('going back to a version kept aside loses what was put right there', "if (!holds && (at(then) > at(now) || ", "if (!holds && (", 'a record both hold stands as it is now'),

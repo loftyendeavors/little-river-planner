@@ -179,6 +179,7 @@ with sync_playwright() as pw:
         # ── 3. "Open my plan folder" ──
         # a folder with no plan in it
         ev("window.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Holiday photos', { create: true })")
+        page.click('[data-hook="setup-had"]')   # the setup of a new farm asks first: this one has a plan already
         page.click('#firstFolder'); page.wait_for_timeout(700)
         empty = ev("""async () => { const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('Holiday photos'); const names = []; for await (const [n] of dir.entries()) names.push(n); return { names, info: LRFFolder.info(), sample: LRFApp.isSample(), toast: document.getElementById('toast').textContent }; }""")
         check('a folder with no plan in it: said so, nothing written there, and the folder is let go', empty['names'] == [] and not empty['info']['connected'] and empty['sample'] and 'holds no plan' in empty['toast'], empty)

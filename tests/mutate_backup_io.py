@@ -62,6 +62,8 @@ FAULTS = [
     ("sync: concurrent map update from another device is ignored on photo sync", "js/sync.js",
      "} else if (!mapChangedHere && mapChangedRemote && remote && remote.map) {",
      "} else if (false) {"),
+    ("planio: carry drops how far ahead crops are promised", "js/planio.js",
+     "plan.settings = { ...(plan.settings || {}), promised: { ...told, ...theirs } };", ""),
     ("planio: carry drops waterFeed when backup has none", "js/planio.js",
      "if (hasLocalWater && !hasIncomingWater) {",
      "if (false && hasLocalWater && !hasIncomingWater) {"),

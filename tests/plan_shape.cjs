@@ -1733,6 +1733,8 @@
     'settings.place.lat': 'number',
     'settings.place.lon': 'number',
     'settings.place.name': 'text',
+    'settings.promised': 'map rule',
+    'settings.promised.*': 'number',              // how many weeks ahead a crop is promised to kitchens, by the forecast's row key; 0 where advice was left (js/promise.js)
     'settings.prices': 'map',
     'settings.prices.*': 'any',
     'settings.prodBase': 'text',

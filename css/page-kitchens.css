@@ -42,11 +42,12 @@
 .np-kt-weeks i { display: flex; gap: 2px; }
 .np-kitchens u { flex: 1 1 0; max-width: 9px; height: 9px; box-sizing: border-box; border-radius: 3px; background: var(--np-field); text-decoration: none; }
 .np-kitchens u[data-is="have"] { background: var(--np-g3); }
+.np-kitchens u[data-is="likely"] { border: 2px solid var(--np-g3); background: none; }
 .np-kitchens u[data-is="short"] { border: 2px solid var(--np-hot); background: none; }
 .np-kt-ask[data-done="no"] :is(.np-kt-photo, .np-kt-weeks) { opacity: 0.45; }
 .np-kt-key { display: flex; align-items: center; gap: var(--np-space-8); color: var(--np-mut-land); }
 .np-kitchens .np-kt-key u { flex: none; width: 12px; max-width: none; height: 12px; border-radius: 4px; }
-.np-kt-key u:nth-of-type(2) { margin-left: var(--np-space-12); }
+.np-kt-key u:nth-of-type(n + 2) { margin-left: var(--np-space-12); }
 :is(.np-kt-yes, .np-kt-done) { position: absolute; top: 6px; right: 6px; display: grid; place-content: center; box-sizing: border-box; width: 80px; height: 40px; padding: 0; border: 0; border-radius: var(--np-corner-12); background: var(--np-field); color: var(--np-g4); font: 600 var(--np-type-15)/18px var(--np-face); text-align: center; }
 :is(.np-kt-yes, .np-kt-done) small { color: var(--np-mut); font: 400 var(--np-type-13)/16px var(--np-face); white-space: nowrap; }
 .np-kt-yes::before { content: ""; position: absolute; inset: -4px; }

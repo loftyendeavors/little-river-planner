@@ -71,7 +71,6 @@ def run(page):
 
     page.goto(url)
     page.wait_for_function("window.LRFApp && LRFApp.state.ready")
-    full_planner(page)
     if backup and page.evaluate("LRFApp.isSample()"):
         page.set_input_files("#importFile", backup)
         page.wait_for_function("!LRFApp.isSample() || !!document.querySelector('dialog[open] .btn.primary')")
@@ -79,6 +78,7 @@ def run(page):
         if confirm.is_visible():
             confirm.click()
         page.wait_for_function("LRFApp.state.plan.plantings.length > 600 && !LRFApp.isSample()", timeout=60000)
+    full_planner(page)   # with a plan open: a browser without one shows a new farm's setup
     subject = js("""const e = S.engine, year = A.planYear(), date = new Date(year, 4, 15);
       const beds = S.plan.beds.filter(b => b.active !== false && e.isSoilBed(b) && !e.plantingsIn(b.id).length && e.gardenOf(b)?.active !== false);
       const bed = beds.find(b => e.capOf(b) === 40) || beds[0];
