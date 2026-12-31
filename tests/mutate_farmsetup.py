@@ -27,7 +27,7 @@ PAGE = [
  ("the place under the pin is not kept", S, "if (ok && told.place) App.setPlace(", "if (false) App.setPlace(", "the place under the pin"),
  ("the yes takes the place the photo was moved from", S, "      hold();\n", "", "while the photo moves"),
  ("the yes does not wait for the new town's frosts", S, "(told.moving || told.reading);", "told.moving;", "waits for its new place"),
- ("Garden in the bar does not wait", S, "    if (parts.on) parts.on.disabled = !started() || waiting();\n", "", "waits for its new place"),
+ ("Garden in the bar does not wait", S, "    for (const button of parts.ahead || []) button.disabled = waiting();\n", "", "waits for its new place"),
  ("a field date that no longer follows its frost is left out of the change", S, "...App.farmDates().dates, ", "", "changed ("),
  ("the page keeps what it read before another device changed it", S, "    else if (step === 'is' && started()) catchUp();\n", "", "shown on it"),
  ("what is typed here gives way to another device", S, "    if (had.farm !== was.farm) Object.assign(told, { farm: had.farm, named: had.named });\n", "", "has typed here"),

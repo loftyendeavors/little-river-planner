@@ -173,6 +173,11 @@
         clearTimeout(timer);
       }
     }
+    /** Photos of crops the plan may not have yet, shown from the store itself and not kept: { cropId: { url, credit } }. Empty where it can't be reached. */
+    async function storePhotos(list) {
+      const origin = photoStoreOrigin(), catalog = origin ? await loadStoreIndex(origin) : null;
+      return Object.fromEntries(list.map(c => [c.id, catalog && Thumbs.storeFileFor(catalog, Thumbs.cropStoreId(c, catalog), origin)]).filter(x => x[1]).map(([id, file]) => [id, { url: file.url, credit: Thumbs.creditFor(catalog, file.id) }]));
+    }
     async function fetchStorePhoto(url) {
       const ac = new AbortController();
       const timer = setTimeout(() => ac.abort(), 15000);
@@ -1717,6 +1722,7 @@
       rebuildThumbs,
       photoGaps,
       photoCredits,
+      storePhotos,
       keepThumb,
       importPhotos,
       digest,

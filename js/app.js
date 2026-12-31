@@ -896,7 +896,7 @@
     let kept = shared.store.backend !== 'memory';
     if (kept) try { await shared.store.saveNow(state.plan); } catch (_) { kept = false; }
     const phone = document.body.classList.contains('phone');
-    if (!kept || !quiet) toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser.${phone ? ' Make your first garden from the farm’s page, and plan your crops at a computer.' : ' Press Make a garden to lay out your first beds.'}`
+    if (!kept || !quiet) toast(kept ? `${start.farm}, ${start.year}: the plan is started and kept in this browser.${phone ? ' Make your first garden from the farm’s page.' : ' Press Make a garden to lay out your first beds.'}`
       : `${start.farm}, ${start.year}: the plan is started but could not be saved in this browser. Download a copy before closing the page.`);
     return true;
   }
@@ -972,6 +972,7 @@
     saveTrays: work.saveTrays, removeTrays: work.removeTrays, trayRecords: work.trayRecords, useBundled, keepMine, exportBackup: save.exportBackup, importBackup: save.importBackup, retrySave: save.retrySave,
     saveNow: save.saveNow, chooseFolder: save.chooseFolder, reconnectFolder: save.reconnectFolder, openFolderPlan: save.openFolderPlan, openMyFolder: save.openMyFolder, downloadStored: save.downloadStored, useShown: save.useShown, overwriteFolder: save.overwriteFolder, leaveFolder: save.leaveFolder, folder: save.folderInfo, saveToFolder: save.saveToFolder, isSample, setOwn: work.setOwn, saveWaterFeed: work.saveWaterFeed, setGardenFloor: assumeMod.setGardenFloor, editNursery: work.editNursery, setSupply: work.setSupply, setLiveSow: work.setLiveSow, traysToMonday: () => work.applyTrayStart(),
     snapshot: save.snapshot, snapshots: save.snapshots, restoreSnapshot: save.restoreSnapshot, deleteSnapshot: save.deleteSnapshot, downloadSnapshot: save.downloadSnapshot, contentKey, joined: save.joined, useMine: save.useMine, doneJoined: save.doneJoined, windowState: () => (shared.store ? shared.store.readOnly : ''), kept: () => (shared.store && shared.store.backend !== 'memory' ? shared.store.saveNow(state.plan).then(() => true, () => false) : Promise.resolve(false)), useThisWindow, keepAsks: save.keepAsks, sync: save.sync, syncInfo: save.syncInfo, linkService: save.linkService, snapshotsKept: save.snapsKept,
-    photoCredits: work.photoCredits
+    photoCredits: work.photoCredits,
+    storePhotos: work.storePhotos
   };
 })(window);

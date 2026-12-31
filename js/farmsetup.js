@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* A new farm set up with Scout: where it is, its frosts, and its first garden, one question to a page.
+/* A new farm set up with Scout: where it is, its frosts, its first garden, its crops and their first plan, one question to a page.
  *
  * It opens by itself in a browser that holds no plan, and from "Start a new plan…". The plan starts with the grower's yes to the farm
  * (App.startPlan), and a garden is in it once it is saved; nothing before that. So whatever is left part way is kept as far as it was
@@ -9,15 +9,16 @@
  *   LRFFarmSetup.open(farm)   opened by a press; farm: its name, where an invite gave one
  *   LRFFarmSetup.card()       Today's line for a setup left part way, or null
  *
- * The garden is made by js/gardenmaker.js on the ground of Edit layout, or on its own page on a phone; this page stands over it.
+ * The garden is made by js/gardenmaker.js on the ground of Edit layout, or on its own page on a phone; this page stands over it. The crops,
+ * the first plan and the first job are js/farmcrops.js.
  */
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, Parts = root.LRFParts, Find = root.LRFFarmFind, Photo = root.LRFFarmPhoto, Frost = root.LRFFrostDays, FD = root.LRFFarmDates, Lib = root.LRFLibrary;
-  const Edit = root.LRFMapEdit, Maker = root.LRFGardenMaker, Voice = root.LRFRiverWalk, { refill } = root.LRFLayoutPanel, { h, s, num, $ } = UI, { key } = Parts;
+  const Edit = root.LRFMapEdit, Maker = root.LRFGardenMaker, Crops = root.LRFFarmCrops, Voice = root.LRFRiverWalk, { refill } = root.LRFLayoutPanel, { h, s, num, $ } = UI, { key } = Parts;
   const NEAR = 13, FARM = 17, VILLAGE = 14, LISTED = 6;   // zooms: a pin means something, a farm fills the photo, a village does
   const HAD = 'lrf-next:setup-had', SILENT = 'lrf-next:setup-silent', AWAY = 'lrf-next:setup-away';
-  const MONTHS = 'JFMAMJJASOND';
+  const MONTHS = 'JFMAMJJASOND', ORDER = ['farm', 'garden', 'crops', 'plan', 'job'];
 
   // ── what this browser remembers: that the grower has a plan elsewhere, that Scout is silent, and the day the line on Today was put away ──
   const recall = name => {
@@ -34,7 +35,7 @@
     } catch (_) { /* it is asked again the next time */ }
   };
 
-  // el: the page over the planner. step: 'where' | 'is' | 'garden' | 'gardens'. then: what waits until the ground is let go
+  // el: the page over the planner. step: 'where' | 'is' | 'garden' | 'gardens' | 'crops' | 'plan' | 'job'. then: what waits until the ground is let go
   // base: the plan's steps when the setup opened, which its Undo leaves alone. asking: the plan is not started yet
   let el = null, step = '', parts = {}, photo = null, then = null, base = 0, asking = false, busy = false, turn = 0, stopEar = null, hears = false, savedLine = '';
   // what has been answered. own: a frost the grower set, which no weather station changes
@@ -53,45 +54,56 @@
     draw();
   }
   function bar() {
-    const on = step === 'where' || step === 'is' ? 'farm' : 'garden', undo = step === 'garden' || step === 'gardens';
-    const word = (id, name, done, press) => h('button', { type: 'button', 'aria-current': id === on ? 'step' : null, disabled: id !== on && (!done || waiting()), onclick: id === on ? null : press }, done && id !== on ? Parts.icon('check') : null, name);
-    parts.on = word('garden', 'Garden', started(), yes);
+    const on = { where: 'farm', is: 'farm', garden: 'garden', gardens: 'garden' }[step] || step, undo = ['garden', 'gardens', 'job'].includes(step), planted = step === 'job';
+    parts.ahead = [];   // what leaves the farm's page by a yes to it: hold() shuts them while the farm is being read
+    const word = (id, name, open, press, past = open && ORDER.indexOf(id) < ORDER.indexOf(on)) => {
+      const button = h('button', { type: 'button', 'aria-current': id === on ? 'step' : null, disabled: id !== on && (!open || waiting()), onclick: id === on ? null : press }, past && id !== on ? Parts.icon('check') : null, name);
+      if (open && id !== on) parts.ahead.push(button);
+      return h('li', button);
+    };
+    const laid = started() && gardens().length > 0;   // the sample shown before a farm is started has gardens too
+    const onto = next => () => (step === 'is' ? yes(next) : leave(next));
     return [h('b.np-setup-name', { 'data-own': true }, (started() ? settings().farm : cleaned(told.farm)) || 'Your farm'),
-      h('ol', { 'aria-label': 'Steps' }, h('li', word('farm', 'Farm', started(), () => leave(() => go('is')))), h('li', parts.on)),
+      h('ol', { 'aria-label': 'Steps' }, word('farm', 'Farm', started(), () => leave(() => go('is'))), word('garden', 'Garden', started(), onto(toGarden)),
+        word('crops', 'Crops', laid && !planted, onto(() => go('crops')), planted || undefined), word('plan', 'First plan', laid && Crops.chosen() > 0, onto(() => go('plan')), planted || undefined), word('job', 'First job', false)),
       undo ? key('Undo', () => $('undoBtn').click(), { icon: 'undo', look: 'quiet', shut: !canUndo(), hook: 'setup-undo' }) : null, key('Go on later', later, { look: 'quiet', hook: 'setup-later' }),
       silent() ? h('button.np-key.np-setup-scout', { type: 'button', 'data-look': 'quiet', dataset: { hook: 'setup-scout' }, onclick: () => hush(false) }, crest(), 'Scout, silent') : null];
   }
   const canUndo = () => Maker.steps().undo.length > 0 || App.state.undo.length > base;
   /** The phone's keys over the page, and how far along it is. */
   function top(back) {
-    return h('header.np-setup-top', back ? key('Back', back, { icon: 'left', look: 'white', hook: 'setup-back' }) : null,
+    return h('header.np-setup-top', back ? key('Back', back, { icon: 'left', look: 'white', hook: 'setup-back' }) : step === 'job' ? key('Undo', () => App.undo(), { icon: 'undo', look: 'white', hook: 'setup-undo' }) : null,
       h('button.np-key.np-setup-hush', { type: 'button', 'data-look': 'white', dataset: { hook: 'setup-scout' }, onclick: () => hush(!silent()) }, crest(), silent() ? 'Scout' : 'Silence'), key('Later', later, { look: 'white', hook: 'setup-later' }),
-      h('i', { 'aria-hidden': 'true', style: { '--np-along': { is: 1, garden: 2, gardens: 3 }[step] / 3 } }));
+      h('i', { 'aria-hidden': 'true', style: { '--np-along': { is: 1, garden: 2, gardens: 3, crops: 4, plan: 5, job: 6 }[step] / 6 } }));
   }
   /** What Scout says on a page, with what can be done about it. Null where he has nothing to add. */
   function scout() {
     if (step === 'is') return [h('p', started() ? 'Moved? Press your field on the picture.' : told.street && !told.exact ? 'This is the town. Move the picture to your farm, and press your field.' : 'Not here? Press your field on the picture, or look again.'), key('Look again', () => go('where'), { look: 'pale', icon: 'find' })];
     if (step === 'garden') return Maker.line('Say or write it: twelve beds, 30 inches by 50 feet');
     if (step === 'gardens') return h('p', 'A tunnel or another field goes 20 feet beside the last one.');
-    return null;
+    return Crops.line(step);
   }
   function line() {
     const words = silent() ? null : scout();
-    return words ? h('div.np-setup-line', { dataset: { hook: 'setup-line' } }, crest(), words, key('Silence', () => hush(true), { look: 'quiet', hook: 'setup-silence' })) : null;
+    if (!words) return null;
+    const quiet = key('Silence', () => hush(true), { look: 'quiet', hook: 'setup-silence' });
+    if (step === 'plan') words.firstChild.after(quiet);   // its own yes stands last
+    return h('div.np-setup-line', { dataset: { hook: 'setup-line' } }, crest(), words, step === 'plan' ? null : quiet);
   }
   function draw() {
     if (!el) return;
-    const phone = Parts.onPhone();
+    const phone = Parts.onPhone(), page = step === 'plan' || step === 'job' ? Crops.page(step) : null;   // worked out first: what Scout says over it is of this plan
     document.body.dataset.setup = step;
     el.dataset.step = step;
     el.hidden = phone && step === 'garden';   // there the garden's own page has these keys
-    const back = { is: () => (started() ? toGarden() : go('where')), gardens: () => go('is') }[step];
+    const back = { is: () => (started() ? toGarden() : go('where')), gardens: () => go('is'), crops: toGarden, plan: () => go('crops') }[step];
     refill(parts.head, phone ? (step === 'where' ? [] : [top(back)]) : [h('div.np-setup-bar', bar()), line()]);
     if (phone && step === 'garden') {
       document.querySelector('.np-maker .np-setup-top')?.replaceWith(guide.top());
       Maker.redraw();
     }
     if (step === 'gardens') refill(parts.main, [list()]);
+    if (page) refill(parts.main, page);
     document.body.style.setProperty('--np-setup-top', `${parts.head.offsetHeight + 12}px`);   // the ground begins under it
   }
 
@@ -189,7 +201,7 @@
         search();
       } }, h('label.np-setup-box', parts.box, parts.mic), key('Use where I am', here, { icon: 'here', hook: 'setup-here' }), h('button.np-key', { type: 'submit', 'data-look': 'go', dataset: { hook: 'setup-find' } }, 'Find it')),
       parts.said, parts.found, key('Go on without it', () => go('is', () => photo.go({ lat: 39.5, lon: -96 }, 4)), { look: 'quiet', hook: 'setup-without' })),
-    h('footer', h('p', 'Your farm, then your first garden.'), silent() ? null : key('Set up without Scout', () => {
+    h('footer', h('p', 'Your farm, its beds, and what grows in them.'), silent() ? null : key('Set up without Scout', () => {
       remember(SILENT, 'yes');
       parts.box.focus();
       go('where');
@@ -254,11 +266,11 @@
   const answer = () => ({ farm: told.farm, year: told.year, frostLast: told.last, frostFirst: told.first });
   /** The photo is moving, or the frosts of the place it came to rest on are being read: there is nothing to say yes to yet. */
   const waiting = () => step === 'is' && (told.moving || told.reading);
-  /** The two keys that say yes to the farm, Garden in the bar among them: pressed only when what they would save is all read. */
+  /** The keys that say yes to the farm, those in the bar among them: pressed only when what they would save is all read. */
   function hold(ok = App.startPlanCheck(answer()).ok) {
     if (!parts.go) return;
     parts.go.disabled = busy || waiting() || !ok;
-    if (parts.on) parts.on.disabled = !started() || waiting();
+    for (const button of parts.ahead || []) button.disabled = waiting();
   }
   /** The panel, brought up to what is answered. Its boxes stay the same ones, so nothing typed is lost. */
   function tell() {
@@ -349,7 +361,7 @@
     parts.season = h('div.np-setup-season', parts.days, h('div', parts.run), h('p', { 'aria-hidden': 'true' }, [...MONTHS].map(m => h('span', m))));
     parts.station = h('p.np-setup-station', { role: 'status', dataset: { hook: 'setup-station' } });
     parts.why = h('p.np-setup-why', { role: 'status', dataset: { hook: 'setup-why' } });
-    parts.go = key('Yes, this is my farm', yes, { look: 'go', hook: 'setup-yes' });
+    parts.go = key('Yes, this is my farm', () => yes(toGarden), { look: 'go', hook: 'setup-yes' });
     const last = dayRow('last', 'Last spring frost', { hook: 'setup-last' }), first = dayRow('first', 'First fall frost', { hook: 'setup-first' });
     return [parts.photo, h('div.np-setup-card', h('div.np-setup-body', h('h1', 'Is this your farm?'), parts.at,
       h('div.np-setup-rows', h('div.np-setup-row', h('span', 'Name'), h('label.np-setup-box', parts.name)), h('div.np-setup-row', h('span', 'Plan for'), parts.year), last, first), parts.season, parts.station),
@@ -391,14 +403,10 @@
     const follow = FD.KEYS.filter(k => was && was[k] === settings()[k]).map(k => [k, now[k]]);
     return { ...App.farmDates().dates, ...Object.fromEntries(follow), frostLast, frostFirst };
   }
-  /** The yes: the plan starts, or takes what was changed. Then its garden. */
-  async function yes() {
-    if (busy || step !== 'is') {
-      if (!busy) toGarden();
-      return;
-    }
+  /** The yes: the plan starts, or takes what was changed. Then what comes next. */
+  async function yes(next) {
     const input = answer(), check = App.startPlanCheck(input), new_ = !started();
-    if (!check.ok || waiting()) return;
+    if (busy || !check.ok || waiting()) return;
     busy = true;
     tell();
     let ok = true;
@@ -414,8 +422,11 @@
       return;
     }
     asking = false;
-    if (new_) base = App.state.undo.length;
-    toGarden();
+    if (new_) {
+      base = App.state.undo.length;
+      Crops.forget();
+    }
+    next();
   }
 
   // ── 3. its gardens ──
@@ -425,14 +436,12 @@
   };
   const toGarden = () => go(gardens().length ? 'gardens' : 'garden');
   function list() {
-    const all = [...gardens()].sort((a, b) => a.order - b.order), phone = Parts.onPhone();
+    const all = [...gardens()].sort((a, b) => a.order - b.order), phone = Parts.onPhone(), behind = root.LRFMapBack.photo();
     return h('div.np-setup-card', h('div.np-setup-body', h('h1', all.length === 1 ? [h('span', { 'data-own': true }, all[0].name), ' is laid out'] : 'Your gardens'),
       h('div.np-setup-rows', all.map(g => h('div.np-setup-row', { dataset: { hook: 'setup-garden' } }, h('span', { 'data-own': true }, g.name), h('small', sizeOf(g))))), key('Another garden', () => go('garden'), { icon: 'plus', hook: 'setup-another' }),
-      phone ? null : key('Change the layout', toLayout, { look: 'quiet', icon: 'ruler', hook: 'setup-layout' })),
-    h('footer', phone ? null : key('Back', () => leave(() => go('is')), { hook: 'setup-back' }), key('Open your Map', () => leave(() => {
-      shut();
-      App.setView('map');
-    }), { look: 'go', hook: 'setup-map' })));
+      phone ? null : key('Change the layout', toLayout, { look: 'quiet', icon: 'ruler', hook: 'setup-layout' }),
+      phone ? null : key(behind ? 'Your photo is behind the Map' : 'Put your own photo behind the Map', () => root.LRFMapBack.add(draw), { look: 'quiet', icon: behind ? 'check' : 'photo', hook: 'setup-behind' })),   // a phone's Map shows no photo
+    h('footer', phone ? null : key('Back', () => leave(() => go('is')), { hook: 'setup-back' }), key('Choose your crops', () => leave(() => go('crops')), { look: 'go', hook: 'setup-crops' })));
   }
   function toLayout() {
     shut();
@@ -493,7 +502,7 @@
     then = null;
     parts.go = null;
     Maker.guide(guide);
-    if (!ground) refill(parts.main, next === 'where' ? where() : is());
+    if (next === 'where' || next === 'is' || next === 'crops') refill(parts.main, next === 'where' ? where() : next === 'is' ? is() : Crops.page('crops'));
     else if (next === 'garden') refill(parts.main, []);
     if (ground && !phone) {
       if (!Edit.on()) Edit.open({ make: next === 'garden' });
@@ -505,8 +514,8 @@
       then = null;
       after();
     });
-    // "Field 1 is saved" would lie over the next garden's keys; a message that the plan could not be saved stays.
-    if (next === 'garden' && savedLine && $('toast').textContent.startsWith(savedLine)) UI.hideToast(true);
+    // "Field 1 is saved" would lie over the next page's keys; a message that the plan could not be saved stays.
+    if (next !== 'gardens' && next !== 'is' && savedLine && $('toast').textContent.startsWith(savedLine)) UI.hideToast(true);
     savedLine = '';
     draw();
     if (next === 'gardens' && !phone) root.LRFMap.fitSpaces(App.state.plan.beds.map(b => b.id), true, 0.28);   // in the page as it is drawn now
@@ -517,9 +526,11 @@
     }
     if (next === 'where' && !phone) parts.box.focus();
   }
+  /** A plan started here that has nothing planted yet. */
+  const unplanned = () => started() && (App.state.plan.lrfNext || {}).source === 'new' && !App.state.plan.plantings.length;
   function later() {
     leave(() => {
-      const left = started() && !gardens().length;
+      const left = unplanned();
       shut();
       if (left) App.setView('sow');   // where the way back stands
     });
@@ -529,6 +540,7 @@
     if (stopEar) stopEar();
     if (photo) photo.stop();
     turn++;
+    Crops.shut();
     el.remove();
     [el, photo, then, step, parts] = [null, null, null, '', {}];
     Maker.guide(null);
@@ -550,7 +562,12 @@
     document.body.append(el);
     base = App.state.undo.length;
     hearing();
-    if (started()) toGarden();
+    Crops.open({ go, draw, out: view => {
+      shut();
+      App.setView(view);
+    } });
+    if (started() && gardens().length) go('crops');
+    else if (started()) toGarden();
     else go('where');
   }
   function begin() {
@@ -558,8 +575,8 @@
   }
   function card() {
     const day = root.LRFEngine.d2s(new Date());
-    if (el || App.isSample() || App.crew || App.windowState() || gardens().length || recall(AWAY) === day) return null;
-    return h('section.np-card.np-setup-left', { 'aria-label': 'Your farm’s setup', dataset: { hook: 'setup-card' } }, h('p', h('b', 'Your first garden is next'), h('small', 'Everything so far is saved.')),
+    if (el || App.isSample() || App.crew || App.windowState() || (gardens().length && !unplanned()) || recall(AWAY) === day) return null;
+    return h('section.np-card.np-setup-left', { 'aria-label': 'Your farm’s setup', dataset: { hook: 'setup-card' } }, h('p', h('b', gardens().length ? 'Your crops are next' : 'Your first garden is next'), h('small', 'Everything so far is saved.')),
       key('Not today', () => {
         remember(AWAY, day);
         root.LRFSowView.render();
@@ -577,7 +594,11 @@
     if (started() && (step === 'where' || (step === 'is' && asking))) shut();
     else if (step === 'is' && started()) catchUp();
     else if (step === 'gardens' && !gardens().length) go('garden');
-    else if (step === 'garden' || step === 'gardens') draw();
+    else if (step === 'job' && Crops.undone()) {   // its Undo
+      Crops.back();
+      go(Crops.chosen() ? 'plan' : 'crops');
+    }
+    else if (step === 'garden' || step === 'gardens' || step === 'plan' || step === 'job') draw();
   });
   App.on('phone', () => {
     if (!el) return;
