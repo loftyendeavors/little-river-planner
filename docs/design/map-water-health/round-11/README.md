@@ -1,9 +1,9 @@
 # Round 11: a leak on the Map
 
-A leak shows on the Water page's own map and card. This round puts it on the main Map, under the Water question, in the look round 9 settled. Two ways are drawn; no answer yet.
+A leak shows on the Water page's own map and card. This round puts it on the main Map, under the Water question, in the look round 9 settled. Two ways are drawn, and **one red drop is kept** (December 31, 2026, 1:20 pm Eastern, picked on a card in the project thread; `docs/decisions/2026-12-31-a-leak-on-the-map.md`).
 
-- **One red drop:** the Water page's leak sign, once for each leak, on the bed a soil meter points to or in the middle of the valve's beds. Recommended: one leak has one mark, it is a sign the grower already knows, and its white drop doesn't rest on telling red from green.
-- **A red outline** round each bed the valve feeds. It names the beds and lays nothing on them, but one leak turns every bed on the valve red.
+- **One red drop:** the Water page's leak sign, once for each leak, on the bed a soil meter points to or in the middle of the valve's beds. Picked. One leak has one mark, it is a sign the grower already knows, and its white drop doesn't rest on telling red from green.
+- **A red outline** round each bed the valve feeds, not chosen. It names the beds and lays nothing on them, but one leak turns every bed on the valve red.
 
 **The same in both**
 
