@@ -548,7 +548,8 @@
       const moved = result.state !== 'swap' && r0 ? movedSaid(r0.field, r.field) : '';
       const shifted = !moved && result.shiftedFrom ? ` (first planting day, not ${day(result.shiftedFrom)})` : '';
       const note = !shifted && result.state !== 'swap' ? state.engine.dateWarnings(p, r)[0] : null;
-      const warn = note ? ` · ${UI.plainDays(note.t)}` : '';
+      const due = !payload.plantingId && Ahead.seedGone(r, todayText());   // a crop set down by hand on a day its trays were to be sown before today
+      const warn = note ? ` · ${UI.plainDays(note.t)}` : due ? ` · its seed was due ${day(due)}` : '';
       toast(result.state === 'swap' ? `${what} traded places with ${names(result.traded.map(q => cropLabel(q)))}`
         : moved ? (before.bedId === bedId ? `${what}, ${where}: ${moved}${size}${warn}` : `${what} → ${where} · ${moved}${size}${warn}`) : `${what} → ${where} · ${day(r.field)}${shifted}${size}${warn}`, { label: 'Undo', run: undo });
       return p;
