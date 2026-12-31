@@ -1223,6 +1223,14 @@
     'lrfNext.harvestEntries[].at': 'text',          // and the time it was picked, by that record
     'lrfNext.harvestEntries[].updatedAt': 'text stamp',   // when the grower last put it right (js/recording.js, correct)
     'lrfNext.harvestEntries[].seq': 'number',       // and that record's number
+    'lrfNext.pickedTwice': 'map rule',      // a harvest two devices recorded alike, by its id, kept beside the list until the grower says what it was (js/recording.js). Emptied, never taken away
+    'lrfNext.pickedTwice.*': 'object whole rule',
+    'lrfNext.pickedTwice.*.kept': 'text',      // the one that counts
+    'lrfNext.pickedTwice.*.pick': 'any',       // the record as it was made, one of harvestEntries
+    'lrfNext.pickedTwice.*.gave': 'list',
+    'lrfNext.pickedTwice.*.gave[]': 'text',    // what the one that counts took over from it: 'part', 'left'
+    'lrfNext.pickedTwice.*.answer': 'text',    // 'one' or 'both'; none, not answered
+    'lrfNext.pickedTwice.*.at': 'text',        // when it was answered
     'lrfNext.buyerDemand': 'records',
     'lrfNext.buyerDemand[]': 'object whole',
     'lrfNext.buyerDemand[].id': 'text',

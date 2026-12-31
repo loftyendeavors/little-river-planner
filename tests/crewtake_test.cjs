@@ -187,6 +187,13 @@ check('a pick the grower has since put right stays when its helper takes it back
   const got = take({ ...plan, lrfNext: { ...plan.lrfNext, harvestEntries: [right] } }, [rec('undo', { of: r.id })]).plan.lrfNext.harvestEntries;
   return [same(got, [right]), got];
 });
+check('a helper takes back a pick that two devices had recorded alike: theirs alone goes, whether it counted or was kept beside the other, and it is not taken in again', () => {
+  const r = pick(), got = take(FARM, [r]).plan, [x] = got.lrfNext.harvestEntries, own = { ...x, id: 'own' }, undo = rec('undo', { of: r.id });
+  for (const k of ['rec', 'who', 'at', 'seq']) delete own[k];
+  const beside = { ...got, lrfNext: { ...got.lrfNext, harvestEntries: [own], pickedTwice: { [x.id]: { kept: 'own', pick: x } } } }, counted = { ...got, lrfNext: { ...got.lrfNext, pickedTwice: { own: { kept: x.id, pick: own } } } };
+  const again = take({ ...beside, lrfNext: { ...beside.lrfNext, crew: undefined } }, [r]).plan.lrfNext.harvestEntries, a = take(beside, [undo]).plan.lrfNext, b = take(counted, [undo]).plan.lrfNext;
+  return [same(again, [own]) && same(a.harvestEntries, [own]) && same(a.pickedTwice, {}) && same(b.harvestEntries, [own]) && !R.askedTwice(b).length, [again, a.harvestEntries, a.pickedTwice, b.harvestEntries]];
+});
 check('taking back does not touch a job the grower has since put right, by counting the plants that went in', () => {
   const p = FARM.plantings.find(x => !x.done && W.canCount(eng, x) && W.step(eng, x, 'field') && !W.step(eng, x, 'field').seed && eng.yieldOf(x, eng.calc(x)).basis === 'plant');
   const out = rec('done', { job: `plant|${p.id}`, data: { name: 'Plant it out', items: [{ id: p.id, kind: 'field' }] } }), plan = take(FARM, [out]).plan, e = make(plan);
