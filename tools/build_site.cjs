@@ -38,6 +38,8 @@ for (const file of require('./walk_pictures.cjs')) {
 
 // The reader of packet labels: kept with the app like its scripts, so that a bin is read where there is no signal. Its page loads it when it is first used.
 for (const file of ['readers/zxing.js', 'readers/zxing.wasm']) files.push(put(file, fs.readFileSync(path.join(appDir, file))));
+// The frosts of a new farm's weather station: served, and not kept for use offline, where no farm can be looked up either.
+put('readers/frosts.txt', read('readers/frosts.txt'));
 
 const FONTS = [
   ['Bricolage Grotesque', 'bricolage-grotesque', 'bricolage-grotesque-latin-standard-normal.woff2', '200 800', '75% 100%'],
