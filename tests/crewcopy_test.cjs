@@ -78,6 +78,12 @@ check('no kitchen’s name is in it, and no price a planting was made at', () =>
   const text = JSON.stringify(copyOf(FARM)), names = (FARM.customers || []).map(c => c.name).filter(Boolean);
   return [names.length > 0 && !names.some(n => text.includes(n)) && !/"(price|prices|customerId|notes?|supplier|url|seedUse)":/.test(text), names];
 });
+check('of the notes on a job a helper gets the ones that are shared, as they were shared, and no other', () => {
+  const [a, b, c] = FARM.plantings, noted = { [a.id]: W.share(W.withNote(a, 'field', 'Use the blue trays'), 'field', true), [b.id]: W.withNote(b, 'field', 'Pay the crew late'), [c.id]: { ...W.share(W.withNote(c, 'field', 'Mind the hose'), 'field', true) } };
+  noted[c.id] = W.withTask(noted[c.id], 'note', 'field', 'Written over by an older planner');
+  const copy = copyOf({ ...FARM, plantings: FARM.plantings.map(p => noted[p.id] || p) }), text = JSON.stringify(copy), at = id => W.toldOf(copy.plantings.find(p => p.id === id), 'field');
+  return [at(a.id) === 'Use the blue trays' && !at(b.id) && !at(c.id) && !/Pay the crew late|Mind the hose|Written over/.test(text), at(a.id), at(b.id), at(c.id)];
+});
 check('a part of the farm that is left out is left out on a helper’s phone', () => {
   const P = req('features.js'), off = P.rows(false).map(f => f.key), copy = copyOf({ ...FARM, settings: off.reduce((s, key) => P.set(s, key, false, '2026-05-01'), FARM.settings) });
   const on = off.filter(key => P.on(copy, key, false));

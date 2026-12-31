@@ -260,6 +260,8 @@ with sync_playwright() as p:
         page.keyboard.type("north bench")
         page.keyboard.press("Tab")
         page.wait_for_timeout(250)
+        share = page.evaluate("document.activeElement.getAttribute('role') + ' ' + document.activeElement.getAttribute('aria-checked')")
+        page.keyboard.press("Tab")
         noted = page.evaluate(FOCUS)
         kept = page.evaluate("l => LRFSowView.tasks().find(t => t.key === l).line.members.length > 0 && JSON.stringify(LRFApp.state.plan).includes('north bench')", line)
         page.keyboard.press("Enter")
@@ -272,7 +274,7 @@ with sync_playwright() as p:
         page.keyboard.press("Enter")
         page.wait_for_timeout(250)
         stepped = page.evaluate("[document.activeElement.getAttribute('aria-label'), LRFSowView.where().week]")
-        check(f"by keyboard the place is kept on {view}: a row opened, its note left, the calendar left, a week stepped", opened == [line, "open"] and noted == [line, "delay"] and kept and asked == "delay" and left == [line, "delay"]
+        check(f"by keyboard the place is kept on {view}: a row opened, its note left for its switch, the calendar left, a week stepped", opened == [line, "open"] and share == "switch false" and noted == [line, "delay"] and kept and asked == "delay" and left == [line, "delay"]
               and stepped[0] == "Forward one week" and stepped[1] > week, [line, opened, noted, kept, asked, left, stepped])
     page.context.close()
 

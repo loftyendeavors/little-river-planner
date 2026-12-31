@@ -1072,7 +1072,7 @@
     }
     /** One harvest that a join could not keep as each device left it, as the Cloud sync window says it; null where it is no single harvest. */
     function harvestSaid(x) {
-      const on = r => (E.validDate(E.s2d(r.date)) ? UI.day(E.s2d(r.date)) : r.date), place = r => [r.name, String(r.space || '').replace(' · ', ' ')].filter(Boolean).join(', ');
+      const on = r => (E.validDate(E.s2d(r.date)) ? UI.day(E.s2d(r.date)) : r.date), place = r => [r.name, UI.bedSaid(r.space)].filter(Boolean).join(', ');
       if (x.kind === 'kept') {
         const r = ((state.plan.lrfNext || {}).harvestEntries || []).find(y => y.id === x.id);
         return r ? { what: place(r), where: `harvest, ${on(r)}`, note: x.removedBy === 'mine' ? 'Taken back here and corrected on the other device: it stays, as corrected.' : 'Taken back on the other device and corrected here: it stays, as corrected.' } : null;

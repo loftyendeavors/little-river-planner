@@ -11,16 +11,16 @@
  *
  * What a copy holds is named here place by place, down to each figure, and what is not named is left out. So a field added to the plan
  * later stays on the farm until it is written in here. Never named: a price, a cost, what a crop earns, an order, a customer, a supplier,
- * a note, a lab result, the seed on hand, and how a house or a clock is set.
+ * a note the grower has not shared, a lab result, the seed on hand, and how a house or a clock is set.
  *
  * The copy is worked by the same engine as the plan, so a job, its trays, its bed and its day come out the same on a helper's phone.
  */
 (function (root, factory) {
   const node = typeof module === 'object' && module.exports;
-  const api = factory(node ? () => require('./walklog.js') : () => root.LRFWalkLog, node ? () => require('./planio.js') : () => root.LRFPlanIO, node ? () => require('./pestlog.js') : () => root.LRFPestLog);
+  const api = factory(node ? () => require('./walklog.js') : () => root.LRFWalkLog, node ? () => require('./planio.js') : () => root.LRFPlanIO, node ? () => require('./pestlog.js') : () => root.LRFPestLog, node ? () => require('./week.js') : () => root.LRFWeek);
   if (node) module.exports = api;
   else root.LRFCrewCopy = api;
-})(typeof self !== 'undefined' ? self : this, function (Walk, IO, Pests) {
+})(typeof self !== 'undefined' ? self : this, function (Walk, IO, Pests, Week) {
   'use strict';
   const VERSION = 2, KINDS = ['jobs', 'walk'];
   const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -76,7 +76,7 @@
       ports: all('at from scheme to v'),
       run: all('gap id n'),
       shelter: all('gardenId'),
-      tasks: { delay: { '*': all('from own to') }, skip: { '*': true } },
+      tasks: { delay: { '*': all('from own to') }, skip: { '*': true }, share: { '*': true } },
       towerCycle: all('days nurseryDays replantSameDay v'),
       workflow: { ...all('failureDate outcome'), history: [{ ...all('action at corrected date kind part planned previousActual rec sown who'), follow: all('days from sowOn to'), before: { ...all('date sow sowOn'), jobs: { '*': all('date held late push') } }, traySlot: all('cells cols cropOut from group keep medium more rows shared to') }] }
     }],
@@ -153,12 +153,17 @@
     }
     return out;
   }
+  /** A planting with only those of its shared notes that still say what was shared: one written over since is private. */
+  function sharing(p) {
+    const share = Object.fromEntries(Object.keys((p.tasks || {}).share || {}).filter(k => Week().sharedOf(p, k)).map(k => [k, Week().sharedOf(p, k)]));
+    return p.tasks ? { ...p, tasks: { ...p.tasks, share: Object.keys(share).length ? share : undefined } } : p;
+  }
   function make(plan, kind, picks, asks) {
     const used = new Set(plan.plantings.map(p => p.varietyId).filter(Boolean));
     // What the engine reads from words that stay behind: how long a tomato is picked goes by a variety's notes, and where its days are counted
     // from by one address, which is a mark that an older planner took that from another crop's page. Of the address only the mark goes.
     const said = v => ({ ...v, ...(v._determinate == null && IO().isDeterminate(v.notes) ? { _determinate: true } : {}), maturitySource: String(v.maturitySource || '').includes(TAKEN_OVER) && !v.catalogId ? TAKEN_OVER : undefined });
-    const copy = only({ ...plan, varieties: plan.varieties.filter(v => used.has(v.id)).map(said) }, PLACES);
+    const copy = only({ ...plan, plantings: plan.plantings.map(sharing), varieties: plan.varieties.filter(v => used.has(v.id)).map(said) }, PLACES);
     const open = Object.entries(((copy.lrfNext || {}).crew || {}).open || {}).filter(([, x]) => x.kind === 'cant');   // what could not be recorded is the grower's to see to
     copy.lrfNext = { ...copy.lrfNext, crew: { upTo: 0, ...((copy.lrfNext || {}).crew || {}), open: Object.fromEntries(open) }, waterFeed: { tasks: tasksOf(plan) } };
     if (kind === 'walk') {

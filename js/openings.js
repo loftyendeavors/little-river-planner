@@ -251,7 +251,7 @@
     const week = view.week, groups = (App.state.plan.lrfNext || {}).groups, short = gap ? gap.short : null;
     const bed = view.bedId ? eng.bedOf(view.bedId) : null;
     const fromDate = view.from ? E.s2d(view.from) : null;
-    const mineWord = A().state.O.mine ? 'on your crop list' : 'in the library', hidden = crop || bed ? 0 : total - fitting;
+    const mineWord = A().state.O.mine ? 'on your crop list' : 'in the library', hidden = crop || bed || (A().state.O.mine && !A().hasCrops(eng)) ? 0 : total - fitting;
     if (observer) observer.disconnect();
     // two lines that keep their places: which ground and how long on the first, which crop and the order on the second
     const tools = h('div.op-tools',
@@ -313,6 +313,7 @@
     }
     const where = KIND_WORD[view.kind];
     if (crop) return `${crop.name} fits no opening of ${view.least} days or more ${where}.`;
+    if (total && A().state.O.mine && !A().hasCrops(App.state.engine)) return 'No crop on your list yet. Plant one on the Map first.';
     if (total) return `Nothing ${mineWord} fits any opening of ${view.least} days or more ${where}.`;
     return `No opening of ${view.least} days or more ${where}.`;
   }
@@ -424,6 +425,7 @@
    */
   function noFit(o) {
     const k = source();
+    if (k.mine && !A().hasCrops(k.eng)) return 'No crop on your list yet.';
     if (!k.lib) k.lib = new Map();
     if (k.mine && !k.lib.has(o.id)) k.lib.set(o.id, S.candidates(k.eng, false).some(c => S.offerDay(k.eng, o, c, undefined, k.today).ok));
     if (k.mine && k.lib.get(o.id)) return 'Nothing on your crop list fits here.';

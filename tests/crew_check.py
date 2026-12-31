@@ -326,6 +326,18 @@ with sync_playwright() as pw:
     check('for Sam too', sees(sam, f"() => !!{ROW}('Sow Kestrel Dawn')?.querySelector('.np-ring')"))
     check('and in the grower’s plan', takes("() => LRFSowView.tasks().some(t => t.state === 'open' && t.due === LRFApp.today() && t.line.name === 'Kestrel Dawn')"))
 
+    # ── the grower's notes ──
+    note = "([name, text, on]) => { const t = LRFSowView.tasks().find(t => t.state === 'open' && t.due === LRFApp.today() && t.line.name === name && t.sow), items = t.items(); LRFApp.noteWork(items, text); if (on) LRFApp.noteWork(items, text, true); return items.length; }"
+    laptop.evaluate(note, ['Meadow Tide', 'Ask about the rent', False])
+    laptop.evaluate(note, ['Kestrel Dawn', 'Use the blue trays', True])
+    check('a note the grower shares comes to her job, and one kept back is nowhere on her phone', sees(maya, f"() => {ROW}('Sow Kestrel Dawn')?.textContent.includes('Use the blue trays')")
+          and maya.evaluate("!JSON.stringify(LRFApp.state.plan).includes('Ask about the rent') && !document.body.textContent.includes('Ask about the rent')"), under(maya, 'Sow Kestrel Dawn'))
+    shot(maya, 'note')
+    laptop.evaluate(note, ['Kestrel Dawn', 'Pay the crew late', False])
+    check('written over, it is gone from there', sees(maya, f"() => !{ROW}('Sow Kestrel Dawn').textContent.includes('“')") and maya.evaluate("!JSON.stringify(LRFApp.state.plan).includes('Pay the crew late')"), under(maya, 'Sow Kestrel Dawn'))
+    laptop.evaluate(note, ['Kestrel Dawn', '', False])
+    laptop.evaluate(note, ['Meadow Tide', '', False])
+
     # ── several late jobs in one press ──
     # a planting whose sowing and hardening off are both late: sown today, it is hardened off later than today
     late = laptop.evaluate("""() => {
