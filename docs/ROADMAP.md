@@ -57,7 +57,7 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Water | #695, step 0 | Prove a clock change on clock 205 zone 4, which is empty. The service side is live (#1020, #1027); the test is the owner's: test sheet of Dec 22 on the issue, no sign-in needed | T3 | the owner at the clock, switched on, its water shut off; station 4 resumed first (the clocks are suspended to Mar 15) | Jan 8 |
 | Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0 | Mar 12 |
 | Water | #1688 | The service that keeps the soil meters' and canopy sensors' readings is put up. It is written and tested (#1189) | T3 | the owner's keys, typed into Cloudflare | Mar 1 |
-| Forecast | #1701 | What the Forecast says is kept once a week, so the farm can see how good it was. **Done** December 29, and Look Back shows it. **Left:** promising a crop to kitchens only so far ahead, with a "likely" week on their page, drawn first | T3 | a drawing | none set |
+| Forecast | #1701 | What the Forecast says is kept once a week, so the farm can see how good it was. **Done** December 29, and Look Back shows it. **Left:** promising a crop to kitchens only so far ahead, with a "likely" week on their page (#1876; drawing kept December 31) | T3 | nothing | none set |
 | Forecast | #1761 | What kitchens asked for is kept each week beside what there was to sell. **Done** December 30. **Left:** the page that reads it, #1762 | T3 | a season's weeks | none set |
 | Climate | the controls test | Every vent, fan and heater, in all three houses. **Done Dec 22** (House A and the Glass GH tried with the owner there; House B wired like House A, on the owner's word). Not to be asked again | done | done | done |
 | Climate | #826, #824 | Season, Coming week and Doors, kept Dec 21; building from Dec 22. Season: `houses-headgrower` #9, then #1021 (T3), then #1022 | T3, T2 | one another | Mar 5 |
@@ -98,7 +98,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1720 | A house near freezing reaches a locked phone. The service is in (#1733). **Left:** the greenhouse service's own emergencies, once its readings are back, then the phone's side | the houses online | the first cold night with a crop in |
 | #1298 | Saving itself. In on farms with an address of their own: two devices joined (#1792), any day to go back to (#1797), no signal (#1799). **Left:** sign-in by a code (#1796), then the owner's plan changes over | the owner's choice of how the code is sent | the owner's plan changes over last |
 | #1305 | Successions. The Map plans an open bed week by week, with the harvest as hills (#1740). Successions now plans from a crop, for beds, towers and crates. **Left:** bench trays, overplanting, comparing a shorter planting and a crop not yet in the plan, which the older page still holds | a drawing | none set |
-| #1376 | Autopilot, every ask on one page | sending: #695 | |
+| #1376 | Autopilot: every ask is on one page. **Left:** sending the approved water (#695), and a Hold that every device keeps | #695 | |
 | #1307 | Pests and diseases, the later steps: insects by degree days and the forecast, plant disorders, suggested spray and release dates | the owner's answer to the proposal | |
 | #1378 | Which bed: finds in the fields marked on the Map's own beds | what #1551 shows is missing | |
 | #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | figures for about 100 crops | |

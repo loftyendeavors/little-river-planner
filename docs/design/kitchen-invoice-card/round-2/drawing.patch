@@ -1,0 +1,286 @@
+diff --git a/chef/src/app.tsx b/chef/src/app.tsx
+index ca725f2..5eb2ce2 100644
+--- a/chef/src/app.tsx
++++ b/chef/src/app.tsx
+@@ -9,7 +9,7 @@ import { blankWish, listFrom, listNotes, listSentAt, listWaiting, listWords, mon
+ import React, { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+ import { createRoot } from 'react-dom/client'
+ import { createPortal } from 'react-dom'
+-import { Minus, Pointer, Link2, Flower2, CalendarRange, ChartNoAxesGantt, ZoomIn, CircleHelp, CalendarDays, Check, CircleAlert, Leaf, Sprout, Search, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Copy, Heart, ShoppingBasket, MessageCircle, MessageSquareText, Repeat2, Plus, X } from 'lucide-react'
++import { Mail, MapPin, Send, Minus, Pointer, Link2, Flower2, CalendarRange, ChartNoAxesGantt, ZoomIn, CircleHelp, CalendarDays, Check, CircleAlert, Leaf, Sprout, Search, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Copy, Heart, ShoppingBasket, MessageCircle, MessageSquareText, Repeat2, Plus, X } from 'lucide-react'
+ import type { Answer, Req as StoredRequest, Saved as StoredData } from './store'
+ type Req = StoredRequest & {missingDate?:string,variant?:string,more?:More,section?:Row['kind'],product?:string,unit?:string}
+ type Saved = Omit<StoredData,'requests'> & {requests:Req[],retaking?:boolean,receipt?:Receipt,conflict?:Receipt,changes?:string[],calendar?:{kind:Row['kind'],mode:ViewMode,month:string,scope?:Scope,focus?:number}}
+@@ -1559,6 +1559,7 @@ function Review({data,set,editWeek,close,find,remove,feedback}:any){
+     </details>}
+     {feedback}
+     <SendPlan {...{data,set,close}}/>
++    {FORM==='3'&&!unsent(data)&&<BillAsk/>}
+     {!!plan.count&&<CopyPlan text={planText(plan)}/>}
+   </Sheet>
+ }
+@@ -1705,8 +1706,127 @@ function initialCalendar(data:Saved,today?:Date){
+   const focus=old.mode==='Weekly'&&seen<from?months[mi].weeks[0]:old.focus??-1
+   return {kind,mi,scope,focus,mode:(['Month','Weekly'].includes(old.mode)?old.mode:'Season') as ViewMode}
+ }
++// ---------- Drawing only: where this kitchen's invoices go (#1052) ----------
++const drawn=new URLSearchParams(typeof location==='undefined'?'':location.search)
++const FORM=drawn.get('form')||''
++type Bills={emails:string[],business:string,street:string,town:string,said?:'yes'|'changed',old?:string}
++const billsFirst:Bills={emails:['books@harborcafe.example'],business:SNAP_NAME(),street:'PO Box 12',town:'Exampletown, MA 02000',
++  ...(drawn.get('said')==='yes'?{said:'yes' as const}:drawn.get('said')==='changed'?{said:'changed' as const,emails:['pat@dunebooks.example'],old:'books@harborcafe.example'}:{})}
++function SNAP_NAME(){return 'Harbor Café'}
++function useBills(){
++  const [b,put]=useState<Bills>(billsFirst)
++  const [line,edit]=useState<''|'emails'|'place'>(drawn.get('line') as any||'')
++  return {b,put,line,edit}
++}
++function BillsEdit({b,put,line,edit}:any){
++  const [mail,type]=useState(drawn.get('typed')||b.emails[0])
++  const [street,setStreet]=useState(b.street)
++  const [town,setTown]=useState(b.town)
++  const keep=(e:any)=>{
++    e.preventDefault()
++    put(line==='emails'?{...b,emails:[mail],said:'changed',old:b.emails[0]}:{...b,street,town,said:'changed',old:b.street})
++    edit('')
++  }
++  return <form className="billEdit" onSubmit={keep}>
++    {line==='emails'?<input aria-label="Email" type="email" inputMode="email" value={mail} onChange={e=>type(e.target.value)}/>:<>
++      <input aria-label="Street or PO box" value={street} onChange={e=>setStreet(e.target.value)}/>
++      <input aria-label="Town, state and ZIP" value={town} onChange={e=>setTown(e.target.value)}/></>}
++    <div><button type="button" className="btn" onClick={()=>edit('')}>Cancel</button><button className="btn main">Send to the farm</button></div>
++  </form>
++}
++const PayLink=()=><button className="quiet payLink"><Send size={16}/>Ask whoever pays instead</button>
++function BillCard({payer=false}:{payer?:boolean}){
++  const s=useBills(),{b,put,line,edit}=s
++  const [open,show]=useState(false)
++  if(b.said==='yes'&&!open)return <button className="billRow" onClick={()=>show(true)}><i><Check size={15} strokeWidth={3}/></i>
++    <span><b>Invoices go to {b.emails[0]}</b><small>{b.street}, {b.town}</small></span><ChevronRight size={18}/></button>
++  if(b.said==='changed')return <section className="billCard waits"><h2>Sent to the farm</h2>
++    <p>Invoices keep going to <b className="nowrap">{b.old}</b> until the farm says yes to <b className="nowrap">{b.emails[0]}</b>.</p>
++    <button className="quiet" onClick={()=>put({...b,said:undefined,emails:[b.old!],old:undefined})}>Take it back</button></section>
++  const row=(name:'emails'|'place',Icon:any,label:string,value:any)=><div className="billLine"><Icon size={19}/><span><small>{label}</small>
++    {line===name?<BillsEdit {...s}/>:<b>{value}</b>}</span>{line!==name&&<button className="billChange" onClick={()=>edit(name)}>Change</button>}</div>
++  return <section className="billCard"><h2>{payer?'Do invoices for '+SNAP.restaurant.name+' go here?':'Do your invoices go here?'}</h2><div className="billLines">
++    {row('emails',Mail,'Emailed to',b.emails.join(', '))}
++    {row('place',MapPin,'Address printed on them',<>{b.business}<br/>{b.street}<br/>{b.town}</>)}</div>
++    {!line&&<div className="billKeys"><button className="btn main" onClick={()=>{put({...b,said:'yes'});show(false)}}><Check size={18}/>Yes, both are right</button>{!payer&&<PayLink/>}</div>}
++  </section>
++}
++function BillPaper(){
++  const s=useBills(),{b,put,line,edit}=s
++  return <div className="paperWrap"><div className="paper">
++    <div className="paperTop"><span><Mark/><b>{SNAP.farm.name}</b></span><strong>Invoice</strong></div>
++    {line==='emails'?<BillsEdit {...s}/>:<button className="paperLine" onClick={()=>edit('emails')}><small>Emailed to</small><b>{b.emails[0]}</b><em>Change</em></button>}
++    {line==='place'?<BillsEdit {...s}/>:<button className="paperLine" onClick={()=>edit('place')}><small>Bill to</small><b>{b.business}<br/>{b.street}<br/>{b.town}</b><em>Change</em></button>}
++    <div className="paperRows" aria-hidden="true">{[62,48,70,40,55].map((w,i)=><span key={i}><i style={{width:w+'%'}}/><i/></span>)}</div>
++  </div>
++  {!line&&<div className="billKeys"><button className="btn main wide" onClick={()=>put({...b,said:'yes'})}><Check size={18}/>Yes, both are right</button><PayLink/></div>}</div>
++}
++function BillAsk(){
++  const s=useBills(),{b,line,edit}=s
++  const [step,go]=useState(+(drawn.get('step')||0))
++  if(step>1)return <div className="ack"><Check size={18}/><span><b>That’s all</b><small>Thank you. Change it here any time.</small></span></div>
++  return <section className="billAsk"><small>{step+1} of 2 · Your invoices</small>
++    <h2>{step?'Is this the address to print on them?':'Is this where to email them?'}</h2>
++    {line?<BillsEdit {...s}/>:<><p>{step?<>{b.business}<br/>{b.street}<br/>{b.town}</>:b.emails[0]}</p>
++    <button className="btn main wide" onClick={()=>go(step+1)}>Yes</button>
++    <button className="btn wide" onClick={()=>edit(step?'place':'emails')}>No, use another</button>
++    {!step&&<PayLink/>}</>}
++  </section>
++}
++// The polished card (round 2): the email is the one large thing, and one key each way.
++type Where={emails:string[],business:string,street:string,town:string,state:string,zip:string}
++const KEPT:Where={emails:drawn.get('two')?['books@harborcafe.example','chef@harborcafe.example']:['books@harborcafe.example'],business:'Harbor Café',street:'PO Box 12',town:'Exampletown',state:'MA',zip:'02000'}
++const NONE:Where={emails:[''],business:'Harbor Café',street:'',town:'',state:'',zip:''}
++const Place=({w}:{w:Where})=><><span className="nowrap">{w.business}, {w.street},</span> <span className="nowrap">{w.town}, {w.state} {w.zip}</span></>
++const Address=({mail}:{mail:string})=><>{mail.split('@')[0]}<wbr/>@{mail.split('@')[1]}</>
++function WhereCard({payer=false}:{payer?:boolean}){
++  const none=!!drawn.get('none')
++  const [kept,keep]=useState<Where>(none?NONE:KEPT)
++  const [draft,type]=useState<Where>(none?NONE:{...KEPT,emails:drawn.get('typed')?[drawn.get('typed')!]:KEPT.emails})
++  const [at,go]=useState(drawn.get('at')||'ask')
++  const [saved,say]=useState(drawn.get('saved')==='1')
++  const [asking,ask]=useState(drawn.get('ask')==='1')
++  const [step,next]=useState(0)
++  const yes=()=>{say(true);setTimeout(()=>{say(false);go('yes')},900)}
++  const send=(e:any)=>{e.preventDefault();if(none&&!step&&!payer){next(1);return}go('sent')}
++  const field=(name:keyof Where,label:string,more:any={})=><label className={'wf-'+name}><small>{label}</small><input value={draft[name] as string} onChange={e=>type({...draft,[name]:e.target.value})} {...more}/></label>
++  const mails=<>{draft.emails.map((m,i)=><label key={i}><small>{i?'Another email':'Email'}</small><input type="email" inputMode="email" autoComplete="email" placeholder="name@restaurant.com" value={m} onChange={e=>type({...draft,emails:draft.emails.map((x,j)=>j===i?e.target.value:x)})}/></label>)}
++    {!!draft.emails[0]&&draft.emails.length<5&&<button type="button" className="wLink" onClick={()=>type({...draft,emails:[...draft.emails,'']})}><Plus size={17}/>Add another email</button>}</>
++  const place=<div className="wPlace">{field('business','Name on the invoice')}{field('street','Street or PO box',{autoComplete:'street-address'})}{field('town','Town')}{field('state','State',{maxLength:2})}{field('zip','ZIP',{inputMode:'numeric'})}</div>
++  const mailsOf=(w:Where)=><div className={'wMail'+(w.emails.length>1?' many':'')}>{w.emails.map(m=><b key={m}><Address mail={m}/></b>)}</div>
++  const other=!payer&&<button type="button" className="wLink" onClick={()=>ask(true)}><Send size={16}/>Someone else pays</button>
++  const sheet=asking&&<Sheet title="Someone else pays" compact close={()=>ask(false)}><div className="wShare">
++    <p>Send them this. It shows where invoices go, never your orders or prices.</p>
++    <blockquote>Where should {SNAP.farm.name} send invoices for {SNAP.restaurant.name}? Please check it here: <u>lrf.example/i/harbor</u></blockquote>
++    <button className="btn main wide" onClick={()=>{ask(false);go('waits')}}><Send size={18}/>Send the link</button></div></Sheet>
++  if(at==='yes'||at==='agreed')return <button className="wRow" onClick={()=>go('edit')}><i><Check size={16} strokeWidth={3}/></i>
++    <span><small>Invoices go to</small><b><Address mail={(at==='agreed'?draft:kept).emails[0]}/></b></span><ChevronRight size={19}/></button>
++  if(at==='sent'||at==='waits'||at==='no'){
++    const title=at==='sent'?'Sent to the farm':at==='waits'?'Waiting for whoever pays':'The farm kept the old email'
++    const fresh=!kept.emails[0]
++    return <section className="wCard told"><h2>{title}</h2>
++      {at==='sent'?<>{mailsOf(draft)}<p>{fresh?'Your invoices go there once they say yes.':<>Invoices still go to <b>{kept.emails[0]}</b> until they say yes.</>}</p></>:
++        <p>Invoices still go to <b>{kept.emails[0]}</b>.</p>}
++      <div className="wKeys">{at==='sent'?<button className="btn" onClick={()=>go('edit')}>Change it</button>:at==='waits'?<><button className="btn" onClick={()=>go('ask')}>I’ll answer</button><button className="btn" onClick={()=>ask(true)}>Send it again</button></>:
++        <><button className="btn"><MessageCircle size={18}/>Ask the farm</button><button className="btn main" onClick={()=>go('yes')}>That’s fine</button></>}</div>{sheet}</section>
++  }
++  if(at==='edit'||none)return <form className={'wCard editing'+(none&&!step?' first':'')} onSubmit={send}><h2>{none?step?'What address goes on them?':payer?'Where should invoices for '+SNAP.restaurant.name+' go?':'Where should your invoices go?':'Where should they go?'}</h2>
++    {(!none||!step)&&<div className="wMails">{mails}</div>}{(!none||!!step)&&place}
++    <div className="wKeys">{none?step?<button type="button" className="btn" onClick={()=>next(0)}>Back</button>:null:<button type="button" className="btn" onClick={()=>{type(kept);go('ask')}}>Cancel</button>}
++      <button className="btn main">{none&&!step?'Next':'Send to the farm'}</button></div>
++    {(!none||!step)&&other}{sheet}</form>
++  return <section className="wCard"><div className="wSay"><h2>{payer?'Do invoices for '+SNAP.restaurant.name+' go here?':'Do your invoices go here?'}</h2>{mailsOf(kept)}<p><Place w={kept}/></p></div>
++    <div className="wKeys"><button className="btn" disabled={saved} onClick={()=>go('edit')}>Change</button><button className={'btn main'+(saved?' isSaved':'')} onClick={yes}>{saved?<><Check size={19} strokeWidth={3}/>Saved</>:'Yes'}</button></div>{sheet}</section>
++}
++// The page the person who pays gets: nothing of the harvest or of prices.
++function PayerPage(){
++  return <div className="payer"><header className="top"><span className="brand"><Mark/><b>{SNAP.farm.name}</b></span></header>
++    {FORM==='4'?<WhereCard payer/>:<BillCard payer/>}<p className="foot">This page shows no orders and no amounts.</p></div>
++}
++
+ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Saved) => Saved) => void, redo: (again?:boolean) => void, durable: boolean }) {
+   const kinds=offered()
++  const [paper,setPaper]=useState(drawn.get('open')==='1')
+   const months=useMemo(monthsOf,[])
+   const start=initialCalendar(data)
+   const [mode,setMode]=useState<ViewMode>(start.mode)
+@@ -1912,6 +2032,10 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
+         {menuError&&<small role="status">{menuError}</small>}
+       </div>}
+     {!!data.changes?.length&&<button className="changedAlert" onClick={()=>changeSheet('review')}>Harvest changed · Review {data.changes.length} {data.changes.length===1?'date':'dates'}<ChevronRight size={16}/></button>}
++    {FORM==='1'&&<BillCard/>}
++    {FORM==='4'&&<WhereCard/>}
++    {FORM==='2'&&<button className="billRow asks" onClick={()=>setPaper(true)}><i><Mail size={15}/></i><span><b>Check where your invoices go</b><small>Takes a minute, once</small></span><ChevronRight size={18}/></button>}
++    {paper&&<Sheet title="Your invoices" close={()=>setPaper(false)}><BillPaper/></Sheet>}
+     <Steps at={plan.count?waiting?2:-1:1} done={[0,...(plan.count?[1]:[]),...(plan.count&&!waiting?[2]:[])]} steps={[
+       {name:'Pick',go:()=>redo(true),label:'Pick. Change your crops'},
+       {name:'Amounts',go:()=>navigate('Season'),label:'Amounts. See the season'},
+@@ -2198,6 +2322,7 @@ function Planning(){
+       {count>0&&<button className="btn reqKey" onClick={()=>look(true)} aria-label={'My list, '+count+(count===1?' crop':' crops')+(waiting?', not sent yet':', sent')}>
+         My list<span className={'badge'+(waiting?'':' isSent')}>{waiting?count:<Check size={13} strokeWidth={3}/>}</span></button>}</div></header>
+     <main>
++      {FORM==='4'&&<WhereCard/>}
+       <h1>What should we grow for you in {harvestYear()}?</h1>
+       <Steps at={count?waiting?2:-1:0} done={[...(count?[0]:[]),...(sized.length?[1]:[]),...(list.sent&&!waiting&&count?[2]:[])]} steps={[
+         {name:'Pick'},{name:'Amounts',go:count?()=>choose(mine.find(c=>!sized.includes(c))||mine[0]):undefined,label:'Amounts. Set the next crop'},
+@@ -2450,6 +2575,7 @@ function display(raw:any,batch?:Receipt){
+   }
+   currentHash=hash
+   document.title=SNAP.restaurant.name+' · '+harvestYear()+' Harvest Calendar'
++  if(drawn.get('payer')){root.render(<PayerPage/>);return}
+   root.render(<Page first={data} durable={durable} key={++release}/>)
+ }
+ async function boot(){
+diff --git a/chef/src/chef.css b/chef/src/chef.css
+index 05b622b..dffc377 100644
+--- a/chef/src/chef.css
++++ b/chef/src/chef.css
+@@ -2834,3 +2834,105 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
+ @keyframes kindFly{from{transform:translate(var(--dx,0),-90px) scale(.22);opacity:0}45%{opacity:1}}
+ @keyframes tickPop{from{transform:scale(.3)}}
+ @media(prefers-reduced-motion:reduce){.kindDrawer,.kindDrawer.shut,.kindTile,.kindTile .kindPhoto i,.foldKey{animation:none;transition:none}}
++
++/* Drawing only: where invoices go */
++.billCard,.billRow{background:var(--plate);border-radius:16px;box-shadow:var(--ring);margin:8px 0 12px}
++.billCard{padding:16px}
++.billCard h2,.billAsk h2{font-size:20px;font-weight:650;letter-spacing:-.02em;line-height:1.2}
++.billLine{display:flex;align-items:flex-start;gap:12px;padding:12px 0}
++.billLine+.billLine{border-top:1px solid var(--line)}
++.billLine>svg{flex:none;margin-top:2px;color:var(--herb)}
++.billLine>span{flex:1;min-width:0}
++.billLine small,.paperLine small,.billAsk>small{display:block;font-size:14px;color:#56695d}
++.billLine b{display:block;font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
++.billLine{position:relative}
++.billChange{position:absolute;right:0;top:2px;min-height:44px;padding:0 0 0 16px;display:flex;align-items:flex-start;padding-top:10px;font-size:14px;font-weight:600;color:#315b44;text-decoration:underline;text-underline-offset:3px}
++.billCard .btn.main,.payer .btn.main{background:var(--forest);border-radius:11px;min-height:48px;font-size:15px}
++.billKeys{display:grid;gap:4px;margin-top:8px}
++.payLink{justify-content:center;gap:8px;font-size:14px;color:#315b44}
++.billEdit{display:grid;gap:8px;margin-top:6px}
++.billEdit input{width:100%;min-height:48px;padding:0 12px;border:1px solid #b9c9b8;border-radius:11px;background:#fbfcfa;font-size:16px}
++.billEdit>div{display:flex;gap:8px}.billEdit>div .main{flex:1;background:var(--forest);min-height:44px;border-radius:11px}
++.billCard.waits p{margin:6px 0 4px;font-size:15px;line-height:1.45;color:#3f5846}.billCard.waits p b{color:var(--ink);font-weight:600}
++.billCard.waits .quiet{padding:0;color:#315b44;font-size:14px}
++.billRow{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 14px;text-align:left}
++.billRow i{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#cfe6cc;color:#1d5a39}
++.billRow span{flex:1;min-width:0}.billRow b{display:block;font-size:15px;font-weight:600;overflow-wrap:anywhere}.billRow small{color:#56695d}
++.billRow>svg{flex:none;color:var(--mute)}
++.paperWrap{display:grid;gap:12px}
++.paper{background:#fffefa;border:1px solid #dfe5da;border-radius:4px;padding:20px 18px 24px;box-shadow:0 2px 3px rgb(19 36 28/.05),0 14px 28px -12px rgb(19 36 28/.28)}
++.paperTop{display:flex;justify-content:space-between;align-items:center;padding-bottom:14px;border-bottom:2px solid var(--forest);margin-bottom:6px}
++.paperTop span{display:flex;align-items:center;gap:8px;font-size:15px}.paperTop strong{font-size:24px;font-weight:650;letter-spacing:-.02em;color:var(--forest)}
++.paperLine{display:grid;grid-template-columns:1fr auto;width:100%;text-align:left;padding:10px 0;gap:0 10px}
++.paperLine small{grid-column:1/-1}.paperLine b{font-size:18px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
++.paperLine em{font-style:normal;font-size:14px;font-weight:600;color:#315b44;text-decoration:underline;text-underline-offset:3px;align-self:start;line-height:1.7}
++.paperRows{margin-top:14px;border-top:1px solid #e3e8df}
++.paperRows span{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #edf0ea}
++.paperRows i{height:8px;border-radius:4px;background:#e4ebe1;width:40px}
++.billAsk{display:grid;gap:10px;padding-top:16px;border-top:1px solid var(--line)}
++.billAsk p{font-size:22px;font-weight:600;letter-spacing:-.015em;line-height:1.3;padding:14px 16px;border-radius:12px;background:#edf5eb;overflow-wrap:anywhere}
++.billAsk .btn:not(.main){min-height:48px;font-size:15px;border-radius:11px}
++.payer{max-width:520px;margin:0 auto;padding:8px 16px}.payer .top{padding:8px 0}
++@media(min-width:900px){
++  .billCard:not(.payer *){display:grid;grid-template-columns:1fr auto;gap:0 32px;padding:20px 24px;align-items:center}
++  .billCard:not(.payer *) h2{grid-column:1/-1}
++  .billCard:not(.payer *) .billLines{display:grid;grid-template-columns:1fr 1fr;gap:32px}
++  .billCard:not(.payer *) .billLine+.billLine{border-top:0}
++  .billCard.waits{display:block}
++  .billCard:not(.payer *) .billKeys{margin:0}.billCard:not(.payer *) .billLines{min-width:0}
++  .paperWrap{max-width:460px;margin:0 auto;width:100%}
++}
++
++/* Drawing only, round 2 */
++.wCard,.wRow{background:var(--plate);border-radius:16px;box-shadow:var(--ring);margin:8px 0 12px}
++.wCard{padding:16px;display:grid;gap:14px}
++.wCard h2{font-size:15px;font-weight:500;line-height:1.3;letter-spacing:0;color:#4a5f52}
++.wCard:is(.editing,.told) h2{font-size:20px;font-weight:650;letter-spacing:-.02em;color:var(--ink)}
++.wMail{display:grid;gap:2px;margin:3px 0 5px}
++.wMail b{font-size:23px;font-weight:650;letter-spacing:-.025em;line-height:1.2;color:var(--forest);overflow-wrap:anywhere}
++.wMail.many b{font-size:20px}
++.wCard p{font-size:15px;line-height:1.4;color:#4a5f52;text-wrap:pretty}
++.wCard.told{gap:4px}.wCard.told .wKeys{margin-top:10px}
++.wCard.told p b{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
++.wKeys{display:flex;gap:8px}
++.wKeys .btn{flex:1;min-height:48px;border-radius:11px;font-size:16px}
++.wKeys .btn.main,.wShare .btn.main{background:var(--forest);font-size:16px;min-height:48px}
++.wKeys .btn.main{flex:1.6}
++.wKeys .btn.isSaved{background:#cfe6cc;color:#174a30}
++.wKeys .btn:disabled{opacity:.45}
++.wMails,.wPlace{display:grid;gap:10px}
++.wCard label small{display:block;font-size:14px;color:#4a5f52;margin-bottom:4px}
++.wCard input{width:100%;min-height:48px;padding:0 12px;border:1px solid #b9c9b8;border-radius:11px;background:#fbfcfa;font-size:17px;font-weight:600;color:var(--ink)}
++.wCard input::placeholder{font-weight:400;color:#6c7d71}
++.wCard input:focus{outline:2px solid var(--forest);outline-offset:-1px}
++.wPlace{grid-template-columns:1fr 64px 96px;gap:10px 8px}
++.wf-business,.wf-street{grid-column:1/-1}
++.wLink{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:600;color:#1f5a3c;justify-self:start}
++.wCard>.wLink{margin:-6px 0 -8px;justify-self:center}
++.wMails .wLink{margin:-4px 0 -6px}
++.wRow{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 14px;text-align:left}
++.wRow i{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--forest);color:#fff}
++.wRow span{flex:1;min-width:0}.wRow small{display:block;font-size:14px;color:#4a5f52}.wRow b{display:block;font-size:16px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
++.wRow>svg{flex:none;color:var(--mute)}
++.wShare{display:grid;gap:14px}.wShare p{font-size:16px;line-height:1.45;color:#3f5846}
++.wShare blockquote{padding:14px 16px;border-radius:14px;background:#e6efe4;font-size:16px;line-height:1.45;color:var(--ink)}
++@media(min-width:900px){
++  .wCard:not(.payer *,.editing){grid-template-columns:1fr auto;align-items:center;gap:0 32px;padding:16px 20px}
++  .wCard.told:not(.payer *) h2{grid-column:1}.wCard.told:not(.payer *) p{grid-column:1}
++  .wCard.told:not(.payer *) .wKeys{grid-column:2;grid-row:1/3;margin:0}
++  .wCard:not(.payer *) .wMail{display:flex;flex-wrap:wrap;gap:2px 20px}
++  .wCard:not(.payer *,.editing) .wKeys .btn{min-width:128px}
++  .wCard.editing:not(.payer *){grid-template-columns:1fr 1.35fr;gap:14px 28px;padding:20px}
++  .wCard.editing:not(.payer *) :is(h2){grid-column:1/-1}
++  .wCard.editing:not(.payer *) .wKeys{grid-column:2;justify-content:flex-end}.wCard.editing:not(.payer *) .wKeys .btn{flex:none;min-width:140px}
++  .wCard.editing:not(.payer *)>.wLink{grid-column:1;grid-row:3;justify-self:start;margin:0}
++  .wMails{align-content:start}
++}
++
++.wShare blockquote{margin:0}
++.wCard.told .wMail{margin:6px 0 4px}
++@media(min-width:900px){
++  .wCard.told:not(.payer *) .wMail,.wCard.told:not(.payer *) p{grid-column:1}.wCard.told:not(.payer *) .wKeys{grid-row:1/4}
++  .wCard.editing.first:not(.payer *){grid-template-columns:minmax(0,420px) 140px 1fr;gap:10px;align-items:end}
++  .wCard.editing.first:not(.payer *) .wKeys{grid-column:2;grid-row:2}
++}

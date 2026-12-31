@@ -569,6 +569,11 @@
       C.H.draw();
     } }, open ? 'Hide these' : 'Variety, day, length or a weekly target…'), open ? root.LRFAhead.review(o, C.H.draw, { hosted: true }) : null);
   }
+  /** Nothing to offer: because nothing fits, or because the grower has no crop on the list yet, who is then led to one. */
+  function noneFit(bed) {
+    if (root.LRFAhead.hasCrops(K.eng())) return h('p.gc-none-fit', 'Nothing on your crop list fits here.');
+    return h('div.gc-none-fit', h('p', 'No crop on your list yet.'), K.readOnly() ? null : h('button.btn.primary', { type: 'button', dataset: { hook: 'gc-choose' }, onclick: () => root.LRFAhead.chooseCrop(bed) }, 'Choose a crop'));
+  }
   function openGround(bed, o, fits) {
     const key = 'open ' + o.id;
     if (C.key !== key) {
@@ -629,7 +634,7 @@
     const back = App.state.sel && App.state.sel.fromOpenings ? h('button.link.insp-back', { type: 'button', title: 'Back to the list of openings, where it was left', dataset: { hook: 'opening-back' },
       onclick: () => root.LRFOpenings.open() }, h('span', { 'aria-hidden': 'true' }, '‹'), 'Openings') : null;
     const card = shell([back, bareHead(bed, 'open'), lensLine(bed), h('div.gc-time', year.box, when), lieBox, warns,
-      list.length ? table.box : h('p.gc-none-fit', 'Too short for any crop on your list.'), row ? null : form, foot, addRow], '');
+      list.length ? table.box : noneFit(bed), row ? null : form, foot, addRow], '');
     show(null, false);
     return card;
   }

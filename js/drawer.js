@@ -17,7 +17,7 @@
   const tabOf = view => document.querySelector(`.np-words [data-view-btn="${view}"]`);
 
   /** The word a view stands under. The farm's own page stands under none. */
-  const wordOf = view => (FOLLOWS.includes(view) ? 'plan' : tabOf(view) ? Parts.wordOf(view) : '');
+  const wordOf = view => (FOLLOWS.includes(view) ? 'plan' : view === 'autopilot' ? root.LRFAutopilotPage.wordNow() : tabOf(view) ? Parts.wordOf(view) : '');
   /** The pages of a word: { tabs: [[id, words, { count, hook }?], …], view, open }. */
   function pagesOf(name) {
     const tabs = Parts.pagesUnder(name).map(([id, words]) => {

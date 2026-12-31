@@ -1,0 +1,75 @@
+/* Bench trays on Successions: one season line that the hill, the months and every crop's sowings share. */
+.bt { --bt-left: 196px; --bt-right: 164px; }
+.bt > header { grid-template-columns: minmax(0, 1fr) !important; }
+.bt-time { position: relative; margin-top: var(--np-space-16); }
+.bt-hill { --np-depth: 0%; position: relative; margin-right: var(--bt-right); }
+.bt-hill .np-land { grid-template-columns: var(--bt-left) minmax(0, 1fr); }
+.bt-hill .np-land-view { cursor: ew-resize; touch-action: pan-y; }
+.bt-hill .np-land-said { font-size: var(--np-type-15); }
+.bt-over { fill: var(--np-hot) !important; stroke: none !important; }
+.bt-hill .np-land-row [data-x] { transform: none; }
+.bt-sum { position: absolute; z-index: 1; top: 0; right: 0; width: calc(var(--bt-right) - 24px); color: var(--np-mut); }
+.bt-sum b { display: block; color: var(--np-ink); font: 600 var(--np-type-48)/48px var(--np-face); letter-spacing: -0.05em; }
+.bt-sum p + p { margin-top: var(--np-space-16); }
+.bt-names { display: grid; grid-template-columns: minmax(0, 1fr) 140px; margin-top: -20px; padding-bottom: var(--np-space-4); pointer-events: none; }
+.bt-names h3 { font: 600 var(--np-type-16)/20px var(--np-face); }
+.bt-crop { border-top: 1px solid var(--np-line); }
+.bt-row { display: grid; grid-template-columns: calc(var(--bt-left) - 12px) minmax(0, 1fr) 140px; align-items: center; column-gap: 12px; min-height: 56px; }
+.bt-row > .bt-line { margin-right: 12px; }
+.bt-who { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: var(--np-space-12); min-height: 52px; padding: 0; border: 0; background: none; color: var(--np-mut); font: 400 var(--np-type-13)/16px var(--np-face); text-align: left; cursor: pointer; }
+.bt-who b { display: block; color: var(--np-ink); font: 600 var(--np-type-16)/20px var(--np-face); }
+.bt-who > span:last-child > span { display: flex; align-items: center; gap: 2px; }
+.bt-who svg { width: 16px; height: 16px; stroke-width: 2.4; }
+.bt-who[aria-expanded="true"] svg { transform: rotate(180deg); }
+.bt-line { position: relative; height: 40px; }
+.bt-run { position: absolute; top: 0; padding-right: 3px; box-sizing: border-box; }
+.bt-run i { display: block; height: 18px; overflow: hidden; border-radius: 5px; background: linear-gradient(var(--np-hill-1), color-mix(in srgb, var(--np-hill-1), var(--np-foot-1))); }
+.bt-run i::before { content: ""; display: block; height: var(--bt-extra); background: linear-gradient(100deg, var(--np-hill-3), #14563a); }
+.bt-run span { display: block; margin-top: 1px; color: var(--np-mut); font: 400 var(--np-type-13)/20px var(--np-face); white-space: nowrap; }
+.bt-run em { font-style: normal; }
+.bt-run b { margin-right: 5px; color: var(--np-ink); font: 600 var(--np-type-16)/20px var(--np-face); }
+.bt .np-step { justify-content: space-between; }
+.bt .np-step output { min-width: 40px; }
+.bt .np-step output b { font-size: var(--np-type-20); line-height: 24px; }
+.bt-list { display: grid; padding: 0 0 var(--np-space-12) calc(var(--bt-left)); }
+.bt-list div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--np-space-12); padding: var(--np-space-8) 0; border-top: 1px solid var(--np-line); color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.bt-list b { color: var(--np-ink); font-weight: 600; }
+.bt-foot { position: sticky; z-index: 3; bottom: -24px; display: flex; align-items: center; gap: var(--np-space-12); margin: auto -24px -24px; padding: var(--np-space-12) var(--np-space-24); border-radius: 0 0 var(--np-corner-18) var(--np-corner-18); background: var(--np-sheet); box-shadow: 0 -1px 0 var(--np-line); }
+.bt-foot p { flex: 1; display: flex; align-items: center; gap: var(--np-space-8); color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
+.bt-foot p b { display: block; color: var(--np-ink); font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.02em; white-space: nowrap; }
+.bt-foot p[data-over] b { color: var(--np-hot-ink); }
+.bt-foot p svg { flex: none; color: var(--np-g4); stroke-width: 2.6; }
+.bt-foot .np-key { min-width: 180px; }
+
+.phone .bt { --bt-left: 34px; --bt-right: 0px; }
+.phone .bt-time { margin-top: var(--np-space-12); }
+.phone .bt-sum { position: static; display: flex; align-items: baseline; gap: var(--np-space-24); width: auto; margin-bottom: var(--np-space-12); }
+.phone .bt-sum b { display: inline; margin-right: 6px; font-size: var(--np-type-30); line-height: 36px; letter-spacing: -0.04em; }
+.phone .bt-sum p + p { margin: 0; }
+.phone .bt-names { margin-top: var(--np-space-16); }
+.phone .bt-row { grid-template-columns: minmax(0, 1fr) 140px; padding: var(--np-space-8) 0 var(--np-space-12); row-gap: var(--np-space-4); }
+.phone .bt-row > .bt-line { grid-row: 2; grid-column: 1 / -1; height: 54px; margin: 0 0 0 var(--bt-left); }
+.phone .bt-run b { display: block; margin: 0; }
+.phone .bt-run span { margin-top: 2px; line-height: 14px; }
+.phone .bt-run i { height: 18px; }
+.phone .bt-list { padding-left: var(--bt-left); }
+.phone .bt-list div { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--np-space-12); }
+.phone .bt-list div span:nth-child(2) { text-align: right; }
+.phone .bt-list div span:nth-child(3) { grid-column: 1 / -1; }
+.phone .bt-foot { bottom: var(--bt-tabs, 0px); margin: var(--np-space-8) -16px -16px; padding: var(--np-space-8) var(--np-space-16); }
+.phone .bt-foot .np-key { min-width: 0; height: var(--np-key-big); padding: 0 var(--np-space-16); }
+.phone .bt-foot p b { font-size: var(--np-type-16); line-height: 20px; }
+.phone .bt-foot p { font-size: var(--np-type-13); line-height: 16px; }
+.phone .bt-more { display: block; width: 100%; margin-top: var(--np-space-8); }
+.bt-line { container-type: inline-size; }
+@container (max-width: 520px) {
+  .bt-run b { display: block; margin: 0; line-height: 16px; }
+  .bt-run span { line-height: 14px; }
+}
+@container (max-width: 290px) { .bt-run:first-child em { display: none; } }   /* its day stands in the crop's own list */
+@media (min-width: 861px) and (max-width: 1160px) { .bt-row { min-height: 68px; } .bt-row > .bt-line { height: 52px; } }
+/* the drawing's own page */
+.np-cs-list[hidden], .np-cs-one[hidden] { display: none !important; }
+.bt-note { position: fixed; z-index: 99; left: 50%; bottom: 96px; transform: translateX(-50%); padding: 12px 18px; border-radius: 12px; background: #0f3a28; color: #fff; font: 600 15px/20px var(--np-face); white-space: nowrap; }
+.bt-note[hidden] { display: none; }
+.np-foot { box-sizing: border-box; height: 64px !important; padding-top: 0 !important; }

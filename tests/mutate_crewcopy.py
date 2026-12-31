@@ -38,6 +38,8 @@ FAULTS = [
  ("the week's move goes to whoever walks", C, "      steps: { '*': all(`n seconds ${SIGNED}`) },", "      steps: { '*': all(`n seconds ${SIGNED}`) },\n      picks: { '*': all('id crop at') },", "the week’s move and its answer"),
  ("how a valve is set goes with where it waters", C, "all('id name gardenId beds')", "all('id name gardenId beds maxMinutes rate')", "of a valve only its name and beds"),
  ("the walk goes to a helper with the jobs alone", C, "if (kind === 'walk') {", "if (kind) {", "with the jobs alone"),
+ ("a note on a job goes with the shared ones", C, "skip: { '*': true }, share:", "skip: { '*': true }, note: { '*': true }, share:", "the ones that are shared"),
+ ("a note written over since it was shared goes as it was", C, ".filter(k => Week().sharedOf(p, k)).map(k => [k, Week().sharedOf(p, k)])", ".map(k => [k, Week().toldOf(p, k)])", "the ones that are shared"),
  ("a farm that steers no water sends a walk", D, "if (!App.feature('water')) return null;", "", "has no walk to send"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)

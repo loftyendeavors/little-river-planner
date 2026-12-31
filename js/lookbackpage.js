@@ -8,7 +8,7 @@
   const App = root.LRFApp, UI = root.LRFUI, P = root.LRFParts, E = root.LRFEngine, F = root.LRFForecast, Log = root.LRFForecastLog, Look = root.LRFLookBack;
   const { h, num } = UI, LEADS = Look.LEADS, WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
   const HEAD = 44;       // px kept free over the highest bar, for the figures of the week that is pressed
-  const state = { key: '', lead: LEADS, week: '', open: false };   // the crop, the distance and the week on screen; open: on a phone, a crop is open
+  const state = { key: '', of: '', press: 0, lead: LEADS, week: '', open: false };   // the crop, the one drawn last, the distance pressed for it (0: none), the distance and the week on screen; open: on a phone, a crop is open
   const reads = new WeakMap();
 
   const bookOf = () => (App.state.plan.lrfNext || {}).waterFeed;
@@ -28,7 +28,7 @@
   const big = n => num(n, n < 10 ? 1 : 0), day = key => UI.day(E.s2d(key)), unitOf = row => F.unitWord(2, row.unit, row.group) || 'each', of = (n, one) => `${num(n)} ${n === 1 ? one : one + 's'}`;
   const sum = list => list.reduce((n, x) => n + x, 0), gap = x => x.off[LEADS - 1], less = x => (gap(x) < 0 ? 'less' : 'more');
   const answer = x => (x.kind === 'yield' ? `${nameOf(x)} gave ${pct(gap(x))} ${less(x)} than forecast.` : x.good ? `Promise ${low(nameOf(x))} ${ahead(x.good)} ahead.` : `Don’t promise ${low(nameOf(x))} ahead.`);
-  const blank = w => (w.picked > 0 ? `${big(w.picked)} picked, no forecast kept` : w.said.some(n => n > 0) ? 'not counted' : 'nothing to pick');   // a week that says nothing either way
+  const blank = w => (w.picked > 0 ? `${big(w.picked)} picked, ${w.said.every(n => n === null) ? 'no forecast kept' : 'not counted'}` : w.said.some(n => n > 0) ? 'not counted' : 'nothing to pick');   // a week that says nothing either way
   function why(x) {
     if (x.kind === 'yield') return `${gap(x) < 0 ? 'Under' : 'Over'} at every distance, even one week before. So it’s the yield, not the season.${x.weeks.some(w => w.state === 'told' && !w.picked) ? ' Weeks with nothing picked are left out of that.' : ''}`;
     if (x.kind === 'good') return `${x.held[LEADS - 1]} of ${of(x.n[LEADS - 1], 'week')} came in as forecast, even seven weeks before.`;
@@ -59,7 +59,7 @@
         'aria-label': `${upper(ahead(k))} before: ${off ? `${says} of the forecast picked` : `${x.held[i]} of ${of(x.n[i], 'week')} good`}` },
       h('span', h('i', { style: { height: `${100 * share / full}%` } }), full > 1 ? h('u', { style: { bottom: `${100 / full}%` } }) : null, h('em', says)), h('b', num(k)));
     };
-    return h('div.np-lb-leads', { role: 'group', 'aria-label': 'How long before' }, h('p', h('b', 'Weeks Before'), ' ', h('span', off ? 'Picked, of its forecast' : same ? `Good weeks, of ${num(x.n[0])}` : 'Good weeks')), h('div', Array.from({ length: LEADS }, (_, i) => cell(LEADS - i))));
+    return h('div.np-lb-leads', { role: 'group', 'aria-label': 'How long before' }, h('p', h('b', 'Weeks before'), h('span', off ? ', and how much came of the forecast' : same ? `, and how many of ${num(x.n[0])} were good` : ', and how many were good')), h('div', Array.from({ length: LEADS }, (_, i) => cell(LEADS - i))));
   }
   /** The week that says most: the one that fell furthest short of its forecast, or the fullest where none did. */
   function telling(x) {
@@ -98,6 +98,9 @@
         b.el.toggleAttribute('data-at', key === state.week);
         b.said.style.height = share(said || 0);
         if (!told) continue;
+        b.el.toggleAttribute('data-unsaid', said === null);
+        b.el.toggleAttribute('data-short', said !== null && !Look.cameIn(b.w, k));
+        b.el.toggleAttribute('data-gap', px((said || 0) - b.w.picked) > 8);   // room for the white above it: the two then stand as one bar with one edge
         b.came.style.height = share(b.w.picked);
         if (b.sold) b.sold.style.height = share(b.w.sold);
         b.line.style.height = share(said || 0);
@@ -136,7 +139,8 @@
     const draw = () => {
       const told = x.weeks.filter(w => w.state === 'told' && w.said[state.lead - 1] !== null), unit = unitOf(x);
       const line = (kind, n, words, more) => h('li', h('i', { 'data-kind': kind }), h('b', big(n)), h('span', `${unit} ${words}`, more ? h('small', ` ${more}`) : null));
-      el.replaceChildren(line('said', sum(told.map(w => w.said[state.lead - 1])), 'forecast', `${ahead(state.lead)} before`), line(sales ? 'came' : 'sold', sum(told.map(w => w.picked)), 'picked'), ...(sales ? [line('sold', sum(told.map(w => w.sold)), 'sold')] : []));
+      const k = state.lead - 1, poor = x.n[k] - x.held[k], how = !x.unseen[k] ? 'short' : x.unseen[k] === poor ? 'not forecast' : 'short or not forecast';
+      el.replaceChildren(line('said', sum(told.map(w => w.said[state.lead - 1])), 'forecast', `${ahead(state.lead)} before`), line(sales || !x.held[k] ? 'came' : 'sold', sum(told.map(w => w.picked)), 'picked'), ...(sales ? [line('sold', sum(told.map(w => w.sold)), 'sold')] : poor ? [h('li', x.held[k] ? h('i', { 'data-kind': 'came' }) : null, h('b', num(poor)), h('span', `${poor === 1 ? 'week' : 'weeks'} ${how}`))] : []));
     };
     draw();
     return { el, draw };
@@ -149,17 +153,19 @@
     return App.today() < `${App.planYear()}-12-01` ? h('div.np-lb-keys', h('p', `From December 1 the planner goes through the yields that were off, for the plan of ${next}.`)) : null;
   }
   function crop(led, x, phone) {
+    if (state.of !== x.key) Object.assign(state, { of: x.key, press: 0 });
+    state.lead = state.press || (x.kind === 'later' ? x.good + 1 : LEADS);   // the first distance that did not hold is the one the answer speaks of
     if (!x.weeks.some(w => w.key === state.week)) state.week = telling(x);
     const bars = chart(x, led.sales, phone), total = sums(x, led.sales);
     const far = leads(x, k => {
-      state.lead = k;
+      state.press = state.lead = k;
       for (const b of far.querySelectorAll('[data-lead]')) b.setAttribute('aria-pressed', String(+b.dataset.lead === k));
       total.draw();
       bars.place();
     });
     return h('section.np-lb-one', { 'aria-label': nameOf(x), 'data-tone': x.group, 'data-sales': String(led.sales), dataset: { hook: 'lb-one' } },
       h('div.np-lb-lead', h('div.np-lb-top', photo(x, 128), h('div', h('h2.np-lb-ans', { 'data-own': true }, answer(x)), h('p', why(x)))), far), total.el, bars.el,
-      x.missing ? h('p.np-lb-note', `${of(x.missing, 'week')} ${x.missing === 1 ? 'has' : 'have'} no harvest written down. ${x.missing === 1 ? 'It stands' : 'They stand'} pale and ${x.missing === 1 ? 'is' : 'are'} not counted.`) : null, x.kind === 'yield' ? yieldKey(x) : null);
+      x.missing ? h('p.np-lb-note', `${of(x.missing, 'week')} ${x.missing === 1 ? 'has' : 'have'} no harvest written down. ${x.missing === 1 ? 'Its bar stands empty and is' : 'Their bars stand empty and are'} not counted.`) : null, x.kind === 'yield' ? yieldKey(x) : null);
   }
 
   // ── before there is a season to look back on ──
@@ -179,7 +185,7 @@
     let x = led.rows.find(r => r.key === state.key) || led.rows[0];
     const el = h('div.np-lb', { dataset: { hook: 'look-back' } });
     const pick = r => {
-      Object.assign(state, { key: r.key, lead: LEADS, week: '', open: true });
+      Object.assign(state, { key: r.key, of: '', week: '', open: true });
       if (phone) {
         again();
         document.getElementById('harvestView').scrollTop = 0;

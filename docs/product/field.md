@@ -34,6 +34,13 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **Anyone can add a job,** and records what they pick.
 - **Every record says who and when.** Only that person or the owner takes it back.
 
+**The sheets a crew works from on paper say what the plan says, and nothing private** (#755).
+
+- **What can't be done yet stands apart, under On hold:** the place, the amount and the day the bed is free, with no box to tick. It is on the sheet whether or not a note is shared. Printed again once the bed is free, it is a job like the others.
+- **A bed is cleared before it is planted.** A tower out and in again on one day is two lines, first the variety that comes out, then what goes in, each with a box of its own, in the order the towers stand.
+- **A note is the grower's own until it is shared,** with **Include on crew sheets** beside it, which is off for every note. Shared, it is on the printed sheets and on helpers' phones. A note that is written over is private again.
+- **A sowing says its rows and their length, "5 rows × 50 ft",** on the job and on the sheet.
+
 ## Recording a harvest
 
 **The pages under Harvest stand in the order Harvest sheet, Inventory, Orders, Kitchens, Invoices** (Dec 31, 2026): what to pick, what is in store, who gets it, what they ask for, what they owe. The Forecast stands under Plan, where it is read. On the Forecast a week's dollars are said at a touch of the chart, and no row of figures repeats the chart.
@@ -72,12 +79,12 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 **Look Back says how far ahead each crop can be promised** (#1701, `js/lookback.js`, `js/lookbackpage.js`): "Promise cucumbers two weeks ahead." One crop's season at a time, a bar a week: what was forecast one to seven weeks before, and what was picked of it. What sold joins them once sales are kept in the plan (#347).
 
-- **A good week** is one picked at 85% of its forecast or more, the limit Picked goes by. A crop can be promised as far ahead as at least 80% of its weeks were good, at that distance and at every nearer one. A week something was picked in that the Forecast had said next to nothing of is not a good one: nothing could have been promised.
+- **A good week** is one picked at 85% of its forecast or more, the limit Picked goes by. A crop can be promised as far ahead as at least 80% of its weeks were good, at that distance and at every nearer one. A week something was picked in that the Forecast had said next to nothing of is not a good one: nothing could have been promised. A good week's bar is dark and one that was not is pale, so the count can be checked by eye. A week with no forecast kept at the distance pressed is only an outline, and is in neither count. (With sales in the bars, dark is what sold; how they then also say good or short is still to be drawn, #347.) A crop opens on the first distance that did not hold, the one its answer speaks of.
 - **Off to the same side at all seven distances, by 15% or more, in most of its weeks too,** it is the yield and not the season. The page says so, and leads to the question about yields once the planner asks it (from December 1). Weeks with nothing picked are left out of that, and a crop packed two ways or with a planting that failed is never called that.
-- **A week nobody wrote down is not one with nothing picked.** It stands pale and is not counted. Where that week's own record says there was nothing left to pick, nothing written down means nothing picked: so a planting that failed still counts as weeks that fell short.
-- **A part of the farm switched off** was a choice. What was forecast before that day of the weeks after it is not held against the Forecast. Once the part is on again, the weeks it was off are left out: their own record says nothing to pick, today's plan says something, and nothing was written down.
+- **A week nobody wrote down is not one with nothing picked.** Its bar stands empty and is not counted. Where that week's own record says there was nothing left to pick, nothing written down means nothing picked: so a planting that failed still counts as weeks that fell short.
+- **A part of the farm switched off** was a choice. What was forecast before that day of the weeks after it is not held against the Forecast. Once the part is on again, the weeks it was off are left out: their own record says nothing to pick, today's plan says something, and nothing was written down. This holds for a crop grown only in that part. One that also stands elsewhere has something to pick by its own record, so those weeks can still count as short: the plan keeps no day of a part that is on again. It errs toward promising less.
 - **Too little to say.** A crop is judged from three weeks at every distance, with at least two thirds of its due weeks written down. Until any crop is, the page gives the day the first one can be.
-- **It changes and saves nothing.** Promising a crop only so far ahead is a step of its own: a kitchen's page knows an amount for a week or none, and none reads as no harvest. It needs a "likely" week drawn for it first.
+- **It changes and saves nothing.** Promising a crop only so far ahead is a step of its own, drawn and kept but not built (#1876): beyond the promise a kitchen sees "Likely" and no amount ([Restaurants](restaurants.md), "A likely week").
 
 **What kitchens asked for is kept each week** (#1761, `js/asklog.js`), beside what the plan had to sell, so that a season's end can tell what ran out, when and by how much. No page shows it yet: the first is "How many beds of each crop next year", below.
 

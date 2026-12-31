@@ -148,7 +148,9 @@ Before a new date is applied, the window says which harvests and yields would ch
 
 **On paper.** **Print** shows the day's or the week's sheet as it will come out: every tray drawn cell for cell, or the day on one page with what leaves the benches. On a phone, find it with **Find**: "print nursery sheet".
 
-**The field's sheet** is in the same window, under **Field**, or in **Find**: "print field sheet". Its first page has the gardens with the day's beds in black, then a line a bed: rows, how far apart, the crop, how many, and a box to tick. After it stands each spacing drawn from the bed's end with its measures, and a page for each bed that takes several varieties. Where the plan's rows do not fit the bed, the sheet leaves a line to write on. Picking is not on it.
+**The field's sheet** is in the same window, under **Field**, or in **Find**: "print field sheet". Its first page has the gardens with the day's beds in black, then a line a bed: rows, how far apart, the crop, how many, and a box to tick. After it stands each spacing drawn from the bed's end with its measures, and a page for each bed that takes several varieties. Where the plan's rows do not fit the bed, the sheet leaves a line to write on. Picking is not on it. A planting whose bed is still taken stands under **On hold**, with the day the bed is free and no box.
+
+**A note for the crew.** A note on a job is yours alone. Turn on **Include on crew sheets** beside it, and it is printed with that job and shown on helpers' phones. Change the note, and it is yours alone again until you turn it on.
 
 **The week's sheet** opens from **Print** on Today: a row a day, with the trays to fill drawn small and a box to tick for each job. On this week's sheet, what is late stands in a row of its own. Amounts by variety, seeds and rows are on the day's own sheets.
 
@@ -189,7 +191,7 @@ A planting's harvest is what it is counted by (plants, feet of bed or trays), ti
 - **Weeks to fill** lists crops with a break in their harvest, and says when to sow for them.
 - **Asked** sets what restaurants have asked for beside what is left to sell, week by week, and says where you fall short.
 - **Picked** sets what was picked beside what the plan expected, and says what to do about a crop that is well off.
-- **Look Back** says how far ahead you can promise a crop. A bar for each week shows what was forecast one to seven weeks before, and how much of it you picked. Press 7 to 1 to see the forecast grow truer. It needs three weeks of picking written down, and until then it says from which day it can tell.
+- **Look Back** says how far ahead you can promise a crop. A bar for each week shows what was forecast one to seven weeks before, and how much of it you picked. Dark weeks came in as forecast, pale ones fell short. Press 7 to 1 to see the forecast grow truer. It needs three weeks of picking written down, and until then it says from which day it can tell.
 - **Send a list** makes an availability list to copy, print or download. Quantities are rounded down, never up, and prices appear only if you ask for them.
 - No summer slowdown is taken off a crop's yield. What is planted to be picked in July counts in July.
 

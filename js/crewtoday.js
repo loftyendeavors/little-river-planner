@@ -65,9 +65,11 @@
     return `${App.crew.mine(x.id) ? 'You' : x.who} told ${App.crew.owner()}: ${why}`;
   }
   const holds = t => (Desk().freeOn(t) === 'never' ? 'What is in its bed stays all season' : `Bed free ${dayOf(Desk().freeOn(t))}`);
+  /** What the grower shared of a job's notes, in the grower's words. */
+  const notesOf = t => Desk().shared(t).map(x => `“${x}”`);
   function under(t) {
     const told = isOpen(t) ? toldOf(t) : null;
-    return [h('small', told ? toldWords(told) : whereOf(t)), held(t) ? h('small', holds(t)) : null];
+    return [h('small', told ? toldWords(told) : whereOf(t)), held(t) ? h('small', holds(t)) : null, isOpen(t) ? notesOf(t).map(x => h('small', x)) : null];
   }
 
   // ── the walk ──
@@ -128,6 +130,7 @@
       h('header', tile(true), h('p', h('b', name), h('small', t.id === 'live' ? 'Live trays' : [t.id !== 'out' && t.line.variety ? `${T.short(t.line.crop.name)}, ` : null, place.words])), cross),
       how ? h('p', how) : null,
       waits ? h('p', `On hold. ${holds(t)}.`) : null,
+      isOpen(t) ? notesOf(t).map(x => h('p', x)) : null,
       facts,
       told ? h('p', `${toldWords(told)}.`) : null,
       can(t, m.now) ? [go, P.key(told ? `${App.crew.mine(told.id) ? 'You' : told.who} told ${App.crew.owner()}` : 'Can’t do it', () => {

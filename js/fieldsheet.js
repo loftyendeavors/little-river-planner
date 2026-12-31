@@ -4,12 +4,13 @@
  * and the job, how many, and a box. After it each spacing of the day once, drawn as a bed's end with the measures outside the bed; and a page
  * of its own for a bed that takes several varieties, the whole bed to scale with where each one starts. Black on letter paper, in points.
  *
- * What is picked is not on it (the pick sheet has it), and what is recorded or skipped is left off. Nothing here writes the plan.
+ * Work whose bed is still taken stands under the day's lines with what it waits for, and with no box: it is not to be ticked as done. What is
+ * picked is not on it (the pick sheet has it), and what is recorded or skipped is left off. Nothing here writes the plan.
  */
 (function (root) {
   'use strict';
   const App = root.LRFApp, UI = root.LRFUI, E = root.LRFEngine, Paper = root.LRFPaper;
-  const { h, s, num } = UI, { box } = Paper;
+  const { h, s, num } = UI, { box, notes, noteEl } = Paper;
   const WIDE = 522, GAP = 16;   // the paper between its margins, and the gutter between two drawings side by side
   const FOLD = 396;   // half of a letter page: the sheet is folded once to go in a pocket
   const INK = '#000', GREY = '#c4c4c4', SOIL = '#dedede';
@@ -22,24 +23,24 @@
   }
 
   // ── the day's work ──
-  /** Every job in the field, by day: Map iso → [{ did, p, r, bed, n, unit }]. Nothing on a bed or a garden that is switched off (#355). */
+  /** Every job in the field, by day: Map iso → [{ did, kind, p, r, bed, garden, n, unit }], kind as js/week.js names the job. Nothing on a bed or a garden that is switched off (#355). */
   function work() {
     const e = App.state.engine, shows = App.shows(e), Tasks = root.LRFSowView, days = new Map();
-    const add = (iso, did, p, r, n, unit) => {
+    const add = (iso, did, kind, p, r, n, unit) => {
       const bed = r && r.b, garden = bed && e.gardenOf(bed);
       if (!garden || bed.active === false || garden.active === false || !shows.bed(bed) || !shows.garden(garden) || !shows.planting(p)) return;
       if (!days.has(iso)) days.set(iso, []);
-      days.get(iso).push({ did, p, r, bed, garden, n, unit });
+      days.get(iso).push({ did, kind, p, r, bed, garden, n, unit });
     };
-    for (const l of Tasks.figures().list) if (l.kind === 'direct') for (const m of l.open) add(l.date, 'Sow', m.p, m.r, m.s.amount, m.s.unit);
+    for (const l of Tasks.figures().list) if (l.kind === 'direct') for (const m of l.open) add(l.date, 'Sow', m.s.kind, m.p, m.r, m.s.amount, m.s.unit);
     for (const j of Tasks.jobs()) {
       if (!['plant', 'move'].includes(j.section) || j.passed) continue;
-      for (const m of j.open) add(j.date, j.section === 'move' ? 'Move out' : 'Plant', m.p, m.r, m.r.plants, j.section === 'plant' && j.stock ? j.stock.unit : 'plants');
+      for (const m of j.open) add(j.date, j.section === 'move' ? 'Move out' : 'Plant', j.kind, m.p, m.r, m.r.plants, j.section === 'plant' && j.stock ? j.stock.unit : 'plants');
     }
     for (const p of App.state.plan.plantings) {
       const r = e.calc(p), rem = r && e.removalOf(p, r);
       if (!rem || rem.actual || !E.validDate(rem.out) || rem.kind === 'never-in-ground' || rem.kind === 'bench') continue;
-      add(E.d2s(rem.out), rem.kind === 'clears-at-harvest' ? 'Clear' : 'Pull out', p, r);
+      add(E.d2s(rem.out), rem.kind === 'clears-at-harvest' ? 'Clear' : 'Pull out', 'out', p, r);
     }
     return days;
   }
@@ -72,22 +73,47 @@
     return part.count > 1 ? `Rows ${part.start + 1} ${part.count > 2 ? 'to' : 'and'} ${part.start + part.count} from the left` : `Row ${part.start + 1} from the left`;
   }
   const sameLay = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-  /** The day's lines: a bed to a line, garden after garden. Beds of one garden to clear of one crop share a line, as nothing is measured there. */
+  /** The day the bed of a job is free, where another crop still stands in it on the sheet's day, or today for a sheet printed late: as on the job itself. '' where it can be done. */
+  function waitsFor(j, iso) {
+    if (j.did !== 'Plant' && j.did !== 'Sow') return '';
+    const free = root.LRFSowView.groundFree(j.p, j.r), now = App.today();
+    return free > (iso > now ? iso : now) ? free : '';
+  }
+  /** The day's jobs that can be done. */
+  const free = (iso, jobs = work().get(iso) || []) => jobs.filter(j => !waitsFor(j, iso));
+  /** The day's jobs that wait for their bed, a line a variety and bed, each with the day it is `free`. */
+  function held(iso, jobs = work().get(iso) || []) {
+    const out = new Map();
+    for (const j of jobs) {
+      const until = waitsFor(j, iso), key = [j.bed.id, j.did, j.r.c.id, j.r.c.vname, j.unit, until].join('|'), was = out.get(key);
+      if (!until) continue;
+      if (was) {
+        was.n += j.n || 0;
+        was.jobs.push(j);
+      } else out.set(key, { did: j.did, garden: j.garden, beds: [j.bed], crop: cropWords(j.r.c), name: j.r.c.vname || '', n: j.n || 0, unit: j.unit, free: until, jobs: [j] });
+    }
+    return [...out.values()].sort(byPlace);
+  }
+  const byPlace = (a, b) => (+a.garden.order || 0) - (+b.garden.order || 0) || inOrder(a.garden.name, b.garden.name) || inOrder(a.beds[0].bed, b.beds[0].bed);
+  /** The day's lines of what can be done: a bed to a line, garden after garden. Beds of one garden to clear of one crop share a line, as nothing is measured there. A tower that is planted again the same day has its own, just before what goes in. */
   function lines(iso, jobs = work().get(iso) || []) {
     const out = [], byBed = new Map();
-    for (const j of jobs) byBed.set(j.bed.id, [...(byBed.get(j.bed.id) || []), j]);
-    const line = (j, more) => ({ did: j.did, garden: j.garden, beds: [j.bed], crop: cropWords(j.r.c), name: j.r.c.vname || '', lay: null, n: null, unit: '', ...more });
+    for (const j of free(iso, jobs)) byBed.set(j.bed.id, [...(byBed.get(j.bed.id) || []), j]);
+    const line = (j, more) => ({ did: j.did, garden: j.garden, beds: [j.bed], crop: cropWords(j.r.c), name: j.r.c.vname || '', lay: null, n: null, unit: '', jobs: [j], ...more });
     const once = new Map();   // what shares a line, and its crop said once however many plantings it is
-    const together = (j, more) => {
-      const key = [j.did, j.garden.id, cropWords(j.r.c)].join('|'), was = once.get(key);
+    const together = (j, own) => {
+      const key = [j.did, j.garden.id, cropWords(j.r.c), ...(own ? [j.bed.id, j.r.c.vname] : [])].join('|'), was = once.get(key);
       if (!was) {
-        once.set(key, line(j, { name: '', ...more }));
+        once.set(key, line(j, own ? {} : { name: '' }));
         out.push(once.get(key));
-      } else if (!was.beds.some(b => b.id === j.bed.id)) was.beds.push(j.bed);
+      } else {
+        was.jobs.push(j);
+        if (!was.beds.some(b => b.id === j.bed.id)) was.beds.push(j.bed);
+      }
     };
     for (const list of byBed.values()) {
       const leaving = list.filter(j => j.did === 'Pull out' || j.did === 'Clear'), into = list.filter(j => j.did === 'Plant' || j.did === 'Sow'), tower = !!list[0].r.tw;
-      for (const j of list) if (j.did === 'Move out' || (leaving.includes(j) && !(tower && into.length))) together(j);
+      for (const j of list) if (j.did === 'Move out' || leaving.includes(j)) together(j, tower && into.length > 0);
       for (const did of ['Plant', 'Sow']) {
         const kinds = [];   // one variety laid out one way is one line, however many plantings it was planned as
         for (const j of into.filter(x => x.did === did)) {
@@ -101,13 +127,16 @@
         for (const k of measured) k.part = partOf(k.jobs);
         if (measured.length > 1) {
           const same = measured.every(k => sameLay(k.lay, measured[0].lay)), unit = measured.every(k => k.unit === measured[0].unit) ? measured[0].unit : '';
-          out.push(line(measured[0].jobs[0], { crop: '', name: `${num(measured.length)} varieties`, lay: same ? measured[0].lay : null, n: unit ? measured.reduce((n, k) => n + k.n, 0) : null, unit, several: measured }));
+          out.push(line(measured[0].jobs[0], { crop: '', name: `${num(measured.length)} varieties`, lay: same ? measured[0].lay : null, n: unit ? measured.reduce((n, k) => n + k.n, 0) : null, unit, several: measured, jobs: measured.flatMap(k => k.jobs) }));
         }
-        for (const k of measured.length > 1 ? kinds.filter(x => !x.lay) : kinds) out.push(line(k.jobs[0], { did: tower && leaving.length && did === 'Plant' ? 'Pick and replant' : did, lay: k.lay, n: k.n, unit: k.unit, part: k.part && k.part !== 'mixed' ? k.part : null, several: k.part === 'mixed' ? [k] : null }));
+        for (const k of measured.length > 1 ? kinds.filter(x => !x.lay) : kinds) out.push(line(k.jobs[0], { did, jobs: k.jobs, lay: k.lay, n: k.n, unit: k.unit, part: k.part && k.part !== 'mixed' ? k.part : null, several: k.part === 'mixed' ? [k] : null }));
       }
     }
-    for (const x of out) x.beds.sort((a, b) => inOrder(a.bed, b.bed));
-    return out.sort((a, b) => (+a.garden.order || 0) - (+b.garden.order || 0) || inOrder(a.garden.name, b.garden.name) || inOrder(a.beds[0].bed, b.beds[0].bed));
+    for (const x of out) {
+      x.beds.sort((a, b) => inOrder(a.bed, b.bed));
+      x.size = x.did === 'Sow' && x.lay ? root.LRFSowView.rowsBy(x.jobs) : null;
+    }
+    return out.sort(byPlace);
   }
   const days = () => [...work().keys()].sort();
 
@@ -195,14 +224,22 @@
   const tagWide = b => (String(b.bed).length > 2 ? String(b.bed).length * 6.8 + 18 : 23.5);
   const blank = () => h('u.np-pr-blank');   // a figure the plan can't give: the grower writes it
   const amount = l => (l.n > 0 ? l.unit === 'g' ? [h('b', num(l.n, l.n < 10 ? 1 : 0)), ' g'] : [h('b', num(l.n)), ` ${l.n === 1 ? l.unit.replace(/s$/, '') : l.unit}`] : null);
+  /** A note for some of a line's beds, or some of its varieties, says which. */
+  const notesOf = l => notes(l.jobs.map(j => ({ id: j.p.id, kind: j.kind, who: l.beds.length > 1 ? `${j.r.tw ? 'Tower' : /^\d/.test(j.bed.bed) ? 'Bed' : ''} ${j.bed.bed}`.trim() : j.r.c.vname || cap(cropWords(j.r.c)) })));
+  const jobOf = l => [`${l.did} `, l.name ? [h('b', l.name), l.crop ? ` ${l.crop}` : ''] : h('b', l.crop)];
   /** cols: 'rows' where a bed of the day is measured, 'many' where there is only an amount to say, '' where there is only a crop to clear. A bed with no rows has the room of all three columns. */
   function row(l, cols) {
     const page = l.several ? h('span.np-pr-ref') : null, wide = cols === 'rows' && !l.lay;
-    const rows = l.part ? l.part.count : l.lay ? l.lay.rows : 0;
-    const el = h('p.np-pr-row', { 'data-cols': cols, 'data-wide': wide, dataset: { hook: 'field-line', beds: l.beds.map(b => b.id).join(' '), did: l.did } }, h('span.np-pr-beds', bedTags(l.beds)),
-      cols === 'rows' && l.lay ? [h('span.np-pr-gap', h('b', num(rows)), rows > 1 ? [' rows, ', l.lay.gap ? h('b', num(l.lay.gap, 1)) : blank(), h('b', ' in')] : ' row'), h('span.np-pr-gap', h('b', `${num(l.lay.inRow, 1)} in`))] : null,
-      h('span.np-pr-job', `${l.did} `, l.name ? [h('b', l.name), l.crop ? ` ${l.crop}` : ''] : h('b', l.crop), l.part ? `, ${sideWords(l.lay.rows, l.part).toLowerCase()}` : null, page), cols ? h('span.np-pr-many', amount(l)) : null, box());
+    const rows = l.size ? l.size.rows : l.part ? l.part.count : l.lay ? l.lay.rows : 0, size = l.size ? h('span', ` × ${num(l.size.ft, 1)} ft`) : null, note = noteEl(notesOf(l));
+    const el = h('p.np-pr-row', { 'data-cols': cols, 'data-wide': wide, 'data-note': !!note, dataset: { hook: 'field-line', beds: l.beds.map(b => b.id).join(' '), did: l.did } }, h('span.np-pr-beds', bedTags(l.beds)),
+      cols === 'rows' && l.lay ? [h('span.np-pr-gap', h('b', num(rows)), rows > 1 ? [' rows', size, ', ', l.lay.gap ? h('b', num(l.lay.gap, 1)) : blank(), h('b', ' in')] : [' row', size]), h('span.np-pr-gap', h('b', `${num(l.lay.inRow, 1)} in`))] : null,
+      h('span.np-pr-job', jobOf(l), l.part ? `, ${sideWords(l.lay.rows, l.part).toLowerCase()}` : null, page), cols ? h('span.np-pr-many', amount(l)) : null, note, box());
     return { el, page };
+  }
+  /** Work that waits: its place and what it waits for, in words, and no box. */
+  function heldRow(l) {
+    const note = noteEl(notesOf(l));
+    return h('p.np-pr-row.np-pr-held', { 'data-note': !!note, dataset: { hook: 'field-held', beds: l.beds[0].id, did: l.did } }, h('span.np-pr-beds', bedTags(l.beds)), h('span', h('span', jobOf(l)), h('span', `${l.garden.name}. ${root.LRFSowView.freeWords(l.free)}`)), note, h('span.np-pr-many', amount(l)));
   }
   const columns = cols => h('p.np-pr-row.np-pr-cols', { 'data-cols': cols }, h('span', 'Bed'), cols === 'rows' ? [h('span', 'Rows'), h('span', 'Plants apart')] : null, h('span', 'Crop and job'), cols ? h('span.np-pr-many', 'How many') : null, h('span', 'Done'));
 
@@ -325,12 +362,13 @@
 
   // ── a day ──
   function drawDay(paper, iso, jobs) {
-    const list = lines(iso, jobs), cols = list.some(l => l.lay) ? 'rows' : list.some(l => l.n) ? 'many' : '', gardens = [...new Set(list.map(l => l.garden))], today = new Set(list.flatMap(l => l.beds.map(b => b.id)));
+    const list = lines(iso, jobs), waiting = held(iso, jobs), cols = list.some(l => l.lay) ? 'rows' : list.some(l => l.n) ? 'many' : '', gardens = [...new Set(list.map(l => l.garden))], today = new Set(list.flatMap(l => l.beds.map(b => b.id)));
     paper.page(iso);
     // the drawing and the lines share the page: lines of 30 points where there is room, 22.7 on the fullest day, and then the towers' strip goes, as a tower is found by its number
     const first = paper.pages.length, PT = 0.75, head = (paper.body.getBoundingClientRect().top - paper.body.parentElement.getBoundingClientRect().top) * PT, HEADING = 20;
-    const bed = l => l.beds.reduce((w, b) => w + tagWide(b), 8), beds = Math.min(196, Math.max(30, ...list.filter(l => cols !== 'rows' || l.lay).map(bed))), deep = l => Math.ceil(bed(l) / (cols === 'rows' && !l.lay ? beds + 166 : beds)), many = list.some(l => l.n >= 1000) ? 40 : 28;   // a garden's worth of beds to clear takes a second row of numbers
-    const room = paper.body.clientHeight * PT - 9 - 14 - 22 - 3 - gardens.length * HEADING, n = list.reduce((sum, l) => sum + deep(l), 0), all = gardenRows(gardens, true), plan = (room - all.least) / n < 23.9 ? gardenRows(gardens, false) : all, { least } = plan;
+    const long = list.some(l => l.size) ? 132 : 95, bed = l => l.beds.reduce((w, b) => w + tagWide(b), 8), widest = of => Math.min(196, Math.max(30, ...of.map(bed))), beds = widest(list.filter(l => cols !== 'rows' || l.lay)), deep = l => Math.ceil(bed(l) / (cols === 'rows' && !l.lay ? beds + long + 71 : beds)), many = list.some(l => l.n >= 1000) ? 40 : 28;   // a garden's worth of beds to clear takes a second row of numbers
+    const under_ = l => notesOf(l).reduce((sum, w) => sum + 14 * Math.ceil(w.length / 80), 0), more = [...list, ...waiting].reduce((sum, l) => sum + under_(l), waiting.length ? 30 + 36 * waiting.length : 0);   // the notes, and what waits for its bed
+    const full = paper.body.clientHeight * PT - 9 - 14 - 22 - 3 - gardens.length * HEADING, n = list.reduce((sum, l) => sum + deep(l), 0), all = gardenRows(gardens, true), room = (full - more - gardenRows(gardens, false).least) / n < 22.7 ? full : full - more, plan = (room - all.least) / n < 23.9 ? gardenRows(gardens, false) : all, { least } = plan;   // where a second page is needed anyway, what comes last goes over
     const most = gardens.length === 1 ? 230 : 260, want = Math.max(least, Math.min(most, least * 1.3)), line = Math.min(30, Math.max(22.7, (room - want) / n));
     let high = Math.max(least, Math.min(most, room - line * n));
     // the fold falls between two lines, not through one
@@ -339,23 +377,25 @@
     list.forEach((l, i) => {
       at.push(y);
       if (!i || l.garden !== list[i - 1].garden) y += HEADING;
-      y += line * deep(l);
+      y += line * deep(l) + under_(l);
     });
     const nudge = [...at, y].map(v => FOLD - v).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
     if (high + nudge >= least && high + nudge <= room - line * n + 0.1) high += nudge;
     const wide = el => {
       el.style.setProperty('--np-pr-beds', `${f(beds)}pt`);
+      el.style.setProperty('--np-pr-rows', `${long}pt`);
       el.style.setProperty('--np-pr-figure', `${many}pt`);
       return el;
     };
-    paper.body.append(drawGardens(plan, today, high), wide(columns(cols)));
-    const refs = [], els = [], gardenAt = new Map();
+    if (list.length) paper.body.append(drawGardens(plan, today, high), wide(columns(cols)));
+    const refs = [], els = [], gardenAt = new Map(), WAITS = 'On hold';
     list.forEach((l, i) => {
       const { el, page } = row(l, cols);
       wide(el);
       el.style.setProperty('--np-pr-line', `${f(line)}pt`);
       el.toggleAttribute('data-tight', line < 26);
       el.toggleAttribute('data-last', i === list.length - 1);
+      el.toggleAttribute('data-next', l.beds.length === 1 && !!list[i + 1] && list[i + 1].beds[0] === l.beds[0]);   // out and in again: a bed's steps stay on one page
       gardenAt.set(el, l.garden.name);
       if (page) {
         page.textContent = ', page 00';
@@ -364,11 +404,19 @@
       if (!i || l.garden !== list[i - 1].garden) els.push(h('p.np-pr-garden.np-sheet-head', h('b', l.garden.name)));
       els.push(el);
     });
+    waiting.forEach((l, i) => {
+      const el = heldRow(l);
+      el.style.setProperty('--np-pr-beds', `${f(widest(waiting))}pt`);
+      el.toggleAttribute('data-last', i === waiting.length - 1);
+      gardenAt.set(el, WAITS);
+      if (!i) els.push(h('p.np-pr-garden.np-pr-waits.np-sheet-head', h('b', WAITS)));
+      els.push(el);
+    });
     // a long name takes two small lines, never cut
     const settle = some => some.map(el => el.querySelector('.np-pr-job')).filter(job => job && job.scrollWidth > job.clientWidth).forEach(job => job.setAttribute('data-long', ''));
     const under = headed => {
       const next = els.find(el => gardenAt.has(el) && !el.isConnected);
-      return [wide(columns(cols)), headed ? null : h('p.np-pr-garden', h('b', `${gardenAt.get(next)}, continued`))].filter(Boolean);
+      return [gardenAt.get(next) === WAITS ? null : wide(columns(cols)), headed ? null : h('p.np-pr-garden', h('b', `${gardenAt.get(next)}, continued`))].filter(Boolean);
     };
     paper.lines(els, { settle, under });
     // each spacing of the day once, with the beds it is for
@@ -392,5 +440,5 @@
     for (const iso of list) drawDay(paper, iso, all.get(iso));
     return paper.end();
   }
-  root.LRFFieldSheet = { id: 'field', page: 'map', name: 'Field', forms: [['field', 'Field']], days, draw, lines, work, cropWords, none: { field: 'No work in the field' } };
+  root.LRFFieldSheet = { id: 'field', page: 'map', name: 'Field', forms: [['field', 'Field']], days, draw, lines, free, held, work, cropWords, none: { field: 'No work in the field' } };
 })(window);

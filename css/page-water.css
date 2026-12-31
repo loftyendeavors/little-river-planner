@@ -4,7 +4,7 @@
 }
 .np-water { --np-wide: 1; min-height: 100%; padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); }
 :is(.np-water, .np-w-sheet) :where(small) { font-size: var(--np-type-15); color: var(--np-mut); }
-.np-water :is(.np-head, .np-top) .np-key { color: var(--np-hot-ink); }
+.np-water :is(.np-head, .np-top) .np-key:not([data-look="pale"]) { color: var(--np-hot-ink); }
 .np-w-sheet .np-card > header { flex-wrap: wrap; row-gap: 0; }
 .np-w-amb { color: var(--np-amb-ink); }
 .np-w-said { color: var(--np-mut); }
