@@ -64,7 +64,7 @@
     nursery: { ...all('harden packing'), benchAreas: [all('id l name w')], cool: [all('after cropId from to')],
       spaces: [{ ...all('id active from holds kind l name to w'), benchLayout: all('areaId rotated x y') }] },
     plantings: [{
-      ...all(`id bedId cropId date dtm established ft gives harvestEnd harvestMode hw inRow out perC plantedIn raisedOutside rowSp rowsPerBed seat sowOn standEnd standId
+      ...all(`id bedId cropId date dtm established ft gives harvestEnd harvestMode hw inRow out perC plantedIn raisedOutside rowSp rowsPerBed seat sowOn spare standEnd standId
         startFt startedFrom tapeAt tapeLines tapeLinesAt timingMode trays turnover use variety varietyId yield yieldBasis`),
       bedLayout: all('groupId rowCount rowStart startFt v'),
       done: { '*': true },

@@ -885,7 +885,7 @@
     const eng = App.state.engine, T = root.LRFTrays, c = r.c, color = eng.cropColor(c), name = T.short(c.name);
     const plan = p.liveTray ? (App.state.plan.liveTrayPlans || []).find(x => x.id === p.liveTray.planId) : null, row = plan ? plan.rows.find(x => x.id === p.liveTray.rowId) : null;
     const v = eng.variety(p.varietyId), price = eng.priceOf(p, c, v), sown = !!(p.done && p.done.sow);
-    const mates = plan && row ? App.state.plan.plantings.filter(q => q.liveTray && q.liveTray.planId === plan.id && q.liveTray.rowId === row.id).length : 1;
+    const spare = T.isSpare(p), mates = plan && row ? App.state.plan.plantings.filter(q => q.liveTray && q.liveTray.planId === plan.id && q.liveTray.rowId === row.id).length : 1;
     const varieties = eng.varietiesOf(p.cropId), variety = h('select', { id: 'fVariety', onchange: async e => {
       const id = e.target.value || null, label = id ? eng.variety(id).name : 'No variety';
       if (plan && row) { const done = await App.saveTrays(`${label} for ${name}`, { ...plan, rows: plan.rows.map(x => x.id === row.id ? { ...x, varietyId: id } : x) }); if (done && !done.unchanged) toast(`${label} for every ${name} batch not yet sown`, { label: 'Undo', run: App.undo }); else again(); }
@@ -897,17 +897,17 @@
     add(host,
       h('header.insp-head.planting', { style: { '--crop': color } },
         root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color, label: name, size: 64, cls: 'head' }),
-        h('p.eyebrow', 'Live tray batch'), h('h2', name),
+        h('p.eyebrow', spare ? 'Extra trays' : 'Live tray batch'), h('h2', name),
         !App.feature('nursery') ? null : h('button.link', { type: 'button', dataset: { hook: 'panel-live-trays' }, onclick: () => root.LRFTraysView.open('live') }, plan ? plan.name : 'Live trays'),
         h('button.icon-btn.close', { type: 'button', 'aria-label': 'Close', onclick: () => App.select(null) }, '×')),
       h('section.insp-section',
-        h('div.stats', stat('Trays', num(r.len)), stat('Days', num(c.dtm)), stat('Expected', money(r.len * price))),
+        h('div.stats', stat('Trays', num(r.len)), stat('Days', num(c.dtm)), spare ? null : stat('Expected', money(r.len * price))),
         h('ol.schedule',
           h('li' + (sown ? '.done' : ''), h('span', sown ? 'Sown' : 'Sow'), h('b', UI.dayLong(r.field).replace(/, \d{4}$/, ''))),
           h('li', h('span', 'Ready'), h('b', UI.dayLong(r.first).replace(/, \d{4}$/, '')))),
-        h('p.help', plan ? `From the weekly demand in ${plan.name}${sown ? '. It is sown, so it stays as recorded whatever the demand becomes.' : ': trays, days and dates are set there, and this batch follows them.'}` : 'This batch is not tied to a demand plan.'),
+        h('p.help', spare ? `Sown in case another tray fails, so they take seed and room and are not sold.${sown || !plan ? '' : ' How many is set under Bench Trays, in Successions.'}` : plan ? `From the weekly demand in ${plan.name}${sown ? '. It is sown, so it stays as recorded whatever the demand becomes.' : ': trays, days and dates are set there, and this batch follows them.'}` : 'This batch is not tied to a demand plan.'),
         !App.feature('nursery') ? null : h('button.btn', { type: 'button', id: 'fToLive', onclick: () => root.LRFTraysView.open('live') }, 'Open Live trays, in Nursery')),
-      varieties.length || v ? h('section.insp-section.form', field('Variety sown', variety, plan && row && mates > 1 ? `Applies to all ${num(mates)} ${name} batches not yet sown, so their seed comes off that variety’s stock.` : null)) : null,
+      !(spare && plan) && (varieties.length || v) ? h('section.insp-section.form', field('Variety sown', variety, plan && row && mates > 1 ? `Applies to all ${num(mates)} ${name} batches not yet sown, so their seed comes off that variety’s stock.` : null)) : null,
       App.sowingOf(p) ? h('section.insp-section', h('h3', 'Sowing'), sowingBox(p)) : null,
       plan ? null : h('div.insp-actions', h('button.btn.danger', { type: 'button', onclick: () => App.removePlantings([p.id]) }, 'Remove batch')));
   }

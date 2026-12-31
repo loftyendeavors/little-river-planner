@@ -31,14 +31,14 @@
   function figures() {
     const eng = App.state.engine;
     if (cache.has(eng)) return cache.get(eng);
-    const year = App.planYear(), ours = new Set(plans().map(p => p.id));
+    const year = App.planYear(), ours = new Set([...plans(), T.extraOf(App.state.plan, year)].filter(Boolean).map(p => p.id));
     const out = { year, ...sums(T.batches(eng, E).filter(b => ours.has(b.planId) || d(b.ready).getFullYear() === year || d(b.sow).getFullYear() === year)) };
     cache.set(eng, out);
     return out;
   }
   const sums = batches => ({ list: batches, weeks: T.weeks(batches), trays: batches.reduce((n, b) => n + b.trays, 0), revenue: batches.reduce((n, b) => n + b.revenue, 0), seedG: batches.reduce((n, b) => n + b.seedG, 0),
     seeds: batches.reduce((n, b) => n + b.seeds, 0), sown: batches.filter(b => b.sown).length });
-  const plans = () => (App.state.plan.liveTrayPlans || []).filter(p => p.year === App.planYear());
+  const plans = () => (App.state.plan.liveTrayPlans || []).filter(p => p.year === App.planYear() && !T.isExtra(p));
   /** A demand plan is one kitchen's: its customer's name, or the name it was given. */
   const kitchenOf = plan => ((App.state.plan.customers || []).find(c => c.id && c.id === plan.customerId) || {}).name || plan.name;
   const same = (row, x) => (row.cropId && x.cropId ? row.cropId === x.cropId : T.norm(row.name) === T.norm(x.name));
@@ -61,8 +61,11 @@
       if (!c) crops.push(c = { key: row.id, name: row.name, cropId: row.cropId, crop: eng.crop(row.cropId), color: toneOf(row), takes: [] });
       c.takes.push({ plan, row });
     }
-    const f = shown === 'all' ? fig : sums(fig.list.filter(b => ids.has(b.planId)));
-    for (const c of crops) c.sum = sums(f.list.filter(b => b.p.liveTray && c.takes.some(t => t.row.id === b.p.liveTray.rowId)));
+    // the extra trays are no kitchen's: they count where the whole farm is on screen, and not where one kitchen of several is
+    const whole = mine.length === all.length, f = shown === 'all' ? fig : sums(fig.list.filter(b => ids.has(b.planId) || (whole && b.spare)));
+    for (const c of crops) c.sum = sums(f.list.filter(b => b.p.liveTray && (b.spare ? same(c, b) : c.takes.some(t => t.row.id === b.p.liveTray.rowId))));
+    const record = whole && T.extraOf(App.state.plan, App.planYear());
+    for (const c of crops) c.extra = record ? (record.rows.find(r => same(c, r)) || {}).spring || 0 : 0;
     const orphans = fig.list.filter(b => b.planned && !(App.state.plan.liveTrayPlans || []).some(p => p.id === b.planId)).length;
     return { all, mine, crops, fig: f, toneOf, orphans, now: T.monday(E.d2s(App.state.date)) };
   }
@@ -335,7 +338,7 @@
       // two kitchens' figures for one crop are said together, and changed in the window that keeps them apart
       const one = key => new Set(c.takes.map(t => t.row[key])).size === 1, words = key => (['days', 'price'].includes(key) ? one(key) ? key === 'price' ? money(take.row.price) : num(take.row.days) : 'varies' : num(c.takes.reduce((n, t) => n + (t.row[key] || 0), 0)));
       const cell = (key, said, el) => h('td', { dataset: { f: key } }, alone ? el() : h('button.np-lt-open', { type: 'button', 'aria-label': `${c.name}, ${said}: ${words(key)}`, onclick: into }, words(key)));
-      return h('tr', { dataset: { row: c.key } }, h('td', h('div.np-lt-name', tileOf(c), h('p', h('b', c.name), h('small', [kitchens, variety && variety.name].filter(Boolean).join(', '))))),
+      return h('tr', { dataset: { row: c.key } }, h('td', h('div.np-lt-name', tileOf(c), h('p', h('b', c.name), h('small', [kitchens, variety && variety.name, c.extra ? `${num(c.extra)} extra a week` : ''].filter(Boolean).join(', '))))),
         cell('days', 'days to grow', () => amounts.days(take, c.name)), cell('price', 'price a tray', () => amounts.price(take, c.name)), SEASONS.map(([k]) => cell(k, `${k} trays a week`, () => amounts.week(take, c.name, k))),
         h('td', num(c.sum.trays)), h('td', money(c.sum.revenue, true)), h('td', h('button.np-lt-open', { type: 'button', 'data-ask': !howOf(c).set, 'aria-label': `${c.name}, how a tray is sown: ${howWords(c)}`, dataset: { hook: 'live-how' }, onclick: into }, howWords(c))),
         h('td', { dataset: { f: 'seed' } }, seedText(c.sum.seeds, c.sum.seedG)), h('td', P.key('', into, { icon: 'more', label: `More of ${c.name}`, hook: 'live-more' })));
@@ -402,7 +405,7 @@
     const crops = toSow({ ...m, fig: figures() }, m.now).filter(c => m.crops.some(x => same(x, c)) || shown === 'all'), jobs = Jobs(m.now);
     const rows = crops.map(c => {
       const ids = new Set(c.batches.map(b => b.p.id)), mine = jobs.filter(t => t.line.members.some(x => ids.has(x.p.id))), open = mine.filter(t => t.state === 'open' || t.state === 'part').map(t => t.key), row = m.crops.find(x => same(x, c));
-      const by = m.all.length > 1 ? m.all.map(p => [kitchenOf(p), c.batches.filter(b => b.planId === p.id).reduce((n, b) => n + b.trays, 0)]).filter(x => x[1]) : [];
+      const spare = c.batches.some(b => b.spare), by = m.all.length > 1 || spare ? [...m.all.map(p => [kitchenOf(p), c.batches.filter(b => b.planId === p.id)]), ['Extra', c.batches.filter(b => b.spare)]].map(([name, list]) => [name, list.reduce((n, b) => n + b.trays, 0)]).filter(x => x[1]) : [];
       // the list may move under the finger, so a second press within a moment is not taken
       const press = e => {
         if (e.timeStamp - ticked < 700) return;
