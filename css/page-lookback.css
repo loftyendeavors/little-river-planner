@@ -71,12 +71,14 @@
 .np-lb-said { background: rgb(255 255 255 / 0.8); box-shadow: inset 0 0 0 1.5px var(--lb-edge); transition: height var(--speed-move) var(--ease); }
 [data-state="unwritten"] .np-lb-said { opacity: 0.45; }
 .np-lb-came { background: linear-gradient(var(--lb-pale), var(--lb-foot)); box-shadow: 0 -1px 6px rgb(15 58 40 / 0.16); }
-.np-lb-sold, .np-lb-one[data-sales="false"] .np-lb-week:not([data-short]) .np-lb-came { background: linear-gradient(var(--lb-top), var(--lb-low)); box-shadow: inset 0 1.3px 0 rgb(255 255 255 / 0.7); }
+.np-lb-sold, .np-lb-one[data-sales="false"] .np-lb-week:not([data-short], [data-unsaid]) .np-lb-came { background: linear-gradient(var(--lb-top), var(--lb-low)); box-shadow: inset 0 1.3px 0 rgb(255 255 255 / 0.7); }
 [data-sales="false"] .np-lb-week[data-short] .np-lb-came { box-shadow: inset 0 0 0 1.5px var(--lb-edge); }
 [data-sales="false"] .np-lb-week[data-short][data-gap] .np-lb-came { border-radius: 0; }
+/* no forecast was kept for it at this distance: picked, and neither good nor short */
+[data-sales="false"] .np-lb-week[data-unsaid] .np-lb-came { background: rgb(255 255 255 / 0.45); box-shadow: inset 0 0 0 1.5px var(--lb-foot); }
 .np-lb-line { border-top: 2px solid #fff; transition: height var(--speed-move) var(--ease), opacity var(--speed-move) var(--ease); }
 .np-lb-week em { position: absolute; left: -4px; right: -4px; bottom: 6px; color: var(--lb-on); font: 600 var(--np-type-13)/16px var(--np-face); }
-.np-lb-one[data-sales="false"] .np-lb-week[data-short] em, .np-lb-week em[data-over] { color: var(--np-ink); }
+.np-lb-one[data-sales="false"] .np-lb-week:is([data-short], [data-unsaid]) em, .np-lb-week em[data-over] { color: var(--np-ink); }
 .np-lb-week[data-at]::before { content: ""; position: absolute; inset: 0 -2px; border-radius: var(--np-corner-8); background: #c4dccd; }
 .np-lb-week[data-at] > small { color: var(--np-ink); font-weight: 600; }
 .np-lb .np-lb-pin { position: absolute; top: 8px; height: 28px; padding: 0 var(--np-space-12); transform: translateX(-50%); border-radius: var(--np-corner-round); background: #0f3a28; color: #fff; font: 600 var(--np-type-15)/28px var(--np-face); white-space: nowrap; pointer-events: none; }

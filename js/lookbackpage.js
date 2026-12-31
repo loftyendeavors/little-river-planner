@@ -8,7 +8,7 @@
   const App = root.LRFApp, UI = root.LRFUI, P = root.LRFParts, E = root.LRFEngine, F = root.LRFForecast, Log = root.LRFForecastLog, Look = root.LRFLookBack;
   const { h, num } = UI, LEADS = Look.LEADS, WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven'];
   const HEAD = 44;       // px kept free over the highest bar, for the figures of the week that is pressed
-  const state = { key: '', lead: 0, week: '', open: false };   // the crop, the distance (0: the one that explains its answer) and the week on screen; open: on a phone, a crop is open
+  const state = { key: '', of: '', press: 0, lead: LEADS, week: '', open: false };   // the crop, the one drawn last, the distance pressed for it (0: none), the distance and the week on screen; open: on a phone, a crop is open
   const reads = new WeakMap();
 
   const bookOf = () => (App.state.plan.lrfNext || {}).waterFeed;
@@ -98,6 +98,7 @@
         b.el.toggleAttribute('data-at', key === state.week);
         b.said.style.height = share(said || 0);
         if (!told) continue;
+        b.el.toggleAttribute('data-unsaid', said === null);
         b.el.toggleAttribute('data-short', said !== null && !Look.cameIn(b.w, k));
         b.el.toggleAttribute('data-gap', px((said || 0) - b.w.picked) > 8);   // room for the white above it: the two then stand as one bar with one edge
         b.came.style.height = share(b.w.picked);
@@ -152,11 +153,12 @@
     return App.today() < `${App.planYear()}-12-01` ? h('div.np-lb-keys', h('p', `From December 1 the planner goes through the yields that were off, for the plan of ${next}.`)) : null;
   }
   function crop(led, x, phone) {
-    state.lead = state.lead || (x.kind === 'later' ? x.good + 1 : LEADS);   // the first distance that did not hold is the one the answer speaks of
+    if (state.of !== x.key) Object.assign(state, { of: x.key, press: 0 });
+    state.lead = state.press || (x.kind === 'later' ? x.good + 1 : LEADS);   // the first distance that did not hold is the one the answer speaks of
     if (!x.weeks.some(w => w.key === state.week)) state.week = telling(x);
     const bars = chart(x, led.sales, phone), total = sums(x, led.sales);
     const far = leads(x, k => {
-      state.lead = k;
+      state.press = state.lead = k;
       for (const b of far.querySelectorAll('[data-lead]')) b.setAttribute('aria-pressed', String(+b.dataset.lead === k));
       total.draw();
       bars.place();
@@ -183,7 +185,7 @@
     let x = led.rows.find(r => r.key === state.key) || led.rows[0];
     const el = h('div.np-lb', { dataset: { hook: 'look-back' } });
     const pick = r => {
-      Object.assign(state, { key: r.key, lead: 0, week: '', open: true });
+      Object.assign(state, { key: r.key, of: '', week: '', open: true });
       if (phone) {
         again();
         document.getElementById('harvestView').scrollTop = 0;

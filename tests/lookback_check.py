@@ -137,6 +137,21 @@ with sync_playwright() as pw:
             page.locator(f'[data-hook="lb-crop"][data-key="{made["second"]}"]').click()
             check(f"{name}: looking saves nothing", page.evaluate(PLAN) == plan)
             still(page, name + "-yield")
+            page.evaluate("""week => {
+  const own = LRFApp.state.plan.lrfNext, { [week]: _, ...forecasts } = own.waterFeed.forecasts;
+  own.waterFeed = { ...own.waterFeed, forecasts };   // a kept week can't be taken out by a change, so the page is given a plan without it
+}""", "2027-08-16")
+            page.locator('.np-seg[aria-label="What to show"] button').first.click()
+            look(page)
+            page.locator(f'[data-hook="lb-crop"][data-key="{made["first"]}"]').click()
+            page.locator('[data-hook="lb-lead"][data-lead="3"]').click()
+            unsaid = page.evaluate("[...document.querySelectorAll('.np-lb-week[data-unsaid]')].map(w => [w.hasAttribute('data-short'), getComputedStyle(w.querySelector('.np-lb-came')).backgroundImage])")
+            check(f"{name}: a week with no forecast kept three weeks before is neither a good week nor a short one", unsaid == [[False, "none"]], unsaid)
+            still(page, name + "-unsaid")
+            page.locator(f'[data-hook="lb-crop"][data-key="{made["second"]}"]').click()
+            page.locator('[data-hook="lb-lead"][data-lead="5"]').click()
+            page.locator(f'[data-hook="lb-crop"][data-key="{made["first"]}"]').click()
+            check(f"{name}: another crop and back: it opens by its answer again, not on the distance pressed before", page.locator('[data-hook="lb-lead"][aria-pressed="true"]').get_attribute("data-lead") == "3")
 
         for width in (393, 360):
             page = opened(browser, "2027-11-29T08:00:00-05:00", width, 852, device_scale_factor=2 if stills else 1, has_touch=True, is_mobile=True)
