@@ -131,7 +131,7 @@
     }
     const cropsOf = parts => [...new Set(parts.map(p => p.x.crop))];
     const send = ({ x, next: _, none: __, ...part }) => ({ ...part, crop: x.crop });
-    const whole = parts => (parts.length > 1 ? [{ ...parts[0], f0: 0, f1: 1, rows: [], photos: parts.map(p => photoOf(p.x)) }] : parts);
+    const whole = parts => (parts.length === 1 ? [{ ...parts[0], f0: 0, f1: 1 }] : parts.length ? [{ ...parts[0], f0: 0, f1: 1, rows: [], photos: parts.map(p => photoOf(p.x)) }] : parts);
 
     // ── the figures: the forecast's own, asked for when a question needs them ──
     let money = null;

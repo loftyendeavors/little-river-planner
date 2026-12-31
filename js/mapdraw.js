@@ -327,22 +327,21 @@
     }
 
     // ── one bed ──
-    /** Its parts from the head on: crops that lie side by side over the same feet are one part. */
+    /** Its parts from the head on: crops that lie side by side over the same feet are one part, and feet with nothing on them are one too. */
     function lengths(b) {
       const out = [];
       for (const p of b.parts) {
         const had = out.find(s => Math.abs(s.f0 - p.f0) < 0.01);
-        if (had) had.p.push(p);
-        else out.push({ f0: p.f0, f1: p.f1, p: [p] });
+        if (had) {
+          had.p.push(p);
+          had.f1 = Math.max(had.f1, p.f1);
+        } else out.push({ f0: p.f0, f1: p.f1, p: [p] });
       }
-      if (b.tier === 4) return holes(out);
-      if (out.length === 1) {
-        out[0].f0 = 0;
-        out[0].f1 = 1;
-      }
-      return out;
+      // a day or a week's job is said of the bed as one, and half a bed has no room for its words: only a crop in hand is told of free feet there
+      const all = b.word && b.tier !== 4 ? out : holes(out);
+      return all.length === 1 ? [{ ...all[0], f0: 0, f1: 1 }] : all;
     }
-    /** Where a crop could stand in what is left of a bed, the feet that are free are a part too. */
+    /** Under a twenty-fifth of a bed is no part of its own: a crop's last plants stop a little short of the end. */
     function holes(list) {
       const out = [];
       let to = 0;
@@ -353,7 +352,8 @@
       }
       return out;
     }
-    const partTone = s => s.hole ? openTone() : cropTone({ pick: s.p.some(p => p.pick), grown: Math.max(...s.p.map(p => p.grown || 0)) });
+    // free feet are lit as open ground only while a crop in hand could take them: by itself the Map calls a bed open when all of it is
+    const partTone = (s, b) => s.hole ? (b.tier === 4 ? openTone() : restTone()) : cropTone({ pick: s.p.some(p => p.pick), grown: Math.max(...s.p.map(p => p.grown || 0)) });
     const partPhotos = (s, w) => pictured(s.p.flatMap(p => p.photos)).slice(0, w < 44 ? 2 : 3);
     /** From here on everything is drawn along the bed: its head at 0,0, w across, h along. */
     function along(g, b, q, w, h) {
@@ -425,7 +425,7 @@
         return;
       }
       const segs = b.state === 'crop' ? lengths(b) : [], own = b.care ? cared(b.care) : b.fill != null ? { ink: C.on } : b.more == null ? null : more(b.more), upTo = l => (b.level ? [q[0], q[1], l, w] : [q[0], q[1] + h - l, w, l]);
-      const pieces = b.care ? [[upTo(h), own]] : b.fill != null ? filled(b.fill, h, w, upTo) : segs.length ? segs.map((s, i) => [upTo(i === segs.length - 1 ? h : Math.round(h * s.f1)), own || partTone(s)])
+      const pieces = b.care ? [[upTo(h), own]] : b.fill != null ? filled(b.fill, h, w, upTo) : segs.length ? segs.map((s, i) => [upTo(i === segs.length - 1 ? h : Math.round(h * s.f1)), own || partTone(s, b)])
         : [[upTo(h), own || (b.state === 'open' ? (b.tier === 1 ? bestTone() : openTone()) : restTone())]];
       if (b.dim) {
         faint(g, pieces, w);
@@ -440,7 +440,7 @@
       segs.forEach((s, i) => {
         const y0 = h * s.f0, len = h * (s.f1 - s.f0), size = Math.min(d, len - 4), photos = partPhotos(s, w);
         if (size > 4 && photos.length) upright(g, b, w / 2, y0 + e + size / 2, () => picture(g, photos, 0, 0, size));
-        if (!own && (tag ? w >= 40 : w >= 20)) rows(g, b, s, { w, h, y0, number, len, one: segs.length === 1, last: i === segs.length - 1, tag: tag && tag.at.get(i), photos });
+        if (!own && (tag ? w >= 40 : w >= 20)) rows(g, b, s, { w, h, y0, number, len, one: segs.filter(x => !x.hole).length === 1, last: i === segs.length - 1, tag: tag && tag.at.get(i), photos });
       });
       const coming = b.state === 'open' ? pictured(b.coming || []) : [];   // what is to be planted there this week
       if (b.state === 'open' && w >= 11 && !own) upright(g, b, w / 2, w / 2, () => (coming.length ? picture(g, coming.slice(0, 2), 0, 0, d) : plus(g, 0, 0, d, b.tier ? b.tier === 1 : b.lit)));
@@ -492,7 +492,7 @@
       const edge = all.map(([a]) => 2 * (Math.min(X(a), w - X(a)) - w * 0.085)).filter(v => v > 1.3);
       const wide = p => Math.max(1.3, Math.min(p.spread * u * (0.46 + 0.54 * (p.pick ? 1 : p.grown || 0)), Math.max(gap * 0.62, 1.3), ...edge));
       const band = (x, z) => g.roundRect(x - z / 2, from, z, to - from, Math.min(z / 2, w * 0.055));
-      const tone = partTone(s), picking = s.p.some(p => p.pick);
+      const tone = partTone(s, b), picking = s.p.some(p => p.pick);
       if (free.length) {
         const z = wide(s.p[0]);
         g.fillStyle = mix(tone.a, '#ffffff', picking ? 0.26 : 0.42);
@@ -577,7 +577,7 @@
         return b.level ? room - z * 0.5 - 4 : room > z * 1.25 ? q[3] : 0;
       };
       for (const b of list) {
-        const segs = b.state === 'crop' ? lengths(b) : [], h = b.level ? b.q[2] : b.q[3], n = segs.length, at = new Map();
+        const segs = b.state === 'crop' ? lengths(b) : [], h = b.level ? b.q[2] : b.q[3], n = segs.length, k = Math.max(0, segs.findIndex(s => !s.hole)), one = segs.filter(s => !s.hole).length === 1, at = new Map();   // k: the first part with a crop
         const head = i => ((segs[i] ? partPhotos(segs[i], w).length : b.state === 'open' && w >= 11) ? w - e : w * 0.2) + gap, foot = i => (i < n - 1 ? 0.08 : b.number && w >= NUMBERED ? 0.86 : 0.1) * w + (b.clash && i === n - 1 ? w * 0.7 : 0);
         const room = i => h * (segs[i] ? segs[i].f1 - segs[i].f0 : 1) - head(i) - foot(i), fits = (t, i) => t && width(t, z) <= room(i);
         const put = (i, t) => at.set(i, { text: t, w: width(t, z), from: (segs[i] ? h * segs[i].f0 : 0) + head(i) });
@@ -589,27 +589,27 @@
           else if (b.word.some(s => width(s, z) <= besides(b))) out.push([b, b.word.find(s => width(s, z) <= besides(b))]);
           continue;
         }
-        const names = segs.map(s => (b.called && n === 1 ? b.called : [...new Set(s.p.map(p => p.name))].filter(Boolean).join(', ')));
-        if (names.every(fits)) {
-          names.forEach((t, i) => put(i, t));
+        const names = segs.map(s => (b.called && one ? b.called : [...new Set(s.p.map(p => p.name))].filter(Boolean).join(', ')));
+        if (names.every((t, i) => segs[i].hole || fits(t, i))) {
+          names.forEach((t, i) => segs[i].hole || put(i, t));
           continue;
         }
-        const beside = besides(b), own = n === 1 && names[0] && !names[0].includes(', ') ? names[0] : '', outside = [b.level ? own : '', ...b.crops].find(t => t && width(t, z) <= (b.level ? beside : Math.min(beside, h * 0.94)));
-        const inBed = n === 1 && b.crops.find(t => fits(t, 0));
+        const beside = besides(b), own = one && names[k] && !names[k].includes(', ') ? names[k] : '', outside = [b.level ? own : '', ...b.crops].find(t => t && width(t, z) <= (b.level ? beside : Math.min(beside, h * 0.94)));
+        const inBed = one && b.crops.find(t => fits(t, k));
         if (outside && (outside === own || !inBed)) out.push([b, outside]);
-        else if (inBed) put(0, inBed);
-        else if (n > 1) segs.forEach((s, i) => {
+        else if (inBed) put(k, inBed);
+        else if (!one) segs.forEach((s, i) => {
           const t = [names[i], ...new Set(s.p.map(p => p.crop))].find(w => fits(w, i));
           if (t) put(i, t);
         });
         else {
           // The word comes before the number: it takes the number's room before it is cut short. In a field laid in rows it takes it even then: its beds
           // are short, two letters say nothing, and the open beds of each ten still have their numbers to count from.
-          const all = [...names, ...b.crops], bare = b.number && w >= NUMBERED ? all.find(t => width(t, z) <= room(0) + 0.76 * w) : null;
+          const all = [...names, ...b.crops].filter(Boolean), end = k === n - 1, bare = end && b.number && w >= NUMBERED ? all.find(t => width(t, z) <= room(k) + 0.76 * w) : null;
           let t = bare || all.reduce((least, c) => (width(c, z) < width(least, z) ? c : least));
-          if (bare || G.rows) b.number = '';
-          if (!bare) while (t.length > 2 && !fits(`${t.trim()}…`, 0)) t = t.slice(0, -1);
-          put(0, bare || `${t.trim()}…`);
+          if (bare || (G.rows && end)) b.number = '';
+          if (!bare) while (t.length > 2 && !fits(`${t.trim()}…`, k)) t = t.slice(0, -1);
+          put(k, bare || `${t.trim()}…`);
         }
       }
       return out;
