@@ -238,6 +238,7 @@
 .np-water[data-phone] .np-w-row > .np-w-dial > label { min-width: 72px; }
 .np-water[data-phone] .np-w-side > .np-w-said:last-child { text-align: center; }
 .np-water[data-phone] .np-w-side { gap: var(--np-space-8); }
+@media (max-width: 359px) { .np-water[data-phone] .np-w-side > .np-seg > button { padding: 0 var(--np-space-4); } }   /* Just now, This morning, Earlier */
 .np-w-dosa .np-w-ring { width: 56px; height: 56px; }
 .np-water[data-phone] .np-w-entries { margin-top: 0; }
 .np-water[data-phone] .np-w-entry:first-child > button { border: 0; }

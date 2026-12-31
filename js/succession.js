@@ -295,6 +295,11 @@
     }
     return out;
   }
+  /** The day a planting's trays were to be sown, where that is before today and it has still to go out: only a grower who has the plants can set it out. Else null. `r`: as the engine has it. */
+  function seedGone(r, today) {
+    const on = parseToday(today);
+    return on && r && E.validDate(r.sow) && r.sow < on && r.field >= on ? r.sow : null;
+  }
   /** Try the planting for a target date, dating back from a first-pick target in this bed. */
   function draftOn(probe, o, bed, target) {
     if (o.datesFor !== 'picking') return draftFor(probe, o, bed, target);
@@ -1164,13 +1169,14 @@
     return { ...base, ok: true, spare, latest, units: y ? y.units : 0, unit: y ? y.unit : '', rotation, family: r.c.family || '' };
   }
   /**
-   * The crops that fit an opening, best first. options: { mine = true, cropId?, covered?: (cropId, from, to) => share of those days the crop is already being picked }.
+   * The crops that fit an opening, best first. options: { mine = true, cropId?, today?, covered?: (cropId, from, to) => share of those days the crop is already being picked }.
+   * With `today`, each crop stands on the first day it can still be sown for: a bed open today takes no plants whose seed was due weeks ago.
    * A crop the plan has no harvest of in those weeks comes before one it already has plenty of; one that follows its own family comes last.
    */
   function fits(eng, opening, options = {}) {
     const list = options.cropId ? [eng.crop(options.cropId)].filter(Boolean) : candidates(eng, options.mine !== false), out = [];
     for (const crop of list) {
-      const t = tryCrop(eng, opening, crop);
+      const t = offerDay(eng, opening, crop, undefined, options.today);
       if (!t.ok) continue;
       t.crop = crop;
       t.covered = options.covered ? options.covered(crop.id, t.r.first, t.r.last) : null;
@@ -1311,7 +1317,7 @@
       const r = eng.calc(p);
       if (!r || r.b.active === false || (r.g && r.g.active === false)) continue;
       const done = p.done || {};
-      const sown = SOWN_DONE_KINDS.some(k => typeof done[k] === 'string' && done[k]);
+      const sown = SOWN_DONE_KINDS.some(k => typeof done[k] === 'string' && done[k]) || !!eng.harvestedOn(p);
       if (sown) continue;
       const failed = !!(eng.failedOn && eng.failedOn(p)) || !!(p.workflow && p.workflow.outcome === 'failed');
       if (failed) continue;
@@ -1546,6 +1552,8 @@
         return { ok: false, error: 'This crop cannot be worked out in this bed.' };
       }
       plantDate = E.addDays(fromDate, -E.dayDiff(probe.first, probe.field));
+      const soonest = options.notBefore ? E.s2d(options.notBefore) : null;   // the first day the crop can go in: a week too soon for it is worked out from there
+      if (E.validDate(soonest) && plantDate < soonest) plantDate = soonest;
     }
     const plantIso = E.d2s(plantDate);
     let opening = options.opening || null;
@@ -1974,10 +1982,24 @@
     }
     return x.offer = offered(eng, 'gap', crop, { o: x.o, t }, givesOf(eng, t.p, t.r, row.key, ask.use), { row, gap });
   }
-  /** One crop as a whole bed on the first day it can go into an opening and still be sown from today on: tryCrop's answer. */
-  function firstDay(eng, o, crop, varietyId, today) {
-    const t = tryCrop(eng, o, crop, { varietyId, today });
-    return t.pastSow ? tryCrop(eng, o, crop, { varietyId, today, date: E.d2s(E.addDays(E.s2d(t.p.date), E.dayDiff(today, t.sow))) }) : t;
+  /**
+   * One crop as a whole bed, or `more.ft` of it, on the first day it can go into an opening and still be sown from today on, the weeks its
+   * plants are raised counted: tryCrop's answer. Without `today`, the first day of the opening it can go in. A later day than the opening's
+   * own is not one the grower asked for, so a crop the frost would leave nothing to pick of is not offered on it either.
+   */
+  function firstDay(eng, o, crop, varietyId, today, more = {}) {
+    const on = parseToday(today), t = tryCrop(eng, o, crop, { ...more, varietyId, today: on });
+    if (!t.pastSow) return t;
+    const next = tryCrop(eng, o, crop, { ...more, varietyId, today: on, date: E.d2s(E.addDays(E.s2d(t.p.date), E.dayDiff(on, t.sow))) });
+    return next.ok && !(next.r.harvestDays > 0) ? { ...next, ok: false, why: next.frost || 'Nothing would be ready before the season ends' } : next;
+  }
+  /**
+   * The same for a crop offered to a grower who looks at an opening: one that has wholly gone by keeps its own first day, since what is
+   * put in it writes down what was done.
+   */
+  function offerDay(eng, o, crop, varietyId, today, more) {
+    const on = parseToday(today);
+    return firstDay(eng, o, crop, varietyId, on && o.to < on ? undefined : on, more);
   }
   /** What earns most in one opening: every crop the farm grows, as a whole bed on the first day it can go in. */
   function* earners(eng, o, ask) {
@@ -2167,6 +2189,6 @@
     return { fill, spread };
   }
 
-  return { planRun, earliestFeasible, pastSowings, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, fits, fitForPeriod, fillGaps, sowMore, betterDays, emptyWeeks, usualWeek, weeksOf, gapKey, gapHidden, benchRoom, seasonTrouble, frostNote, summerNote, seedStockFor, kindWord, unitOfKind, LIMIT,
+  return { planRun, earliestFeasible, pastSowings, seedGone, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, firstDay, offerDay, fits, fitForPeriod, fillGaps, sowMore, betterDays, emptyWeeks, usualWeek, weeksOf, gapKey, gapHidden, benchRoom, seasonTrouble, frostNote, summerNote, seedStockFor, kindWord, unitOfKind, LIMIT,
     waiting, isWaiting, bare, landing, splits, homes, about, room, refSpace };
 });

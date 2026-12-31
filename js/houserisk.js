@@ -5,9 +5,11 @@
  * It speaks of last night, because the humidity ahead of a house is not known. A step (a warmer night, or Dehumidify) shows what it would have done to
  * that night, in the level, the figure and the graph at once. Nothing here is sent to a controller.
  *
- * start(view) gives back { card(id, x), brief(id, x) }: the card of house id, or its diseases in a few words for the page of every house; null where no
+ * start(view) gives back { card(id, x), brief(id, x), pick(id, disease) }: the card of house id, or its diseases in a few words for the page of every house; null where no
  * crop it knows stands. view: garden(id), name(id), chart(paint) (a box
  * painted once the page has its widths) and draw() (draws the page again).
+ *
+ * spells() is the leaf mold line for Today: one row for each house of tomatoes whose damp nights running call for it this morning.
  */
 (function (root) {
   'use strict';
@@ -69,6 +71,26 @@
     });
   }
   const keep = (drawer, date, night) => database().then(db => db && db.transaction(STORE, 'readwrite').objectStore(STORE).put(night, `${drawer}|${date}`)).catch(() => {});
+
+  /** A house's record as it is read: kept (its nights on the device), day(date) (a day of hours, asked for once), cache for js/diseaserisk.js, and how many days were answered and how many were not. */
+  async function recordOf(id) {
+    const drawer = drawerOf(id), kept = await keptOf(drawer), asks = new Map(), rec = { kept, answered: 0, unanswered: 0 };
+    rec.cache = { get: (_, date, basis) => (kept.has(date) && kept.get(date).v === R.CACHE_VERSION && kept.get(date).basis === basis ? kept.get(date) : null), set: (_, date, night) => {
+      kept.set(date, night);
+      keep(drawer, date, night);
+    } };
+    rec.day = date => {
+      if (!asks.has(date)) asks.set(date, root.LRFService.ask(`/houses/hours?house=${encodeURIComponent(id)}&date=${date}`, { what: 'the houses' }).then(rows => {
+        rec.answered += 1;
+        return rows;
+      }, () => {
+        rec.unanswered += 1;
+        return null;
+      }));
+      return asks.get(date);
+    };
+    return rec;
+  }
 
   // ── the grower's words for each disease ──
   const SPOTS = {   // where on the plant to look, by its picture (pictures/look-….webp), one plant of it 560 across and 900 high: x, y, how wide
@@ -179,35 +201,73 @@
     return out;
   }
 
+  /** What stands in a garden today, a line a bed: { bedId, planted, out, kind }. */
+  function standingIn(g) {
+    const eng = App.state.engine;
+    return root.LRFCore.units(eng, g.id, today()).climate.occupants.map(o => ({ bedId: o.bedId, planted: o.planted || (Number.isFinite(o.ageDays) ? shift(today(), -Math.max(0, Math.round(o.ageDays))) : null), out: o.out, kind: (CROPS.find(([, name]) => name.test(`${o.crop || ''} ${eng.crop(o.cropId)?.name || ''}`)) || ['other'])[0] }));
+  }
+
+  // ── the leaf mold line on Today ──
+  const LATER = 15 * 6e4, STILL = 1500, watched = {};   // LATER: before a record that could not be read is asked for again; STILL: with no press for this long the list may be drawn again
+  let pressed = 0;
+  document.addEventListener('pointerdown', () => {
+    pressed = Date.now();
+  }, { capture: true, passive: true });
+  /** Draws Today again with what was read, once nothing on it is being pressed, typed in or answered: a line more in the list moves what is under it. */
+  function sayOnToday() {
+    if (App.state.view !== 'sow') return;   // it is drawn when it is next opened
+    if (Date.now() - pressed < STILL || document.querySelector('dialog[open], #swWrap .np-job-card') || document.activeElement?.matches('input, textarea, select')) setTimeout(sayOnToday, STILL);
+    else root.LRFSowView.render();
+  }
+  /** Reads a house's nights back from the last one, as far as they were damp or to the day its tomatoes went in, and keeps in `st` what the rule says of them. */
+  async function watch(place, st) {
+    const rec = await recordOf(place.id), nights = new Map(), was = st.due;
+    let alert = null, first = shift(st.night, 1);
+    while (first > st.planted && (!alert || alert.streakNights === nights.size)) {
+      const last = shift(first, -1), from = shift(last, nights.size ? -6 : 0);
+      first = from < st.planted ? st.planted : from;
+      for (let d = first; d <= last; d = shift(d, 1)) if (!rec.kept.has(d)) [d, shift(d, 1)].forEach(rec.day);
+      for (const night of (await R.loadHistory(place, first, last, rec.day, { cache: rec.cache, nowMs: Date.now() })).days) nights.set(night.date, night);
+      alert = R.leafMoldFiveNightAlert(nights, st.night, st.planted);
+    }
+    st.read = !alert || (alert.streakNights !== null && !rec.unanswered);   // a day that was not answered would end the run early, and say a wrong number of nights
+    st.due = st.read && alert?.alertDue ? alert.streakNights : 0;
+    if (watched[place.id] === st && st.due !== was) sayOnToday();
+  }
+  /** A row for each house of tomatoes whose damp nights running reached the line last night, or a whole number of weeks past it: { id, house, garden, text, act, pic }. What is not read yet is read, and Today drawn again. */
+  function spells() {
+    if (App.crew || !App.feature('pests') || !App.feature('water') || !root.LRFClimateView.on() || !root.LRFService.signIn()) return [];
+    const night = lastNight(), over = R.isDayFinished(night, Date.now());
+    return root.LRFHousesData.filter(r => !r.offController).flatMap(r => {
+      const g = root.LRFWaterSeason.resolveGarden(App.state.engine, r), planted = g && App.shows().garden(g) && standingIn(g).filter(o => o.kind === 'tomato').map(o => o.planted).filter(Boolean).sort()[0];
+      if (!planted) return [];
+      const key = [night, over ? '' : new Date(Date.now()).getHours(), planted, root.LRFService.signIn()].join('|'), was = watched[r.id];
+      if (!was || was.key !== key || (!was.read && Date.now() - was.at > LATER)) {
+        const st = watched[r.id] = { key, night, planted, at: Date.now(), read: false, due: was?.night === night ? was.due : 0 };
+        watch({ ...r, name: g.name }, st).catch(() => {});   // read again after a while
+      }
+      const { due } = watched[r.id];
+      return due ? [{ id: `damp-${g.id}-${night}`, house: r.id, garden: g, text: `${g.name}: ${num(due)} damp nights running, good for leaf mold`, act: WORDS['tomato-leaf-mold'].act[0], pic: `pictures/${WORDS['tomato-leaf-mold'].pic}.webp` }] : [];
+    });
+  }
+
   function start(view) {
-    const houses = {};   // by house: what is read of its nights, and what is pressed on its card
+    const houses = {}, first = {};   // by house: what is read of its nights, and what is pressed on its card; and the disease it is opened on from another page
 
     // ── reading the nights ──
     /** Reads a house's nights back from the last one, the newest first, and draws again once there is enough for all but the season's points, and at the end. */
     async function read(id, place, st, from) {
-      const asks = new Map(), drawer = drawerOf(id), kept = await keptOf(drawer), wanted = { cache: { get: (_, date, basis) => (kept.has(date) && kept.get(date).v === R.CACHE_VERSION && kept.get(date).basis === basis ? kept.get(date) : null), set: (_, date, night) => {
-        kept.set(date, night);
-        keep(drawer, date, night);
-      } } };
-      let answered = 0;
-      const fetchDay = date => {
-        if (!asks.has(date)) asks.set(date, root.LRFService.ask(`/houses/hours?house=${encodeURIComponent(id)}&date=${date}`, { what: 'the houses' }).then(rows => {
-          answered += 1;
-          return rows;
-        }, () => null));
-        return asks.get(date);
-      };
-      const raw = await Promise.all([fetchDay(st.night), fetchDay(shift(st.night, 1))]);
+      const rec = await recordOf(id), raw = await Promise.all([rec.day(st.night), rec.day(shift(st.night, 1))]);
       st.missed = raw.includes(null);
       st.readings = raw.flatMap(rows => (Array.isArray(rows) ? rows : rows?.points || []));
       for (let last = st.night; last >= from && houses[id] === st; last = shift(last, -AT_ONCE)) {
         const first = shift(last, 1 - AT_ONCE) < from ? from : shift(last, 1 - AT_ONCE);
-        for (let d = first; d <= last; d = shift(d, 1)) if (!kept.has(d)) [d, shift(d, 1)].forEach(fetchDay);
-        const { days } = await R.loadHistory(place, first, last, fetchDay, { ...wanted, nowMs: Date.now() });
+        for (let d = first; d <= last; d = shift(d, 1)) if (!rec.kept.has(d)) [d, shift(d, 1)].forEach(rec.day);
+        const { days } = await R.loadHistory(place, first, last, rec.day, { cache: rec.cache, nowMs: Date.now() });
         if (houses[id] !== st) return;
         for (const night of days) st.days.set(night.date, night);
         st.left = first > from;
-        if (!answered) {   // the service gave nothing at all: what is kept is no word on last night
+        if (!rec.answered) {   // the service gave nothing at all: what is kept is no word on last night
           st.failed = true;
           st.left = false;
         }
@@ -220,7 +280,7 @@
       const night = lastNight(), over = R.isDayFinished(night, Date.now()), sensor = !!x && root.LRFClimateKit.hasHum(x), planted = standing.map(o => o.planted).filter(Boolean).sort()[0] || night;
       const key = [night, over ? '' : new Date(Date.now()).getHours(), planted, sensor, root.LRFService.signIn()].join('|'), was = houses[id];
       if (was && was.key === key) return was;
-      const st = houses[id] = { key, night, ends: over ? null : endOf(night), sensor, planted, days: new Map(), readings: null, left: sensor, failed: false, missed: false, picked: was?.picked || '', step: '', why: was?.why || false };
+      const st = houses[id] = { key, night, ends: over ? null : endOf(night), sensor, planted, days: new Map(), readings: null, left: sensor, failed: false, missed: false, picked: was?.picked || first[id] || '', step: '', why: was?.why || false };
       const near = shift(night, 1 - LATELY);
       if (sensor) read(id, { ...root.LRFHousesData.find(r => r.id === id), id, name: view.name(id) }, st, planted < near ? planted : near).catch(() => {
         st.failed = true;
@@ -363,7 +423,7 @@
     function facing(id, x) {
       const g = view.garden(id), eng = App.state.engine;
       if (!g || !App.feature('pests')) return null;
-      const standing = root.LRFCore.units(eng, g.id, today()).climate.occupants.map(o => ({ bedId: o.bedId, planted: o.planted || (Number.isFinite(o.ageDays) ? shift(today(), -Math.max(0, Math.round(o.ageDays))) : null), out: o.out, kind: (CROPS.find(([, name]) => name.test(`${o.crop || ''} ${eng.crop(o.cropId)?.name || ''}`)) || ['other'])[0] }));
+      const standing = standingIn(g);
       if (!standing.length) return null;
       const st = stateOf(id, x, standing), place = { ...root.LRFHousesData.find(r => r.id === id), id, name: view.name(id) }, ask = { engine: eng, gardenId: g.id, planDate: today(), history: st.days, finds: findsIn(g.id, standing), nowMs: Date.now() };
       st.standing = standing;
@@ -410,7 +470,12 @@
         return { id: t.id, name: t.name, tone: level.tone, pill: pill(isEarly(st) && t.level === 'No reading' ? { words: 'Reading', tone: 'none' } : level), act: act.title, when: WHO[act.kind], here: t.answers.aboutState === 'found-here', pic: pic ? picture(pic) : '' };
       }) };
     }
-    return { card, brief };
+    /** The disease a house's card opens on, asked for from another page. */
+    function pick(id, disease) {
+      first[id] = disease;
+      if (houses[id]) houses[id].picked = disease;
+    }
+    return { card, brief, pick };
   }
-  root.LRFHouseRisk = { start, picture };
+  root.LRFHouseRisk = { start, picture, spells };
 })(window);

@@ -56,7 +56,6 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Walk | **#1013** | The whole walk is in (#1047, #1111, #1196, #1205, #1442). **Left:** tried on a phone inside House A | T2 | House A planted | week of Mar 15 |
 | Water | #695, step 0 | Prove a clock change on clock 205 zone 4, which is empty. The service side is live (#1020, #1027); the test is the owner's: test sheet of Dec 22 on the issue, no sign-in needed | T3 | the owner at the clock, switched on, its water shut off; station 4 resumed first (the clocks are suspended to Mar 15) | Jan 8 |
 | Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0 | Mar 12 |
-| Water | #984 | After a drip repair, whether the soil meter keeps the usual response it learned before the break. A question to settle first; nothing to build yet | T3 | the owner's choice | none set |
 | Water | #1688 | The service that keeps the soil meters' and canopy sensors' readings is put up. It is written and tested (#1189) | T3 | the owner's keys, typed into Cloudflare | Mar 1 |
 | Forecast | #1701 | What the Forecast says is kept once a week, so the farm can see how good it was. **Done** December 29, and Look Back shows it. **Left:** promising a crop to kitchens only so far ahead, with a "likely" week on their page, drawn first | T3 | a drawing | none set |
 | Forecast | #1761 | What kitchens asked for is kept each week beside what there was to sell. **Done** December 30. **Left:** the page that reads it, #1762 | T3 | a season's weeks | none set |
@@ -76,7 +75,6 @@ The plants settle for a week and most moves need two walks, so the first real mo
 |---|---|---|---|
 | the owner | Mark each meter full and at its refill point; bucket tests; cherry's own valve | the owner's hands | planting week |
 | #480 | The greenhouse service follows the approved week, after a week on watch (the controls test is done, Dec 22) | T3 | Apr 30 |
-| **#1018** | One damp-night rule. The count is done (#1010); the owner picks the line, then one evening line | T3 | the owner's pick, then Apr 30 |
 | **#1017** | House equipment warnings from the engine, which knows the backup heater and what is planted | T3 | Apr 30 |
 | #897, #479 | Did it work? | T2 | after about six walks |
 
@@ -102,7 +100,7 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1305 | Successions. The Map plans an open bed week by week, with the harvest as hills (#1740). Successions now plans from a crop, for beds, towers and crates. **Left:** bench trays, overplanting, comparing a shorter planting and a crop not yet in the plan, which the older page still holds | a drawing | none set |
 | #1376 | Autopilot, every ask on one page | sending: #695 | |
 | #1307 | Pests and diseases, the later steps: insects by degree days and the forecast, plant disorders, suggested spray and release dates | the owner's answer to the proposal | |
-| #1381 | Loose ends, Find, Print and the small windows. All in but Loose ends' other questions answering by themselves (planting in an open bed and the last picking day do: #1676, #1683) | nothing | |
+| #1381 | Loose ends, Find, Print and the small windows. All in but one kind of Loose ends question answering by itself: a price to confirm (an open bed, the last picking day and two crops in one bed do: #1676, #1683) | nothing | |
 | #1378 | Which bed: finds in the fields marked on the Map's own beds | what #1551 shows is missing | |
 | #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | figures for about 100 crops | |
 | #1384 | Seed packets by photo: the codes are read; what is printed beside them (batch, germination, year) is left | the owner's 20 photos, #1092 | |
