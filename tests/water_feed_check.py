@@ -1608,10 +1608,11 @@ try:
                 why_btn.click()
             signs_el = p904.locator('[data-hook="wf-leak-signs"]')
             hits = signs_el.locator('li.lk-hit strong').all_inner_texts()
+            clear = signs_el.locator('li.lk-clear strong').all_inner_texts()
             why_txt = signs_el.inner_text()
             needs_txt = p904.locator('.np-ww-main, .np-ww-bare').inner_text()
             fits = p904.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
-            return {'card': card_txt, 'corner': corner_txt, 'chart': chart_aria, 'red': red_marks, 'hits': hits, 'why': why_txt, 'needs': needs_txt, 'fits': fits}
+            return {'card': card_txt, 'corner': corner_txt, 'chart': chart_aria, 'red': red_marks, 'hits': hits, 'clear': clear, 'why': why_txt, 'needs': needs_txt, 'fits': fits}
         # 1) Normal 100% fill + 12-point rise -> leads with bed meter at 1440 and 390 px
         p904.evaluate("""() => {
             const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
@@ -1670,7 +1671,7 @@ try:
                   and v['hits'] == ['Rise with no run', 'Less than its minutes allow']
                   and 'at 60%' in v['why'] and v['fits'] for v in (low1440, low390))
               and '+12 points' in shared_low['card'] and '60%' not in shared_low['card']
-              and shared_low['hits'] == ['Rise with no run']
+              and shared_low['hits'] == ['Rise with no run'] and 'Less than its minutes allow' not in shared_low['clear']
               and 'Full size · Less than its minutes allow' in shared_low['needs'] and not errors,
               {'low1440': low1440, 'shared_low': shared_low, 'errors': errors})
         # 3) Stale 141% fill before completed repair + new 12-point rise -> leads with bed meter, never highlights or prints stale 141%
