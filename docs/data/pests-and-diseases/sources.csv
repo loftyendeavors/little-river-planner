@@ -71,10 +71,10 @@ psu-bot,Penn State: Botrytis in the greenhouse,https://extension.psu.edu/managin
 uconn-bot,UConn: Botrytis blight on greenhouse crops (2023),https://ipm.cahnr.uconn.edu/wp-content/uploads/sites/3216/2023/12/2023botrytisblightfactsheetfinal.pdf,search extract,93% and 55 to 65 °F seen; the first number of its hour range was cut off
 uconn-wft,"UConn: greenhouse pest message, June 10, 2022",https://ipm.cahnr.uconn.edu/wp-content/uploads/sites/3216/2022/06/2022greenhousepestmessageJune10.pdf,search extract,
 msu-wft,MSU: understanding western flower thrips,https://www.canr.msu.edu/news/understanding_western_flower_thrips,search extract,
-ucipm-scm,UC IPM: seedcorn maggot degree days,https://ipm.ucanr.edu/weather/phenology-models-description/seedcorn-maggot/,search extract,
-ucipm-crm,UC IPM: cabbage maggot degree days,https://ipm.ucanr.edu/weather/phenology-models-description/cabbage-maggot/,search extract,
-uw-dd,Wisconsin: degree days for common vegetable insects,https://hort.extension.wisc.edu/articles/degree-days-common-fruit-vegetable-insect-pests/,search extract,
-newa-crm,NEWA: cabbage maggot,https://www.newa.cornell.edu/cabbage-maggot,search extract,"base 40 °F, starts March 1"
+ucipm-scm,UC IPM: seedcorn maggot degree days,https://ipm.ucanr.edu/weather/phenology-models-description/seedcorn-maggot/,"page read, Dec 31",
+ucipm-crm,UC IPM: cabbage maggot degree days,https://ipm.ucanr.edu/weather/phenology-models-description/cabbage-maggot/,"page read, Dec 31",
+uw-dd,Wisconsin: degree days for common vegetable insects,https://hort.extension.wisc.edu/articles/degree-days-common-fruit-vegetable-insect-pests/,"page read, Dec 31",
+newa-crm,NEWA: cabbage maggot,https://www.newa.cornell.edu/cabbage-maggot,"page read, Dec 31","base 40 °F, starts March 1"
 umaine-lb,"Maine: late blight prediction, Bulletin 2418",https://extension.umaine.edu/publications/?p=7060,page summary,Wallin severity values
 unh-cdm,"UNH: cucurbit downy mildew alert, Aug 26, 2026",https://extension.unh.edu/blog/2026/08/cucurbit-downy-mildew-alert-august-26-2026,search extract,
 omafra-ppm,Ontario: powdery mildew of pepper,https://www.omafra.gov.on.ca/IPM/english/peppers/diseases-and-disorders/powdery-mildew.html,search extract,
@@ -84,3 +84,6 @@ yunis,"Yunis et al. 1990, gray mold of cucumbers in unheated greenhouses",https:
 dw,"js/diseaseweather.js in this repository, and the sources beside each of its figures",../../../js/diseaseweather.js,in the repository,"sourced Dec 17, 2026 (#349)"
 iem,"Iowa Environmental Mesonet: Hyannis airport (HYA), hourly",https://mesonet.agron.iastate.edu/request/download.phtml?network=MA_ASOS,data,
 owner,"The owner, in chat",,his word,"leaf mold in House A about the last week of August 2026, worse by mid September (Dec 21, 2026); his biggest problems (Dec 22, 2026, 8:32 and 8:33 pm), in his_record.csv"
+cornell-alm,Cornell: allium leafminer,https://cals.cornell.edu/integrated-pest-management/outreach-education/fact-sheets/allium-leafminer,"page read, Dec 31","350, base 1 °C, from January 1"
+psu-alm,Penn State: allium leafminer paper (2021),https://pure.psu.edu/en/publications/phenology-development-and-parasitism-of-allium-leafminer-diptera-/,"abstract, Dec 31",350 above 1.0 °C
+ghcn-hya,"NOAA: daily highs and lows, Hyannis airport",https://noaa-ghcn-pds.s3.amazonaws.com/csv/by_station/USW00094720.csv,"record read, Dec 31",1998 to December 2026

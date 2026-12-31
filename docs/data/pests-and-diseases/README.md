@@ -1,6 +1,6 @@
 # Pests and diseases: the data for this farm
 
-Gathered December 22, 2026, for Little River Farm in Osterville: heated poly houses on drip, tomatoes leaned and lowered, peppers and cucumbers in bags, lettuce towers, raised beds outside, crates of cut flowers, and beneficial insects in place of sprays. Nothing here is loaded by the app. The rules that use it are in `docs/design/pests-and-diseases/rules.md`.
+Gathered December 22, 2026, for Little River Farm in Osterville: heated poly houses on drip, tomatoes leaned and lowered, peppers and cucumbers in bags, lettuce towers, raised beds outside, crates of cut flowers, and beneficial insects in place of sprays. Nothing here is loaded by the app. The rules that use it are in `docs/design/pests-and-diseases/rules.md`, and the heat sums are built in `js/insectheat.js`, which holds its own copy of the five insects' figures.
 
 | File | What it holds |
 |---|---|
@@ -11,8 +11,8 @@ Gathered December 22, 2026, for Little River Farm in Osterville: heated poly hou
 | `reports_ma_2026.csv` | 41 dated reports from the 27 issues of UMass Vegetable Notes in 2026 |
 | `degree_days_hyannis.csv` | The dates 13 heat sums were reached at Hyannis airport in 2021, 2022, 2023, 2024 and 2026 |
 | `walk_codes.csv` | Which of the 52 the walk can already name, by its code in `js/cropguide.js`. A photo or a find joins to a threat here |
-| `sources.csv` | 83 sources, and whether the page itself was read or only a search extract |
-| `replay/` | The 2026 replay: script, day-by-day results, the outside sums, and how fast thrips, mites and Septoria weather ran in each house |
+| `sources.csv` | 88 sources, and whether the page itself was read or only a search extract |
+| `replay/` | The 2026 replay: script, day-by-day results, the outside sums, and how fast thrips, mites and Septoria weather ran in each house. `hyannis_seasons.py` makes the table of past seasons in `js/insectheat.js` |
 
 ## What each threat is marked
 - **Can be dated (17):** a heat sum, or a usual few weeks that 2026's reports in Massachusetts did not contradict.
@@ -43,14 +43,31 @@ Fifteen threats say **No rule yet** where a weather line would go. That is not "
 13. **Four sources disagree on the humidity tomato powdery mildew likes:** 85 to 95% (UConn), 75 to 85% (Ohio), 80% or less (INRAE), and most spores sprouting at 99% (Jacob 2008). So drying a house for leaf mold must not be shown as lowering it.
 14. **Speck and spot look the same on leaves** (Ohio State). Neither a photo of a leaf nor the walk can separate them; a green fruit or a lab can.
 
+## Heat sums, checked December 31, 2026
+`js/insectheat.js` was run over NOAA's daily record of Hyannis airport, 2015 to 2026, which is another record than the one behind `degree_days_hyannis.csv`.
+
+- **The 65 dates of the five seasons agree:** 50 fall on the same day and 15 a day apart. This proves the sums, not that the insects kept to them: no catch from the farm or the Cape is there to test that.
+- **How far off a date is before its time,** each season forecast from the other eleven, with no weather forecast to help:
+
+| Weeks before | Days off on average | Within the earliest and latest date given |
+|---|---|---|
+| On January 1 | 3.1, 19 at most | 85% |
+| 8 | 2.5, 14 at most | 88% |
+| 4 | 2.3, 11 at most | 89% |
+| 2 | 1.6, 8 at most | 91% |
+| 1 | 1.1, 5 at most | 94% |
+
+- **Corn borer's first flight feeds on corn and leaves peppers alone** (UMass). Peppers are for the second, so the rules name no pepper bed before it.
+- **Allium leafminer's 350 is in Celsius.** Penn State's paper and Cornell both give 350 over 1 °C from January 1, and Penn State warns against adding it up in Fahrenheit. Rutgers uses 250 over 39 °F instead.
+- **Sources disagree on seedcorn maggot.** Wisconsin has first flies at 200 over 39 °F, UMass the peak at 360 over 40 °F. Flies are about before the peak.
+
 ## Weak points
 - The words in "look for" are a plain description from the pages and general growing knowledge, not measured figures. They should be matched to the walk's own pictures before a build.
-- 24 sources were read only as a search extract, a summary or an abstract; `sources.csv` says which. Open the page before a figure that rests on one of them is built.
-- `allium-leafminer`: UMass prints 350 degree days, base 1 °C, without the unit. It is read here as Celsius days (630 in °F days).
+- 23 sources were read only as a search extract, a summary or an abstract; `sources.csv` says which. Open the page before a figure that rests on one of them is built.
 - Berries and cut flowers are thinner than vegetables. The UMass pages for carrot rust fly, carrot weevil and broad mite opened empty.
 - His own record has no dates but leaf mold's. Until a problem has a first-seen date, no line for it can be tested here.
 - The thrips and mite speeds are drawn between two published points; the Septoria points count nights only, so a wet day is missed.
-- Hyannis airport is not Osterville, and 2025's spring could not be downloaded.
+- Hyannis airport is not Osterville. `degree_days_hyannis.csv` has no 2025; the table in `js/insectheat.js` does.
 - Not checked: whether NEWA, the cucurbit downy mildew network or UMass allow an automatic reading. Until they are asked, a report is marked by hand.
 
 ## Keeping it up
