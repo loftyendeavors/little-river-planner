@@ -27,7 +27,12 @@ SUITES = (("today-first", "tests/today_first_check.py", {"WIDTH": "1024"}),
           ("map", "tools/map_check.py", {"WIDTHS": "1024"}),
           ("forecast", "tests/forecast_check.py", {"WIDTH": "1024"}))
 
-# Runs an existing Chrome check in WebKit without editing it: WebKit has no clipboard permissions to grant.
+# Runs an existing Chrome check in WebKit without editing it. WebKit has no clipboard permissions to grant, so no check can read the
+# clipboard back: what the planner writes to it is kept for readText. The real clipboard is tried by the checks in Chrome.
+CLIPBOARD = """(() => { const c = navigator.clipboard; if (!c) return; let last = '';
+  c.writeText = async text => { last = String(text); };
+  c.readText = async () => last; })();"""
+
 SHIM = r"""
 import runpy, sys
 import playwright.sync_api as api
@@ -48,7 +53,9 @@ class Context(Proxy):
 
 class Browser(Proxy):
     def new_context(self, **how):
-        return Context(self.of.new_context(**how))
+        made = self.of.new_context(**how)
+        made.add_init_script(CLIPBOARD)
+        return Context(made)
 
 class Engine(Proxy):
     def launch(self, **how):
@@ -68,7 +75,8 @@ class Running:
         return self.of.__exit__(*why)
 
 api.sync_playwright = Running
-sys.argv = sys.argv[1:]
+CLIPBOARD = sys.argv[1]
+sys.argv = sys.argv[2:]
 runpy.run_path(sys.argv[0], run_name="__main__")
 """
 
@@ -145,7 +153,7 @@ def phone(browser, url, rows, errors):
 
 def suite(name, script, app, extra):
     """One Chrome check run again in this engine; its last line says how it went."""
-    command = [sys.executable, "-I"] + (["-c", SHIM] if ENGINE == "webkit" else []) + [str(REPO / script), str(app), tempfile.mkdtemp()]
+    command = [sys.executable, "-I"] + (["-c", SHIM, CLIPBOARD] if ENGINE == "webkit" else []) + [str(REPO / script), str(app), tempfile.mkdtemp()]
     try:
         run = subprocess.run(command, capture_output=True, text=True, env={**os.environ, **extra}, timeout=600)
         out = run.stdout + "\n" + run.stderr
