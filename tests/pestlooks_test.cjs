@@ -86,9 +86,11 @@ const real = (today, more) => ({ today, stands, eng, book: {}, lines: [], near: 
 check('every planting that stands in a bed is read, with its days', stands.length > 100 && stands.every(x => /^\d{4}-\d\d-\d\d$/.test(x.from) && x.to >= x.from && ['house', 'tower', 'field'].includes(x.env)), stands.length);
 const kale = stands.find(x => x.env === 'field' && /kale/i.test(x.crop.name) && x.from < '2027-06-30'), before = plus(kale.from, 5);
 const lines = [flight('cabbage-maggot', 'peak-1', plus(before, 10)), flight('cabbage-maggot', 'peak-2', plus(before, 40))], left = L.alone(real(before, { lines })), kept = left.filter(x => x.id === 'cabbage-maggot');
-check('an insect whose flight is to come is left alone, once, on its next day, with a planting it comes to', kept.length === 1 && kept[0].day === plus(before, 10) && kept[0].peak && !!plan.plantings.find(p => p.id === kept[0].plantingId), left);
+check('an insect whose flight is to come is left alone, once, on its next day, with a planting it comes to', kept.length === 1 && kept[0].day === plus(before, 10) && kept[0].event === 'peak' && !!plan.plantings.find(p => p.id === kept[0].plantingId), left);
 check('once a flight and its three weeks are over, the next one is', L.alone(real(plus(before, 32), { lines })).find(x => x.id === 'cabbage-maggot')?.day === plus(before, 40));
 check('while it is looked for it is not left alone', !L.alone(real(plus(before, 12), { lines })).some(x => x.id === 'cabbage-maggot'));
+check('nor while its flies are about and the kale is still too young to be asked about', (fresh => !L.alone(real(before, { stands: fresh, lines: [flight('cabbage-maggot', 'peak-1', plus(before, -1)), flight('cabbage-maggot', 'peak-2', plus(before, 60))] })).some(x => x.id === 'cabbage-maggot'))([{ ...kale, from: before }]));
+check('corn borer’s eggs are told from its moths', L.alone(real('2027-06-20', { lines: [flight('corn-borer', 'hatch-2', '2027-07-20')] })).find(x => x.id === 'corn-borer')?.event === 'hatch');
 check('nor is one whose only beds are in a garden left out', !L.alone(real(before, { lines, beds: () => [] })).length);
 const beans = L.alone(real('2027-04-25', { lines: [flight('seedcorn-maggot', 'peak-1', '2027-05-10')] })).find(x => x.id === 'seedcorn-maggot'), picture = beans && eng.crop(plan.plantings.find(p => p.id === beans.plantingId).cropId).name;
 check('an insect of several crops names them, and its picture is of one it names', !!beans && beans.crops.length > 0 && beans.crops.some(c => picture.toLowerCase().includes(c.slice(0, 3))), [beans, picture]);

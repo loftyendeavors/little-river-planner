@@ -174,7 +174,7 @@
   /** The insects to leave alone: the next flight of each that has beds outside to come to, the soonest first. on: the ids of the insects being looked for now. */
   function alone({ today, stands, eng, lines, near, beds }) {
     const out = [], seen = new Set(), year = today.slice(0, 4), shown = id => beds(eng.bedOf(id)?.gardenId).includes(id);
-    const looked = look => !!flightOf(look, today, lines) && stands.some(x => beds(x.gardenId).includes(x.bedId) && fits(look, x, today, flightOf(look, today, lines), near));
+    const looked = look => !!flightOf(look, today, lines) && stands.some(x => beds(x.gardenId).includes(x.bedId) && fits({ ...look, after: 0 }, x, today, flightOf(look, today, lines), near));
     for (const look of LOOKS) if (look.insect && looked(look)) seen.add(look.insect);
     for (const line of lines || []) {
       if (!line.likely || line.likely <= today || seen.has(line.insect.id)) continue;
@@ -182,7 +182,7 @@
       if (!at.length) continue;
       seen.add(line.insect.id);
       const called = (CALLED[line.insect.id] || []).filter(([, words]) => at.some(x => words.test(x.crop))), one = at.find(x => called[0]?.[1].test(x.crop)) || at[0];
-      out.push({ id: line.insect.id, name: line.insect.name, crops: called.map(([many]) => many), day: line.likely, peak: /^peak/.test(line.event.id), plantingId: one.plantingId });
+      out.push({ id: line.insect.id, name: line.insect.name, crops: called.map(([many]) => many), day: line.likely, event: line.event.id.split('-')[0], plantingId: one.plantingId });
     }
     if (near) for (const x of USUAL) {
       const day = `${year}-${x.day}`, at = stands.find(s => day > today && envOn(s, day) === 'field' && x.on(s.crop) && s.from <= `${year}-06-30` && s.to >= day && beds(s.gardenId).includes(s.bedId));

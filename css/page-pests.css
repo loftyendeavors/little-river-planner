@@ -20,7 +20,7 @@
 /* what to look for today: a photo a sign, large enough to know it by on a phone in the row */
 .np-pest-signs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--np-space-16); }
 .np-pest-sign { display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; padding: 0; border: 0; background: none; color: var(--np-ink); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
-.np-pest-sign > span { position: relative; display: block; aspect-ratio: 5 / 6; margin-bottom: var(--np-space-12); overflow: hidden; border-radius: var(--np-corner-12); background: var(--np-g1); transition: scale 120ms ease-out; }
+.np-pest-sign > span { position: relative; display: block; aspect-ratio: 5 / 6; margin-bottom: var(--np-space-12); overflow: hidden; border-radius: var(--np-corner-12); background: var(--np-g1); transition: scale var(--speed-press) var(--ease); }
 .np-pest-sign:active > span { scale: 0.98; }
 .np-pest-sign img { width: 100%; height: 100%; }
 .np-pests img[data-look="allium-leafminer"], .np-pest-win img[data-look="allium-leafminer"] { object-position: 100% 0; }   /* the dots are at the leaf's tip */

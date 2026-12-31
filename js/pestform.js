@@ -5,7 +5,7 @@
  *
  *   LRFPestForm.open()        asks what was done
  *   LRFPestForm.look(row)     looks again where a find was
- *   LRFPestForm.find(code, places)   a sign was found in one of these places: asks which, then its beds
+ *   LRFPestForm.find(sign, places)   a sign of js/pestlooks.js was found in one of these places: asks which, then its beds
  *   LRFPestForm.edit(id)      an entry as it was saved, to put right or take out
  */
 (function (root) {
@@ -140,7 +140,7 @@
   /** The finds of this garden in the last month, the newest first, one a problem. */
   function findsHere() {
     const from = Log.plus(now.day, -30), seen = new Set();
-    return Page.record().filter(row => row.kind === 'look' && row.code && row.day >= from && row.day <= now.day && row.places.some(p => p.gardenId === now.gardenId))
+    return Page.record().filter(row => row.kind === 'look' && !row.none && row.code && row.day >= from && row.day <= now.day && row.places.some(p => p.gardenId === now.gardenId))
       .filter(row => !seen.has(row.code) && seen.add(row.code));
   }
 
@@ -321,12 +321,12 @@
       h('div', h('label.np-pest-val', typed), P.key('Next', add, { look: 'go', big: true })));
   }
   function found() {
-    const known = Page.problemsAt(now.gardenId, now.day).find(x => x.code === now.code), name = Page.problemName(now.code), own = now.photos.at(-1)?.uri, src = own || Page.picOf(now.code);
+    const known = Page.problemsAt(now.gardenId, now.day).find(x => x.code === now.code), name = Page.problemName(now.code), own = now.photos.at(-1)?.uri, src = own || Page.picOf(now.code, now.sign?.pic);
     const pick = key => value => {
       now[key] = value;
       show();
     };
-    stage(gardenName(), Page.cropWords(Page.bedsOf(now.gardenId), now.day), [h('figure.np-pest-big', { 'data-none': !src }, src ? h('img', { src, alt: own ? 'Your photo' : '' }) : null, h('figcaption', name)), (say => (say ? h('p.np-pest-tell', say) : null))(known?.say || Looks.LOOKS.find(x => x.code === now.code)?.say),
+    stage(gardenName(), Page.cropWords(Page.bedsOf(now.gardenId), now.day), [h('figure.np-pest-big', { 'data-none': !src }, src ? h('img', { src, alt: own ? 'Your photo' : '' }) : null, h('figcaption', name)), (say => (say ? h('p.np-pest-tell', say) : null))(now.sign?.say || known?.say || Looks.LOOKS.find(x => x.code === now.code)?.say),
       h('section.np-card', beds(), dayField(), ask('How many', P.segment('How many', [['few', 'A few'], ['many', 'Many'], ['all', 'All over']], now.level, pick('level'))), ask('Which end', P.segment('Which end', [['north', 'North'], ['middle', 'Middle'], ['south', 'South']], now.end, pick('end'))), noteField())], foundFoot());
   }
   /** An entry of nothing there, opened again: where, when and a note are all it holds. */
@@ -383,9 +383,9 @@
   /** A look at a find again is a look at its own beds: nothing there says nothing of the others. */
   const look = row => start({ step: 'look', kind: 'look', gardenId: row.places[0].gardenId, from: row.places[0].bedIds.length ? row.places[0].bedIds : null });
   /** A sign found on the day's walk. Among several places the grower says which, and the others are still to be answered. */
-  function find(code, places) {
-    const one = places.length === 1, gardenId = places[0].gardenId, all = Page.bedsOf(gardenId);
-    start(one ? { step: 'found', kind: 'look', code, level: 'few', gardenId, beds: all.length > 1 ? [] : all } : { step: 'where', kind: 'look', code, among: places.map(p => p.gardenId) });
+  function find(sign, places) {
+    const code = sign.code, one = places.length === 1, gardenId = places[0].gardenId, all = Page.bedsOf(gardenId);
+    start(one ? { step: 'found', kind: 'look', code, sign, level: 'few', gardenId, beds: all.length > 1 ? [] : all } : { step: 'where', kind: 'look', code, sign, among: places.map(p => p.gardenId) });
   }
   function edit(id) {
     const row = Log.entries(book()).find(x => x.id === id), place = row?.places[0];

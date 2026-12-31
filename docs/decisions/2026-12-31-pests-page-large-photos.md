@@ -14,7 +14,7 @@
 - **After a flight.** Maggots are looked for during the three weeks after the peak, corn borer's holes in peppers for four, allium leafminer for six. The sums give the day of the flight; no source found gives the day its damage shows.
 - **Flea beetles, mites, whitefly and hornworm have no photo to look for.** The owner called flea beetles minimal, and the others were not on the list of what the farm fights. All can still be written down.
 - **Only a farm near Hyannis** is told what belongs to a season, and only outside the houses are the dated insects looked for.
-- **Nothing There on a photo is about that sign only.** Nothing There on a bed, as before, is about all of them.
+- **Nothing There on a photo is about that sign only.** Nothing There on a bed, as before, is about all of them. On the Map's Health view either counts as the day the bed was last looked at.
 
 **Still to come:** the reminder to cover a bed before a maggot's flight, and Covered. It is saved in the plan, so it is a change of its own. No source found says how many days before the peak the cover goes on; UMass says as soon as the transplants are set.
 

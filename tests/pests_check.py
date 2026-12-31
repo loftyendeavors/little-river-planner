@@ -61,6 +61,18 @@ def run(page):
     check("Found It goes on to the beds, and keeps the sign with the day to look again", len(row) == 1 and row[0]["code"] == where and not row[0].get("none") and row[0]["again"] == "2027-07-05" and len(row[0]["places"][0]["bedIds"]) <= 1, row)
     js("LRFApp.undo(); LRFPestsPage.draw()")
 
+    # nothing there for one sign is no find: the Map marks no bed for it, another find keeps its mark, and no spray is for it
+    js("(async () => { LRFSowView.openPage('map'); await LRFMapPage.whenReady(); LRFSowView.openPage('pests'); })()"); hook("pest-sign").first.wait_for()
+    js("""() => { const A = LRFApp, L = LRFPestLog, at = [{ gardenId: 'g-house-a', bedIds: [] }], again = '2027-07-04';
+        window.looked = (id, code, day, more) => A.saveWaterFeed(L.save(A.state.plan.lrfNext?.waterFeed || {}, { id, kind: 'look', day, places: at, code, at: `${day}T13:00:00Z`, ...more }), id);
+        window.marked = () => { LRFMapCare.changed('health'); return LRFMapCare.summary('health').marks.map(x => x.code); };
+        looked('m', 'leafMold', '2027-06-27', { level: 'many', again }); looked('t', 'aphids', '2027-06-28', { none: true }); }""")
+    check("on the Map a look that found no aphids is no mark, and leaves the leaf mold marked", js("marked()") == ["leafMold"], js("marked()"))
+    write("spray", "g-house-a", "botanigard"); why = [hook("pest-why").input_value(), hook("pest-why").locator("option").all_inner_texts()]; hook("pest-close").click()
+    check("a spray against aphids is not said to answer the look that found none", why[0] == "" and not any("Aphids," in x for x in why[1]) and any("Leaf mold," in x for x in why[1]), why)
+    js("looked('c', 'leafMold', '2027-06-28', { none: true })"); check("a look that finds the leaf mold gone takes its mark away", js("marked()") == [], js("marked()"))
+    js("LRFApp.undo(); LRFApp.undo(); LRFApp.undo(); LRFPestsPage.draw()"); check("and undone, nothing is left of it", entries() == [], entries())
+
     # the insects of the field have a date only where the farm says it is
     check("without a place the page asks for it, and dates no insect", hook("pest-place").count() == 1 and page.locator("[data-insect]").count() == 0, words("#pestsWrap"))
     js("window.placeWas = LRFApp.state.plan.settings.place; LRFApp.state.plan.settings.place = { lat: 41.65, lon: -70.28, name: 'Hyannis, MA' }; LRFPestsPage.draw()")
@@ -76,7 +88,7 @@ def run(page):
     check("nothing on the form runs off its side", wide(".np-pest-win") <= 1, wide(".np-pest-win"))
     save(); row = entries()[0]
     check("the spray is kept with its hours, its times and the whole house", (row["name"], row["start"], row["end"], row["rei"], row["phi"], row["places"]) == ("OSO", "08:55", "09:25", 4, 0, [{"gardenId": "g-house-a", "bedIds": []}]), row)
-    hold = [x.replace("\u00a0", " ") for x in hook("pest-sign").all_inner_texts() if "House A" in x]
+    hold = [y for y in (x.replace("\u00a0", " ") for x in hook("pest-sign").all_inner_texts()) if "House A" in y or "Houses A" in y]
     check("a photo to look for in the sprayed house says from which hour", len(hold) > 0 and all("After 1:25 pm" in x for x in hold), hold)
     check("the page says to keep out until the same hour", "Keep Out Until 1:25 pm" in words('[data-hook="pest-out"]'), words('[data-hook="pest-out"]'))
 

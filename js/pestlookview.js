@@ -30,7 +30,7 @@
     read = { days: read.who === who ? read.days : [], at: now, who, asking: true };
     const today = App.today(), ask = path => root.LRFService.ask(path, { what: 'the houses' }).catch(() => null);
     const [season, weather] = await Promise.all([ask(`/houses/season?house=${HOUSE}&from=${today.slice(0, 4)}-01-01&to=${today}`), ask('/houses/weather')]);
-    const past = (season?.days || []).flatMap(d => {
+    const past = (season?.days || []).filter(d => d.date < today).flatMap(d => {
       const m = (d.reference || []).find(r => typeof r.metrics?.omax === 'number')?.metrics;
       return m && m.outsideReadings >= FEWEST ? [{ date: d.date, hiF: m.omax, loF: m.omin }] : [];
     });
@@ -95,23 +95,23 @@
     const shut = () => box.close(), cross = P.key('', shut, { icon: 'close', look: 'white', label: 'Close' });
     const seen = P.key('Found It', () => {
       shut();
-      root.LRFPestForm.find(x.look.code, x.left);
+      root.LRFPestForm.find(x.look, x.left);
     }, { big: true, hook: 'pest-sign-found' });
     const none = P.key('Nothing There', () => {
       shut();
       clean(x);
     }, { look: 'go', big: true, hook: 'pest-sign-none' });
     box.append(phone() ? P.phoneHead(root.LRFUI.own(x.look.title), { note: where, back: shut, scout: cross }) : h('header', h('div', h('h2', x.look.title), h('small', where)), cross),
-      h('figure.np-pest-big', photo(x.look), h('figcaption', pestOf(x.look))), h('p.np-pest-tell', `${x.look.say}${x.line ? ` ${x.look.told} ${long(x.line.likely)}.` : ''}`), h('div.np-pest-foot', h('div.np-pest-two', seen, none)));
+      h('figure.np-pest-big', photo(x.look), h('figcaption', pestOf(x.look))), h('p.np-pest-tell', `${x.look.say}${x.line ? ` ${x.look.told} ${long(x.line.likely)}.` : ''}`), ...(x.left.length ? [h('div.np-pest-foot', h('div.np-pest-two', seen, none))] : []));
     box.addEventListener('close', () => box.remove(), { once: true });
     document.body.append(box);
     box.showModal();
   }
-  /** One sign to look for, and from which hour where a spray still keeps people out. Answered, it is ticked, and a press opens what was written down. */
+  /** One sign to look for, and from which hour where a spray still keeps people out. Answered, it is ticked, and a press opens what was written down, or the photo where the farm walk found it. */
   function tile(x, m) {
     const done = !x.left.length, own = [...x.found, ...x.clean].find(row => !row.walk);
     const said = !done ? pestOf(x.look) : x.found.length ? `${pestOf(x.look)} found today` : 'Nothing there today';
-    return h('button.np-pest-sign', { type: 'button', dataset: { hook: 'pest-sign', look: x.look.id, done: done ? (x.found.length ? 'found' : 'none') : '' }, onclick: () => (!done ? open(x) : own ? root.LRFPestForm.edit(own.id) : null) },
+    return h('button.np-pest-sign', { type: 'button', dataset: { hook: 'pest-sign', look: x.look.id, done: done ? (x.found.length ? 'found' : 'none') : '' }, onclick: () => (own && done ? root.LRFPestForm.edit(own.id) : open(x)) },
       h('span', photo(x.look), done ? h('i', P.icon('tick')) : null), h('b', x.look.title), h('small', said), h('small', done ? gardensSaid(x.places) : gardensSaid(x.left) + Page.heldWords(m, x.left)));
   }
   function looks(m) {
@@ -122,11 +122,12 @@
   }
 
   // ── leave alone ──
+  const COMES = { peak: who => `${who} peak`, flight: who => `${who} from`, hatch: () => 'Eggs hatch' };
   function alone() {
     const eng = App.state.engine, rows = Looks.alone(farm()).map(x => {
       const p = eng.plan.plantings.find(q => q.id === x.plantingId), crop = eng.crop(p.cropId);
       return h('div.np-pest-row', { dataset: { insect: x.id } }, h('span.np-pest-pic', root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color: eng.cropColor(crop), label: crop.name, size: 48 })),
-        h('p', h('b', x.crops.length ? `${x.name} in ${Page.list(x.crops)}` : x.name), h('small', x.says || `${x.peak ? 'Flies peak' : x.id === 'corn-borer' ? 'Moths from' : 'Flies from'} about ${long(x.day)}`)));
+        h('p', h('b', x.crops.length ? `${x.name} in ${Page.list(x.crops)}` : x.name), h('small', x.says || `${COMES[x.event](x.id === 'corn-borer' ? 'Moths' : 'Flies')} about ${long(x.day)}`)));
     });
     return rows.length ? h('section.np-card.np-pest-alone', { 'aria-label': 'Leave Alone', dataset: { hook: 'pest-alone' } }, h('header', h('h3', 'Leave Alone')), rows) : null;
   }

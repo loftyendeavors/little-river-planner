@@ -36,6 +36,8 @@ FAULTS = [
  ("the next look is a day late", L, "for (let n = 1; n <= FAR; n++) {\n      const day = plus(today, n);", "for (let n = 1; n <= FAR; n++) {\n      const day = plus(today, n + 1);", "tomorrow too"),
  ("a flight that has passed is still to come", L, "line.likely <= today || ", "", "once a flight and its three weeks"),
  ("an insect is named for every flight", L, "      seen.add(line.insect.id);\n", "", "left alone, once"),
+ ("a flight on a crop just planted is left alone", L, "fits({ ...look, after: 0 }, x,", "fits(look, x,", "the kale is still too young"),
+ ("the hatch is called a flight", L, "event: line.event.id.split('-')[0]", "event: 'flight'", "told from its moths"),
  ("an insect with no beds is named", L, " && shown(x.bedId));", ");", "a garden left out"),
  ("the picture is of any crop it comes to", L, "at.find(x => called[0]?.[1].test(x.crop)) || at[0]", "at[0]", "its picture is of one it names"),
 ]
