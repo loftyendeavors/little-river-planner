@@ -133,8 +133,8 @@
       }
       return best;
     }
-    /** Looked for again from the year's start; from a day still to come, from today. */
-    const firstDay = (payload, day) => firstFrom(payload, day) ?? (day ? firstFrom(payload, say.dateOf[day] > today ? Math.max(0, say.dayOf(today)) : 0) : null);
+    /** Looked for again from the year's start; from today or a day still to come, from today. */
+    const firstDay = (payload, day) => firstFrom(payload, day) ?? (day ? firstFrom(payload, say.dateOf[day] >= today ? Math.max(0, say.dayOf(today)) : 0) : null);
 
     // ── the grower's crops ──
     /** Where a crop has no season on a day, or its seed was due before today, that holds for every bed of that kind: asked once for each kind. */

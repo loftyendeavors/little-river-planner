@@ -35,7 +35,7 @@
   /** The crop picked in an opening (O.pick), tried there: on the day the grower typed, else on the first day it can still be sown for. */
   function tryPick(eng, o, crop, id) {
     const { varietyId, date, ft } = O.pick, more = { ft: ft || undefined, id };
-    return date ? S.tryCrop(eng, o, crop, { ...more, varietyId: varietyId || undefined, date }) : S.firstDay(eng, o, crop, varietyId || undefined, App.today(), more);
+    return date ? S.tryCrop(eng, o, crop, { ...more, varietyId: varietyId || undefined, date }) : S.offerDay(eng, o, crop, varietyId || undefined, App.today(), more);
   }
   /** A day typed for plants the grower has already is taken, and it is said that their seed was due before today. '' where it wasn't. */
   function seedGone(t) {
@@ -261,7 +261,8 @@
         opening: o,
         cropId: crop.id,
         varietyId: O.pick.varietyId || undefined,
-        date: t.p.date,
+        date: O.pick.date || undefined,
+        notBefore: t.p.date,
         from: sz.from,
         to: sz.to,
         want: +sz.want,

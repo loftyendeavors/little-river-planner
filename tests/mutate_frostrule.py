@@ -46,8 +46,9 @@ FAULTS = [
  (N, 'where a crop could go drops the frost note', SU, "spare: t.spare, frost: t.frost || null });", "spare: t.spare, frost: null });"),
  (N, 'the frost note is the first warning of any kind', SU, "const w = eng.warnings(p, r).find(x => x.k === 'frost');\n    return w ? w.t : eng.fieldFrostOnly(p, r);", "const w = eng.warnings(p, r)[0];\n    return w ? w.t : eng.fieldFrostOnly(p, r);"),
  # a crop raised in trays is offered only from the first day it can still be sown for
- (N, 'an opening offers a day whose sowing is already past', SU, "const t = firstDay(eng, opening, crop, undefined, options.today);", "const t = tryCrop(eng, opening, crop);"),
+ (N, 'an opening offers a day whose sowing is already past', SU, "const t = offerDay(eng, opening, crop, undefined, options.today);", "const t = tryCrop(eng, opening, crop);"),
  (N, 'a crop moved to the first day it can still be sown for is offered though nothing is picked', SU, "return next.ok && !(next.r.harvestDays > 0) ? {", "return false ? {"),
+ (N, 'an opening that has gone by loses the crops that were put in it', SU, "on && o.to < on ? undefined : on, more);", "on, more);"),
  (N, 'seed is still said to be due once the plants are out', SU, "r.sow < on && r.field >= on ? r.sow : null;", "r.sow < on ? r.sow : null;"),
  # ── the page (ahead_check.py) ──
  (P, 'the chip of a crop the frost cuts is not marked', AH, "t.frost ? h('small.ah-frost', { dataset: { hook: 'fit-frost-mark' } }, frostMark(t)) : null", "null"),

@@ -1176,7 +1176,7 @@
   function fits(eng, opening, options = {}) {
     const list = options.cropId ? [eng.crop(options.cropId)].filter(Boolean) : candidates(eng, options.mine !== false), out = [];
     for (const crop of list) {
-      const t = firstDay(eng, opening, crop, undefined, options.today);
+      const t = offerDay(eng, opening, crop, undefined, options.today);
       if (!t.ok) continue;
       t.crop = crop;
       t.covered = options.covered ? options.covered(crop.id, t.r.first, t.r.last) : null;
@@ -1552,6 +1552,8 @@
         return { ok: false, error: 'This crop cannot be worked out in this bed.' };
       }
       plantDate = E.addDays(fromDate, -E.dayDiff(probe.first, probe.field));
+      const soonest = options.notBefore ? E.s2d(options.notBefore) : null;   // the first day the crop can go in: a week too soon for it is worked out from there
+      if (E.validDate(soonest) && plantDate < soonest) plantDate = soonest;
     }
     const plantIso = E.d2s(plantDate);
     let opening = options.opening || null;
@@ -1991,6 +1993,14 @@
     const next = tryCrop(eng, o, crop, { ...more, varietyId, today: on, date: E.d2s(E.addDays(E.s2d(t.p.date), E.dayDiff(on, t.sow))) });
     return next.ok && !(next.r.harvestDays > 0) ? { ...next, ok: false, why: next.frost || 'Nothing would be ready before the season ends' } : next;
   }
+  /**
+   * The same for a crop offered to a grower who looks at an opening: one that has wholly gone by keeps its own first day, since what is
+   * put in it writes down what was done.
+   */
+  function offerDay(eng, o, crop, varietyId, today, more) {
+    const on = parseToday(today);
+    return firstDay(eng, o, crop, varietyId, on && o.to < on ? undefined : on, more);
+  }
   /** What earns most in one opening: every crop the farm grows, as a whole bed on the first day it can go in. */
   function* earners(eng, o, ask) {
     const out = [];
@@ -2179,6 +2189,6 @@
     return { fill, spread };
   }
 
-  return { planRun, earliestFeasible, pastSowings, seedGone, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, firstDay, fits, fitForPeriod, fillGaps, sowMore, betterDays, emptyWeeks, usualWeek, weeksOf, gapKey, gapHidden, benchRoom, seasonTrouble, frostNote, summerNote, seedStockFor, kindWord, unitOfKind, LIMIT,
+  return { planRun, earliestFeasible, pastSowings, seedGone, sizeBedOptions, weeklyTarget, freeOn, spaceOut, runs, runPlantings, isRun, runGardens, runSource, NEAR, spaces, gardensFor, suits, openings, unheatedStart, candidates, tryCrop, firstDay, offerDay, fits, fitForPeriod, fillGaps, sowMore, betterDays, emptyWeeks, usualWeek, weeksOf, gapKey, gapHidden, benchRoom, seasonTrouble, frostNote, summerNote, seedStockFor, kindWord, unitOfKind, LIMIT,
     waiting, isWaiting, bare, landing, splits, homes, about, room, refSpace };
 });

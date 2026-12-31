@@ -206,7 +206,7 @@
     for (const list of openingsBy(eng).values()) {
       for (const o of list) {
         if (!S.suits(eng, crop, o.bed)) continue;
-        const t = S.firstDay(eng, o, crop, armed.varietyId || undefined, App.today());
+        const t = S.offerDay(eng, o, crop, armed.varietyId || undefined, App.today());
         if (t.ok) fits.set(o.id, { o, t });
       }
     }
