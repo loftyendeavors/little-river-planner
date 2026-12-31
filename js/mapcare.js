@@ -96,13 +96,13 @@
   const percent = z => `${Math.round(z.level)}%`;
 
   // ── fertility ──
-  const FOR_NO = { target: 'no nitrogen target yet', record: 'no feeding written down', amount: 'fed, amount not known', bag: 'in bags, on your own recipe', container: 'in pots, on your own recipe' };
+  const FOR_NO = { target: 'no nitrogen target yet', record: 'no feeding written down', amount: 'fed, amount not known', bag: 'in bags, on your own recipe', container: 'in pots, on your own recipe', tower: 'in a tower, on your own recipe' };
   const behind = m => (m.look === 'hot' ? 'Feed Now' : 'Low');
   /** Its beds by what grows in them: a mark for each crop of a garden that is behind, over the beds that stand alike. */
   function readFertility() {
     if (!App.feature('water')) return blank('Feeding Is Off', 'Switch on Irrigation and feed on your farm’s page to see it here');
     const F = root.LRFCropFeed, eng = App.state.engine, today = App.today(), of = new Map(), names = new Map(), whys = new Map(), groups = new Map();
-    let grown = 0;
+    let grown = 0, soil = 0;
     for (const id of new Set(lay().gardens.filter(g => g.kind === 'beds').flatMap(g => g.beds.map(b => b.bed.gardenId)))) {
       const garden = eng.plan.gardens.find(g => g.id === id), basis = root.LRFWaterFeed.bedBasis(eng, garden);
       let fed = null;
@@ -111,7 +111,8 @@
         if (!crops.length) continue;
         grown++;
         const ground = F.growsIn(eng, bed);
-        if (ground !== 'soil') {
+        if (ground === 'soil') soil++;
+        else {
           whys.set(bed.id, FOR_NO[ground] || FOR_NO.target);
           continue;
         }
@@ -122,7 +123,7 @@
             whys.set(bed.id, FOR_NO[now.why]);
             continue;
           }
-          const key = [id, p.cropId, now.look, Math.round(now.level * 100), Math.round(now.due), Math.round(now.have), x.goal.n].join('|');
+          const key = [id, p.cropId, now.look, Math.round(now.level * 100), Math.round(now.due), Math.round(now.have), x.goal.n, x.k.have === null ? '' : Math.round(x.k.have), x.organic, x.compost].join('|');
           if (!groups.has(key)) groups.set(key, { id: key, garden: nameOf(id), gardenId: id, crop: eng.crop(p.cropId)?.name || '', ids: [], acres: 0, x, ...now, level: now.level * 100 });
           const m = groups.get(key), part = bed.l > 0 ? Math.min(1, r.len / bed.l) : 1;
           if (!m.ids.includes(bed.id)) m.ids.push(bed.id);
@@ -141,11 +142,11 @@
       const first = marks.find(m => m.beds.some(b => b.garden === g));
       if (first) names.set(g.id, first.look === 'hot' ? { hot: true, words: ['Feed Now', 'Now'], badge: 'Now' } : { words: ['Low'] });
     }
-    const told = of.size, dark = grown - told;
+    const told = of.size, dark = soil - told;   // crops on a recipe of their own are not judged, so nothing is missing for them
     if (!grown) return { ...blank('Nothing Is Growing Today', 'Each bed shows here once its crop is in'), whys };
     if (!told) return { ...blank('No Bed Can Be Told Yet', 'It takes a crop with a nitrogen target and its feedings written down'), whys };
     return { marks, of, names, whys, title: hot ? `Feed ${count(hot, 'Place')} Now` : marks.length ? `${count(marks.length, 'Place')} ${marks.length === 1 ? 'Runs' : 'Run'} Low` : dark ? `Can’t Tell for ${count(dark, 'Bed')}` : 'No Bed Is Short',
-      keys: [['hot', 'Feed Now'], ['low', 'Low'], ['fed', 'Fed'], ['none', dark ? 'Not Known' : 'Open']] };
+      keys: [['hot', 'Feed Now'], ['low', 'Low'], ['fed', 'Fed'], ['none', grown > told ? 'Not Known' : 'Open']] };
   }
 
   // ── health ──

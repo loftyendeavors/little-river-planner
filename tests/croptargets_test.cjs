@@ -102,6 +102,10 @@ t('a source with only a stage of growth is due evenly over the crop’s life, ba
   assert.equal(dueOf('kohlrabi', 30), null);
 });
 t('a crop that is out before its second feeding is due has its target evenly over its life', () => about(dueOf('kale', 13, { dtm: 24, life: 26 }), 80));
+t('raspberries have 40 lb due over the year they are planted, and nothing to be measured by the year after', () => {
+  const x = made({ cropId: 'raspberry', planting: { plantedIn: 2027 } }), goal = x.of(), on = day => T.due(x.eng, x.p, goal, day);
+  assert.equal(goal.n, 40); assert.ok(on('2027-07-15') > 5 && on('2027-07-15') < 40); assert.equal(on('2028-04-20'), null);
+});
 const failed = results.filter(r => !r.ok);
 console.log(JSON.stringify({ passed: results.length - failed.length, of: results.length, failed }));
 process.exit(failed.length ? 1 : 0);

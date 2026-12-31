@@ -34,5 +34,6 @@ The last row holds the crops whose source names a stage of growth without a week
 - The color goes by nitrogen alone. Only tomatoes under cover have a potassium target, and that one is provisional until a soil test.
 - The key on the opened card says "Open Feed" and opens Feed. The drawing's "Plan a Feed" has no page to open yet.
 - A bed with two crops shows the one further behind.
+- A crop that stays in the ground is measured in the year it is planted only, since its target is for that year.
 
 The sources are in `js/croptargets.js`; the rule is in `docs/product/map.md`.

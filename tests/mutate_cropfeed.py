@@ -27,6 +27,7 @@ faults = {
         ("a raise is never due", "croptargets.js", " + (n - start) * part(days(r.first), picking)", "", "what is raised by hand"),
         ("basil's second share waits for a week, not a cutting", "croptargets.js", "rule.until === 'pick' ? E.dayDiff(r.first, r.field) :", "", "a source with only a stage"),
         ("a short crop keeps the weeks of a long one", "croptargets.js", "if (next >= life) return start * part(age, life);", "", "a crop that is out before"),
+        ("last year's target is held against this year", "croptargets.js", "if (!rule || (eng.isStandingCrop(p, r) && +day.slice(0, 4) > r.field.getFullYear())) return null;", "if (!rule) return null;", "raspberries have 40 lb due"),
         ("half fed is urgent only at a third", "cropfeed.js", "const HALF = 0.5", "const HALF = 0.33", "a crop is short under half"),
         ("nine tenths is still low", "cropfeed.js", "MOST = 0.8", "MOST = 0.9", "a crop is short under half"),
         ("a pound short calls somebody", "cropfeed.js", "SLACK = 10", "SLACK = 1", "fewer than 10 lb an acre behind"),

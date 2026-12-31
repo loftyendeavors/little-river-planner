@@ -88,11 +88,12 @@
 
   /**
    * The nitrogen of a target that a planting should have had by a day, in pounds an acre. What a raise by hand adds is for the fruit still to come, so
-   * it is due over the picking.
+   * it is due over the picking. null without a target, and for a crop that stays in the ground from its second year on: its target is for the year it
+   * was planted.
    */
   function due(eng, p, target, day, r = eng.calc(p)) {
     const rule = target && r && ruleOf(eng, p, r);
-    if (!rule) return null;
+    if (!rule || (eng.isStandingCrop(p, r) && +day.slice(0, 4) > r.field.getFullYear())) return null;
     const days = to => Math.max(0, E.dayDiff(E.s2d(day), to)), life = Math.max(1, E.dayDiff(r.last, r.field)), age = days(r.field);
     const { start, n } = target, early = start * (rule.early || 0), next = rule.until === 'pick' ? E.dayDiff(r.first, r.field) : (rule.until || 0) * 7, part = (x, of) => (of > 0 ? Math.min(1, x / of) : 1);
     if (rule.week) return Math.min(n, early * part(age, next) + rule.week / 7 * Math.max(0, age - next));
