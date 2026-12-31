@@ -1,6 +1,6 @@
 # A kitchen says where its invoices go, round 1
 
-Three rough forms on the kitchen's own page (#1052), drawn December 31, 2026. **No answer yet.** Every kitchen, email and address is made up, and nothing is sent.
+Three rough forms on the kitchen's own page (#1052), drawn December 31, 2026. **The owner picked form 1** the same day; it is polished in `../round-2/`. Every kitchen, email and address is made up, and nothing is sent.
 
 | Form | What it is | Its catch |
 |---|---|---|
