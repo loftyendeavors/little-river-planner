@@ -64,7 +64,7 @@
   }
 
   /** The beds of one garden set out from 0,0: [its size, where each bed lies]. card: its measures, as js/mapplace.js gives them. */
-  function bedsOf(list, { long, apart, spare, turned, fold }, level) {
+  function bedsOf(list, { long, apart, spare, free, lead, turned, fold }, level) {
     const longest = Math.max(...list.map(b => b.long)), pots = list.every(b => b.pots);
     const across = b => (level ? b.y : b.x), block = pots ? () => 0 : ranks(list.map(b => (level ? b.x : b.y)), longest * 0.6), blocks = pots ? 1 : block.count, places = [];
     const spread = key => Math.max(...list.map(b => b[key])) - Math.min(...list.map(b => b[key]));
@@ -78,7 +78,7 @@
         places.push(level ? [from, side, len, THICK] : [side, from, THICK, len]);
         continue;
       }
-      const len = blocks > 1 ? long : long * Math.max(0.2, b.long / longest), from = PAD + block(level ? b.x : b.y) * (long + BLOCK), side = PAD + (pots ? potsOrder.indexOf(b) : step(across(b))) * apart;
+      const len = blocks > 1 ? long : long * Math.max(0.2, b.long / longest), from = PAD + block(level ? b.x : b.y) * (long + BLOCK), side = PAD + lead + (pots ? potsOrder.indexOf(b) : step(across(b))) * apart;
       // pots stand on one line at their south end, where their photos are
       const q = level ? [from, side, len, THICK] : [side, from + (pots ? long - len : 0), THICK, len];
       places.push(q);
@@ -89,7 +89,7 @@
       const [sides, ends] = Fold.size(fold, list.length, { long, apart });
       [w, h] = [(level ? ends : sides) - PAD, (level ? sides : ends) - PAD];
     }
-    const size = [w + PAD + spare, h + PAD];
+    const past = PAD + free - lead, size = level ? [w + PAD + spare, h + past] : [w + past + spare, h + PAD];
     if (!turned) return { size, places, order };
     return { order, size: [size[1], size[0]], places: places.map(q => [q[1], q[0], q[3], q[2]]) };
   }
@@ -116,11 +116,23 @@
   }
   const FRONT = 26;   // how far a house's front wall stands below its beds, in the Map's units
 
+  /** How large each house is on the ground, in feet, as the grower measured its floor or as its record on Houses has it: { garden's id: [wide, long] }. */
+  function floorsOf(eng) {
+    const { plan } = eng, out = {}, put = (g, wide, long) => {
+      if (g && !out[g.id] && houseOf(g) && wide > 0 && long > 0) out[g.id] = [+wide, +long];
+    };
+    for (const g of plan.gardens) put(g, g.measuredSize?.widthFt, g.measuredSize?.lengthFt);
+    if (root.LRFHousesData && root.LRFHouseControls && root.LRFWaterSeason) {
+      for (const r of root.LRFHouseControls.records(root.LRFHousesData, plan.lrfNext?.houses)) put(root.LRFWaterSeason.resolveGarden(eng, r), r.gear?.house?.wide, r.gear?.house?.long);
+    }
+    return out;
+  }
+
   function read(eng, shows, several, page) {
     const plan = eng.plan, ftPerPx = +(plan.map || {}).ftPerPx || eng.lib?.blankFeetPerPx || 0.25, cards = [], towers = [], crates = [];
     const isCrates = b => eng.isCt(b) && eng.ctOf(b).shape !== 'round', drawn = b => eng.isTower(b) || eng.isSoilBed(b) || eng.isCt(b);
     const inUse = b => b.active !== false && drawn(b) && !eng.isPool(b) && shows.bed(b), order = (a, b) => byName(String(a.bed), String(b.bed));
-    const places = root.LRFMapPlace.of(eng, { shows: { garden: shows.garden, bed: inUse }, several, page }), placeOf = id => places.find(c => c.ids.includes(id));
+    const places = root.LRFMapPlace.of(eng, { shows: { garden: shows.garden, bed: inUse }, several, page, floors: floorsOf(eng) }), placeOf = id => places.find(c => c.ids.includes(id));
     for (const garden of plan.gardens) {
       if (garden.active === false || !shows.garden(garden)) continue;
       const mine = plan.beds.filter(b => b.gardenId === garden.id && inUse(b)).sort(order);
