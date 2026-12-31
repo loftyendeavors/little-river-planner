@@ -327,7 +327,7 @@ def waits(browser):
     page.wait_for_selector("#gmKeep")
     page.wait_for_function("() => document.getElementById('saveState').dataset.state === 'saved'")
     held = []
-    page.route("**/readers/frosts.txt", held.append)   # a slow line: the stations come when they are let
+    page.route("**/readers/frosts.txt", lambda r: held.append(r))   # a slow line: the stations come when they are let
     page.reload()
     page.wait_for_function("window.LRFApp?.state.ready")
     page.evaluate("() => LRFFarmSetup.open()")
