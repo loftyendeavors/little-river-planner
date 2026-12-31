@@ -303,6 +303,15 @@ def screens(page):
     due = js("""const E = LRFEngine, a = E.d2s(E.addDays(E.s2d(LRFTrays.monday(now)), 7)), z = E.d2s(E.addDays(E.s2d(a), 6));
       return [V.standing().filter(t => (t.state === 'open' || t.state === 'part') && t.due >= a && t.due <= z).length, document.querySelectorAll('[data-hook="tasks-next-week"] [data-line]').length];""")
     check("and every job of the week to come under the day's", due[0] == due[1] and due[0] > 0, due)
+    page.clock.set_fixed_time("2027-09-22T10:00:00-04:00")
+    js("A.setView('sow'); V.show(now);")
+    for width in (1400, 1440):
+        page.set_viewport_size({"width": width, "height": 844})
+        page.wait_for_timeout(300)
+        over = js("const w = document.querySelector('#swWrap'); return w.scrollWidth - w.clientWidth;")
+        check(f"the longest date and every key of Today run off no side of a laptop {width} wide", over <= 0, over)
+    page.clock.set_fixed_time("2027-05-05T10:00:00-04:00")
+    js("A.setView('sow'); V.show(now);")
     page.set_viewport_size({"width": WIDTH, "height": 844})
     page.wait_for_timeout(500)
 
