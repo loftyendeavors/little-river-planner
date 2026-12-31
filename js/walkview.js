@@ -229,7 +229,7 @@
       scout: {
         looking: 'Scout is looking at your photos.',
         queued: 'Waiting for signal. They go to Scout by themselves.',
-        away: 'Sent to Scout from another device.',
+        away: 'Sent to Scout. No answer has come yet.',
         answered: 'Scout has guesses for your photos.',
         see: 'See the guesses',
         most: name => 'Scout: ' + name,
@@ -240,6 +240,7 @@
       word: 'Scout’s best guesses',
       line: 'Nothing is named until you press “That’s it”.',
       yours: 'Your photos',
+      change: 'Change the photos or the bed',
       made: 'The pictures beside the names are illustrations.',
       check: 'Check',
       photo: 'Send Scout another photo',
