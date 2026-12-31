@@ -82,7 +82,7 @@
         const monday = E.s2d(week);
         if (!E.validDate(monday) || E.addDays(monday, 6) < start) continue;
         const promised = each.reduce((n, k) => n + (k.weeks.get(week) || 0), 0), gap = n => Math.max(0, promised - n);
-                const had = F.weekSupply(was, before, row.key, week, SELL).available, has = F.weekSupply(now, after, row.key, week, SELL).available;
+        const had = F.weekSupply(was, before, row.key, week, SELL).available, has = F.weekSupply(now, after, row.key, week, SELL).available;
         if (promised > EPS) asked.push({ week, enough: !(gap(has) > EPS) });
         if (!(has < had - EPS)) continue;
         const short = gap(has) > EPS && gap(has) > gap(had) + EPS, gone = !(F.sendShown(has, row.unit) > 0);
