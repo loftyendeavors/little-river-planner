@@ -79,9 +79,9 @@
     if (input) input.value = '';
   }
   const typed = () => $('kindsNames')?.value.trim() || '';
-  function names() {
-    const go = text => {
-      take(text);
+  function names(text) {
+    const go = said => {
+      take(said);
       draw();
       $('kindsNames').focus();
     };
@@ -92,15 +92,17 @@
     };
     // a box of one line runs the lines of a pasted list together, so the list is read before it gets there
     const pasted = e => {
-      const text = e.clipboardData?.getData('text/plain') || '';
-      if (!/[\n\r\t]/.test(text.trim())) return;
+      const said = e.clipboardData?.getData('text/plain') || '';
+      if (!/[\n\r\t]/.test(said.trim())) return;
       e.preventDefault();
-      go(`${input.value}\n${text}`);
+      go(`${input.value}\n${said}`);
     };
     const input = h('input', { type: 'text', id: 'kindsNames', placeholder: 'Type or paste names', 'aria-label': `Names of ${low(crop().name)}, with commas between them`, autocomplete: 'off', spellcheck: false, enterKeyHint: 'done',
       onkeydown: entered, onpaste: pasted,
       oninput: () => { put.hidden = !input.value.trim(); } });
     const put = P.key('Put Down', () => go(input.value), { look: 'pale', hook: 'ki-put' });
+    input.value = text;
+    put.hidden = !text.trim();
     return h('div.np-ki-names', input, put);
   }
   async function save() {
@@ -130,7 +132,7 @@
     const small = P.onPhone(), f = facts(), m = root.LRFCropView.crops().get(ui.id), saved = kindsOf(ui.id), waits = list(), scrolled = host.querySelector('.np-ki-mine')?.scrollTop || 0, box = $('kindsNames'), text = box ? box.value : '', held = !!box && document.activeElement === box;
     const title = `Which ${low(nameOf(f.c))}${small ? '?' : ' do you grow?'}`, plan = f.words.length ? `${m && m.n ? 'In your plan' : 'Its own figures'}: ${f.words.join(', ')}` : '';
     const main = waits.length ? P.key(waits.length === 1 ? 'Add This One' : `Add These ${num(waits.length)}`, save, { look: 'go', big: true, hook: 'ki-add' }) : null;
-    const top = h('div.np-ki-top', waits.length || saved.length ? h('h2', waits.length ? `${num(waits.length)} to add` : plural(saved.length, 'variety', 'varieties')) : null, names());
+    const top = h('div.np-ki-top', waits.length || saved.length ? h('h2', waits.length ? `${num(waits.length)} to add` : plural(saved.length, 'variety', 'varieties')) : null, names(text));
     const cards = [waits.length ? [h('ul', { role: 'list' }, waits.map(x => card(x, f)))] : null,
       !small && main ? h('div.np-ki-keys', main) : null,
       saved.length ? [waits.length ? h('h2', 'You grow already') : null, h('ul', { role: 'list' }, saved.map(v => kept(v, f)))] : null,
@@ -141,8 +143,6 @@
     small && main ? h('div.np-ki-foot', main) : null);
     const nav = host.querySelector('.np-ki-mine');
     if (nav) nav.scrollTop = scrolled;
-    if (text) $('kindsNames').value = text;
-    host.querySelector('[data-hook="ki-put"]').hidden = !text.trim();
     if (held) $('kindsNames').focus();
   }
   function choose(id) {
