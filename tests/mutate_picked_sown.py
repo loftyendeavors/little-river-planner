@@ -15,6 +15,7 @@ NODE = [
  ("the earlier jobs stay open", W, " || (picked && AFTER[st.kind].includes('harvest'))", ""),
  ("a pick closes pulling out and moving out too", W, "(picked && AFTER[st.kind].includes('harvest'))", "picked"),
  ("the sowing's own line stays open", L, "sown: SOWN_KINDS.some(k => doneDate(p, k)) || !!engine.harvestedOn(p), uses", "sown: SOWN_KINDS.some(k => doneDate(p, k)), uses"),
+ ("a potting up put off stays on the list", W, "pot.delayedFrom && !picked", "pot.delayedFrom"),
  ("its seed is still to sow", L, "done[k]) || !!engine.harvestedOn(p);", "done[k]);"),
  ("Successions still holds its seed back", S, "done[k]) || !!eng.harvestedOn(p);", "done[k]);"),
 ]

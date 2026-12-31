@@ -296,9 +296,9 @@
         st.late = dayDiff(s2d(st.done), st.planned) + shift;
       }
     }
-    // a potting up put off to the day of the next job or later does not leave the list when that job is recorded first
+    // a potting up put off to the day of the next job or later does not leave the list when that job is recorded first; a harvest closes it all the same
     const pot = out.find(st => st.kind === 'potup');
-    if (pot && !pot.done && pot.delayedFrom) {
+    if (pot && !pot.done && pot.delayedFrom && !picked) {
       const next = out.find(st => (st.kind === 'harden' || st.kind === 'field') && (st.done || !skipOf(p, st.kind)));
       // the day it was due, before any push of its own late record
       const due = next && (next.done ? addDays(next.planned, -pushShift(stack, next.kind)) : next.planned);

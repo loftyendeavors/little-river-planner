@@ -38,7 +38,7 @@
   }
   function rowEl(t, m) {
     const next = nextOf(t, m), name = t.line.variety ? t.line.name : T.short(t.line.crop.name), on = moving === t.key, places = Desk().place(t);
-    const says = next ? (next.state === 'done' ? `sown again ${day(d(next.on))}` : `next sowing ${day(d(next.due))}`) : '';
+    const says = next ? (next.state === 'done' ? (next.on ? `sown again ${day(d(next.on))}` : 'sown again already') : `next sowing ${day(d(next.due))}`) : '';
     const key = (words, run, look) => {
       const el = P.key(words, run, look ? { look } : {});
       el.setAttribute('aria-label', `${words} ${name}`);

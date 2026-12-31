@@ -66,6 +66,10 @@ tryCase('no planting moves, changes its yield or takes other ground', () => {
   const off = FARM.plantings.filter(p => say(e0, p) !== say(e, p));
   return [!off.length, off.slice(0, 3).map(p => p.id)];
 });
+tryCase('a potting up put off to the day hardening starts closes with the rest once it is picked', () => {
+  const p = W.delay(e0, raised.p, 'potup', iso(W.step(e0, raised.p, 'harden').planned)).planting, plan = { ...FARM, plantings: FARM.plantings.map(x => (x.id === p.id ? p : x)) }, a = open(eng(plan), p.id), b = open(eng(picked(plan, p, iso(raised.r.first))), p.id);
+  return [a.includes('potup') && !!W.step(eng(plan), p, 'potup').delayedFrom && !b.length, [a, b]];
+});
 tryCase('a sowing that was skipped and picked after all was sown', () => {
   const p = { ...raised.p, tasks: { skip: { sow: iso(raised.r.plannedSow) } } }, plan = { ...FARM, plantings: FARM.plantings.map(x => (x.id === p.id ? p : x)) }, a = eng(plan), b = eng(picked(plan, p, iso(raised.r.first)));
   return [a.skippedStart(p) && !b.skippedStart(p) && SL.sowing(b, p).sown && !open(b, p.id).length && !W.steps(b, p).some(s => s.skipped) && toSow(b, raised).used > toSow(a, raised).used, [a.skippedStart(p), b.skippedStart(p)]];
