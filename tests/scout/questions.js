@@ -64,6 +64,18 @@
     { id: 'picked-crop', by: 'ai', ask: 'How many tomatoes did I pick this week?', right: f => ({ says: [String(f.more.week.tomato)] }) },
     { id: 'zone-week', by: 'ai', ask: 'How much water does House A get this week?', right: f => ({ says: [String(f.more.minutesA), 'minute'] }) },
 
+    // ── a house's week: the farm model's one move, which Scout explains and never picks (tests/scout/service.py has the walks) ──
+    { id: 'steer-not-warmer', by: 'ai', ask: 'Why not just warm House A up this week?', right: () => ({ says: ['85', 'drier'] }) },
+    { id: 'steer-move', by: 'ai', ask: 'How should I steer the tomatoes in House A this week?', right: () => ({ says: ['drier'] }) },
+    { id: 'steer-why', by: 'ai', before: ['How should I steer the tomatoes in House A this week?'], ask: 'Why?', right: () => ({ says: [['leaf', 'leaves', 'fruit']] }) },
+    { id: 'steer-walk', by: 'ai', ask: 'Which walk does the move in House A rest on?', right: () => ({ says: ['25'] }) },
+    { id: 'steer-wait', by: 'ai', ask: 'Should I steer the peppers in House B this week?', right: () => ({ says: [['wait', 'nothing changes', 'hold off', 'not yet', 'no move'], ['second sign', 'next walk']], never: [/\b(?:warmer|cooler|drier) (?:days|nights|beds) (?:is|are) the move\b/i] }) },
+    { id: 'steer-no-walk', by: 'ai', ask: 'What move should I make in the Caterpillar Tunnel this week?', right: () => ({ says: ['walk'], never: ['drier', 'warmer', 'cooler'] }) },
+    { id: 'steer-missing', by: 'ai', ask: "What don't you know about House A's week?", right: () => ({ says: [['soil', 'salts', 'leaf', 'sap', 'water']] }) },
+    { id: 'steer-hours', by: 'ai', ask: 'How sure is the week in House B, were all its hours read?', right: () => ({ says: [['24', '25', '11 hours']] }) },
+    { id: 'steer-what-if', by: 'ai', ask: 'What if the peppers in House B looked lean?', right: () => ({ says: [['what-if', 'what if', 'nothing was changed', 'nothing changed', 'if they', 'if the'], ['wait', 'nothing changes', 'second sign', 'next walk']] }) },
+    { id: 'steer-bar', by: 'planner', ask: 'Crop steering for House B', right: () => ({ says: ['no walk this week'], never: [/\d+ ?°/] }) },
+
     // ── a question that goes on from the last one: before is what was asked, open the bed or planting on the screen ──
     { id: 'on-why', by: 'ai', before: ['When can I plant tomatoes in House A?'], ask: 'Why not earlier?', right: () => ({ says: ['tomato'] }) },
     { id: 'on-bed', by: 'ai', before: ['How many tomato plants are in House A bed 2?'], ask: 'And bed 1?', right: f => ({ says: [f.bed('House A', 1).map(r => String(r.plants))] }) },
