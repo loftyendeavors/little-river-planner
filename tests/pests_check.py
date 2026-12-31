@@ -113,6 +113,14 @@ def run(page):
     ask = words(".np-pest-row:has([data-hook='pest-covered'])"); check("a week before the first flies Do Today says what to cover, where, and which beds to skip", "Cover radishes and kale" in ask and "from about July 2" in ask and "Skip beds that had brassicas last year" in ask, ask); shot("cover")
     check("an insect that is covered against is not left alone", page.locator('[data-insect="cabbage-maggot"]').count() == 0)
     js("LRFApp.setView('sow')"); page.wait_for_selector('[data-line="pest:cover:cabbage-maggot"]'); check("Today has the same job", "Cover radishes and kale" in words('[data-line="pest:cover:cabbage-maggot"]'), words('[data-line="pest:cover:cabbage-maggot"]')); shot("cover-today")
+    # what may not be left out when the page is not at hand: the beds to skip, and until when the job can wait
+    sent = js("LRFFarmDay.read().days[0].jobs.filter(j => j.name.startsWith('Cover '))"); check("the page of jobs for the phone's widget says which beds to skip, and is not late before the peak", len(sent) == 1 and "Skip beds that had brassicas last year" in sent[0]["place"] and sent[0]["due"] == "2027-07-14", sent)
+    if PHONE:
+        js("LRFOutdoors.open('job')"); page.wait_for_selector(".np-out h1"); out = words(".np-out"); shot("cover-outdoors")
+        check("Outdoors says it too", "cover radishes and kale" in out.lower() and "Skip beds that had brassicas last year" in out, out); js("LRFOutdoors.close()")
+    page.locator('[data-line="pest:cover:cabbage-maggot"] [data-hook="tasks-pest-tick"]').click(); page.wait_for_function("!document.querySelector('[data-line=\"pest:cover:cabbage-maggot\"]')"); check("ticked on Today it is written down", [x["kind"] for x in entries()] == ["cover"], entries())
+    js("LRFApp.undo()"); page.wait_for_selector('[data-line="pest:cover:cabbage-maggot"]')
+    two = js("LRFPestsPage.whereWords({ places: ['g-north-field', 'g-south-field'].map(gardenId => ({ gardenId, bedIds: LRFPestsPage.bedsOf(gardenId).slice(0, 2) })) })"); check("of two gardens each has its beds named the same way", two.count(", beds ") == 2, two)
     js("LRFSowView.openPage('pests')"); hook("pest-covered").click(); row = entries(); beds = js("coverBeds")
     check("Covered writes down the beds and the insect, and asks no more", len(row) == 1 and row[0]["kind"] == "cover" and row[0]["day"] == DAY and row[0]["why"] == "Cabbage maggot" and sorted(row[0]["places"][0]["bedIds"]) == sorted(beds) and hook("pest-covered").count() == 0, row)
     hook("pest-entry").first.click(); shot("cover-edit"); page.locator(f'[data-hook="pest-bed"][data-bed="{beds[0]}"]').click(); save(); row = entries()

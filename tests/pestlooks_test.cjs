@@ -90,6 +90,9 @@ check('nothing is asked for in a house, a tower or crates, nor for onions agains
 check('nor for a crop that is out before the first flies, or that has stood since last year', !cover('2027-04-20', [stand('f1', 'Radish', '2027-03-10', { to: '2027-04-23' }), stand('f2', 'Kale', '2026-10-01')]));
 const old = (name, from, to) => stand('f1', name, from, { to });
 check('a bed that grew the family last year is left out: its flies would come up under the cover', said(cover('2027-05-03', [...GREENS, old('Cabbage', '2026-08-01', '2026-11-10')])) === 'F:f2+f3' && !cover('2027-05-03', [GREENS[0], old('Cabbage', '2026-08-01', '2026-11-10')]));
+// a stand that was there before the plan began has its first record this year
+const there = from => stand('f1', 'Kale', from, { p: { id: 'there', established: true } });
+check('a stand marked as established is no young crop, and its bed is left out as last year’s', !cover('2027-05-03', [there('2027-01-01')]) && said(cover('2027-05-03', [...GREENS, there('2027-04-20')])) === 'F:f2+f3');
 check('two years ago, or another family, is no reason to leave it out', [old('Cabbage', '2025-08-01', '2025-11-10'), old('Carrots', '2026-05-01', '2026-08-10')].every(x => said(cover('2027-05-03', [...GREENS, x])).includes('f1')));
 check('where the plan doesn’t say what a bed grew last year, the row says so', cover('2027-05-03', [GREENS[0]]).unsure && !cover('2027-05-03', [GREENS[0], old('Carrots', '2026-05-01', '2026-08-10')]).unsure);
 check('a bed that was covered is not asked about again, and the others still are', said(cover('2027-05-03', GREENS, { book: book(laid('2027-05-03', ['f1', 'f2'])) })) === 'F:f3' && !cover('2027-05-03', GREENS, { book: book(laid('2027-05-03', [])) }));

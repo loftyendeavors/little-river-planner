@@ -61,7 +61,7 @@
     }
     return `${name}${short ? '' : `, ${beds.length === 1 ? 'bed' : 'beds'}`} ${list(runs.flatMap(run => (run.length < 3 ? run.map(bedName) : `${bedName(run[0])} to ${bedName(run.at(-1))}`)))}`;
   }
-  const whereWords = row => list(row.places.map(placeWords)) || 'A place that can’t be read';
+  const whereWords = row => list(row.places.map(p => placeWords(p))) || 'A place that can’t be read';
   /** What stands in some beds on a day: the crops' names, the most ground first. */
   function standing(bedIds, iso) {
     const eng = App.state.engine, sum = new Map();

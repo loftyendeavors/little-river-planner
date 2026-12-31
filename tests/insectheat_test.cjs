@@ -67,6 +67,8 @@ check('22 hours of a day are enough, 21 are not', [22, 21].map(n => H.daysOf(hou
 const past = H.seasonsNear({ lat: 41.63, lon: -70.39 });
 check('Osterville is near enough to Hyannis; New Bedford, and a farm with no place, are not', !!past && past.length === 12 && H.seasonsNear({ lat: 41.64, lon: -70.93 }) === null && H.seasonsNear(null) === null && H.seasonsNear({}) === null);
 check('every past season has all its days to September 30', past.every(s => s.days.size === (s.year % 4 ? 273 : 274) && [...s.days.values()].every(v => v >= 0 && v < 95)), past.map(s => [s.year, s.days.size]));
+const near27 = ['cabbage-maggot', 'onion-maggot'].map(id => H.due({ today: '2027-01-02', days: [], past }).find(x => x.insect.id === id && x.event.id === 'peak-1'));
+check('in a usual year at Hyannis the first cabbage maggot flies come April 24, 17 days before their peak, and onion maggot’s May 13', near27.map(x => `${x.first} ${x.likely}`).join() === '2027-04-24 2027-05-11,2027-05-13 2027-05-27', near27.map(x => [x.first, x.likely]));
 const lived = s => [...s.days].map(([d, v]) => ({ date: `${s.year}-${d}`, hiF: v, loF: v })), whole = s => H.due({ today: `${s.year}-10-01`, days: lived(s), past: null });
 const [head, ...rows] = fs.readFileSync(path.join(repo, 'docs/data/pests-and-diseases/degree_days_hyannis.csv'), 'utf8').trim().split('\n').map(l => l.split(','));
 const EVENT = { 'first peak': 'peak-1', 'second peak': 'peak-2', 'third peak': 'peak-3', 'first flight starts': 'flight-1', 'first flight peaks': 'peak-1', 'second flight starts': 'flight-2', 'second eggs hatch': 'hatch-2', 'spring flight starts': 'flight-1' };

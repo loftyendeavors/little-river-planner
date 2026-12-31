@@ -129,11 +129,11 @@
     const eng = App.state.engine, p = eng.plan.plantings.find(q => q.id === plantingId), crop = eng.crop(p.cropId);
     return h('span.np-pest-pic', root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color: eng.cropColor(crop), label: crop.name, size: 48 }));
   };
-  /** The covers a day asks for, in words: { id, name, note, skip, where, places, pic, done }. skip: a warning, where the plan doesn't say what a bed grew last year. The first flies are the day that matters until they are there; after it, the peak. */
+  /** The covers a day asks for, in words: { id, name, note, skip, where, until, places, pic, done }. until: the last day it is asked for. skip: a warning, where the plan doesn't say what a bed grew last year. The first flies are the day that matters until they are there; after it, the peak. */
   function rowsNow() {
     return App.crew ? [] : Looks.covers(farm()).map(x => {
       const Say = root.LRFMapSay, names = [...new Set(x.crops.map(name => Page.low(Say.plural(Say.cropWord(name)))))], crops = Page.list(names.length > 3 ? [...names.slice(0, 2), 'others'] : names);
-      return { id: x.insect.id, name: `Cover ${crops}`, places: x.places, pic: () => cropPic(x.plantingId), done: () => laid(x, crops), where: x.places.map(p => Page.placeWords(p, true)).join(', '),
+      return { id: x.insect.id, name: `Cover ${crops}`, places: x.places, pic: () => cropPic(x.plantingId), done: () => laid(x, crops), where: x.places.map(p => Page.placeWords(p, true)).join(', '), until: Log.plus(x.line.likely, -1),
         note: x.line.first > App.today() ? `${x.insect.name} flies from about ${long(x.line.first)}` : `${x.insect.name} flies peak about ${long(x.line.likely)}`, skip: x.unsure ? `Skip beds that had ${x.insect.cover.kin} last year` : '' };
     });
   }

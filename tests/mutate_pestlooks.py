@@ -44,6 +44,7 @@ FAULTS = [
  ("any crop last year leaves a bed out", L, "!last(x.bedId).some(y => insect.on(y.crop))", "!last(x.bedId).length", "two years ago"),
  ("a crop of two years ago leaves a bed out", L, " && y.to >= lastYear", "", "two years ago"),
  ("a bed the plan knows nothing of is not told", L, "unsure: at.some(x => !last(x.bedId).length)", "unsure: false", "where the plan doesn"),
+ ("an established stand says nothing of last year", L, "(y.from < start || y.p.established === true)", "y.from < start", "a stand marked as established"),
  ("a covered bed is asked about again", L, "Log.covers(row, x.gardenId, x.bedId))", "false)", "a bed that was covered"),
  ("one bed covered answers for the garden", L, "Log.covers(row, x.gardenId, x.bedId))", "Log.covers(row, x.gardenId))", "a bed that was covered"),
  ("a cover on the crop before still counts", L, "row.day >= x.from && Log", "Log", "a cover laid on the crop before"),
