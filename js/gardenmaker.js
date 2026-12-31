@@ -12,7 +12,8 @@
  *   LRFGardenMaker.draw(panel), paint()   the panel, and the block on the ground
  *   LRFGardenMaker.press, drag, letGo     a gesture on the ground, from js/mapedit.js
  *   LRFGardenMaker.undo, redo, steps      what was set, one step back or on
- *   LRFGardenMaker.guide(by), line(hint), leave, redraw  a new farm's setup (js/farmsetup.js) leads it: by is { title, back, kept, line, top }, or null
+ *   LRFGardenMaker.guide(by), line(hint), leave, redraw  a new farm's setup (js/farmsetup.js) leads it: by is { title, back, stay, kept, line, top }, or null
+ *   LRFGardenMaker.take(), give(it)       the garden in hand from one layout to the other, as a phone is turned
  *
  * The block's arithmetic and the reader of words are js/gardenblock.js.
  */
@@ -28,7 +29,7 @@
 
   // G: the garden in hand: { spec, at: { x, y, rot } its middle in map pixels, laid: the grower has put it there, type, name, named, pots: null | { ct, count, columns }, touched, why, said }
   // past, ahead: what it was before each change, for Undo and Redo. page: the phone's page, { el, step, back }
-  // guide: what a new farm's setup says and does round it: { title, small: its title on a phone; back(); kept(garden) once it is in the plan; line: the
+  // guide: what a new farm's setup says and does round it: { title, small: its title on a phone; back(); stay() the grower stays after all; kept(garden) once it is in the plan; line: the
   //        line of words stands outside the panel; top(): the keys over the phone's page }
   let G = null, past = [], ahead = [], page = null, guide = null;
 
@@ -372,6 +373,23 @@
     past = [];
     ahead = [];
   }
+  /** The garden in hand, let go without a question so that it can be given to the other layout; null where there is none. */
+  function take() {
+    const was = G && keepOf(G);
+    if (page) shut();
+    else stop();
+    return was;
+  }
+  function give(was) {
+    Object.assign(G, was);
+    redraw();
+    showIt();
+  }
+  /** Escape in a new farm's setup is its Back key: what is half made is asked about. False where no setup leads. */
+  function escape() {
+    if (G && guide) guide.back();
+    return !!(G && guide);
+  }
 
   // ── the phone's two pages ──
   /** Held down, an arrow or a turn goes on. */
@@ -482,7 +500,10 @@
     asking = true;
     Panel.askLeave(true).then(how => {
       asking = false;
-      if (how !== 'drop') return;
+      if (how !== 'drop') {
+        if (guide) guide.stay();
+        return;
+      }
       shut();
       go();
     });
@@ -504,7 +525,7 @@
     if (page) M.redraw();   // the ground it is laid on, as another device has changed it
   });
 
-  root.LRFGardenMaker = { open, start, stop, phone, waiting, keep, draw, paint, press, drag, letGo, guide: by => {
+  root.LRFGardenMaker = { open, start, stop, take, give, escape, stays: () => guide && guide.stay(), phone, waiting, keep, draw, paint, press, drag, letGo, guide: by => {
     guide = by;
   }, line: hint => (G && !G.pots ? sayLine(hint) : null), leave: leavePage, redraw: () => page && drawPage(), name: () => (G ? G.name : ''), undo: () => goBack(past, ahead), redo: () => goBack(ahead, past), steps: () => ({ undo: past, redo: ahead }), now: () => G && { ...keepOf(G), ...sizeOf(G), on: liesOn(G) } };
 })(window);

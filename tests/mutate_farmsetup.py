@@ -14,6 +14,7 @@ FAULTS = [
  ("the two frosts change places", D, "last: day(last), first: day(first)", "last: day(first), first: day(last)", "Dover, Delaware"),
  ("a day is made up where it freezes all year", D, "always: true, last: '', first: ''", "always: true, last: '07-01', first: '07-02'", "freezes in any month"),
  ("the street goes to the list of towns", F, "text.split(',').slice(1)", "text.split(',').slice(0)", "neither the street"),
+ ("a road with no house number is sent as a town", F, " || new RegExp(`^[^,]*\\\\S\\\\s+${WAY}\\\\.?\\\\s*,`, 'i').test(text)", "", "no town either"),
  ("the town of an address is said to be the street", F, "    const list = await towns(town);\n    return { list, street: false", "    const list = await towns(town);\n    return { list, street: true", "goes as far as its town"),
  ("an address with no town is said to be unknown", F, "if (!town) return", "if (false) return", "no town is asked"),
  ("every Main Street makes a Main Farm", F, "!road || /^(main|county|state|first|second|third)$/i.test(road[1])", "!road", "named for its road"),
@@ -31,6 +32,12 @@ PAGE = [
  ("the field dates stay where they were when a frost is moved", S, "App.setFarmDates(frosts(input))", "App.setFarmDates({ ...frosts(settings()), frostLast: input.frostLast, frostFirst: input.frostFirst })", "follows by a day"),
  ("Today does not say what is next", S, "if (el || App.isSample() || App.crew", "if (!el || App.isSample() || App.crew", "left ("),
  ("Silence leaves Scout's line", S, "const words = silent() ? null : scout();", "const words = scout();", "Silence takes"),
+ ("a farm that moved keeps the last place's frosts", S, "if (got && got[which] === mine[which]) mine.own[which] = false;", "", "takes that town's frost"),
+ ("with no place under the pin the last one's frosts stay", S, "if (!told.own[which]) told[which] = kept[which] || '';", "", "frosts and town are gone"),
+ ("a phone turned at the garden's page is left with nothing", S, "    if (!Edit.on() && then) {", "    if (!Edit.on() && then && !Parts.onPhone()) {", "as narrow as a phone"),
+ ("the garden in hand is lost as a phone is turned", S, "if (hand) Maker.give(hand);", "", "as narrow as a phone"),
+ ("a garden kept on the way out ends the setup", S, "      then = next;   // kept", "      // kept", "Farm, then Keep"),
+ ("Escape takes the garden's page away", G, "if (G && guide) guide.back();\n    return !!(G && guide);", "return false;", "Escape asks"),
  ("on a phone the farm's list lies over the key that makes a garden", C, ", .np-map[data-none] .np-fm { display: none; }", " { display: none; }", "nothing over it"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS), "page": len(PAGE)})); sys.exit(0)

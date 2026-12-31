@@ -29,8 +29,8 @@ passed, failed, errors, asked = [], [], [], []
 CLOCK = "(() => { const R = Date, off = new R(2027, 1, 1, 10).getTime() - R.now(); class D extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } } window.Date = D; })();"
 TILE = '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#8a9b74"/><path d="M0 190C80 150 170 230 256 180" stroke="#d6d3bd" stroke-width="9" fill="none"/><circle cx="90" cy="80" r="46" fill="#6b7f58"/></svg>'
 DOVERS = [("Dover", "DE", "Kent", 39.1582, -75.5244), ("Dover", "NH", "Strafford", 43.1979, -70.8737)]
-# two stations: Dover's frosts, and one where it never freezes
-FROSTS = "3916 -7552 0412 1025 Dover\n2456 -8178 - - Key West International Airport\n"
+# three stations: one by each Dover, and one where it never freezes
+FROSTS = "3916 -7552 0412 1025 Dover\n4315 -7095 0503 1010 Durham\n2456 -8178 - - Key West International Airport\n"
 
 
 def check(label, ok, detail=None):
@@ -268,6 +268,90 @@ def left(browser, width):
     ctx.close()
 
 
+def dover(page, state, station):
+    """Dover in one state, found by name, with its own weather station read."""
+    page.fill(hook("setup-box"), "Dover")
+    page.click(hook("setup-find"))
+    page.click(f'.np-setup-found button:has-text("Dover, {state}")')
+    page.wait_for_function("name => document.querySelector('[data-hook=\"setup-station\"]')?.textContent.startsWith(name)", arg=f"{station} weather station")
+
+
+DAYS = "() => [...document.querySelectorAll('.np-setup-day b')].map(b => b.textContent)"
+
+
+def minds(browser, width):
+    """Another place after the first one: the frosts are the new place's, or nobody's, and never the last one's."""
+    phone, at = width < 700, f"at {width}"
+    ctx, page = new_browser(browser, width)
+    opened(page)
+    dover(page, "DE", "Dover")
+    for _ in range(5):
+        page.click('button[aria-label="Wider"]')
+    page.wait_for_timeout(1100)
+    got = page.evaluate("() => ({ days: [...document.querySelectorAll('.np-setup-day b')].map(b => b.textContent), at: document.querySelector('.np-setup-body > small').textContent, no: document.querySelector('[data-hook=\"setup-yes\"]').disabled })")
+    check(f"{at}: with no place under the pin the last place's frosts and town are gone", got["days"] == ["Pick a day", "Pick a day"] and "Dover" not in got["at"] and got["no"], got)
+    page.click(hook("setup-back"))
+    page.click(hook("setup-without"))
+    page.wait_for_timeout(900)
+    got = page.evaluate(DAYS)
+    check(f"{at}: going on without an address keeps no other town's frosts", got == ["Pick a day", "Pick a day"], got)
+    page.click(hook("setup-back"))
+    dover(page, "DE", "Dover")
+    page.fill(hook("setup-farm"), "Two Dovers Farm")
+    page.click('button[aria-label="A day later: First fall frost"]')
+    page.click(hook("setup-yes"))
+    page.wait_for_selector("#gmKeep")
+    was = page.evaluate(PLAN)
+    if not phone:   # a phone has no Look again there: the picture is moved
+        page.click("#gmCancel")
+        page.wait_for_selector(hook("setup-yes"))
+        page.click('.np-setup-line button:has-text("Look again")')
+        dover(page, "NH", "Durham")
+        page.wait_for_timeout(300)
+        got = page.evaluate(DAYS)
+        check(f"{at}: a farm moved to another town takes that town's frost, and keeps the day the grower set", got == ["May 3", "Oct 26"], got)
+        page.click(hook("setup-yes"))
+        page.wait_for_selector("#gmKeep")
+        now = page.evaluate(PLAN)
+        check(f"{at}: and the plan has them, with the field dates worked from them", [now["place"]["name"], now["last"], now["first"]] == ["Dover, NH", "05-03", "10-26"] and now["cool"] > was["cool"], [was, now])
+    ctx.close()
+
+
+def turned(browser):
+    """The garden's page when the window goes from a computer's width to a phone's and back, and the ways to leave it."""
+    ctx, page = new_browser(browser, 1280)
+    opened(page)
+    dover(page, "DE", "Dover")
+    page.fill(hook("setup-farm"), "Two Dovers Farm")
+    page.click(hook("setup-yes"))
+    beds_to(page, {"gmBeds": 7, "gmWidth": 48})
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.wait_for_timeout(600)
+    got = page.evaluate("() => ({ step: document.body.dataset.setup, asks: !!document.querySelector('dialog[open]'), page: !!document.querySelector('#gardenMaker'), beds: document.getElementById('gmBeds')?.value })")
+    check("a window made as narrow as a phone shows the phone's page, the garden in hand as it was", got == {"step": "garden", "asks": False, "page": True, "beds": "7"}, got)
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.wait_for_timeout(600)
+    got = page.evaluate("() => ({ step: document.body.dataset.setup, asks: !!document.querySelector('dialog[open]'), page: !!document.querySelector('#gardenMaker'), edit: LRFMapEdit.on(), beds: document.getElementById('gmBeds')?.value })")
+    check("and made wide again, the computer's", got == {"step": "garden", "asks": False, "page": False, "edit": True, "beds": "7"}, got)
+    # Escape is Back: what is half made is asked about, and nothing of the page is left without its garden
+    page.keyboard.press("Escape")
+    if page.locator('[data-hook="leave-stay"]').count():
+        page.click('[data-hook="leave-stay"]')
+    page.wait_for_timeout(300)
+    page.fill("#gmSay", "nine beds")
+    page.press("#gmSay", "Enter")
+    page.wait_for_timeout(300)
+    got = page.evaluate("() => document.getElementById('gmBeds')?.value")
+    check("Escape asks about a garden half made, and Scout's line still sets the one that is kept", got == "9", got)
+    # kept on the way to the farm's page: on to it
+    page.click('.np-setup-bar li button:has-text("Farm")')
+    page.click('[data-hook="leave-save"]')
+    page.wait_for_timeout(700)
+    plan = page.evaluate(PLAN)
+    check("Farm, then Keep: the garden is in the plan and the farm's page is there", plan["step"] == "is" and plan["beds"] == 9, plan)
+    ctx.close()
+
+
 def not_asked(browser):
     """Where a plan is, or may be, elsewhere."""
     ctx, page = new_browser(browser, 1280)
@@ -291,7 +375,7 @@ def not_asked(browser):
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    for part, args in [(walk, (w,)) for w in WIDTHS] + [(left, (w,)) for w in WIDTHS if w in (1707, 390)] + [(not_asked, ())]:
+    for part, args in [(walk, (w,)) for w in WIDTHS] + [(left, (w,)) for w in WIDTHS if w in (1707, 390)] + [(minds, (w,)) for w in WIDTHS if w in (1707, 390)] + [(turned, ()), (not_asked, ())]:
         try:
             part(browser, *args)
         except Exception as e:

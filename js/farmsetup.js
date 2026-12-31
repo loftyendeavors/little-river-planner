@@ -204,13 +204,19 @@
   const FDday = md => new Date(`${told.year}-${md}T12:00:00`);
   const real = md => FD.word(md) !== '—' && FDday(md).getDate() === +md.slice(3);
   const miles = (a, b) => Math.hypot((a.lon - b.lon) * Math.cos(a.lat * Math.PI / 180), a.lat - b.lat) * 69;
+  /** No place under the pin: nothing is left standing that was read for the last one. What the plan has stays, since it is not changed here. */
+  function nowhere() {
+    const place = started() ? settings().place : null, kept = { last: started() ? settings().frostLast : '', first: started() ? settings().frostFirst : '' };
+    Object.assign(told, { place: null, station: null, town: (place && place.name) || '', townAt: null, street: '', exact: true });
+    for (const which of ['last', 'first']) if (!told.own[which]) told[which] = kept[which] || '';
+  }
   function rested(at, zoom) {
     parts.by.textContent = `Photo: ${photo.by()}`;
     const mine = ++turn;
     told.moving = false;
     if (step !== 'is') return;
     if (zoom < NEAR) {
-      Object.assign(told, { place: null, station: null });
+      nowhere();
       tell();
       return;
     }
@@ -224,7 +230,7 @@
       }, () => {});   // no name is no fault
     }
     told.reading = true;
-    Frost.near(at).then(got => got || { none: true }, () => ({ lost: true })).then(got => {
+    Promise.all([Frost.near(at).then(got => got || { none: true }, () => ({ lost: true })), told.whose]).then(([got]) => {
       if (mine !== turn) return;
       Object.assign(told, { station: got, reading: false });
       for (const which of ['last', 'first']) if (!told.own[which] && !got.lost) told[which] = got[which] || '';
@@ -343,7 +349,11 @@
   /** The answers of a plan that has started, read back from it. */
   function reread() {
     const place = root.LRFPlanShape.place(settings().place);
-    told = { ...fresh(settings().farm), year: App.planYear(), last: settings().frostLast || '', first: settings().frostFirst || '', own: { last: true, first: true }, place, town: (place && place.name) || '', townAt: place, street: '' };
+    const mine = told = { ...fresh(settings().farm), year: App.planYear(), last: settings().frostLast || '', first: settings().frostFirst || '', own: { last: true, first: true }, place, town: (place && place.name) || '', townAt: place, street: '' };
+    // a day that is the weather station's by the plan's own place was not set by the grower, and gives way to another place's
+    mine.whose = place ? Frost.near(place).then(got => {
+      for (const which of ['last', 'first']) if (got && got[which] === mine[which]) mine.own[which] = false;
+    }, () => {}) : null;
   }
   /** The farm's dates with other frosts. The three field dates worked from the old ones follow; one the grower has set stays. */
   function frosts({ frostLast, frostFirst, year }) {
@@ -407,8 +417,13 @@
     },
     back: () => leave(() => go(gardens().length ? 'gardens' : 'is')),
     top: () => top(guide.back),
+    stay: () => {
+      then = null;
+    },
     kept: garden => {
+      const next = then;
       go('gardens');
+      then = next;   // kept on the way to another page: on to it, once the ground is let go
       if (Parts.onPhone()) UI.toast(`${garden.name} is saved.`, { label: 'Undo', run: App.undo });   // a computer has Undo in the bar
     }
   };
@@ -425,12 +440,13 @@
   }
   /** Edit layout changed: closed for what comes next, closed by a key of its own, or a block let go. Looked at once the press is over. */
   function settle() {
-    if (!el || Parts.onPhone()) return;
+    if (!el) return;
     if (!Edit.on() && then) {
       const next = then;
       then = null;
       next();
-    } else if (!Edit.on() && (step === 'garden' || step === 'gardens')) shut();
+    } else if (Parts.onPhone()) return;
+    else if (!Edit.on() && (step === 'garden' || step === 'gardens')) shut();
     else if (Edit.on() && step === 'garden' && Edit.tool() !== 'make') go(gardens().length ? 'gardens' : 'garden');
     else if (step === 'garden') draw();
   }
@@ -531,8 +547,11 @@
   });
   App.on('phone', () => {
     if (!el) return;
-    const at = step;
-    leave(() => go(at));
+    const at = step, hand = Maker.take();   // turned, a phone may have the other layout: the garden in hand goes along
+    leave(() => {
+      go(at);
+      if (hand) Maker.give(hand);
+    });
   });
 
   root.LRFFarmSetup = { begin, open, card };

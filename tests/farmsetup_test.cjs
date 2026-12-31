@@ -37,7 +37,10 @@ const Frost = js('frostdays.js'), Find = js('farmfind.js'), text = fs.readFileSy
   const before = said.length, bare = await Find.look('40 Hollow Oak Road', null);
   check('an address with no town is asked for one, and nothing is sent', !bare.list.length && /town and state/.test(bare.why) && said.length === before, bare);
 
-  const roads = { '40 Hollow Oak Road, Dover': 'Hollow Oak Farm', '7 N. cedar hill ln': 'Cedar Hill Farm', '12 Main Street, Dover, DE': '', '1200 County Road 12': '', 'Dover, DE': '', '9 O\'Hara Way': 'O\'Hara Farm' };
+  const road = await Find.look('Hollow Oak Rd., Dover, DE', 'a service');
+  check('a road typed without a house number is no town either: only the town after it is sent', road.list.length === 1 && !/hollow/i.test(said.join()), said);
+
+  const roads = { '40 Hollow Oak Road, Dover': 'Hollow Oak Farm', '7 N. cedar hill ln': 'Cedar Hill Farm', '12 Main Street, Dover, DE': '', '1200 County Road 12': '', 'Dover, DE': '', '9 O\'Hara Way': 'O\'Hara Farm', 'Park Place': '' };
   const names = Object.keys(roads).filter(road => Find.farmOf(road) !== roads[road]).map(road => [road, Find.farmOf(road)]);
   check('a farm is named for its road, and not for a Main Street, a county road or a town', !names.length, names);
   console.log(JSON.stringify({ passed: of - failed.length, of, failed }));

@@ -153,7 +153,10 @@
       asking = false;
       const then = next;
       next = [];
-      if (how === 'stay' || (how === 'save' && !((!Maker.waiting() || Maker.keep()) && (!counted().length || save())))) return;
+      if (how === 'stay' || (how === 'save' && !((!Maker.waiting() || Maker.keep()) && (!counted().length || save())))) {
+        Maker.stays();
+        return;
+      }
       Maker.stop();
       S.tool = null;
       begin();   // nothing waits any more, so what comes next goes ahead
@@ -1316,7 +1319,7 @@
       if (S.drag) cancel();
       else if (S.tool) {   // a form half filled in is left without doing anything
         if (typing) e.target.blur();
-        setTool(S.tool);
+        if (S.tool !== 'make' || !root.LRFGardenMaker.escape()) setTool(S.tool);
       } else if (typing) e.target.blur();
       else if (hasOtherPicks()) pick([]);
       else close(!!S.returnBed);

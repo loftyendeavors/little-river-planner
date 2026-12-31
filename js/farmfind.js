@@ -58,8 +58,9 @@
     if (!answer.ok || !said || !Array.isArray(said.found)) throw new Error('The address could not be looked up.');
     return said.found;
   }
-  /** Whether what was typed starts with a house number: a town never does. */
-  const isAddress = text => /^\s*\d+\S*\s+\S/.test(text);
+  const WAY = '(?:road|rd|street|st|lane|ln|avenue|ave|drive|dr|way|court|ct|circle|cir|trail|trl|place|pl|path|terrace|ter)';
+  /** A house number, or a road named before a comma: no town, so it is not sent to the list of towns. */
+  const isAddress = text => /^\s*\d+\S*\s+\S/.test(text) || new RegExp(`^[^,]*\\S\\s+${WAY}\\.?\\s*,`, 'i').test(text);
 
   /**
    * What was typed, looked up: { list, street, why }. street: the places are addresses, or stand for one. Without the sync service a street
@@ -70,7 +71,7 @@
       const list = await towns(text);
       return { list, street: false, why: list.length ? '' : 'No town by that name. Add the state, as in Dover, DE.' };
     }
-    if (service) {
+    if (service && /^\s*\d/.test(text)) {   // the address service finds a house, not a road
       const list = await address(text, service);
       return { list, street: true, why: list.length ? '' : 'Nothing by that address. Type your town, then move the photo.' };
     }
@@ -79,10 +80,10 @@
     const list = await towns(town);
     return { list, street: false, why: list.length ? '' : 'No town by that name. Add the state, as in Dover, DE.' };
   }
-  const ROAD = /^\s*\d+\S*\s+(?:(?:north|south|east|west|[nsew])\.?\s+)?([\p{L}][\p{L}' -]*)\s+(?:road|rd|street|st|lane|ln|avenue|ave|drive|dr|way|court|ct|circle|cir|trail|trl|place|pl|path|terrace|ter)\b/iu;
+  const ROAD = new RegExp(`^\\s*(?:\\d+\\S*\\s+)?(?:(?:north|south|east|west|[nsew])\\.?\\s+)?([\\p{L}][\\p{L}' -]*)\\s+${WAY}\\b`, 'iu');
   /** A name for the farm from its road: "40 Hollow Oak Road" is Hollow Oak Farm. '' for a road whose name says nothing of the place, or none. */
   function farmOf(text) {
-    const road = ROAD.exec(text.split(',')[0]);
+    const road = isAddress(text) && ROAD.exec(text.split(',')[0]);
     if (!road || /^(main|county|state|first|second|third)$/i.test(road[1])) return '';
     const typed = road[1], flat = typed === typed.toLowerCase() || typed === typed.toUpperCase();   // O'Hara keeps its own capitals
     return `${flat ? typed.toLowerCase().replace(/(^|[\s-])\p{L}/gu, c => c.toUpperCase()) : typed} Farm`;
