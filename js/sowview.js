@@ -503,11 +503,13 @@
   };
   /** Beside a job's note: the switch that puts it on the crew's sheets. It is there once something is written, and off again as soon as other words are. */
   function shareEl(t, input) {
+    let was = input.value.trim();   // what the box holds of the plan: a press may leave another note first among the job's, with the box as it was
     const typed = () => input.value.trim(), shared = () => { const now = byKey(t.key); return !!now && !!typed() && sharedOn(now).includes(typed()); };
     const key = root.LRFParts.toggle('Include on crew sheets', () => {
       const on = !shared();
       kept(() => {
-        if (typed() !== noteOf(byKey(t.key) || t)) App.noteWork(t.items(), typed());   // where nothing was typed, a note of its own on another of the job's plantings stays as it is
+        if (typed() !== was) App.noteWork(t.items(), typed());   // where nothing was typed, a note of its own on another of the job's plantings stays as it is
+        was = typed();
         App.noteWork(t.items(), typed(), on);
       });
       read();

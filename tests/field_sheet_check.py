@@ -262,6 +262,16 @@ with sync_playwright() as pw:
         on = page.evaluate(OWN, two["ids"])
         page.locator("[data-hook=note-share] button").click()
         off = page.evaluate(OWN, two["ids"])
+        # the other bed's note is the one shared: it is read first, and off and on again it is still the only one
+        other = page.evaluate("""([ids, shown]) => { const A = LRFApp, id = ids.find(id => LRFWeek.noteOf(A.state.engine.planting(id), 'field') !== shown), text = LRFWeek.noteOf(A.state.engine.planting(id), 'field'); A.noteWork([{ id, kind: 'field' }], text, true); LRFSowView.desk.show(A.today()); return text; }""", [two["ids"], shows])
+        page.locator(f"[data-line=\"{two['key']}\"] [data-act=open]").first.click()
+        if not page.locator("[data-hook=tasks-note]").count() or not page.locator("[data-hook=tasks-note]").is_visible():
+            page.locator("[data-hook=tasks-card-more]").click()
+        again = [page.locator("[data-hook=tasks-note]").input_value()]
+        for _ in range(2):
+            page.locator("[data-hook=note-share] button").click()
+            again.append(page.evaluate(OWN, two["ids"]))
+        check("off and on again, the note that is read there is still the only one shared", again == [other, before, [[note, note if note == other else ""] for note, _ in before]], [other, again])
         want_on = [[note, note if note == shows else ""] for note, _ in before]
         check("the switch shares the note that is read there and leaves another bed's own note as it is, on and off", two["n"] == 2 and on == want_on and on != before and off == before, [two, shows, before, on, off])
         monday = page.evaluate("day => { const E = LRFEngine; return E.d2s(E.addDays(E.s2d(LRFWeek.monday(day)), 7)); }", hold["day"])

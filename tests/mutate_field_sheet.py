@@ -18,7 +18,8 @@ PAGE = [
  ("a sowing in rows beside another's counts only its own rows", SV, "if (beside) beside.rows += r.rows;", "if (beside) beside.rows += 0;"),
  ("a note no one shared is printed", "js/paper.js", "root.LRFWeek.sharedOf(engine.planting(x.id), x.kind)", "root.LRFWeek.noteOf(engine.planting(x.id), x.kind)"),
  ("a note is printed with all that is planted, whoever's it is", "js/paper.js", "root.LRFWeek.sharedOf(engine.planting(x.id), x.kind)", "Object.values(((App.state.plan.plantings.find(p => (p.tasks || {}).share) || {}).tasks || {}).share || {})[0] || ''"),
- ("the switch writes over another bed's own note", SV, "if (typed() !== noteOf(byKey(t.key) || t)) App.noteWork", "App.noteWork"),
+ ("the switch writes over another bed's own note", SV, "if (typed() !== was) App.noteWork", "App.noteWork"),
+ ("off and on again, the switch takes another bed's note for words just typed", SV, "if (typed() !== was) App.noteWork", "if (typed() !== noteOf(byKey(t.key) || t)) App.noteWork"),
  ("late, a job with one bed taken is on hold whole", "js/weeksheet.js", "late.flatMap(t => Tasks().desk.byBed(t, App.today()))", "late.map(t => ({ t, free: Tasks().desk.freeOn(t) > App.today() ? Tasks().desk.freeOn(t) : '' }))"),
  ("the switch goes on with the first word written", "js/appwork.js", "after: Week.withNote(p, item.kind, note) }", "after: Week.share(Week.withNote(p, item.kind, note), item.kind, true) }"),
 ]
