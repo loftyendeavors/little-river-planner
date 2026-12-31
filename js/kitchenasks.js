@@ -10,6 +10,7 @@
   const node = typeof module === 'object' && module.exports;
   const F = node ? require('./forecast.js') : root.LRFForecast;
   const E = node ? require('./engine.js') : root.LRFEngine;
+  const Promised = node ? require('./promise.js') : root.LRFPromise;
   const SHORT = (node ? require('./asked.js') : root.LRFAsked).SHORT;
   const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -132,7 +133,8 @@
    * Gives every kitchen as { id, name, note, stale, sent, listed, open, held, asks }, `stale` where its plan is of an older page and is not read, `sent`
    * when it sent the one that is, `listed` when it sent its list, `open` where its page can be asked from. `held`: what the service keeps back and has still, 'page' (the plan
    * it sent, while its page is for Season Planning) or 'all' (its list too, while its page is paused). An ask:
-   * { key, name, crop, row, unit, group, amount, varies, weeks, words, sign, answer, was }. `weeks`: [{ key, asked, have, short }];
+   * { key, name, crop, row, unit, group, amount, varies, weeks, words, sign, answer, was }. `weeks`: [{ key, asked, have, short, likely }];
+   * a week that is only `likely` to the kitchen, because the crop isn't promised so far ahead, is never short: what it wants there is no promise yet.
    * `asked` 0 is any amount. `each`: what a list asks for a week, whichever weeks there is some.
    * `answer` is the one that stands; `was`, one given before the kitchen changed its ask.
    * `more`: they want more than they gave a figure for. `apart`: the farm counts the crop another way (bunches for pounds), so its amounts can't be held against the ask.
@@ -194,9 +196,11 @@
     for (const k of kitchens) for (const a of k.asks) {
       const weeks = periods.filter(w => w.end >= today);
       const named = a.amounts ? weeks.filter(w => a.amounts[w.key] != null) : a.months?.length ? weeks.filter(w => w.key.startsWith(year) && a.months.includes(+w.key.slice(5, 7) - 1)) : null;
+      const ahead = a.row ? Promised.ahead(plan, eng, a.row) : 0;
       a.weeks = (named || (a.row ? weeks : [])).map(w => {
         const asked = a.amounts ? a.amounts[w.key] : a.amount || 0, have = a.row ? haveOf(a.row, w.key, k.id) : 0;
-        return { key: w.key, asked, have, short: asked && !a.apart ? have < asked * SHORT : !(have > 0) };
+        const likely = have > 0 && Promised.likely(ahead, w.key, today);
+        return { key: w.key, asked, have, short: !likely && (asked && !a.apart ? have < asked * SHORT : !(have > 0)), ...(likely ? { likely } : {}) };
       }).filter(w => named || !w.short || a.answer?.weeks?.[w.key] != null);   // "any week" is every week there is something of it
       a.over = !(named || weeks).length;
       const amounts = [...new Set(a.weeks.map(w => w.asked))];
@@ -211,8 +215,8 @@
     return kitchens;
   }
 
-  /** The weeks of an ask the farm can fill. */
-  const canOf = ask => ask.weeks.filter(w => !w.short).map(w => w.key);
+  /** The weeks of an ask the farm can fill and has promised. */
+  const canOf = ask => ask.weeks.filter(w => !w.short && !w.likely).map(w => w.key);
   /**
    * The answers with one more: say 'yes', 'hold' or 'no'. weeks: the Mondays a yes is for, those the farm can fill unless given.
    * amount: one figure for every week in place of what was asked. One told before is kept beside the new one until that is sent,

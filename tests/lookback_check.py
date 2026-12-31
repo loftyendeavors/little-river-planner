@@ -99,6 +99,17 @@ with sync_playwright() as pw:
         said = early.inner_text()
         check("one week kept: no crop is judged, and the page names the first crop and the day it can be read from", led["rows"] == 0 and led["first"] >= "2027-08-02" and led["day"] in said and led["name"] in said, [led, said])
         still(page, "early")
+        # a promise from another year, or by a unit the crop is no longer sold by, is shown with its Undo where there is nothing to look back on
+        hold = "keys => LRFApp.commit('Promise', [{ kind: 'settings', before: LRFApp.state.plan.settings, after: keys.reduce((s, k) => LRFPromise.put(s, k, 2), LRFApp.state.plan.settings) }], { unchecked: true })"
+        kept_now = "Object.keys(LRFApp.state.plan.settings.promised || {})"
+        key = page.evaluate("LRFHarvestView.model('commercial').rows.find(r => r.group !== 'micro' && !r.thing).key")
+        old = key.split("|")[0] + "|case"
+        page.evaluate(hold, [key, old])
+        held = page.locator('[data-hook="lb-held"]')
+        check("nothing to look back on: the promises that stand are listed, one crop's two units told apart", held.count() == 2 and all("2 weeks ahead" in t for t in held.all_inner_texts()) and "(case)" in " ".join(held.all_inner_texts()), held.all_inner_texts())
+        still(page, "early-held")
+        page.locator(f'[data-hook="lb-held"][data-key="{old}"] [data-hook="lb-held-undo"]').click()
+        check("its Undo takes that one back, and leaves the other", page.evaluate(kept_now) == [key] and held.count() == 1, page.evaluate(kept_now))
 
         for name, size in (("laptop", (1280, 800)), ("wide", (1707, 842))):
             page = opened(browser, "2027-11-29T08:00:00-05:00", *size, device_scale_factor=2 if stills else 1)
@@ -107,6 +118,11 @@ with sync_playwright() as pw:
             crops = dict(page.evaluate(CROPS))
             check(f"{name}: the first crop can be promised two weeks ahead, the second gave 32% less, and the third is not judged", crops.get(made["first"]) == "2 weeks" and crops.get(made["second"]) == "32% less" and made["third"] not in crops, [made, crops])
             check(f"{name}: every other crop is good seven weeks ahead", len(crops) > 5 and all(v == "7 weeks" for k, v in crops.items() if k not in (made["first"], made["second"])), crops)
+            page.evaluate(hold, [made["third"]])
+            check(f"{name}: a crop with too few weeks keeps its promise in the list, with its Undo", page.locator('[data-hook="lb-held"]').count() == 1 and page.locator('[data-hook="lb-held"]').get_attribute("data-key") == made["third"])
+            still(page, name + "-held")
+            page.locator('[data-hook="lb-held-undo"]').click()
+            check(f"{name}: taken back, nothing is promised", page.locator('[data-hook="lb-held"]').count() == 0 and page.evaluate(kept_now) == [])
             dark = page.evaluate("[...document.querySelectorAll('[data-hook=\"lb-lead\"]')].filter(b => b.dataset.good === 'true').map(b => b.dataset.lead)")
             check(f"{name}: the two distances to rely on are the dark ones", dark == ["2", "1"], dark)
             check(f"{name}: it opens on the crop to wait with", page.locator('[data-hook="lb-crop"][aria-current="true"]').get_attribute("data-key") == made["first"])
@@ -136,6 +152,25 @@ with sync_playwright() as pw:
             check(f"{name}: nothing is wider than its card, and the page does not scroll", all(a <= 0 and b <= 0 for a, b in fit), fit)
             page.locator(f'[data-hook="lb-crop"][data-key="{made["second"]}"]').click()
             check(f"{name}: looking saves nothing", page.evaluate(PLAN) == plan)
+            check(f"{name}: a crop whose yield is off has no promise to make", page.locator('[data-hook="lb-promise"]').count() == 0)
+            page.locator(f'[data-hook="lb-crop"][data-key="{made["first"]}"]').click()
+            kept, sent = "LRFApp.state.plan.settings.promised || null", "(() => { const p = LRFApp.state.plan, k = %s; return [LRFPromise.list(p, LRFApp.state.engine)[k.split('|')[0]] || 0]; })()" % json.dumps(made["first"])
+            before = page.evaluate(sent)
+            still(page, name + "-promise")
+            page.locator('[data-hook="lb-promise"]').click()
+            check(f"{name}: the promise is kept for that crop, in the list the service is sent too, and the page says so", page.evaluate(kept) == {made["first"]: 2} and before == [0] and page.evaluate(sent) == [2] and page.locator('.np-lb-done').inner_text() == "Promised two weeks ahead" and dict(page.evaluate(CROPS))[made["first"]] == "2 weeks", [page.evaluate(kept), before, page.evaluate(sent)])
+            still(page, name + "-promised")
+            fit = page.evaluate("[document.querySelector('.np-lb-one')].map(s => [s.scrollWidth - s.clientWidth, s.scrollHeight - s.clientHeight, document.documentElement.scrollHeight - innerHeight])")
+            check(f"{name}: the keys fit under the bars", all(a <= 0 and b <= 0 and c <= 0 for a, b, c in fit), fit)
+            page.keyboard.press("Enter")
+            check(f"{name}: its Undo, which has the focus, asks again", page.evaluate(kept) is None and page.locator('[data-hook="lb-promise"]').count() == 1, page.evaluate(kept))
+            page.locator('[data-hook="lb-leave"]').click()
+            check(f"{name}: left as it is, every week still has its amount", page.evaluate(kept) == {made["first"]: 0} and page.evaluate(sent) == [0] and page.locator('.np-lb-done').inner_text() == "Left as it is")
+            page.evaluate("key => LRFApp.commit('Promise', [{ kind: 'settings', before: LRFApp.state.plan.settings, after: LRFPromise.put(LRFApp.state.plan.settings, key, 5) }], { unchecked: true })", made["first"])
+            check(f"{name}: a promise that reaches further than the crop held is asked about again", page.locator('[data-hook="lb-promise"]').count() == 1 and page.locator('[data-hook="lb-leave"]').count() == 0 and "five weeks ahead now" in page.locator('.np-lb-keys').inner_text())
+            for _ in range(2):
+                page.evaluate("LRFApp.undo()")
+            page.locator(f'[data-hook="lb-crop"][data-key="{made["second"]}"]').click()
             still(page, name + "-yield")
             page.evaluate("""week => {
   const own = LRFApp.state.plan.lrfNext, { [week]: _, ...forecasts } = own.waterFeed.forecasts;
@@ -164,6 +199,9 @@ with sync_playwright() as pw:
             low = page.evaluate("[...document.querySelectorAll('[data-hook=\"lb-lead\"]')].map(b => b.getBoundingClientRect()).filter(r => r.height < 48 || r.width < 40).length")
             check(f"{width} wide: a press opens one crop, no wider than the screen, its distances big enough to press", page.locator('[data-hook="lb-one"]').count() == 1 and page.locator('[data-hook="lb-crop"]').count() == 0 and wide <= 0 and low == 0, [wide, low])
             still(page, f"phone-{width}-crop")
+            page.locator('[data-hook="lb-promise"]').click()
+            check(f"{width} wide: the promise can be made here, and nothing grows wider", page.locator('.np-lb-done').count() == 1 and page.evaluate("document.documentElement.scrollWidth - innerWidth") <= 0)
+            still(page, f"phone-{width}-promised")
             page.get_by_role("button", name="Back", exact=True).click()
             check(f"{width} wide: and back to them all", page.locator('[data-hook="lb-crop"]').count() > 5)
         check("no error on any page", not wrong, wrong)

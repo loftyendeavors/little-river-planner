@@ -467,6 +467,12 @@
       plan.settings = { ...(plan.settings || {}), nextBeds: beds };
       notes.push('your answers about next year’s beds');
     }
+    // without them every amount the farm holds back would show on the kitchens' pages at the next save; what the plan that comes in says of a crop stands
+    const map = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {}), told = map(prev.settings && prev.settings.promised), theirs = map(next.settings && next.settings.promised);
+    if (Object.keys(told).some(key => !Object.hasOwn(theirs, key))) {
+      plan.settings = { ...(plan.settings || {}), promised: { ...told, ...theirs } };
+      notes.push('how far ahead you promise each crop');
+    }
     for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies', 'houses']) if (mine[key]) keep[key] = mine[key];
     const nextOwn = {
       ...((next && next.lrfNext) || {}),
