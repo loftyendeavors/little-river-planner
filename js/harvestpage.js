@@ -539,8 +539,9 @@
       soon = setTimeout(draw, 120);
     });
   }
-  /** Which of a word's pages it opens. Harvest: the sheet while something is left to pick, else Orders while a crate is to be packed or sent today, else the Forecast. */
+  /** Which of a word's pages it opens. Field: Water, since what the crops need this week comes before the look of the ground. Harvest: the sheet while something is left to pick, else Orders while a crate is to be packed or sent today, else the Forecast. */
   function opensOn(pages) {
+    if (pages.includes('fields') && pages.includes('water')) return 'water';
     if (!pages.includes('pick') || !App.state.ready) return pages[0];
     if (App.crew) return 'pick';
     return read().left.length ? 'pick' : pages.includes('orders') && Orders.today() ? 'orders' : 'harvest';
