@@ -124,11 +124,11 @@
     return h('button.np-sw-bin', { type: 'button', style: { '--bin': i }, dataset: { bin: bin.id, full: n ? '1' : '' }, 'aria-label': [bin.name, `${n} packet${n === 1 ? '' : 's'}`, said.words].filter(Boolean).join(', '), 'aria-pressed': wide.matches ? String(ui.bin === bin.id) : null, onclick: () => openBin(bin.id) },
       face(bin, i, wide.matches ? 28 : 0), h('b', h('span', bin.name)), said.mark);
   }
-  /** A phone has no room for the whole wall: what asks comes first, and empty bins are one line. */
+  /** A phone has no room for the whole wall: what asks comes first, and empty bins are one line. When a bin is to be pressed for new packets they all stand there, since the first packets of a crop go into an empty one. */
   function wall() {
-    const some = bins.filter(b => held(b).length), none = bins.length - some.length;
+    const some = bins.filter(b => held(b).length).sort((a, b) => asks(b) - asks(a)), rest = bins.filter(b => !held(b).length), none = ui.pick ? 0 : rest.length;
     if (wide.matches) return h('div.np-sw-wall', { role: 'group', 'aria-label': 'The seed wall' }, paints(), bins.map(binKey));
-    return [paints(), h('div.np-sw-wall', { role: 'group', 'aria-label': 'The seed wall' }, some.sort((a, b) => asks(b) - asks(a)).map(binKey)), none ? h('p.np-sw-rest', `${none} ${none === 1 ? 'bin is' : 'bins are'} empty.`) : null];
+    return [paints(), h('div.np-sw-wall', { role: 'group', 'aria-label': 'The seed wall' }, (ui.pick ? [...some, ...rest] : some).map(binKey)), none ? h('p.np-sw-rest', `${none} ${none === 1 ? 'bin is' : 'bins are'} empty.`) : null];
   }
 
   // ── saving: each yes is one step, and one Undo ──
@@ -206,12 +206,17 @@
     const rows = toDo(binOf(ui.bin)).filter(r => ui.sealed.has(r.key));
     if (!rows.length || save(`${rows.length} sealed packet${rows.length === 1 ? '' : 's'} counted`, rows, r => ({ quantity: full(r) }), binOf(ui.bin).name)) next();
   }
+  /** Photos no lot of the bin is left for are let go, and said, so that they can be added again. */
+  function dropRest() {
+    if (ui.queue.length) UI.toast(`${ui.queue.length} photo${ui.queue.length === 1 ? '' : 's'} left over, not counted.`);
+    ui.queue = [];
+  }
   /** The next lot of the bin, without a press. While photos wait, a lot that can be counted from one comes first. */
   function next() {
     const bin = binOf(ui.bin), from = bin.lots.findIndex(r => r.key === ui.lot), rest = [...bin.lots.slice(from + 1), ...bin.lots.slice(0, from + 1)].filter(r => !counted(r) && !(ui.left.get(bin.id) || new Set()).has(r.key)), after = (ui.queue.length && rest.find(byEye)) || rest[0];
     if (after) showLot(after.key, true);
     else {
-      ui.queue = [];
+      dropRest();
       ui.lot = '';
       ui.shot = null;
       ui.page = wide.matches ? 'wall' : 'done';
@@ -305,8 +310,7 @@
   function finish() {
     const bin = binOf(ui.bin);
     if (!ui.left.has(bin.id)) ui.left.set(bin.id, new Set());
-    if (ui.queue.length) UI.toast(`${ui.queue.length} photo${ui.queue.length === 1 ? '' : 's'} left over, not counted.`);
-    ui.queue = [];
+    dropRest();
     ui.lot = '';
     ui.shot = null;
     ui.page = unseen(bin).length ? 'gone' : 'done';
@@ -926,13 +930,13 @@
       const act = { ...common, ...more }[said.word];
       return act ? act() : false;
     };
-    const names = list => [...new Set(list)].filter(n => list.filter(x => x === n).length === 1), waiting = bins.filter(b => b.lots.length && !done(b)), byName = said => {
-      const next = waiting.find(b => b.name === said.name);
+    const names = list => [...new Set(list)].filter(n => list.filter(x => x === n).length === 1), waiting = bins.filter(b => b.lots.length && !done(b)), byName = from => said => {
+      const next = from.find(b => b.name === said.name);
       return next ? openBin(next.id) : false;
     };
     if (ui.typing) return null;
-    if (ui.page === 'wall' && ui.pick) return { id: `pick|${ui.steps.length}`, say: 'Which bin is on your table?', names: names(waiting.map(b => b.name)), hear: use({}, byName) };
-    if (ui.page === 'done') return waiting.length ? { id, say: `${binAloud(bin)} Which bin is next?`, again: 'Which bin is next?', names: names(waiting.map(b => b.name)), hear: use({ done: toWall }, byName) } : { id, say: `${binAloud(bin)} That was the last one. Every bin is counted.`, pressed: true, again: 'Every bin is counted. Say undo, or stop.', hear: use({ done: toWall, yes: toWall }) };
+    if (ui.page === 'wall' && ui.pick) return { id: `pick|${ui.steps.length}`, say: 'Which bin is on your table?', names: names(bins.map(b => b.name)), hear: use({}, byName(bins)) };
+    if (ui.page === 'done') return waiting.length ? { id, say: `${binAloud(bin)} Which bin is next?`, again: 'Which bin is next?', names: names(waiting.map(b => b.name)), hear: use({ done: toWall }, byName(waiting)) } : { id, say: `${binAloud(bin)} That was the last one. Every bin is counted.`, pressed: true, again: 'Every bin is counted. Say undo, or stop.', hear: use({ done: toWall, yes: toWall }) };
     if (ui.page === 'new') {
       const { ask, n, size } = newAsks(), leave = { none: leaveNew, done: leaveNew, skip: leaveNew, again: live() || !ui.sheets.length ? lookAgain : () => 'Press Look again to add a photo.' }, told = n ? `${namesOf(packets().filter(chosen))}. ` : '';
       if (ui.shot && ui.shot.busy) return { id: `${id}|busy` };
