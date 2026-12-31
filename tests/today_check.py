@@ -74,6 +74,22 @@ def run(page):
     settle()
     seen = lone()
     check("a watering alone brings the line to the day's photos, with the watering in them", seen["line"] and seen["seen"] == ["water"], seen)
+
+    # an amount put right on its photo, saved, and given back by the photo's own Undo
+    js("""const ok = S.plan.plantings.some(p => { const g = A.harvestProducts(p)?.[0]; return g && g.unit === 'lb' && A.recordHarvest({ id: 'lone-2', plantingId: p.id, date: now, thing: g.thing, unit: g.unit, marketable: 12, culls: 0 }); });
+      if (!ok) throw Error('no harvest');""")
+    settle()
+    PICKED = "return A.harvestEntries().filter(x => x.date === now).map(x => [x.marketable, x.culls]);"
+    WATERED = "return LRFWaterFeed.groups(S.plan.lrfNext.waterFeed, 'run').filter(g => LRFGardenWater.dayOfRun(S.engine, g) === now).map(g => g.elapsed ?? g.chosen.elapsed);"
+    for kind, was, to, read in (("pick", 12, 9, PICKED), ("water", 45, 35, WATERED)):
+        js("V.show(now);"); press("tasks-done-open"); before = js(read)
+        page.locator(f'[data-hook="done-photo"][data-rec^="{kind}|"]').first.click(); settle()
+        box = hook("done-n"); shown = box.input_value(); box.fill(str(to)); press("done-save"); after = js(read)
+        press("done-undo"); again = js(read)
+        want = lambda n: [[n, 0]] if kind == "pick" else [n]
+        check(f"a {'harvest' if kind == 'pick' else 'watering'} put right on its photo counts once, by the new amount, and Undo there gives the first back",
+              shown == str(was) and before == want(was) and after == want(to) and again == want(was), [shown, before, after, again])
+    js("V.show(now);")
     undo_all()
 
     # a job's card: the seed that was typed is the seed that comes off stock

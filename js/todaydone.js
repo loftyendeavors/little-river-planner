@@ -13,7 +13,6 @@
   const d = iso => E.s2d(iso), plus = (iso, n) => E.d2s(E.addDays(d(iso), n)), diff = (a, b) => E.dayDiff(d(a), d(b));
   const weekday = iso => d(iso).toLocaleDateString('en-US', { weekday: 'long' });
   const plural = (n, word) => `${num(n)} ${word}${n === 1 ? '' : 's'}`;
-  const isOpen = t => t.state === 'open' || t.state === 'part';
   const book = () => App.state.plan.lrfNext?.waterFeed || {};
   /** A key js/sowview.js answers, by its data. */
   const act = (words, data, opts) => {
@@ -215,7 +214,7 @@
     const n = box('n', pick ? 'Amount picked' : x.unit === 'gal' ? 'Gallons' : 'Minutes of water'), culls = pick ? box('culls', 'Culls') : null, boxes = [n, culls].filter(Boolean), unit = pick ? F.unitWord(2, x.unit) : x.unit, save = P.key('Save', go, { look: 'go', hook: 'done-save' });
     const asked = () => ({ n: n.valueAsNumber || 0, culls: culls?.valueAsNumber || 0 });
     function look() {
-      const now = asked(), typed = boxes.every(el => el.validity.valid), most = Water().MAX_RUN_MINUTES[1], over = !pick && x.unit === 'min' && now.n > most, some = now.n + now.culls > 0;
+      const now = asked(), typed = boxes.every(el => el.validity.valid), most = Math.max(Water().MAX_RUN_MINUTES[1], was.n), over = !pick && x.unit === 'min' && now.n > most, some = now.n + now.culls > 0;
       n.style.setProperty('--np-chars', String(Math.max(1, n.value.length)));
       n.parentElement.dataset.long = String(n.value.length > 4);
       why.textContent = !typed ? (counted ? 'Enter whole numbers, zero or more.' : 'Enter a number, zero or more.') : over ? `A run is ${num(most)} minutes at most.` : some ? at.why : `Nothing was ${pick ? 'picked' : 'watered'}? Then take it back.`;

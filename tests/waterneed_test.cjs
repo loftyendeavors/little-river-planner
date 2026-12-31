@@ -1558,7 +1558,8 @@ t('a watering typed in with no other report can be put right: the new amount cou
     assert.deepEqual(amount({ ...undo, reports: { ...undo.reports, ...after.reports } }), was);
     assert.ok(after.reports[first.id], 'the first report is kept');
     const twice = GW.corrected(after, id(W.groups(after, 'run')[0]), to + 5, { ...wrote, id: 'newer', entered: '2027-07-13T21:00:00.000Z' });
-    if (twice) assert.deepEqual(amount(twice.after).filter(Boolean), [to + 5]);
+    assert.ok(twice, 'corrected once, it can be corrected again');
+    assert.deepEqual(amount(twice.after).filter(Boolean), [to + 5]);
     for (const n of [0, -5, NaN, Infinity]) assert.equal(GW.corrected(book, id(W.groups(book, 'run')[0]), n, wrote), null);
   }
   // what the clock wrote is not changed here, and neither are two reports that disagree
