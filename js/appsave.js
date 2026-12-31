@@ -206,7 +206,12 @@
       // (Not for a snapshot or the cloud's plan: those are this app's own plan at another moment, and are opened exactly as they were.)
       const carried = extra.exact ? { plan: split.core, keep: {}, notes: [], gone: [], replacedWater: null } : IO.carry(state.plan, split.core, ownKeep);
       // A planner from before the houses' equipment, the weeks left empty on purpose, the answers to kitchens or the harvests to ask about were saved leaves them out of what it sends to the cloud: that says nothing of them.
-      if (extra.entry === 'cloud' && !isSample()) for (const key of ['houses', 'gapsHidden', 'kitchenAnswers', 'pickedTwice']) if (!ownKeep[key] && (state.plan.lrfNext || {})[key]) carried.keep[key] = state.plan.lrfNext[key];
+      if (extra.entry === 'cloud' && !isSample()) {
+        for (const key of ['houses', 'gapsHidden', 'kitchenAnswers']) if (!ownKeep[key] && (state.plan.lrfNext || {})[key]) carried.keep[key] = state.plan.lrfNext[key];
+        // Of the harvests to ask about, only those the cloud's plan still holds: it may be another plan, as after a backup was opened on the other device, and a harvest it doesn't have is not put into it.
+        const list = new Set((ownKeep.harvestEntries || []).map(x => x.id)), beside = ownKeep.pickedTwice ? [] : Object.entries((state.plan.lrfNext || {}).pickedTwice || {}).filter(([id, x]) => list.has(x.kept) || list.has(id));
+        if (beside.length) carried.keep.pickedTwice = Object.fromEntries(beside);
+      }
       // A file this app saved says for itself what was waiting to be placed, even when that is nothing: the list open here does not ride over it.
       const leftBehind = own && carried.keep.waiting && !ownKeep.waiting ? carried.keep.waiting.length : 0;
       if (own && carried.keep.waiting) { delete carried.keep.waiting; carried.notes = carried.notes.filter(n => !/waiting to be placed$/.test(n)); }
@@ -288,7 +293,7 @@
         : { attic: cloud ? 'cloud' : 'session', importedAt: new Date().toISOString(), from: file.name, backup: (parsed.plan.backup && parsed.plan.backup.exportedAt) || parsed.plan._localUpdatedAt || null, ...resolvedKeep, ...(keepMap ? { mapImage: wasInfo.mapImage } : {}) };
       if (partial) core.lrfNext.attic = wasAttic;   // the records stored here stay where they are
       core = tidy(core);
-      // such a planner may have taken back the one that counted of two harvests alike
+      // such a planner may have put back in the list one that is kept beside it
       const settled = root.LRFRecording.settleTwice(core.lrfNext);
       if (settled !== core.lrfNext) core = { ...core, lrfNext: settled };
       // what is kept from this copy can change a bed's or a garden's use: the file's picks stay as the file reads them (#771)

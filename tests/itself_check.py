@@ -289,6 +289,11 @@ with sync_playwright() as pw:
         check('and undone on the device whose record counted, the other device\'s counts in its place', A.evaluate(GOT, s) == B.evaluate(GOT, s) == [5, 5, 5, 5, 5] and A.evaluate(QUESTION) == B.evaluate(QUESTION) == 0, [A.evaluate(GOT, s), B.evaluate(GOT, s)])
         A.evaluate("LRFApp.takeBackHarvest(...LRFApp.harvestEntries().map(x => x.id))"); settled(A, 'in-step'); look(B)
         check('all of them taken back, none comes back', A.evaluate(GOT, s) == B.evaluate(GOT, s) == [], [A.evaluate(GOT, s), B.evaluate(GOT, s)])
+        twice('2027-09-05'); IDS = "() => [LRFApp.harvestEntries().map(x => x.id), LRFApp.askedTwice().map(x => x.id)]"; before = A.evaluate(IDS)
+        A.evaluate("LRFApp.takeBackHarvest(LRFApp.harvestEntries()[0].id)"); less = A.evaluate(IDS); A.evaluate("LRFApp.undo()"); undone = A.evaluate(IDS); A.evaluate("LRFApp.redo()"); redone = A.evaluate(IDS); A.evaluate("LRFApp.undo()"); settled(A, 'in-step'); look(B)
+        check('the only harvest taken back: the other record counts; Undo brings it back with its question, Redo takes it back again', len(before[0]) == len(before[1]) == 1 and less == redone == [before[1], []] and undone == before and B.evaluate(IDS) == before, [before, less, undone, redone, B.evaluate(IDS)])
+        A.evaluate("LRFApp.answerTwice(LRFApp.askedTwice()[0].id, 'one')"); A.evaluate("LRFApp.takeBackHarvest(LRFApp.harvestEntries()[0].id)"); settled(A, 'in-step'); look(B)
+        check('one harvest by the grower\'s word, taken back, is gone on both devices', A.evaluate(IDS) == B.evaluate(IDS) == [[], []], [A.evaluate(IDS), B.evaluate(IDS)])
         # ── 5. going back to a version: one step, that the other device follows, with what it did meanwhile kept ──
         where = 'going back'
         BACK = "(name) => LRFApp.snapshots().then(s => LRFApp.restoreSnapshot(s.rows.find(r => r.name === name), { asked: true }))"

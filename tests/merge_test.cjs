@@ -1260,9 +1260,28 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     }
     return [out.every(x => x === true), out];
   }));
+  // a take back as js/app.js makes it: the step says what it took out
+  const took = (plan, id) => { const was = ownOf(plan), to = was.harvestEntries.filter(x => x.id !== id); return { ...plan, lrfNext: R.settleTwice({ ...was, harvestEntries: to }, { from: was.harvestEntries, to }) }; };
   tryCase('taken back once it was one, the harvest is gone and its second record doesn\'t come back', () => {
-    const joined = say(M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan, 'a', 'one'), gone = { ...joined, lrfNext: { ...joined.lrfNext, harvestEntries: [] } }, r = M.merge(joined, gone, setP(joined, X2, { note: 'n' }));
+    const joined = say(M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan, 'a', 'one'), gone = took(joined, 'b'), r = M.merge(joined, gone, setP(joined, X2, { note: 'n' }));
     return [ok(r) && sum(r.plan) === 0 && !asked(r.plan).length, [r.why, r.plan && ownOf(r.plan)]];
+  });
+  tryCase('said to be one harvest on one device while the other takes back one of the two: one still counts', () => {
+    const joined = M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan, said = say(joined, 'a', 'one'), less = took(joined, 'b'), rs = [M.merge(joined, said, less), M.merge(joined, less, said)];
+    return [rs.every(r => ok(r) && sum(r.plan) === 10 && !asked(r.plan).length), rs.map(r => [r.why, r.plan && ownOf(r.plan)])];
+  });
+  tryCase('of three alike, the one that counts taken back leaves one counted and one question, also from a planner that knows no question', () => {
+    const three = M.merge(S0, with_(S0, [pick('c')]), M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan).plan, less = took(three, 'b');
+    const older = { ...three, lrfNext: { ...three.lrfNext, harvestEntries: [] } };
+    delete older.lrfNext.pickedTwice;
+    const rs = [less, M.merge(three, less, setP(three, X2, { note: 'n' })).plan, M.merge(three, setP(three, X2, { note: 'n' }), older).plan], both = rs.map(p => p && say(p, asked(p)[0], 'both'));
+    return [rs.every(p => p && sum(p) === 10 && asked(p).length === 1) && both.every(p => p && sum(p) === 20), rs.map(p => p && ownOf(p))];
+  });
+  tryCase('two devices that each kept their own record beside the other\'s: one counts and one is asked, the same on both', () => {
+    const one = with_(S0, [pick('b')]), two = with_(S0, [pick('a')]);
+    one.lrfNext = { ...one.lrfNext, pickedTwice: { a: { kept: 'b', pick: pick('a') } } }; two.lrfNext = { ...two.lrfNext, pickedTwice: { b: { kept: 'a', pick: pick('b') } } };
+    const rs = [M.merge(S0, one, two), M.merge(S0, two, one)];
+    return [rs.every(r => ok(r) && sum(r.plan) === 10 && asked(r.plan).length === 1) && same(got(rs[0]).map(x => x.id), got(rs[1]).map(x => x.id)), rs.map(r => [r.why, r.plan && ownOf(r.plan)])];
   });
   tryCase('a question not answered yet is still one question after the same device joins again, with its old copy or with the joined plan', () => {
     const mineP = with_(S0, [pick('a')]), theirsP = with_(S0, [pick('b')]), joined = M.merge(S0, mineP, theirsP).plan;

@@ -243,7 +243,10 @@
     let engine = reuse ? prebuilt.engine : build(plan);
     const settled = besideHarvests(plan, ops, 'do');
     if (settled) {
-      ops = [...ops, ...settled]; plan = withOps(plan, settled, 'do'); engine = build(plan);
+      // one change of the list, from what it was to what it is: as two, an Undo would find neither as the step left it
+      const isOf = more => op => op.kind === 'own' && op.key === more.key;
+      for (const more of settled) ops = ops.some(isOf(more)) ? ops.map(op => (isOf(more)(op) ? { ...op, after: more.after } : op)) : [...ops, more];
+      plan = withOps(plan, settled, 'do'); engine = build(plan);
     }
     // a change of Grown for sale applies going forward (#771): picks it would reword are written as they read, in the same step
     const kept = root.LRFForecast.keptPicks(state.plan, plan);
@@ -263,7 +266,7 @@
     const op = ops.find(o => o.kind === 'own' && o.key === 'harvestEntries'), was = plan.lrfNext;
     if (!op || !was || !was.pickedTwice) return null;
     const [from, to] = direction === 'undo' ? [op.after, op.before] : [op.before, op.after];
-    const now = root.LRFRecording.settleTwice(was, ops.some(o => o.kind === 'own' && o.key === 'pickedTwice') ? null : { from, to });
+    const now = root.LRFRecording.settleTwice(was, ops.some(o => o.kind === 'own' && o.key === 'pickedTwice') ? null : { from, to, undo: direction === 'undo' });
     return now === was ? null : ['harvestEntries', 'pickedTwice'].filter(key => now[key] !== was[key]).map(key => ({ kind: 'own', key, before: was[key] == null ? null : was[key], after: now[key] }));
   }
   const settledAfter = (plan, ops, direction) => { const more = besideHarvests(plan, ops, direction); return more ? withOps(plan, more, 'do') : plan; };
