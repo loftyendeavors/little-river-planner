@@ -42,6 +42,7 @@ const rec = (kind, more = {}) => {
 const take = (plan, records, o = {}) => T.take(plan, records, { engine: make(plan), make, today: TODAY, year: YEAR, stock: plan.seedInventory || null, say, ...o });
 const planting = (plan, id) => plan.plantings.find(p => p.id === id), crewOf = plan => plan.lrfNext.crew;
 const job = (p, kind, more) => rec('done', { job: `sow|${p.id}`, data: { name: 'Sow it', items: [{ id: p.id, kind }] }, ...more });
+const order = { order: SL.DONE_ORDER };
 const drawn = plan => E.create(plan, Lib) && plan.seedInventory.lots.reduce((n, l) => n + (Number(l.quantity) || 0), 0);
 /** The owner's own press for the same job, day and moment. */
 function pressed(plan, p, kind, day, now) {
@@ -194,6 +195,37 @@ check('a helper takes back a pick that two devices had recorded alike: theirs al
   const again = take({ ...beside, lrfNext: { ...beside.lrfNext, crew: undefined } }, [r]).plan.lrfNext.harvestEntries, a = take(beside, [undo]).plan.lrfNext, b = take(counted, [undo]).plan.lrfNext;
   return [same(again, [own]) && same(a.harvestEntries, [own]) && same(a.pickedTwice, {}) && same(b.harvestEntries, [own]) && !R.askedTwice(b).length, [again, a.harvestEntries, a.pickedTwice, b.harvestEntries]];
 });
+// ── the same picking by somebody else ──
+const ASKS = { asks: true };
+/** The farm with the grower's own record of what `pick()` says, and what else is said of it. */
+const mineIs = (...more) => ({ ...FARM, lrfNext: { ...(FARM.lrfNext || {}), harvestEntries: more.map((x, i) => {
+  const { rec: _r, who: _w, at: _a, seq: _s, ...own } = take(FARM, [pick()]).plan.lrfNext.harvestEntries[0];
+  return { ...own, id: `own-${i + 1}`, ...x };
+}) } });
+const behind = plan => Object.entries(plan.lrfNext.pickedTwice || {}).map(([id, x]) => [id, x.kept]), listed = plan => plan.lrfNext.harvestEntries.map(x => x.id), idOf = (r, n = 1) => `pick-${r.id}-${n}`;
+check('a helper and the grower record the same picking: one counts, the grower is asked once, and their answer or the helper taking it back settles it', () => {
+  const r = pick(), got = take(mineIs({}), [r], ASKS).plan, asked = R.askedTwice(got.lrfNext), say2 = way => ({ ...got, lrfNext: R.answerTwice(got.lrfNext, idOf(r), way, at(TODAY)) });
+  const back = take(got, [rec('undo', { of: r.id })], ASKS).plan, own = R.settleTwice({ ...got.lrfNext, harvestEntries: [] }, { from: got.lrfNext.harvestEntries, to: [], undo: false });
+  return [same(listed(got), ['own-1']) && asked.length === 1 && asked[0].pick.who === 'Maya' && same(listed(say2('one')), ['own-1']) && same(listed(say2('both')), ['own-1', idOf(r)])
+    && same(listed(back), ['own-1']) && !behind(back).length && same(own.harvestEntries.map(x => x.id), [idOf(r)]), [listed(got), behind(got), listed(say2('both')), listed(back), behind(back), own]];
+});
+check('a helper whose phone showed the picking when they recorded theirs picked a second time: both count, and nothing is asked', () => {
+  const r = pick(), knew = { ...r, data: { ...r.data, picks: r.data.picks.map(x => ({ ...x, seen: ['own-1'] })) } };
+  const got = take(mineIs({}), [knew], ASKS).plan, other = take(mineIs({}, {}), [knew], ASKS).plan;
+  return [same(listed(got), ['own-1', idOf(r)]) && !behind(got).length && same(behind(other), [[idOf(r), 'own-2']]), [listed(got), behind(got), behind(other)]];
+});
+check('two pickings alike by one helper are two; beside the grower’s one, one of them is asked about; two helpers alike are asked about', () => {
+  const a = pick(), b = pick(), alone = take(FARM, [a, b], ASKS).plan, beside = take(mineIs({}), [a, b], ASKS).plan, sam = take(FARM, [a, { ...b, name: 'Sam', by: 'bbbbbbbb' }], ASKS).plan;
+  return [listed(alone).length === 2 && !behind(alone).length && same(listed(beside), ['own-1', idOf(b)]) && same(behind(beside), [[idOf(a), 'own-1']]) && same(listed(sam), [idOf(a)]) && same(behind(sam), [[idOf(b), idOf(a)]]), [listed(alone), listed(beside), behind(beside), behind(sam)]];
+});
+check('another amount, or a day of its own, is a picking of its own; and on the helper’s own phone every record counts', () => {
+  const r = pick(), more = take(mineIs({ marketable: 1.5 }), [r], ASKS).plan, phone = take(mineIs({}), [r]).plan, day = take(mineIs({ date: due }), [r], ASKS).plan;
+  return [[more, phone, day].every(x => listed(x).length === 2 && !behind(x).length), [listed(more), listed(phone), listed(day)]];
+});
+check('one of the grower’s devices has the helper’s record alone and the other keeps it beside the grower’s own: joined either way, one counts and one question', () => {
+  const r = pick(), alone = take(FARM, [r], ASKS).plan, both = take(mineIs({}), [r], ASKS).plan, rs = [M.merge(FARM, alone, both, order), M.merge(FARM, both, alone, order)];
+  return [rs.every(x => !x.why && listed(x.plan).length === 1 && R.askedTwice(x.plan.lrfNext).length === 1), rs.map(x => [x.why, x.plan && [listed(x.plan), behind(x.plan)]])];
+});
 check('taking back does not touch a job the grower has since put right, by counting the plants that went in', () => {
   const p = FARM.plantings.find(x => !x.done && W.canCount(eng, x) && W.step(eng, x, 'field') && !W.step(eng, x, 'field').seed && eng.yieldOf(x, eng.calc(x)).basis === 'plant');
   const out = rec('done', { job: `plant|${p.id}`, data: { name: 'Plant it out', items: [{ id: p.id, kind: 'field' }] } }), plan = take(FARM, [out]).plan, e = make(plan);
@@ -225,7 +257,6 @@ check('nor does taking back a late job: it stays recorded, and waits with the re
 
 // ── two of the owner's devices ──
 const ALL = [job(LEAF, 'sow'), job(sowings[1].p, 'sow', { day: E.d2s(sowings[1].s.planned) < TODAY ? E.d2s(sowings[1].s.planned) : TODAY }), pick(), rec('job', { data: { text: 'Mend the door' } }), cant({ job: `sow|${sowings[2].p.id}`, data: { name: 'Sow', items: [{ id: sowings[2].p.id, kind: 'sow' }], why: 'No time today' } })];
-const order = { order: SL.DONE_ORDER };
 check('two devices that took the same records in hold the same plan, letter for letter', () => {
   const a = take(FARM, ALL).plan, b = take(JSON.parse(JSON.stringify(FARM)), JSON.parse(JSON.stringify(ALL))).plan;
   return [same(a, b), 'they differ'];

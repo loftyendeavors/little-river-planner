@@ -835,13 +835,9 @@
    * takes what was said. So it is with a picking left short of what was asked (`left`): left on one device, it is left.
    */
   const pickKey = x => canon([x.plantingId, x.date, x.thing || '', x.unit]);
-  const pickAmounts = x => [num(x.marketable), num(x.culls)];
   const amountsOf = x => ({ marketable: num(x.marketable), culls: num(x.culls) });
-  const partOf = x => { const S = shape(); return S ? S.pickPart(x.part) : null; };
-  const sameGround = (a, b) => same(partOf(a), partOf(b));
-  const groundAgrees = (a, b) => !partOf(a) || !partOf(b) || sameGround(a, b);
+  const partOf = x => recording().groundOf(x), sameGround = (a, b) => recording().sameGround(a, b), samePick = (a, b) => recording().samePick(a, b);
   const groundApart = (a, b) => { const A = partOf(a), B = partOf(b); return !!A && !!B && !A.some(x => B.some(y => x.row === y.row && x.from < y.to && y.from < x.to)); };
-  const samePick = (a, b) => pickKey(a) === pickKey(b) && groundAgrees(a, b) && pickAmounts(a).every((v, i) => near(v, pickAmounts(b)[i]));
   /**
    * The pickings of the start that one side took back, wherever each side had them: in the list, or beside it. Taking back the one that counts
    * moves another into the list, so in the list alone that one would look like a harvest recorded since. One that the other side changed
@@ -905,10 +901,10 @@
         gone.set(x.id, y.id);
         // that it was taken back on one device and stays, as changed, is no longer all there is to say of it
         ctx.report.items = ctx.report.items.filter(k => !(k.kind === 'kept' && [x.id, y.id].includes(k.id) && same(k.path.slice(0, -1), path)));
-        const adds = { ...(x.use !== undefined && y.use === undefined ? { use: x.use } : {}), ...(partOf(x) && !partOf(y) ? { part: x.part } : {}), ...(x.left === true && y.left !== true ? { left: true } : {}) };
+        const { adds, held: behind } = recording().standBehind(x, y);
         if (Object.keys(adds).length) taken.set(y.id, adds);
-        const asks = !S.has(x.id) && !S.has(y.id), gave = Object.keys(adds).filter(key => key !== 'use');
-        if (asks) held[x.id] = { kept: y.id, pick: x, ...(gave.length ? { gave } : {}) };
+        const asks = !S.has(x.id) && !S.has(y.id);
+        if (asks) held[x.id] = behind;
         said(ctx, { kind: 'picked-twice', path: path.concat('#' + y.id), id: y.id, plantingId: y.plantingId, date: y.date, unit: y.unit, kept: [y.id], dropped: [x.id], conflict: false, ...(asks ? { held: true } : {}) });
         return false;
       });

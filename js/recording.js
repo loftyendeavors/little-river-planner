@@ -163,9 +163,9 @@
     return amountsFit({ marketable, culls }, was.unit) ? { record: { ...was, marketable, culls, updatedAt: now } } : { no: NO_AMOUNT };
   }
 
-  // ── a picking two devices recorded alike ──
+  // ── a picking recorded twice, alike ──
   /**
-   * Two devices that had not yet met each recorded a picking of one planting, day, product and unit, with the same amounts. It may be one picking
+   * Two devices that had not yet met, or the grower and a helper on their own phone, each recorded a picking of one planting, day, product and unit, with the same amounts. It may be one picking
    * written down twice or two pickings, and only the grower knows. Until they say, one counts: it stands in the plan's list of harvests, and the
    * other is kept whole beside it, in `pickedTwice` by its id: { kept, pick, gave?, answer?, at? }. `kept`: the id of the one that counts; `gave`:
    * what that one took over from the other (its rows, that it was left short); `answer`: 'one' or 'both', given at `at`. Every figure reads the
@@ -175,6 +175,43 @@
   const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const listIn = own => (isObj(own) && Array.isArray(own.harvestEntries) ? own.harvestEntries : []);
   const twiceIn = own => (isObj(own) && isObj(own.pickedTwice) ? own.pickedTwice : {});
+  const pickKey = x => JSON.stringify([x.plantingId, x.date, x.thing || '', x.unit]);
+  const amounts = x => [Number(x.marketable) || 0, Number(x.culls) || 0];
+  /** The rows a picking says it came from, or null. */
+  const groundOf = x => Shape().pickPart(x.part);
+  const sameGround = (a, b) => alike(groundOf(a), groundOf(b));
+  const groundAgrees = (a, b) => !groundOf(a) || !groundOf(b) || sameGround(a, b);
+  /** May these be one picking written down twice: one planting, day, product and unit, the same amounts, and rows that don't say otherwise. */
+  const samePick = (a, b) => pickKey(a) === pickKey(b) && groundAgrees(a, b) && amounts(a).every((v, i) => Math.abs(v - amounts(b)[i]) < 1e-6);
+  /** `x` as it is kept beside `y`, alike, and what `y` takes over from it: only what `y` does not say itself. */
+  function standBehind(x, y) {
+    const adds = { ...(x.use !== undefined && y.use === undefined ? { use: x.use } : {}), ...(groundOf(x) && !groundOf(y) ? { part: x.part } : {}), ...(x.left === true && y.left !== true ? { left: true } : {}) };
+    const gave = Object.keys(adds).filter(key => key !== 'use');
+    return { adds, held: { kept: y.id, pick: x, ...(gave.length ? { gave } : {}) } };
+  }
+  /**
+   * The planner's own records (lrfNext) with what a helper picked, `got`, put in. Where somebody else has recorded the same picking, the helper's
+   * is kept beside theirs until the grower says. Not where the helper's phone already showed it when they recorded theirs (`seen`, by the id of
+   * the helper's record: ids of harvests): they knew of it, so theirs is a picking of its own. One to one for each helper, so that two they
+   * recorded alike are never both taken for one.
+   */
+  function takePicks(own, got, seen) {
+    let list = listIn(own), twice = twiceIn(own);
+    const first = [...got].sort((a, b) => (groundOf(b) ? 1 : 0) - (groundOf(a) ? 1 : 0));   // one that says its rows finds its own before one that doesn't
+    const pairs = new Map();
+    for (const x of first) {
+      const met = y => Object.values(twice).some(z => z.kept === y.id && z.pick.who === x.who);
+      const may = list.filter(y => y.who !== x.who && !(seen[x.id] || []).includes(y.id) && samePick(x, y) && !met(y));
+      const y = may.find(z => sameGround(x, z)) || may[0];
+      if (!y) continue;
+      const { adds, held } = standBehind(x, y);
+      if (Object.keys(adds).length) list = list.map(z => (z === y ? { ...y, ...adds } : z));
+      twice = { ...twice, [x.id]: held };
+      pairs.set(x.id, y.id);
+    }
+    const own2 = { ...own, harvestEntries: [...list, ...got.filter(x => !pairs.has(x.id))] };
+    return pairs.size ? { ...own2, pickedTwice: twice } : own2;
+  }
   /**
    * The pickings kept beside the list and not kept as harvests of their own, by the record they all stand behind: Map(id → their ids, sorted).
    * Two plans joined can leave one standing behind another that is itself kept beside: they are one harvest written down three times. Or two
@@ -251,5 +288,5 @@
     return { ...own, pickedTwice: twice, harvestEntries: [...listIn(own).map(x => (x === counted ? back : x)), pick] };
   }
 
-  return { settleTwice, behind, askedTwice, answerTwice, jobs, jobWork, jobStays, movesPicked, products, rows, pickRefusal, pick, correct };
+  return { samePick, sameGround, groundOf, standBehind, takePicks, settleTwice, behind, askedTwice, answerTwice, jobs, jobWork, jobStays, movesPicked, products, rows, pickRefusal, pick, correct };
 });

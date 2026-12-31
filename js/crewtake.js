@@ -217,8 +217,8 @@
   function pick(at) {
     const { r, data, day, o, plan } = at;
     const eng = at.eng();
-    const had = (plan.lrfNext || {}).harvestEntries || [];
     const got = [];
+    const seen = {};   // what the helper's phone already showed of each when it was recorded
     const left = [];
     let why = '';
     const picks = listOf(data.picks).filter(isObj);
@@ -228,13 +228,16 @@
       const made = Recording.pick(eng, input, { today: o.today, say: o.say });
       if (made.record) {
         got.push({ ...numbered(r, made.record), at: r.at });
+        seen[input.id] = listOf(x.seen);
         return;
       }
       const p = eng.planting(x.plantingId);
       why = why || (p ? made.no : 'It is no longer in the plan.');
       left.push({ plantingId: words(x.plantingId, 60), name: p ? o.say.crop(p) : words(data.name, 120), unit: words(x.unit, 20), marketable: +x.marketable || 0, culls: +x.culls || 0 });
     });
-    const next = got.length ? own(plan, 'harvestEntries', [...had, ...got]) : plan;
+    const mine = plan.lrfNext || {};
+    // a helper's own phone counts every record: what is asked is the grower's to answer, and the helper must still find their own to take it back
+    const next = !got.length ? plan : o.asks ? { ...plan, lrfNext: Recording.takePicks(mine, got, seen) } : own(plan, 'harvestEntries', [...(mine.harvestEntries || []), ...got]);
     return { plan: left.length ? keep(at, next, { ...what(at), picks: left, why }) : next };
   }
   function job({ plan, r, data, day }) {
