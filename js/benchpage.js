@@ -277,6 +277,14 @@
         put(dateAt());
         slide(dateAt());
       }, onchange: () => land(dateAt()) });
+    // a finger put on the chart to scroll the page picks a day before the scroll begins: the day it was is put back
+    let was = range.value;
+    range.addEventListener('pointerdown', () => { was = range.value; });
+    range.addEventListener('pointercancel', () => {
+      range.value = was;
+      put(dateAt());
+      slide(dateAt());
+    });
     put(m.date);
     chart.querySelector('.np-land-view').append(mark, range);
     const NAMES = { produce: 'Vegetables', micro: 'Microgreens', flower: 'Flowers' };
@@ -363,7 +371,7 @@
       m = dayOn(to);
       floor();
       beside();
-      root.LRFTraysView.benchTitle(phone() ? shortDay(m) : titleOf(to), roomWords(m));
+      root.LRFTraysView.benchTitle(titleOf(to), phone() ? shortDay(m) : roomWords(m));
     };
     const listed = m.set.benches.length > 0;
     floor();
