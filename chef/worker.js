@@ -5,6 +5,7 @@
 //   /api/s/<token>    stage 2: passed to the plan sync service's chef routes (#712) through a service binding.
 //                     Until that binding exists it answers 503 and the page says it could not load.
 //   /photos/<id>-original, /photos/<id>-1280.jpg, /photos/<id>-640.jpg, /photos/index.json   the photos, kept in R2 (photos.js)
+//   /i/<key>          where one kitchen's invoices go, for whoever pays; it asks /api/i/<key>/bills and opens nothing else
 // No restaurant snapshots ship with this Worker or its assets.
 import { SHORT } from './shortcut.js';
 import { returnRoute } from './return.js';
@@ -18,7 +19,9 @@ const HEADERS = {
 };
 // The planner reads only the public photo collection across origins.
 const PHOTO_HEADERS = { 'Access-Control-Allow-Origin': 'https://loftyendeavors.github.io' };
-const TOKEN = /^(\/f\/[a-z0-9][a-z0-9-]{1,31})?\/(r|api\/s)\/([A-Za-z0-9_-]{43})(\/(?:batches|orders))?\/?$/;
+const TOKEN = /^(\/f\/[a-z0-9][a-z0-9-]{1,31})?\/(r|api\/s)\/([A-Za-z0-9_-]{43})(\/(?:batches|orders|bills))?\/?$/;
+// Whoever pays a kitchen's invoices: one page and one question, by a key that opens nothing else.
+const PAYS = /^\/(?:i\/[A-Za-z0-9_-]{43}|api\/i\/([A-Za-z0-9_-]{43})\/bills)\/?$/;
 function withHeaders(res, extra = {}) {
   const out = new Response(res.body, res);
   for (const [k, v] of Object.entries({ ...HEADERS, ...extra })) out.headers.set(k, v);
@@ -31,18 +34,19 @@ export default {
     const path = url.pathname;
     const match = path.match(TOKEN);
     const returning = /^(?:\/f\/[^/]+)?\/api\/return\//.test(path);
-    const api = match?.[2] === 'api/s';
+    const pays = path.match(PAYS);
+    const api = match?.[2] === 'api/s' || !!pays?.[1];
     if (request.method !== 'GET' && request.method !== 'HEAD' && !returning && !api) return new Response('Method not allowed', { status: 405 });
     const pic = path.match(PHOTO);
     if (pic) return withHeaders(await photo(env, pic[1], pic[2].split('.')[0]), PHOTO_HEADERS);
     if (path === '/photos/index.json') return withHeaders(await index(env), PHOTO_HEADERS);
     const noStore = { 'Cache-Control': 'no-store' };
-    async function proxy(farm, key, submission) {
+    async function proxy(farm, key, submission, kind = 's') {
       if (request.method !== (submission ? 'POST' : 'GET')) return withHeaders(new Response(null, { status: 405 }), noStore);
       if (!env.SYNC) return withHeaders(new Response(null, { status: 503 }), noStore);
       try {
         // Never forward a browser's cookies, query string, referrer or authentication.
-        const endpoint = 'https://sync' + farm + '/chef/s/' + key;
+        const endpoint = 'https://sync' + farm + '/chef/' + kind + '/' + key;
         let options;
         if (submission) {
           if (request.headers.get('origin') !== url.origin ||
@@ -75,6 +79,7 @@ export default {
         return withHeaders(new Response(null, { status: 503 }), noStore);
       }
     }
+    if (pays?.[1]) return proxy('', pays[1], '/bills', 'i');
     if (api) return proxy(match[1] || '', match[3], match[4]);
     if (returning) {
       try {
@@ -87,7 +92,7 @@ export default {
       return withHeaders(new Response('This preview is retired. Open the private link from the farm.', { status: 410 }),
         { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' });
     }
-    if (path === '/' || SHORT.test(path) || (match?.[2] === 'r' && !match[4])) {
+    if (path === '/' || pays || SHORT.test(path) || (match?.[2] === 'r' && !match[4])) {
       const page = await env.ASSETS.fetch(new Request(new URL('/', url), request));
       return withHeaders(page, { 'Cache-Control': 'no-store' });
     }

@@ -841,3 +841,66 @@ test('a request with no reply keeps its own day after that day closes, and editi
   action('shop');
   assert.match(host.innerHTML,/August 12 has closed\. Your basket is kept/);
 });
+
+const where = await import('data:text/javascript;base64,'+Buffer.from(await readFile(new URL('../chef/src/where.js',import.meta.url),'utf8')).toString('base64'));
+const old = {business:'Harbor Café',emails:['books@harbor.example'],address:{street:'PO Box 12',town:'Exampletown',state:'MA',zip:'02000'}};
+const fresh = {...old,emails:['pat@dune.example']};
+const billCard = (more={}) => ({name:'Harbor Café',farm:'Example Farm',now:old,said:'',want:null,no:null,waiting:false,...more});
+test('the invoice card is relayed to the kitchen’s own link, and the payer’s key reaches its one question and no other route',async()=>{
+  const {sent,go,env} = context(), key = 'k'.repeat(43);
+  assert.equal((await go('/bills')).status,200);
+  assert.equal(sent[0].url,'https://sync/chef/s/'+link+'/bills');
+  const at = (p,settings={}) => worker.fetch(new Request(origin+p,{method:'POST',headers,body,...settings}),
+    {...env,ASSETS:{fetch:async()=>new Response('page')}});
+  assert.equal((await at('/api/i/'+key+'/bills')).status,200);
+  assert.equal(sent[1].url,'https://sync/chef/i/'+key+'/bills');
+  assert.equal((await at('/api/i/'+key+'/bills',{headers:{...headers,origin:'https://other.example'}})).status,403);
+  for (const p of ['/api/i/'+key,'/api/i/'+key+'/orders','/api/i/'+key+'/batches','/f/other/api/i/'+key+'/bills']) await at(p);
+  assert.equal(sent.length,2);
+  const page = await at('/i/'+key,{method:'GET',body:undefined});
+  assert.deepEqual([page.status,await page.text(),page.headers.get('cache-control')],[200,'page','no-store']);
+});
+test('the card shows what waits for the farm before anything else, and nothing at all when the service does not answer it',async()=>{
+  const face = (more,payer) => where.faceOf(billCard(more),payer);
+  assert.deepEqual([face(),face({now:null}),face({said:'2026-12-31'}),face({waiting:true,said:'2026-12-31'}),face({waiting:true,said:'2026-12-31'},true),face({no:fresh,waiting:true}),face({want:fresh,said:'2026-12-31'})],
+    ['ask','none','agreed','waits','ask','no','sent']);
+  for (const status of [400,404,410,503]) {
+    const b = where.makeBills({ask:async()=>({status,body:{error:'x'}})});
+    await b.read();
+    assert.equal(b.get().card,null);
+  }
+});
+test('a change is checked before it is sent, and what was typed stays when it does not arrive',async()=>{
+  const sent = [];
+  let reply = {status:200,body:billCard()};
+  const b = where.makeBills({ask:async input=>{ sent.push(input); return reply; }});
+  await b.read();
+  b.edit();
+  for (const emails of [[''],['pat@dune'],['pät@dune.example'],['a'.repeat(60)+'@x.example','b'.repeat(60)+'@x.example']]) {
+    b.type({...old,emails});
+    await b.send();
+    assert.ok(b.get().error);
+  }
+  b.type({...old,address:{...old.address,zip:'020'}});
+  await b.send();
+  assert.ok(b.get().error);
+  assert.equal(sent.length,1);
+  b.type({...fresh,emails:[' Pat@Dune.example ','']});
+  reply = {status:0,body:null};
+  await b.send();
+  assert.deepEqual([b.get().form,b.get().draft.emails[0],!!b.get().error],[true,' Pat@Dune.example ',true]);
+  await b.read();
+  assert.equal(b.get().draft.emails[0],' Pat@Dune.example ');
+  reply = {status:200,body:billCard({want:fresh})};
+  await b.send();
+  assert.deepEqual(sent.at(-1),{action:'bills-change',...fresh});
+  assert.deepEqual([b.get().form,b.get().draft,b.get().card.want],[false,null,fresh]);
+});
+test('Yes names the details that were shown, and a refusal shows the ones on file now',async()=>{
+  const sent = [], replies = [{status:200,body:billCard()},{status:409,body:{error:'These details changed. Look again.'}},{status:200,body:billCard({now:fresh})}];
+  const b = where.makeBills({ask:async input=>{ sent.push(input); return replies.shift(); }});
+  await b.read();
+  await b.yes();
+  assert.deepEqual(sent[1],{action:'bills-yes',...old});
+  assert.deepEqual([b.get().card.now,b.get().error,b.get().saved],[fresh,'These details changed. Look again.',false]);
+});
