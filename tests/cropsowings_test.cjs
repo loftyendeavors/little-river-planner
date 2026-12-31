@@ -159,6 +159,18 @@ is('late in the year a crop that can no more be picked is not offered', [open(en
   is('under cover, looked at the fall before, a crop is judged by what is picked in the year of the plan', [!!c, !!c && c.first >= fall.weeks[0].start, !!c && Math.round(c.one * 100) === Math.round(open(tunnels).crop('arugula').one * 100)], [true, true, true]);
 }
 {
+  // a farm that sells only from a tunnel with no heat and no opening day: its frost ends 21 days before the field's
+  const tunnel = core.gardens.find(g => g.type === 'tunnel'), only = { ...core, beds: core.beds.map(b => (b.gardenId === tunnel.id ? b : { ...b, use: 'personal' })), settings: { ...core.settings, firstCoolField: '04-12', frostLast: '05-08' } };
+  const at = (plan, id, today) => (c => c && iso(c.list[0].r.field))(open(make(plan), today).crop(id)), bare = { ...only, plantings: [] }, planted = date => ({ ...only, plantings: [{ id: 'k', cropId: 'kale', bedId: core.beds.find(b => b.gardenId === tunnel.id).id, date }] });
+  is('a tunnel with no heat is not offered in midwinter: a hardy crop goes in as far ahead of the field as its frost', [tunnel.frostOffset, at(bare, 'arugula'), at(bare, 'arugula', '2026-12-31')], [21, '2027-03-22', '2027-03-22']);
+  is('and a tender one after the last frost there', [at(bare, 'cucumber'), at(bare, 'tomato')], ['2027-04-17', '2027-04-17']);
+  is('the day the plan first uses cold ground stands where it is sooner, and not where it is later', [at(planted('2027-03-10'), 'arugula'), at(planted('2027-06-10'), 'arugula')], ['2027-03-10', '2027-03-22']);
+  is('a day the tunnel opens on is kept as it is', at({ ...bare, gardens: core.gardens.map(g => (g.id === tunnel.id ? { ...g, open: '02-20' } : g)) }, 'arugula'), '2027-02-20');
+  is('a heated house is offered from today', at({ ...bare, gardens: core.gardens.map(g => (g.id === tunnel.id ? { ...g, type: 'greenhouse' } : g)) }, 'arugula'), TODAY);
+  const shown = open(make(bare)), first = shown.propose('arugula', span1(shown.crop('arugula')));
+  is('and what the page then plans begins no sooner', [first.sowings.length > 0, first.sowings.every(s => iso(s.plant) >= '2027-03-22')], [true, true]);
+}
+{
   // planted from pieces, which the seed list keeps under seeds
   const kinds = [{ id: 'p-a', cropId: 'c_tuber', name: 'Adirondack' }, { id: 'p-b', cropId: 'c_tuber', name: 'Kennebec' }], tuber = { id: 'c_tuber', name: 'Blue potato', method: 'DS', plantingMaterial: 'piece', inRow: 12, rowSp: 30, spc: 1, dtm: 90, hw: 14, yBasis: 'plant', yield: 3, baseUnit: 'lb', mk: 0.9, price: 3 };
   const on = open(make({ ...core, crops: [...core.crops, tuber], varieties: [...core.varieties, ...kinds], seedInventory: { v: 1, lots: [{ id: 'l1', key: 'v:p-b', unit: 'seeds', quantity: 200, usable: true, status: 'usable' }], events: [] } })), c = on.crop('c_tuber'), x = on.propose('c_tuber', span1(c));

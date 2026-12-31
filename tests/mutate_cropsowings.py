@@ -86,6 +86,13 @@ NODE = [
  ("a foot more than enough is said to be the least", CS, "while (enough - short > 1) {", "while (enough - short > 2) {"),
  ("half a bed is said to give what the whole does", CS, "alone(sowings.map(s => sized(s.list[0], ft)), c)", "alone(sowings.map(s => s.list[0]), c)"),
  ("the length in hand is not among those offered", CS, "[cap, Math.round(cap / 2), ask.ft].filter", "[cap, Math.round(cap / 2)].filter"),
+ ("cold ground is offered in midwinter", CS, "!(cold && r.field < cold) && ", ""),
+ ("a tender crop goes under cold cover before its last frost", CS, "new Date(Math.max(wakes(+g.frostOffset || 0), own || 0))", "wakes(+g.frostOffset || 0)"),
+ ("cold cover is held to the field's own first day", CS, "|| '04-15'}`), -ahead)", "|| '04-15'}`), 0)"),
+ ("the plan's first planting in cold ground is passed over", CS, "return first && first < cool ? first : cool;", "return cool;"),
+ ("a late first planting shuts cold ground until then", CS, "return first && first < cool ? first : cool;", "return first || cool;"),
+ ("a day the garden opens on is passed over", CS, "return eng.gWindow(g, year).open ? own : new", "return new"),
+ ("a heated house is held to the day cold ground wakes up", CS, "g.type === 'greenhouse' || g.type === 'field') return null", "g.type === 'field') return null"),
 ]
 if mode == "list":
     print(json.dumps({"node": len(NODE)}))

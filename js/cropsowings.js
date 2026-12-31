@@ -128,6 +128,17 @@
       const beds = grounds(c).flatMap(id => bedsIn(c, id)), long = beds.map(b => eng.capOf(b)).sort((a, b) => a - b);
       return beds.find(b => eng.capOf(b) === long[(long.length - 1) >> 1]) || null;
     }
+    /** The day the farm's cold ground wakes up, under a cover whose frost ends `ahead` days before the field's: the plan's first planting in it, or that much before the field's first cool crops where that is sooner or nothing is planted. */
+    const wakes = ahead => kept(`wakes|${ahead}`, () => {
+      const first = S.unheatedStart(eng), cool = add(day(`${year}-${eng.plan.settings.firstCoolField || '04-15'}`), -ahead);
+      return first && first < cool ? first : cool;
+    });
+    /** Before this day a crop is not offered for a bed under cover with no heat. Days to harvest are the same in every month here, so nothing else keeps it from New Year's Day. */
+    function coldUntil(c, bed) {
+      const g = eng.gardenOf(bed), own = eng.firstFieldDate(eng.crop(c.id), bed, year);   // the day the garden opens, and for a tender crop its last frost
+      if (g.type === 'greenhouse' || g.type === 'field') return null;
+      return eng.gWindow(g, year).open ? own : new Date(Math.max(wakes(+g.frostOffset || 0), own || 0));
+    }
     /** The varieties of a crop there is seed of, the one that sows the most beds first. at: any planting of the crop. */
     function onHand(c, at) {
       const shelf = Seeds.stock(eng.plan.seedInventory), held = (key, unit) => (shelf[`${key}|${unit}`] || {}).onHand || 0, sows = v => {
@@ -146,10 +157,10 @@
     function other(c) {
       const bed = usualBed(c);
       if (!bed) return null;
-      const at = { id: 'other', cropId: c.id, bedId: bed.id, date: iso(weeks[weeks.length >> 1].start) }, seeds = onHand(c, at), loose = !seeds.length && anyOf(c), grown = seeds[0] || (loose ? undefined : eng.varietiesOf(c.id)[0]), end = weeks[weeks.length - 1].end;
+      const at = { id: 'other', cropId: c.id, bedId: bed.id, date: iso(weeks[weeks.length >> 1].start) }, seeds = onHand(c, at), loose = !seeds.length && anyOf(c), grown = seeds[0] || (loose ? undefined : eng.varietiesOf(c.id)[0]), end = weeks[weeks.length - 1].end, cold = coldUntil(c, bed);
       const sown = date => {
         const p = { ...at, date: iso(date), ...(grown ? { varietyId: grown.id } : {}) }, r = eng.evaluate(p);
-        return r && r.harvestDays > 0 && r.first >= weeks[0].start && r.first <= end && start(r) >= begin && !S.seasonTrouble(eng, p, r) ? { p, r } : null;
+        return r && r.harvestDays > 0 && r.first >= weeks[0].start && r.first <= end && start(r) >= begin && !(cold && r.field < cold) && !S.seasonTrouble(eng, p, r) ? { p, r } : null;
       };
       const tries = weeks.map(w => sown(w.start)).filter(Boolean);
       if (!tries.length) return null;
