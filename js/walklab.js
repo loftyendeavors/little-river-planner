@@ -13,7 +13,7 @@
   if (!Walk || !UI || !G || !K || !F || !L || !P) return;
 
   const { h } = UI;
-  const { ASK, cap, low, stamp, choice, overRoom, pictureSrc, findName, findPicture, findSay, findEntries, photosOf, whereOf, standOver } = Walk.kit;
+  const { ASK, cap, low, stamp, choice, overRoom, pictureSrc, findName, findPicture, findSay, findEntries, photosOf, made, whereOf, standOver } = Walk.kit;
   /** What a report prints in parts per million; the rest it prints in percent of the dry leaf. */
   const PPM = ['Fe', 'Mn', 'Zn', 'B', 'Cu', 'Mo'];
   const MOST_PERCENT = 10;   // more of one element than a dry leaf holds: most likely a decimal point left out
@@ -93,7 +93,7 @@
 
   const picture = (ctx, code) => {
     const src = findPicture(ctx, code);
-    return h('img.np-walk-cover' + (src ? '.np-walk-find' : ''), { src: src || pictureSrc('pictures/walk-room.webp'), alt: findName(ctx, code) });
+    return [h('img.np-walk-cover' + (src ? '.np-walk-find' : ''), { src: src || pictureSrc('pictures/walk-room.webp'), alt: findName(ctx, code) }), src ? made() : null];
   };
 
   function labPage(ctx, key) {
@@ -170,7 +170,7 @@
       tile.dataset.problem = x.code;
       return tile;
     });
-    const page = ctx.page({ fill: true, see: photosOf(tiles), ask: ask.ask });
+    const page = ctx.page({ fill: true, see: [photosOf(tiles), made(true)], ask: ask.ask });
     function show() {
       tiles.forEach((tile, i) => tile.setAttribute('aria-pressed', String(others[i].code === draft.other)));
       const name = draft.other && elementName(ctx, draft.other);
@@ -222,7 +222,7 @@
       show();
     }, { look: 'white', big: true });
     if (clear) Object.assign(clear.dataset, { hook: 'walk-lab-clear', does: 'lab-clear' });
-    const page = ctx.page({ fill: true, see: photosOf(tiles), left: h('div.np-walk-wide.np-walk-two', rest.length ? other : null, clear), ask: found.ask(low(whereOf(ctx, sample.places))) });
+    const page = ctx.page({ fill: true, see: [photosOf(tiles), made(true)], left: h('div.np-walk-wide.np-walk-two', rest.length ? other : null, clear), ask: found.ask(low(whereOf(ctx, sample.places))) });
     const was = sample.answer?.note || sample.code;
     const thought = !F.PROBLEMS[was] || was === 'unknown' ? found.unnamed : (isDisease(was) ? found.thought : found.saw)(low(shortOf(ctx, was)));
     function show() {

@@ -297,7 +297,7 @@
       save();
     };
     stage(Page.placeWords(places()[0]), Page.cropWords(now.beds, now.day), [h('div.np-pest-tiles', tiles.map(x => tile(x)), h('button.np-pest-else', { type: 'button', dataset: { hook: 'pest-else' }, onclick: () => go('others') }, 'Something Else')),
-      h('div.np-pest-title', h('small', 'Press what you see'), h('h2', 'Anything Here?'))], h('div', photoKey(show), P.key('Nothing There', nothing, { look: 'go', big: true, hook: 'pest-nothing' })));
+      h('div.np-pest-title', h('small', tiles.length ? 'Illustrations. Press what you see' : 'Press what you see'), h('h2', 'Anything Here?'))], h('div', photoKey(show), P.key('Nothing There', nothing, { look: 'go', big: true, hook: 'pest-nothing' })));
   }
   const choose = code => {
     Object.assign(now, { code, none: false, level: now.level || 'few', beds: now.from || (Page.bedsOf(now.gardenId).length > 1 ? [] : Page.bedsOf(now.gardenId)) });

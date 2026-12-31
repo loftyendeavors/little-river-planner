@@ -132,7 +132,7 @@
     'gray-mold': { act: ['Turn on Dehumidify, nights', 'Over 85%. It vents, warms, and vents again. Set it at the controller.'], quiet: ['Look at the cuts', 'Gray fuzz where fruit was cut, and on fruit tips with the old flower on.'], pic: 'find-c-gray',
       say: (t, a) => (t.figure.value === null ? NIGHT['no-reading']() : a ? `${dried(t, a)} No line says how many matter.` : 'The wet hours are counted, but no line says how many matter.'),
       look: ['Cucumbers: fruit tips with the old flower on', 'Cucumbers: cut stems', 'Peppers: where fruit was cut'], weather: t => (t.figure.value === null ? 'Last night was not read' : `${hours(t.figure.value)} last night, with no line. The nearest advice is to keep humidity under 85%`), about: 'Always', worse: 'Old flowers left on the fruit, wounded stems', next: 'Your own dates would settle a line', rests: 'No rule is published for these crops. That isn’t the same as a low risk.' },
-    'bacterial-spot': { act: ['Check the green peppers', 'Raised brown scabs on the fruit. Keep hands and tools off wet plants.'], pic: 'find-p-bact', say: () => 'It likes 75 to 86°F and wet. No rule says when it is safe.',
+    'bacterial-spot': { act: ['Check the green peppers', 'Raised brown scabs on the fruit. Keep hands and tools off wet plants.'], pic: null, say: () => 'It likes 75 to 86°F and wet. No rule says when it is safe.',
       look: ['Green fruit: raised brown scabs'], weather: () => 'No line. It likes 75 to 86°F and wet, no hours given', about: 'Not known. It comes on seed, volunteers and old crop', worse: 'Working wet plants, hand-watered plugs', next: 'Look at green fruit once they set', rests: 'No rule is published. That isn’t the same as a low risk.' }
   };
   const SUITED = { suits: 'Last night suited it.', partly: 'Last night nearly suited it.', no: 'Last night was too short for it.' };
@@ -367,7 +367,7 @@
     function graph(t, after, st) {
       const { series } = t, known = series && GRAPHS[series.kind] && (series.kind === 'weeks' || (st.sensor && !st.failed && (series.kind === 'nightbars' || series.kind === 'season' ? series.nights.some(n => n.value !== null) : series.kind === 'slope' ? series.back.some(b => b.avg !== null) : series.kind === 'points' ? series.points.length > 1 && !st.left : series.dayMinTempF !== null)));
       if (known) return view.chart(box => GRAPHS[series.kind](box, t, after, st), 'risk');
-      if (series?.kind === 'fruits') return h('div.np-rk-pair', [['find-t-speck', 'Speck', 'tiny, black and flat'], ['find-t-spot', 'Spot', 'brown scabs, raised']].map(([src, name, words]) => h('figure', h('img', { src: picture(src), alt: '' }), h('figcaption', h('b', name), h('small', words)))));
+      if (series?.kind === 'fruits') return [h('div.np-rk-pair', [['find-t-speck', 'Speck', 'tiny, black and flat'], ['find-t-spot', 'Spot', 'brown scabs, raised']].map(([src, name, words]) => h('figure', h('img', { src: picture(src), alt: '' }), h('figcaption', h('b', name), h('small', words))))), h('small.np-rk-made', 'Illustrations')];
       return null;
     }
 
@@ -400,7 +400,7 @@
     function why(t, w, st) {
       const read = t.level !== 'No reading' && t.answers.weatherState !== 'no-reading', said = v => (typeof v === 'function' ? v(t) : v), missed = st.sensor && !st.left ? [...st.days.values()].filter(d => d.date >= st.planted && (d.nightStatus === 'sensor-silent' || d.halfMissing)).length : 0;
       const rows = [['The weather', read ? said(w.weather) : 'Not read'], ['Is it about', ABOUT(t) || said(w.about)], ['Makes it worse', said(w.worse)], ['What next', said(w.next)], ['How sure', [w.rests, missed ? `${num(missed)} night${missed === 1 ? '' : 's'} since planting not read in full.` : ''].filter(Boolean).join(' ')]].filter(([, words]) => words);
-      return h('div.np-rk-why', h('div.np-rk-where', plants(t, w), w.pic ? h('figure.np-rk-plant', h('img', { src: picture(w.pic), alt: 'What it looks like' })) : null), w.look.length > 1 ? h('ol', w.look.map(words => h('li', words))) : h('p', w.look[0]), h('dl', rows.map(([name, words]) => h('div', h('dt', name), h('dd', words)))));
+      return h('div.np-rk-why', h('div.np-rk-where', plants(t, w), w.pic ? h('figure.np-rk-plant', h('img', { src: picture(w.pic), alt: 'What it looks like' }), h('figcaption', h('small', 'Illustration'))) : null), w.look.length > 1 ? h('ol', w.look.map(words => h('li', words))) : h('p', w.look[0]), h('dl', rows.map(([name, words]) => h('div', h('dt', name), h('dd', words)))));
     }
     /** The pressed disease: its sentence, its graph, and what to do about it. */
     function detail(g, t, st) {

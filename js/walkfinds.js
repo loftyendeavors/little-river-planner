@@ -52,8 +52,8 @@
         more: [['whitefly', 'Whitefly'], ['caterpillars', 'Caterpillars'], ['fungusGnats', 'Fungus gnats']]
       },
       leaves: {
-        pics: [['powderyMildew', 'Powdery mildew', 'c-pm', 'Powdery'], ['downyMildew', 'Downy mildew', 'c-dm', 'Downy'], ['bactSpot', 'Pepper leaf spot', 'p-bact', 'Leaf spot']],
-        more: [['angularLeafSpot', 'Angular leaf spot'], ['tswv', 'Spotted wilt, bronze spots'], ['edema', 'Blisters underneath']]
+        pics: [['powderyMildew', 'Powdery mildew', 'c-pm', 'Powdery'], ['downyMildew', 'Downy mildew', 'c-dm', 'Downy']],
+        more: [['bactSpot', 'Pepper leaf spot'], ['angularLeafSpot', 'Angular leaf spot'], ['tswv', 'Spotted wilt, bronze spots'], ['edema', 'Blisters underneath']]
       },
       feed: {
         pics: [['nDef', 'Pale all over', 'c-ndef'], ['kDef', 'Scorched edges', 'c-kdef'], ['yellowLower', 'Between veins, cucumbers', 'c-ylow', '', 'cucumber'], ['yellowLower', 'Between veins, peppers', 'p-mg', '', 'pepper'],
@@ -204,6 +204,9 @@
     }
     return h('div.np-walk-photos', tiles);
   }
+
+  /** Says that a picture of a sign was made, not taken, so nobody holds a real leaf to it line for line. Never on the grower's own photo. */
+  const made = many => h('p.np-walk-tag', { dataset: { made: '' } }, many ? 'Illustrations' : 'Illustration');
 
   /** Opens a find: the one already added today, the one being placed, or a new one. A leak has its own pages. */
   function openFind(ctx, { code, pic = '', group = '' }, to) {
@@ -452,7 +455,7 @@
     };
     ctx.page({
       fill: true,
-      see: inside ? photosOf([...GROUPS.map(g => tile(g.id, g.words, findPic(g[catalog.kind]))), tile('water', 'Drip, water', pictureSrc('pictures/walk-leak.webp'))]) : waterSee(ctx),
+      see: inside ? [photosOf([...GROUPS.map(g => tile(g.id, g.words, findPic(g[catalog.kind]))), tile('water', 'Drip, water', pictureSrc('pictures/walk-leak.webp'))]), made(true)] : waterSee(ctx),
       ask: ASK.new.ask,
       word: got.length ? ASK.new.more : ASK.new.word,
       line: got.length ? cap(got.map(code => (code === 'unknown' ? 'photos' : low(nameOf(code, catalog))).replace('looks like ', '').replace('?', '')).join(', ')) + ' added.' : inside ? ASK.new.line : ASK.new.outside,
@@ -480,7 +483,7 @@
       tile.dataset.problem = entry.code;
       return tile;
     });
-    ctx.page({ fill: true, see: photosOf(tiles), ask: 'Press the one you see', word: group.ask, line: group.line || 'The photo opens large.', key: more.length ? 'Something else' : 'Press a photo', off: !more.length, look: more.length ? 'white' : 'go', left: naming ? null : photoKey(ctx) });
+    ctx.page({ fill: true, see: [photosOf(tiles), made(true)], ask: 'Press the one you see', word: group.ask, line: group.line || 'The one you press opens large.', key: more.length ? 'Something else' : 'Press a photo', off: !more.length, look: more.length ? 'white' : 'go', left: naming ? null : photoKey(ctx) });
     ctx.onNext(() => ctx.go('more:' + id));
   }
 
@@ -525,7 +528,7 @@
       openFind(ctx, { ...pics[at], group });
       show();
     } }) : null;
-    const page = ctx.page({ see: reel, bar, left, ask: 'You see', key: naming ? ASK.names.key : 'Next' });
+    const page = ctx.page({ see: [reel, made()], bar, left, ask: 'You see', key: naming ? ASK.names.key : 'Next' });
     function show() {
       const { code } = pics[at], name = nameOf(code, catalog), out = takeOut(ctx, ctx.session.find, name);
       if (bar) bar.set(pics[at].pic);
@@ -565,7 +568,7 @@
     }, slide: at => spread.set(at) });
     const picture = isUnnamed(find) ? find.shots.find(Boolean)?.uri : find.pic && findPic(find.pic);
     const page = ctx.page({
-      see: [h('img.np-walk-cover' + (picture ? '.np-walk-find' : ''), { src: picture || pictureSrc('pictures/walk-room.webp'), alt: '' }), plate],
+      see: [h('img.np-walk-cover' + (picture ? '.np-walk-find' : ''), { src: picture || pictureSrc('pictures/walk-room.webp'), alt: '' }), picture && !isUnnamed(find) ? made() : null, plate],
       bar,
       left: isUnnamed(find) ? takeOut(ctx, find, 'Photos') : null,
       ask: (isUnnamed(find) ? F.PROBLEMS.unknown.label : nameOf(find.code, catalog).replace('?', '')) + '. How much of it?'
@@ -707,6 +710,7 @@
   };
   Walk.kit.findSay = (ctx, code) => sayOf(code, catalogOf(ctx));
   Walk.kit.photosOf = photosOf;
+  Walk.kit.made = made;
   Walk.kit.whereOf = whereOf;
   /** A find's name and photo on the crops in this house, for the pages that list it. */
   Walk.kit.standOver = standOver;
@@ -774,7 +778,7 @@
       show();
     } });
     const page = ctx.page({
-      see: [h('img.np-walk-cover' + (photo ? '.np-walk-find' : ''), { src: photo || pictureSrc('pictures/walk-room.webp'), alt: own ? 'Your photo, ' + shortDate(item.date) : photo ? name : '' }), plate],
+      see: [h('img.np-walk-cover' + (photo ? '.np-walk-find' : ''), { src: photo || pictureSrc('pictures/walk-room.webp'), alt: own ? 'Your photo, ' + shortDate(item.date) : photo ? name : '' }), photo && !own ? made() : null, plate],
       bar,
       left: nameIt && result ? h('div.np-walk-wide.np-walk-two', nameIt, result) : nameIt || result,
       ask: ASK.open.ask(name, where)
