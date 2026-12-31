@@ -165,7 +165,8 @@
       if (again >= 0) product.selectedIndex = again;
       quantities();
     }
-    function list() {
+    // `searched`: the words were just typed, and may pass over what was chosen before; a new day never does
+    function list(searched) {
       const old = place.value || (shown && shown.id) || first, q = search.value.trim().toLowerCase(), ready = r => readyOn(r, date.value);
       // a garden or bed named whole stands before one that only has those letters in it: "House B" is not "Greenhouse benches"
       const spot = x => ` ${App.bedLabel(x.r.b).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `, named = x => !!q && spot(x).includes(` ${q.replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `);
@@ -174,7 +175,7 @@
       clear(place);
       if (ask) place.append(h('option', { value: '' }, 'Choose a planting'));
       for (const x of choices) place.append(h('option', { value: x.p.id }, (ready(x.r) ? 'Ready · ' : '') + x.label));
-      if (choices.some(x => x.p.id === old && x.named === choices[0].named)) place.value = old;
+      if (choices.some(x => x.p.id === old && (!searched || x.named === choices[0].named))) place.value = old;
       units();
     }
     function entries(at = {}) {
@@ -199,7 +200,7 @@
       UI.toast(`Harvest recorded · ${item.name}`, [{ label: 'Undo', run: App.undo }, more && { label: `Another in ${here.name}`, run: () => open({ date: on, garden: here.id, saved }) }]);
       if (saved) saved();
     }
-    search.oninput = list;
+    search.oninput = () => list(true);
     date.onchange = () => {
       list();
       entries();

@@ -181,6 +181,10 @@ def run(page):
     place, HERE = window.locator("select").first, "ids => { const e = LRFApp.state.engine; return ids.map(id => e.gardenOf(e.bedOf(e.planting(id).bedId)).name === 'House B'); }"
     here = js(HERE, [x for x in place.locator("option").evaluate_all("all => all.map(x => x.value)") if x])
     check("a garden searched for by name has its own plantings first, and one of them chosen", here[0] and here == sorted(here, reverse=True) and js(HERE, [place.input_value()]) == [True], here)
+    other = place.locator("option").evaluate_all("all => all.map(x => x.value)")[here.index(False)]; place.select_option(other)
+    when = window.get_by_label("Harvest date"); when.fill("2027-06-24"); when.dispatch_event("change")
+    check("a planting chosen by hand further down stays chosen when the day is changed", place.input_value() == other, [other, place.input_value()])
+    when.fill(JUNE); when.dispatch_event("change")
     place.select_option(BASIL); window.get_by_label("Marketable quantity").fill("4"); hook("pick-save").last.click(); page.get_by_role("button", name="Another in House B").click()
     check("Another in House B opens on the same day with its plantings, and none is chosen", [window.get_by_label("Harvest date").input_value(), place.input_value(), hook("pick-save").last.is_enabled()] == [JUNE, "", False] and js(HERE, [place.locator("option").nth(1).get_attribute("value")]) == [True])
     window.get_by_role("button", name="Close").click(); js("LRFApp.undo()"); fresh()
