@@ -148,7 +148,9 @@ Before a new date is applied, the window says which harvests and yields would ch
 
 **On paper.** **Print** shows the day's or the week's sheet as it will come out: every tray drawn cell for cell, or the day on one page with what leaves the benches. On a phone, find it with **Find**: "print nursery sheet".
 
-**The field's sheet** is in the same window, under **Field**, or in **Find**: "print field sheet". Its first page has the gardens with the day's beds in black, then a line a bed: rows, how far apart, the crop, how many, and a box to tick. After it stands each spacing drawn from the bed's end with its measures, and a page for each bed that takes several varieties. Where the plan's rows do not fit the bed, the sheet leaves a line to write on. Picking is not on it.
+**The field's sheet** is in the same window, under **Field**, or in **Find**: "print field sheet". Its first page has the gardens with the day's beds in black, then a line a bed: rows, how far apart, the crop, how many, and a box to tick. After it stands each spacing drawn from the bed's end with its measures, and a page for each bed that takes several varieties. Where the plan's rows do not fit the bed, the sheet leaves a line to write on. Picking is not on it. A planting whose bed is still taken stands under **On hold**, with the day the bed is free and no box.
+
+**A note for the crew.** A note on a job is yours alone. Turn on **Include on crew sheets** beside it, and it is printed with that job and shown on helpers' phones. Change the note, and it is yours alone again until you turn it on.
 
 **The week's sheet** opens from **Print** on Today: a row a day, with the trays to fill drawn small and a box to tick for each job. On this week's sheet, what is late stands in a row of its own. Amounts by variety, seeds and rows are on the day's own sheets.
 
@@ -159,6 +161,8 @@ Before a new date is applied, the window says which harvests and yields would ch
 **Supplies** counts the season's trays, rockwool, pots and potting mix, less what you have on hand. A gray figure is a starting value; type over it to use your own.
 
 ## Crop figures
+
+**Crops › Next year** asks, after the season, how many beds of each crop to plant next year. A crop has a question when more was picked than sold, or when kitchens asked for more than there was. Its beds stand under the weeks they were picked, with the ones that didn't sell in pale: leave them out, keep them, or press another bed. What you save moves no planting; it waits for next year's plan. A crop needs its pickings written down before it can be judged, and beds are called too many only once your sales are in the planner.
 
 **Crops › Figures** holds every number the plan is worked from. Gray is a default and bold is yours. Empty a box to go back to the default. Each change says how many plantings move and what it does to projected revenue, with an Undo.
 

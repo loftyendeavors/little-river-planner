@@ -102,7 +102,9 @@
     function start(bed) {
       const o = Su.roomOnMap() && desk.lay().bed(bed) && !root.LRFCardKit.readOnly() && openingOf(bed);
       if (!o) return false;
-      const e = eng(), fits = { eng: e, id: o.id, list: [], done: false, chosen: 0, all: false };
+      const e = eng();
+      if (!root.LRFAhead.hasCrops(e)) return false;   // no crop to try yet: the list of crops opens, where one is found by its name
+      const fits = { eng: e, id: o.id, list: [], done: false, chosen: 0, all: false };
       if (o.from > say().dateOf[desk.day()]) desk.goDay(say().dayOf(o.from));
       take({ at: 'start', bed, o, fits }, bed);
       root.LRFTimelineCard.fitsOf(e, o, () => !!st && st.fits === fits, list => {

@@ -54,6 +54,7 @@ cropcard
 swap
 tasks2
 field-jobs
+field-sheet
 delay-fit
 put-off
 setout
@@ -91,6 +92,7 @@ walk
 pests
 forecastlog
 lookback
+nextyear
 asklog
 crewtake
 kitchenasks
@@ -202,6 +204,7 @@ script() {
     swap) SCRIPT=$T/mutate_swap.py; ARGS="$APP $F $T $PLAN" ;;
     tasks2) SCRIPT=$T/mutate_tasks2.py; ARGS="$APP $F $T $PLAN" ;;
     field-jobs) SCRIPT=$T/mutate_field_jobs.py; ARGS="$APP $F $T" ;;   # #758: field work by area (page)
+    field-sheet) SCRIPT=$T/mutate_field_sheet.py; ARGS="$APP $F $T" ;;   # #755: what waits, out before in, and shared notes on paper (page)
     put-off) SCRIPT=$T/mutate_put_off.py; ARGS="$APP $F $T $PLAN" ;;   # #1304: how long a job can wait, and the crops that move for it (node)
     setout) SCRIPT=$T/mutate_setout.py; ARGS="$APP $F $T $PLAN" ;;   # #784, #787: the plants that went in, and which recording goes back (node | page)
     picked-sown) SCRIPT=$T/mutate_picked_sown.py; ARGS="$APP $F $T $PLAN" ;;   # #1843: a harvest recorded with nothing ticked: the jobs before it, its seed, a sowing skipped (node)
@@ -234,6 +237,7 @@ script() {
     pests) SCRIPT=$T/mutate_pest_record.py; ARGS="$APP $F $T $PLAN" ;;   # #1551: looks, sprays and releases: their writers, what they answer, shape, notes and join (node)
     forecastlog) SCRIPT=$T/mutate_forecast_log.py; ARGS="$APP $F $T $PLAN" ;;   # what the Forecast said each week: its rules, shape, notes and join (node); when it is written and what keeps it (page)
     lookback) SCRIPT=$T/mutate_lookback.py; ARGS="$APP $F $T $PLAN" ;;   # #1701: which weeks are judged, how far ahead a crop is promised, when it is the yield (node)
+    nextyear) SCRIPT=$T/mutate_nextyear.py; ARGS="$APP $F $T $PLAN" ;;   # #1762: which beds did not sell, how many more were asked for and when a crop can be settled (node)
     asklog) SCRIPT=$T/mutate_ask_log.py; ARGS="$APP $F $T $PLAN" ;;   # #1761: what kitchens asked for each week: its rules, shape, notes and join (node); when it is written and what keeps it (page)
     crewtake) SCRIPT=$T/mutate_crewtake.py; ARGS="$APP $F $T $PLAN" ;;   # #482: what the crew recorded, taken into the plan: once each, by the owner's own rules, with who and when (node)
     kitchenasks) SCRIPT=$T/mutate_kitchenasks.py; ARGS="$APP $F $T $PLAN" ;;   # #1308: what kitchens ask, and the answers saved for them (node)

@@ -290,6 +290,6 @@
     return { days: read.days, rows: read.week.rows };
   };
   /** What js/waterweekpage.js draws This week with: the week as read, its words, and what each press keeps. */
-  const page = { at, look, weekday, monthDay, count, minutesOf, gardenOf, placeOf, nameOf, shortName, dayWord, sundayOf, approvedOn, daysOf, answerOf, whyExtra, cause, noForecast, approveWeek, undoWeek, answer, isOut, leaveOut, freeIn };
+  const page = { at, look, weekday, monthDay, count, minutesOf, gardenOf, placeOf, nameOf, shortName, dayWord, sundayOf, approvedOn, daysOf, answerOf, whyExtra, cause, noForecast, approveWeek, undoWeek, answer, isOut, leaveOut, freeIn, placeOn };
   root.LRFWaterWeekView = { page, week, forToday, forFields, needsYou, forClocks, settle, shortName };
 })(window);

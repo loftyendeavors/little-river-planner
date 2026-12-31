@@ -74,6 +74,7 @@
       const word = tab.closest('.np-word').querySelector('[data-word-btn]').textContent.trim(), page = tab.textContent.trim(), name = id === 'sow' ? word : page;   // Tasks is Today on every page the grower sees
       out.push(thing('view', 'view:' + id, WAS[id] || name, [name, page, word, ...also], { name, thumb: { sign: SIGN[id] }, go: () => App.setView(id) }));
     }
+    if (root.LRFAutopilotPage.on()) out.push(thing('view', 'view:autopilot', 'Autopilot', ['suggestions', 'approve', 'yes', 'hold', 'asks'], { detail: 'Every suggestion for water, the houses and the feed', thumb: { sign: 'spark' }, go: root.LRFAutopilotPage.open }));
     if (viewOpen('sowings')) out.push(thing('view', 'view:succession', 'Other Ways To Plan', ['successions', 'succession', 'back to back', 'days apart', 'runs'], { detail: 'Successions: a number of days apart, back to back, on benches, and those kept in the plan', thumb: { sign: 'turn' },
       go: () => { if (document.body.classList.contains('phone')) root.LRFSowView.leavePhone(); App.setView('succession'); } }));   // a page of the full planner
     if (root.LRFOpenings) out.push(thing('view', 'view:openings', 'Openings', ['open', 'gaps', 'room'], { detail: 'Every open stretch of bed that can take a crop', thumb: { sign: 'day' },
@@ -769,7 +770,7 @@
   }
 
   const phone = () => document.body.classList.contains('phone');
-  const PAGES = new Set(VIEWS.map(([id]) => 'view:' + id));   // each has a page of its own on a phone; Other Ways To Plan and Openings have not
+  const PAGES = new Set([...VIEWS.map(([id]) => 'view:' + id), 'view:autopilot']);   // each has a page of its own on a phone; Other Ways To Plan and Openings have not
   const here = id => PAGES.has(id) || /^(tasks|nursery):/.test(String(id)) || ['action:farm', 'action:year-walk', 'action:tour', 'action:seed-stock', 'action:order-sheet', 'action:record-harvest', 'action:print-sowing-report'].includes(id);
   /** Go to a thing, from a phone too: what stands only on a page made for a computer opens in the full planner. */
   function jump(t) {

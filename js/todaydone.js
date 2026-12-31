@@ -33,7 +33,7 @@
     const eng = App.state.engine, shows = App.shows(eng);
     return App.harvestEntries().filter(x => x.date === k && (!x.plantingId || !eng.planting(x.plantingId) || shows.planting(eng.planting(x.plantingId)))).map(x => {
       const p = eng.planting(x.plantingId), crop = eng.crop(x.cropId || p?.cropId);
-      return { id: `pick|${x.id}`, kind: 'pick', x, name: x.name, place: String(x.space || '').replace(' · ', ' '), n: x.marketable, unit: x.unit, says: x.marketable > 0 ? much(x.marketable, x.unit) : x.culls > 0 ? cullsOf(x.culls, x.unit) : 'No weight',
+      return { id: `pick|${x.id}`, kind: 'pick', x, name: x.name, place: UI.bedSaid(x.space), n: x.marketable, unit: x.unit, says: x.marketable > 0 ? much(x.marketable, x.unit) : x.culls > 0 ? cullsOf(x.culls, x.unit) : 'No weight',
         sum: x.marketable > 0 ? { key: x.unit, n: x.marketable, says: n => much(n, x.unit) || `${num(n)} each` } : null, face: { varietyId: p?.varietyId || undefined, cropId: crop?.id, color: crop && eng.cropColor(crop), label: x.name }, fix: !App.crew };
     });
   }

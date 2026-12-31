@@ -34,6 +34,7 @@
 <link rel="stylesheet" href="css/page-risk.css">
 <link rel="stylesheet" href="css/page-houses.css">
 <link rel="stylesheet" href="css/page-fields.css">
+<link rel="stylesheet" href="css/page-autopilot.css">
 <link rel="stylesheet" href="css/page-crops.css">
 <link rel="stylesheet" href="css/page-orders.css">
 <link rel="stylesheet" href="css/page-orderstock.css">
@@ -47,6 +48,7 @@
 <link rel="stylesheet" href="css/page-pests.css">
 <link rel="stylesheet" href="css/page-harvest.css">
 <link rel="stylesheet" href="css/page-lookback.css">
+<link rel="stylesheet" href="css/page-nextyear.css">
 <link rel="stylesheet" href="css/page-towers.css">
 <link rel="stylesheet" href="css/page-crates.css">
 <link rel="stylesheet" href="css/page-short.css">
@@ -273,10 +275,11 @@
     <div class="view view-climate" id="climateView"></div>
     <div class="view view-fields" id="fieldsView"></div>
     <div class="view view-equipment" id="equipmentView"></div>
+    <div class="view view-autopilot" id="autopilotView"></div>
     <div class="view view-pests np" id="pestsView"><div class="np-pests" id="pestsWrap"></div></div>
     <div class="view view-farm np np-farm-page" id="farmView"></div>
     <div class="view view-assume" id="assumeView">
-      <div class="np np-crops" id="cdWrap"><div id="cdHead"></div><section class="np-cr-list" id="cdList" aria-label="Crops"></section><section class="np-cr-sheet" id="cdSheet" aria-label="The crop opened" hidden></section><section class="np-cr-ask" id="cdAsk" aria-label="Prices to confirm" hidden></section></div>
+      <div class="np np-crops" id="cdWrap"><div id="cdHead"></div><section class="np-cr-list" id="cdList" aria-label="Crops"></section><section class="np-cr-sheet" id="cdSheet" aria-label="The crop opened" hidden></section><section class="np-cr-ask" id="cdAsk" aria-label="Prices to confirm" hidden></section><div id="cdNext" hidden></div></div>
       <div id="cdKeep" hidden><button type="button" class="link" id="asLoose" data-hook="loose-link" aria-haspopup="true" aria-expanded="false" title="What can wait, on every page" hidden></button></div>
     </div>
 
@@ -500,6 +503,8 @@
 <script src="js/yieldask.js"></script>
 <script src="js/lookback.js"></script>
 <script src="js/lookbackpage.js"></script>
+<script src="js/nextyear.js"></script>
+<script src="js/nextyearpage.js"></script>
 <script src="js/orderstock.js"></script>
 <script src="js/orderbills.js"></script>
 <script src="js/orderdays.js"></script>
@@ -611,6 +616,7 @@
 <script src="js/climateview.js"></script>
 <script src="js/fieldsview.js"></script>
 <script src="js/equipmentview.js"></script>
+<script src="js/autopilotpage.js"></script>
 <script src="js/river.js"></script>
 <script src="js/rivernav.js"></script>
 <script src="js/riverwalk.js"></script>

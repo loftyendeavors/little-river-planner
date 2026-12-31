@@ -45,7 +45,7 @@
     const culls = F.counted(x.unit) ? `${num(x.culls, 3)} ${x.culls === 1 ? 'cull' : 'culls'}` : `${of(x.culls)} culls`;
     return [x.marketable > 0 ? of(x.marketable) : '', x.culls > 0 ? culls : ''].filter(Boolean).join(', ');
   }
-  const placeSaid = x => [x.name, String(x.space || '').replace(' · ', ' ')].filter(Boolean).join(', ');
+  const placeSaid = x => [x.name, UI.bedSaid(x.space)].filter(Boolean).join(', ');
 
   /** The photo of what was picked, across the whole of its place. */
   function photoOf(x) {
@@ -58,7 +58,7 @@
    * at: { id, step } of the one that is open (id) or that was just put right (step, the change Undo takes back). again(at): draw the day anew.
    */
   function recorded(x, at, again, say) {
-    const place = String(x.space || '').replace(' · ', ' '), unit = F.unitWord(2, x.unit), step = at.step && at.step === App.state.undo.at(-1) ? at.step : null;
+    const place = UI.bedSaid(x.space), unit = F.unitWord(2, x.unit), step = at.step && at.step === App.state.undo.at(-1) ? at.step : null;
     const takeBack = P.key('Take back', () => {
       if (!App.takeBackHarvest(x.id)) return;
       again({});
@@ -180,7 +180,7 @@
       }, one = !at.step && all.find(x => x.id === at.id);
       dialog.toggleAttribute('data-one', !!one);
       dialog.querySelector('h2').textContent = one ? one.name : 'Record a harvest';
-      note.textContent = one ? String(one.space || '').replace(' · ', ' ') : '';
+      note.textContent = one ? UI.bedSaid(one.space) : '';
       if (one) add(history, recorded(one, at, entries, say));
       else if (all.length) add(history, h('h3', 'Recorded on this day'), h('div', all.map(x => recorded(x, at, entries, say))));
       if (one && dialog.open) history.querySelector('input').focus();
