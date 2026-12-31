@@ -603,11 +603,11 @@
       })));
     return box;
   }
-  /** The packets about to be taken in, as their labels were understood: "2 Mocha of 50, 1 Marmango of 15". A wrong one is seen before the yes. */
+  /** The packets about to be taken in, as their labels were understood: "2 Mocha of 50, 1 Marmango of 15". A wrong one is seen before the yes, and so is one that goes to another bin than the one on the table: a packet is kept under its own crop. */
   function namesOf(some) {
     const by = new Map();
     for (const p of some) {
-      const of = `${p.variety.name} of ${num(p.size)}`;
+      const home = p.variety.cropId === ui.bin ? null : App.state.engine.crop(p.variety.cropId), of = `${p.variety.name} of ${num(p.size)}${home ? ` for the ${home.name} bin` : ''}`;
       by.set(of, (by.get(of) || 0) + p.takes);
     }
     return [...by].map(([of, n]) => `${n} ${of}`).join(', ');
@@ -839,15 +839,15 @@
         foot(key('None left', () => notSeen(r, true), 'white'), key('I still have it', () => notSeen(r, false), 'white'))];
     },
     done() {
-      const bin = binOf(ui.bin), i = bins.indexOf(bin), full3 = bins.filter(b => held(b).length || b === bin), at = full3.indexOf(bin), three = [full3[at - 1] || full3[full3.length - 1], bin, full3[at + 1] || full3[0]];
+      const bin = binOf(ui.bin), i = bins.indexOf(bin), bare = !bin.lots.length, full3 = bins.filter(b => held(b).length || b === bin), at = full3.indexOf(bin), three = [full3[at - 1] || full3[full3.length - 1], bin, full3[at + 1] || full3[0]];
       const more = [...bins.slice(i + 1), ...bins.slice(0, i)].some(b => b.lots.length && !done(b));
-      return [Parts.phoneHead(own(bin.name), { ...HEAD(), note: `${bin.lots.length - toDo(bin).length} of ${bin.lots.length} lots counted`, keys: undoKey(true) }),
-        h('div.np-sw-body', paints(), h('div.np-sw-back', { 'aria-hidden': 'true' }, three.map(b => h('div.np-sw-bin', { dataset: { full: held(b).length ? '1' : '' } }, face(b, bins.indexOf(b)), h('b', h('span', b.name)), b === bin ? h('u', tick()) : null))), shortList(bin)),
+      return [Parts.phoneHead(own(bin.name), { ...HEAD(), note: bare ? 'No seed entered' : `${bin.lots.length - toDo(bin).length} of ${bin.lots.length} lots counted`, keys: undoKey(true) }),
+        h('div.np-sw-body', paints(), h('div.np-sw-back', { 'aria-hidden': 'true' }, three.map(b => h('div.np-sw-bin', { dataset: { full: held(b).length ? '1' : '' } }, face(b, bins.indexOf(b)), h('b', h('span', b.name)), b === bin && !bare ? h('u', tick()) : null))), bare ? null : shortList(bin)),
         more ? scout({ ask: 'Which bin is next?' }, key('Stop here', toWall, 'white'), key('Next bin', () => {
           ui.page = 'wall';
           ui.pick = true;
           draw();
-        })) : scout({ ask: 'Every bin is counted' }, key('See the wall', toWall))];
+        })) : scout({ ask: bare ? 'This bin is empty' : 'Every bin is counted' }, key('See the wall', toWall))];
     }
   };
   /** The lot under the camera, or in the photo, is another than the one she named: what was counted goes with it. */
@@ -906,6 +906,7 @@
   const lotAloud = r => (r.lot.lotNumber && binOf(ui.bin).lots.some(x => x !== r && x.name === r.name) ? `, lot ${r.lot.lotNumber.split('').join(' ')}` : '');
   /** A finished bin read out: each variety and what is left of it, where there are few enough to be listened to. */
   function binAloud(bin) {
+    if (!bin.lots.length) return `${bin.name} is empty.`;
     const by = new Map();
     for (const r of bin.lots) if (!by.has(r.stockKey)) by.set(r.stockKey, r);
     return `${bin.name} is done.${by.size > 6 ? '' : [...by.values()].map(r => ` ${r.name}, ${r.have > 0 ? `${bin.lots.some(x => x.stockKey === r.stockKey && x.lot.about && x.lot.quantity > 0) ? 'about ' : ''}${r.unit === 'g' ? `${amount(r.have, 'g')}rams` : num(r.have)}` : 'none'}.`).join('')}`;
@@ -936,7 +937,7 @@
     };
     if (ui.typing) return null;
     if (ui.page === 'wall' && ui.pick) return { id: `pick|${ui.steps.length}`, say: 'Which bin is on your table?', names: names(bins.map(b => b.name)), hear: use({}, byName(bins)) };
-    if (ui.page === 'done') return waiting.length ? { id, say: `${binAloud(bin)} Which bin is next?`, again: 'Which bin is next?', names: names(waiting.map(b => b.name)), hear: use({ done: toWall }, byName(waiting)) } : { id, say: `${binAloud(bin)} That was the last one. Every bin is counted.`, pressed: true, again: 'Every bin is counted. Say undo, or stop.', hear: use({ done: toWall, yes: toWall }) };
+    if (ui.page === 'done') return waiting.length ? { id, say: `${binAloud(bin)} Which bin is next?`, again: 'Which bin is next?', names: names(waiting.map(b => b.name)), hear: use({ done: toWall }, byName(waiting)) } : { id, say: bin.lots.length ? `${binAloud(bin)} That was the last one. Every bin is counted.` : binAloud(bin), pressed: true, again: `${bin.lots.length ? 'Every bin is counted' : binAloud(bin).slice(0, -1)}. Say undo, or stop.`, hear: use({ done: toWall, yes: toWall }) };
     if (ui.page === 'new') {
       const { ask, n, size } = newAsks(), leave = { none: leaveNew, done: leaveNew, skip: leaveNew, again: live() || !ui.sheets.length ? lookAgain : () => 'Press Look again to add a photo.' }, told = n ? `${namesOf(packets().filter(chosen))}. ` : '';
       if (ui.shot && ui.shot.busy) return { id: `${id}|busy` };
