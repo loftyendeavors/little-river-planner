@@ -562,7 +562,7 @@ with sync_playwright() as pw:
           return { range: $('hvShareRange').value, text: $('hvSheet').textContent, head: wantText.split('\\n')[0], reqs, hasHarbor: $('hvSheet').textContent.includes('99') };""", chef_sub)
         check("#693: picking a restaurant switches to The whole season with header, weekly amounts, and that restaurant's covered and short requests only",
               chef_view and chef_view["range"] == "season" and chef_view["head"] in chef_view["text"] and "about " in chef_view["text"] and "a week" in chef_view["text"]
-              and any("The forecast covers it." in r for r in chef_view["reqs"]) and any("Forecast short by about" in r for r in chef_view["reqs"]) and not chef_view["hasHarbor"],
+              and any("The forecast covers it." in r for r in chef_view["reqs"]) and any("Short by about" in r for r in chef_view["reqs"]) and not chef_view["hasHarbor"],
               chef_view)
         page.check("#hvShareVar")
         page.check("#hvSharePrice")

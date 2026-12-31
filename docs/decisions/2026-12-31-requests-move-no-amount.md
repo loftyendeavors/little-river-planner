@@ -7,8 +7,8 @@
 **Claude's choices:**
 
 - An order the grower types in Weekly buyer demand is a request too. The planner keeps nothing that tells an approved amount from one only asked for, and a larger amount on one sheet would promise what the others are still offered.
-- The line under "What you have asked for" is held against that kitchen's own amount, no longer against the whole harvest less the others' orders. With 107 lb at 40%, an ask for 60 lb reads as short by 18.
-- A buyer whose share was never typed has none, as on the kitchens' own pages. The sheet then says "No share of the harvest is set, so no amounts are given", and its asks stand with no word on the forecast.
+- The line under "What you have asked for" is held against that kitchen's own amount, no longer against the whole harvest less the others' orders. With 107 lb at 40%, an ask for 60 lb reads "Short by about 18 lb". It said "Forecast short by", but what falls short is the share, not the harvest.
+- A buyer whose share was never typed has none, as on the kitchens' own pages. The sheet then says "No share of the harvest is set, so no amounts are given", and its asks stand with no word on the forecast. The same holds for one crop a kitchen has no share of. Before, a blank share counted as all of the harvest and made the other kitchens' amounts smaller.
 
 **What it costs:** a kitchen can be given more in one week only by raising its share, until an approved amount for a week is kept in the plan.
 

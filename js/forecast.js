@@ -725,13 +725,13 @@
     if (shortBy <= 0) shortBy = counted(unit) ? 1 : 0.1;
     const shortAmt = sendAmount(shortBy, unit, group);
     if (entries.length === 1) {
-      return { status: 'short', shortBy, text: `Forecast short by about ${shortAmt}.` };
+      return { status: 'short', shortBy, text: `Short by about ${shortAmt}.` };
     }
     if (shortWeeks.length === 1) {
-      return { status: 'short', shortBy, text: `Forecast short by about ${shortAmt} the week of ${fmtMd(shortWeeks[0].col.start)}.` };
+      return { status: 'short', shortBy, text: `Short by about ${shortAmt} the week of ${fmtMd(shortWeeks[0].col.start)}.` };
     }
     if (shortWeeks.length === entries.length) {
-      return { status: 'short', shortBy, text: `Forecast short by about ${shortAmt} a week.` };
+      return { status: 'short', shortBy, text: `Short by about ${shortAmt} a week.` };
     }
     const runMonths = [];
     for (const e of entries) {
@@ -744,9 +744,9 @@
       if (!shortMonths.includes(m)) shortMonths.push(m);
     }
     if (shortMonths.length < runMonths.length) {
-      return { status: 'short', shortBy, text: `Forecast short by about ${shortAmt} a week in ${fmtMonthList(shortMonths)}.` };
+      return { status: 'short', shortBy, text: `Short by about ${shortAmt} a week in ${fmtMonthList(shortMonths)}.` };
     }
-    return { status: 'short', shortBy, text: `Forecast short by about ${shortAmt} a week (${shortWeeks.length} of ${entries.length} weeks).` };
+    return { status: 'short', shortBy, text: `Short by about ${shortAmt} a week (${shortWeeks.length} of ${entries.length} weeks).` };
   }
   /**
    * A whole-season planning sheet for one restaurant: one line per crop (and per variety when options.varieties is on),
@@ -890,8 +890,8 @@
             const gap = e.amount - avail;
             if (gap > 1e-9) shortWeeks.push({ week: e.week, col: e.col, gap });
           }
-          // with no share there is no amount to hold it against: the ask stands as it is, for the grower to answer
-          const v = sharing ? formatShortVerdict(entries, shortWeeks, bucket.unit, bucket.group) : { status: 'open', shortBy: 0, text: '' };
+          // with no share of the crop there is no amount to hold it against: the ask stands as it is, for the grower to answer
+          const v = customerShare(custR, bucket.cropId) > 0 ? formatShortVerdict(entries, shortWeeks, bucket.unit, bucket.group) : { status: 'open', shortBy: 0, text: '' };
           const first = entries[0].col;
           const last = entries[entries.length - 1].col;
           const amtText = formatReqAmount(entries[0].amount, bucket.unit, bucket.group);
@@ -1016,6 +1016,7 @@
         }
       }
     }
+    if (!data.sections.length) out.push([data.none]);
     if (data.requests.length) {
       out.push([]);
       out.push(['What you have asked for', 'Unit', 'Requested per week', 'From', 'To', 'Forecast']);

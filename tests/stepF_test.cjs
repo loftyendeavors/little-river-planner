@@ -175,11 +175,11 @@ if (oldDir) {
   const reqSpin = sh2.requests.filter(r => r.product === 'spinach|lb');
   check('#693: covered request says The forecast covers it, partial-month shortfall names August, and another restaurant is excluded',
     !!reqTom20 && reqTom20.status === 'covered' && reqTom20.line.includes('20 pints a week, Jul 13 – Aug 3. The forecast covers it.')
-      && !!reqShi && reqShi.status === 'short' && reqShi.shortBy === 4 && reqShi.line.includes('10 lb a week, Aug 3 – Sep 21. Forecast short by about 4 lb a week in August.')
+      && !!reqShi && reqShi.status === 'short' && reqShi.shortBy === 4 && reqShi.line.includes('10 lb a week, Aug 3 – Sep 21. Short by about 4 lb a week in August.')
       && !sh1.requests.some(r => r.product === 'spinach|lb'),
     sh1.requests.map(r => r.line));
   check('#693: 50 pint request over [30,40,45,40] reports median shortfall of 10 pints a week, and non-consecutive weeks split into separate runs',
-    !!reqTom50 && reqTom50.status === 'short' && reqTom50.shortBy === 10 && txt2.includes('Forecast short by about 10 pints a week.') && reqSpin.length === 2,
+    !!reqTom50 && reqTom50.status === 'short' && reqTom50.shortBy === 10 && txt2.includes('Short by about 10 pints a week.') && reqSpin.length === 2,
     { tom50: reqTom50 && reqTom50.line, spinRuns: reqSpin.map(r => r.line) });
   const flOnly = F.seasonSheet(synModel, { farm: 'Little River Farm', buyer: { id: 'c1', name: 'Corner Bistro' }, customers: synCusts, date: 'Dec 18, 2026', group: 'flower', demand: demandCovered, engine: synEng });
   check('#693: group filter restricts both crop sections and buyer requests to the chosen kind',
@@ -190,7 +190,7 @@ if (oldDir) {
     csv1.startsWith('"Kind","Crop","Variety","Unit","From","To","About per week","Unit price (USD)"')
       && csv1.includes('"Vegetables","Tomatoes","Sungold","pint","2026-07-13","2026-08-03","40","6.00"')
       && csv1.includes('"What you have asked for","Unit","Requested per week","From","To","Forecast"')
-      && csv1.includes('"Shishito","lb","10","2026-08-03","2026-09-21","Forecast short by about 4 lb a week in August."'),
+      && csv1.includes('"Shishito","lb","10","2026-08-03","2026-09-21","Short by about 4 lb a week in August."'),
     csv1);
   const bList = F.buyers({
     customers: [{ id: 'c1', name: 'Corner Bistro' }, { id: 'c2', name: 'Farm Stand' }],
@@ -323,12 +323,16 @@ if (oldDir) {
   const dExtra = [ask('name/harbor kitchen', 'Harbor Kitchen', 5, wk1, 'carrot')];
   const harbor = { id: 'name/harbor kitchen', name: 'Harbor Kitchen' }, blank = { id: 'c-new', name: 'New Kitchen' };
   const sHarbor = sheetOf(harbor, custs, dExtra), sBlank = sheetOf(blank, [...custs, blank], []), sheetWords = F.seasonText(model711, { farm: 'F', buyer: harbor, customers: custs, demand: dExtra, engine: engSameVar });
+  const sheetCsv = F.seasonCsv(model711, { farm: 'F', buyer: harbor, customers: custs, demand: dExtra, engine: engSameVar });
+  // a usual share, and none of one crop: its ask is not called short either
+  const noTom = { ...wo, shares: { tomato: 0 } }, reqNoTom = reqOf(noTom, [noTom, pg, rt], [ask('c-wo', 'Wicked Oyster', 60)]);
   check('#741: a buyer with no share is given no amounts and told why, keeps its ask in sight with no word on the forecast, and takes nothing from the others',
-    !sHarbor.sections.length && !sBlank.sections.length && sheetWords.includes('No share of the harvest is set') && !sheetWords.includes('Nothing forecast')
+    !sHarbor.sections.length && !sBlank.sections.length && sheetWords.includes('No share of the harvest is set') && !sheetWords.includes('Nothing forecast') && sheetCsv.includes('No share of the harvest is set')
+      && reqNoTom?.status === 'open' && reqNoTom?.line.endsWith('Jul 13.')
       && sHarbor.requests[0]?.status === 'open' && sHarbor.requests[0]?.line.endsWith('Jul 13.')
       && tomOf(wo, custs, dExtra) === 42 && tomOf(wo, [...custs, blank], []) === 42
       && F.buyerAmount(107, 'tomato', { buyer: harbor, customers: custs }) === 0 && F.buyerAmount(107, 'tomato', { buyer: blank, customers: [...custs, blank] }) === 0,
-    { harbor: sHarbor.requests[0], words: sheetWords });
+    { harbor: sHarbor.requests[0], words: sheetWords, csv: sheetCsv, noTom: reqNoTom });
 
   // Prices: matching customer price wins; wrong-unit customer price ignored; $0 customer price ignored; list price used (never worth/qty); priced by variety
   const sDiffVarOn = F.seasonSheet(model711, { farm: 'Little River Farm', buyer: wo, date: 'Dec 18, 2026', customers: custs, demand: [], prices: true, varieties: true, engine: engDiffVar });
