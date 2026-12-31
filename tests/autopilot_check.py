@@ -164,8 +164,11 @@ def run(browser):
     check("Undo brings the ask back", kinds() == asked, kinds())
     ask("feed.").locator('[data-hook="ap-approve"]').click()
     check("a yes to a recipe stands as the recipe for the next fill", "feed" not in kinds() and js("LRFFeedView.model(LRFDosatrons.seen(LRFApp.state.plan.lrfNext.waterFeed, LRFApp.state.plan, LRFApp.shows())[0]).acceptedSuggestion !== null"), kinds())
+    ask("extra.").locator('[data-hook="ap-approve"]').click()   # a later answer, so the recipe's is no longer the last step
+    hook("ap-done").filter(has_text="recipe").locator('[data-hook="ap-undo"]').click()
+    check("Undo brings the recipe back as an ask, whatever was answered since", "feed" in kinds() and "extra" not in kinds(), kinds())
     hook("ap-undo").first.click()
-    check("and Undo brings that back", kinds() == asked, kinds())
+    check("and the water by itself", kinds() == asked, kinds())
     ask("feed.").locator('[data-hook="ap-leave"]').click()
     check("left, a recipe asks no more", "feed" not in kinds(), kinds())
 

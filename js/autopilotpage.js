@@ -123,7 +123,7 @@
       if (zones.length) out.push({ id: `extra.${ask.key}`, title: `Water ${one ? W.nameOf(zones[0]) : `${num(zones.length)} zones`}`, words: `${span(zones.map(z => z.ask.minutes))} min more ${W.dayWord(v, ask.item.on)}, kept in the plan. Set it on ${one ? 'its clock' : 'the clocks'}: nothing is sent to ${one ? 'it' : 'them'}.`, undo: () => W.answer(v, ask.item, zones, 'open') });
     }
     for (const m of models.filter(x => x.acceptedSuggestion)) {
-      out.push({ id: `feed.${m.d.id}`, title: `${m.d.name}: the new recipe`, words: 'You mix it at the next fill. Feed says how much of each.', undo: () => (root.LRFFeedView.undoes(root.LRFFeedView.answerLabel(m, 'approved')) ? App.undo() : root.LRFFeedView.answer(m, 'declined')) });
+      out.push({ id: `feed.${m.d.id}`, title: `${m.d.name}: the new recipe`, words: 'You mix it at the next fill. Feed says how much of each.', undo: () => root.LRFFeedView.answer(m, 'open') });
     }
     return out.map(x => ({ ...x, shut }));
   }
