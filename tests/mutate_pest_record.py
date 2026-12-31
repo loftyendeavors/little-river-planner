@@ -39,6 +39,8 @@ FAULTS = [
  ("loose ones refill the sachets", P, "`${row.product}|${row.form}|${place.gardenId}|`", "`${row.product}|${place.gardenId}|`", "loose ones let go"),
  ("a house hung whole is never answered bed by bed", P, "['', ...((beds && beds(place.gardenId)) || [])]", "['']", "a house hung whole"),
  ("one bed looked at answers for the house", P, "ids.length > 0 && ids.every(", "ids.length > 0 && ids.some(", "a find in the whole house"),
+ ("a cover is a fault of the plan", G, "'release', 'cover'].includes", "'release'].includes", "a cover is kept"),
+ ("the insect a cover keeps out is lost", P, "cover: f => ({ why: text(f.why) })", "cover: () => ({})", "a cover is kept"),
  ("a figure that does not read is none", P, "(typeof x === 'number' && x >= 0 && x <= hi ? x : null)", "(typeof x === 'number' && x >= 0 && x <= hi ? x : x === null || x === undefined ? null : 0)", "a spray that does not read"),
  ("a spray whose place does not read is dropped", P, " && !row.gone)", " && !row.gone && Array.isArray(row.places))", "a spray that does not read"),
  ("a garden that is not there is not noted", G, "if (!isObj(place) || !gardens.has(place.gardenId)) note(`${here}.places`", "if (false) note(`${here}.places`", "an entry that does not read"),

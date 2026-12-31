@@ -681,5 +681,5 @@
     if (!last || last.eng !== eng || last.lay !== lay) last = { eng, lay, reader: read(eng, lay) };
     return last.reader;
   }
-  root.LRFMapSay = { of, several, QUESTIONS, cropWord, varietyWord };
+  root.LRFMapSay = { of, several, QUESTIONS, cropWord, varietyWord, plural };
 })(window);

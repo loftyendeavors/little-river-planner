@@ -64,7 +64,7 @@
     return out ? `${upper(out)}.` : '';
   };
   /** Only what is hung is recorded by one press: looking again asks what was found, and an order is written indoors. */
-  const pestJob = x => ({ key: x.id, name: x.name, garden: x.place, id: x.gardens[0] || '', beds: '', n: x.amount[0] ? num(x.amount[0]) : '', unit: x.amount[1] || '', done: false, hot: '', note: '', run: x.done });
+  const pestJob = x => ({ key: x.id, name: x.name, garden: x.place, id: x.gardens[0] || '', beds: '', n: x.amount[0] ? num(x.amount[0]) : '', unit: x.amount[1] || '', done: false, hot: '', note: x.warn || '', run: x.done });
   const hung = new Map();   // hung on this visit: they are no longer on Today's list, and count here as done
   function jobs() {
     const now = App.today(), { late, own, done, house } = Desk().on(now), stock = App.stockNow(), walk = root.LRFPlanShape.harvestOrder(App.state.plan), at = j => (walk.includes(j.id) ? walk.indexOf(j.id) : walk.length + (j.id ? 0 : 1));

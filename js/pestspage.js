@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Pests (#1551, docs/design/pests-and-diseases/record-1): what was looked at, sprayed and released, what that asks of today, and the season place by
+/* Pests (#1551, docs/design/pests-and-diseases/record-1): what was looked at, sprayed, released and covered, what that asks of today, and the season place by
  * place. js/pestlog.js keeps the record and works out every hour and day; this file reads it and draws it, js/pestform.js writes it down, js/pestlookview.js
  * draws what to look for today, and js/pestsay.js says it on Today, the harvest sheet and a bed's card.
  *
@@ -13,7 +13,8 @@
   const SIGN = {
     spray: 'M9 11h9l1.5 3v14a2.5 2.5 0 0 1-2.5 2.5H9A2.5 2.5 0 0 1 6.5 28V14ZM10.5 11V6.5h9L23 9.500M17 6.500V11M25.500 5.500h.1M28 9h.1M25.500 12h.1M29 4.500h.1M29 13.500h.1',
     release: 'M16 3.500a2.500 2.500 0 0 1 2.500 2.500c0 2-2.500 2-2.500 4M8.500 10h15l1.500 17a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2ZM12.500 18h.1M17 21h.1M19.500 16.500h.1M14 24h.1M20 25h.1',
-    look: 'M14 5a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM20.500 20.500 27.500 27.500'
+    look: 'M14 5a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM20.500 20.500 27.500 27.500',
+    cover: 'M4 25a12 12 0 0 1 24 0M2.500 25h27M10.500 25c0-5 2-9.500 5.500-12M21.500 25c0-5-2-9.500-5.500-12'
   };
   const LEVEL = { few: 'a few', many: 'many', all: 'all over', patches: 'patches', widespread: 'most of them' };
   const ui = { kind: 'all' };
@@ -49,7 +50,7 @@
   /** A garden's beds as they are numbered: the plan keeps them in the order they were drawn. */
   const bedsOf = id => App.state.engine.plan.beds.filter(b => b.gardenId === id && b.active !== false).sort((a, b) => number(a.bed, b.bed)).map(b => b.id);
   const bedName = id => App.state.engine.bedOf(id)?.bed || '';
-  function placeWords(place) {
+  function placeWords(place, short) {
     const name = gardenOf(place.gardenId)?.name || 'A garden no longer on the plan', all = bedsOf(place.gardenId), beds = place.bedIds.filter(bedName), runs = [];
     if (!beds.length || (beds.length === all.length && all.every(id => beds.includes(id)))) return name;
     // beds side by side are said from the first to the last: beds 4 to 10 and 12
@@ -58,9 +59,9 @@
       if (run && all.includes(id) && all.indexOf(id) === all.indexOf(run.at(-1)) + 1) run.push(id);
       else runs.push([id]);
     }
-    return `${name}, ${beds.length === 1 ? 'bed' : 'beds'} ${list(runs.flatMap(run => (run.length < 3 ? run.map(bedName) : `${bedName(run[0])} to ${bedName(run.at(-1))}`)))}`;
+    return `${name}${short ? '' : `, ${beds.length === 1 ? 'bed' : 'beds'}`} ${list(runs.flatMap(run => (run.length < 3 ? run.map(bedName) : `${bedName(run[0])} to ${bedName(run.at(-1))}`)))}`;
   }
-  const whereWords = row => list(row.places.map(placeWords)) || 'A place that can’t be read';
+  const whereWords = row => list(row.places.map(p => placeWords(p))) || 'A place that can’t be read';
   /** What stands in some beds on a day: the crops' names, the most ground first. */
   function standing(bedIds, iso) {
     const eng = App.state.engine, sum = new Map();
@@ -137,6 +138,7 @@
   function linesOf(row) {
     if (row.kind === 'spray') return { name: row.name, note: [whereWords(row), row.why && `for ${low(problemName(row.why))}`].filter(Boolean).join(', '), more: [amount(row.mixed), row.start && span(row.start, row.end)].filter(Boolean).join(', ') };
     if (row.kind === 'release') return { name: row.name, note: [whereWords(row), row.count ? plural(row.count, row.form === 'sachets' ? 'sachet' : 'loose', row.form) : row.form].join(', '), more: row.came ? (row.came === 'alive' ? 'Alive when they came' : 'Weak when they came') : '' };
+    if (row.kind === 'cover') return { name: 'Covered', note: [whereWords(row), row.why && `against ${low(problemName(row.why))}`].filter(Boolean).join(', '), more: '' };
     if (row.none) return { name: row.code ? `No ${low(problemName(row.code))}` : 'Nothing there', note: whereWords(row), more: '' };
     const n = (row.photos || []).length;
     return { name: [problemName(row.code), LEVEL[row.level]].filter(Boolean).join(', '), note: [whereWords(row), row.end && `${row.end === 'middle' ? 'in the middle' : `${row.end} end`}`].filter(Boolean).join(', '), more: [row.walk && 'On the farm walk', n && plural(n, 'photo')].filter(Boolean).join(', ') };
@@ -151,7 +153,7 @@
     const own = (row.photos || []).map(id => root.LRFThumbs.get(id)).find(Boolean);
     return pic('look', own || picOf(row.code));
   }
-  const line = (picture, name, note, right) => h('div.np-pest-row', picture, h('p', h('b', name), h('small', note)), right);
+  const line = (picture, name, note, right) => h('div.np-pest-row', picture, h('p', h('b', name), [note].flat().map(words => h('small', words))), right);
   const state = x => (x ? h('em', { dataset: { tone: x.tone } }, x.words) : null);
   const card = (title, body, right) => h('section.np-card', { 'aria-label': title }, h('header', h('h3', title), right || null), body);
 
@@ -195,6 +197,7 @@
     const due = dueNow(m), held = places => heldWords(m, places), key = P.key('Set', () => root.LRFFarmPlace.open(key), { hook: 'pest-place' });
     return [
       root.LRFPestLookView.needsPlace() ? line(pic('none'), 'Say where the farm is', 'The dates of insects need it', key) : [],
+      root.LRFPestLookView.covers(m).map(x => line(x.pic, x.name, [x.note, x.where, x.skip].filter(Boolean), P.key('Covered', x.done, { hook: 'pest-covered' }))),
       due.hang.map(x => line(pic('release'), `${x.form === 'sachets' ? 'Hang' : 'Release'} ${beneficial(x)}`, `${placeWords(x)}${many(x)}${x.due < m.today ? `. Due ${dayWord(x.due)}` : ''}${held([x])}`, P.key(x.form === 'sachets' ? 'Hung' : 'Released', () => hung(x), { hook: 'pest-hung' }))),
       due.order.map(rows => line(pic('release'), `Order for ${shortDay(rows[0].due)}`, list(rows.map((x, i) => `${i ? beneficial(x) : x.name} for ${placeWords(x)}`)), P.key('Ordered', () => orderedAll(rows), { hook: 'pest-ordered' }))),
       due.look.map(row => line(picFor(row), 'Look again', `${problemName(row.code)}, ${whereWords(row)}${held(row.places)}`, P.key('Look', () => root.LRFPestForm.look(row), { hook: 'pest-again' })))
@@ -229,7 +232,7 @@
   function season(m, rows) {
     const from = Log.plus(m.today, -BEHIND).slice(0, 8) + '01', to = Log.plus(m.today, AHEAD), days = E.dayDiff(E.s2d(to), E.s2d(from)), at = iso => E.dayDiff(E.s2d(iso), E.s2d(from)) / days * 100;
     const inside = iso => iso >= from && iso <= to, places = new Map();
-    for (const row of rows) for (const p of row.places) if (gardenOf(p.gardenId)) places.set(p.gardenId, [...(places.get(p.gardenId) || []), { row, p }]);
+    for (const row of rows) if (row.kind !== 'cover') for (const p of row.places) if (gardenOf(p.gardenId)) places.set(p.gardenId, [...(places.get(p.gardenId) || []), { row, p }]);
     const bar = (a, b, words, look) => {
       const l = Math.max(0, at(a)), r = Math.min(100, at(b));
       return r > l ? h('u', { style: { left: `${l + 0.2}%`, width: `${r - l - 0.4}%` }, dataset: { look }, title: words }, words) : null;

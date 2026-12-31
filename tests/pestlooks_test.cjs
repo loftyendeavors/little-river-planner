@@ -17,7 +17,7 @@ const plus = (day, n) => E.d2s(E.addDays(E.s2d(day), n));
 
 // ── a small farm ──
 const BEDS = { A: ['a1', 'a2', 'a3', 'a4'], B: ['b1', 'b2'], F: ['f1', 'f2', 'f3', 'f4'], T: ['t1'] }, ORDER = ['A', 'B', 'T', 'F'];
-const stand = (bedId, name, from, more) => ({ p: { id: `${bedId} ${name}` }, crop: { name }, bedId, gardenId: bedId[0].toUpperCase(), from, to: '2027-10-31', out: '', env: { a: 'house', b: 'house', t: 'tower', f: 'field' }[bedId[0]], ...more });
+const stand = (bedId, name, from, more) => ({ p: { id: `${bedId} ${name}` }, crop: { name }, bedId, gardenId: bedId[0].toUpperCase(), from, to: '2027-10-31', out: '', soil: bedId[0] === 'f', env: { a: 'house', b: 'house', t: 'tower', f: 'field' }[bedId[0]], ...more });
 const flight = (insect, event, likely) => ({ from: likely, to: likely, insect: Heat.INSECTS.find(x => x.id === insect), event: Heat.INSECTS.find(x => x.id === insect).events.find(e => e.id === event), likely });
 const ctx = (today, stands, more) => ({ today, stands, book: {}, lines: [], near: true, beds: g => BEDS[g] || [], order: g => ORDER.indexOf(g), ...more });
 const ids = got => got.list.map(x => x.look.id).join(), sign = (got, id) => got.list.find(x => x.look.id === id), said = x => (x ? x.places.map(p => `${p.gardenId}:${p.bedIds.join('+') || 'all'}`).join(' ') : '');
@@ -80,6 +80,28 @@ check('with nothing due, the first day that asks for something is named', soon?.
 check('tomorrow too', L.next(ctx('2027-04-07', TOMATOES))?.day === '2027-04-08');
 check('and none where nothing is planted', L.next(ctx('2027-04-02', [])) === null);
 
+// ── the covers ──
+const fly = [{ ...flight('cabbage-maggot', 'peak-1', '2027-05-11'), first: '2027-04-24' }, flight('cabbage-maggot', 'peak-2', '2027-06-18')];
+const GREENS = [stand('f1', 'Radish', '2027-04-15'), stand('f2', 'Kale', '2027-04-06'), stand('f3', 'Radish', '2027-05-03')];
+const cover = (day, stands = GREENS, more = {}) => L.covers(ctx(day, stands, { lines: fly, ...more }))[0], laid = (day, bedIds) => ({ id: day, kind: 'cover', day, places: [{ gardenId: 'F', bedIds }], why: 'Cabbage maggot', at: `${day}T12:00:00Z` });
+check('a cover is asked for from a week before the first flies until the day before the peak', !cover('2027-04-16') && said(cover('2027-04-17')) === 'F:f1+f2' && !!cover('2027-05-10') && !cover('2027-05-11'), said(cover('2027-04-17')));
+check('what is sown later joins on its day, and the crop in most beds is named first', !cover('2027-05-02').places[0].bedIds.includes('f3') && said(cover('2027-05-03')) === 'F:f1+f2+f3' && cover('2027-05-03').crops.join() === 'Radish,Kale', cover('2027-05-03')?.crops);
+check('nothing is asked for in a house, a tower or crates, nor for onions against cabbage maggot', !cover('2027-05-03', [stand('a1', 'Kale', '2027-04-06'), stand('t1', 'Kale', '2027-04-06'), stand('f1', 'Stock', '2027-04-06', { soil: false }), stand('f2', 'Onion', '2027-04-06')]));
+check('nor for a crop that is out before the first flies, or that has stood since last year', !cover('2027-04-20', [stand('f1', 'Radish', '2027-03-10', { to: '2027-04-23' }), stand('f2', 'Kale', '2026-10-01')]));
+const old = (name, from, to) => stand('f1', name, from, { to });
+check('a bed that grew the family last year is left out: its flies would come up under the cover', said(cover('2027-05-03', [...GREENS, old('Cabbage', '2026-08-01', '2026-11-10')])) === 'F:f2+f3' && !cover('2027-05-03', [GREENS[0], old('Cabbage', '2026-08-01', '2026-11-10')]));
+// a stand that was there before the plan began stands from January 1 of its first record's year
+const there = stand('f1', 'Kale', '2027-01-01');
+check('a stand from before the plan began is no young crop, and its bed is left out as last year’s', !cover('2027-05-03', [there]) && said(cover('2027-05-03', [...GREENS, there])) === 'F:f2+f3');
+check('next year’s record of a stand set out this spring doesn’t hide it', said(cover('2027-05-03', [stand('f1', 'Kale', '2027-04-15'), stand('f1', 'Kale', '2027-04-15', { p: { id: 'next', established: true }, to: '2028-10-31' })])) === 'F:f1');
+check('two years ago, or another family, is no reason to leave it out', [old('Cabbage', '2025-08-01', '2025-11-10'), old('Carrots', '2026-05-01', '2026-08-10')].every(x => said(cover('2027-05-03', [...GREENS, x])).includes('f1')));
+check('where the plan doesn’t say what a bed grew last year, the row says so', cover('2027-05-03', [GREENS[0]]).unsure && !cover('2027-05-03', [GREENS[0], old('Carrots', '2026-05-01', '2026-08-10')]).unsure);
+check('a bed that was covered is not asked about again, and the others still are', said(cover('2027-05-03', GREENS, { book: book(laid('2027-05-03', ['f1', 'f2'])) })) === 'F:f3' && !cover('2027-05-03', GREENS, { book: book(laid('2027-05-03', [])) }));
+check('a cover laid on the crop before says nothing of the one that follows', said(cover('2027-05-03', GREENS, { book: book(laid('2027-05-01', [])) })) === 'F:f3');
+check('a cover answers no sign to look for', !!sign(L.asked(ctx('2027-05-11', KALE, { lines: maggot, book: book({ ...laid('2027-05-10', []), at: '2027-05-10T12:00:00Z' }) })), 'cabbage-maggot'));
+check('a flight with no date asks for nothing', !L.covers(ctx('2027-05-03', GREENS, { lines: [flight('cabbage-maggot', 'peak-1', null)] })).length && !L.covers(ctx('2027-05-03', GREENS)).length);
+check('and a garden left out is not named', !cover('2027-05-03', GREENS, { beds: () => [] }));
+
 // ── the plan itself ──
 const plan = IO.split(JSON.parse(fs.readFileSync(planFile, 'utf8'))).core, eng = E.create(plan, Lib), stands = L.plantings(eng), named = id => plan.gardens.findIndex(g => g.id === id);
 const real = (today, more) => ({ today, stands, eng, book: {}, lines: [], near: true, beds: g => plan.beds.filter(b => b.gardenId === g && b.active !== false).map(b => b.id), order: named, ...more });
@@ -92,6 +114,7 @@ check('while it is looked for it is not left alone', !L.alone(real(plus(before, 
 check('nor while its flies are about and the kale is still too young to be asked about', (fresh => !L.alone(real(before, { stands: fresh, lines: [flight('cabbage-maggot', 'peak-1', plus(before, -1)), flight('cabbage-maggot', 'peak-2', plus(before, 60))] })).some(x => x.id === 'cabbage-maggot'))([{ ...kale, from: before }]));
 check('corn borer’s eggs are told from its moths', L.alone(real('2027-06-20', { lines: [flight('corn-borer', 'hatch-2', '2027-07-20')] })).find(x => x.id === 'corn-borer')?.event === 'hatch');
 check('nor is one whose only beds are in a garden left out', !L.alone(real(before, { lines, beds: () => [] })).length);
+check('nor is one whose beds are to be covered now', !L.alone(real(before, { lines, covered: ['cabbage-maggot'] })).some(x => x.id === 'cabbage-maggot'));
 const beans = L.alone(real('2027-04-25', { lines: [flight('seedcorn-maggot', 'peak-1', '2027-05-10')] })).find(x => x.id === 'seedcorn-maggot'), picture = beans && eng.crop(plan.plantings.find(p => p.id === beans.plantingId).cropId).name;
 check('an insect of several crops names them, and its picture is of one it names', !!beans && beans.crops.length > 0 && beans.crops.some(c => picture.toLowerCase().includes(c.slice(0, 3))), [beans, picture]);
 

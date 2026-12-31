@@ -103,6 +103,30 @@ def run(page):
     check("without a place the page asks for it, and dates no insect", hook("pest-place").count() == 1 and page.locator("[data-insect]").count() == 0, words("#pestsWrap"))
     js("window.placeWas = LRFApp.state.plan.settings.place; LRFApp.state.plan.settings.place = { lat: 41.65, lon: -70.28, name: 'Hyannis, MA' }; LRFPestsPage.draw()")
     alone = page.locator("[data-insect]").all_inner_texts(); check("with one, the next flights are named with their days", hook("pest-place").count() == 0 and len(alone) > 0 and all("about" in x or "Usually" in x for x in alone), alone); shot("place")
+
+    # the beds to cover before a maggot's flight: a radish and two onions sown in May, and the first flies four days off
+    js("""() => { const A = LRFApp, Heat = LRFInsectHeat; window.coversWas = LRFPestLooks.covers; window.standsWas = LRFPestLooks.plantings; const F = A.state.plan.beds.filter(b => b.gardenId === 'g-north-field').slice(0, 3);
+        const real = A.state.plan.plantings.find(p => A.state.engine.cropsAt(p.bedId, new Date(2027, 5, 28)).length), crop = name => ({ name });
+        window.coverBeds = F.map(b => b.id); LRFPestLooks.plantings = eng => [...standsWas(eng).filter(x => x.env !== 'field'), ...['Radish', 'Radish', 'Kale'].map((name, i) => ({ p: real, crop: crop(name), gardenId: 'g-north-field', bedId: F[i].id, from: '2027-05-20', to: '2027-08-20', out: '', env: 'field', soil: true }))];
+        const insect = Heat.INSECTS.find(x => x.id === 'cabbage-maggot'); LRFPestLooks.covers = ctx => coversWas({ ...ctx, lines: [{ insect, event: insect.events[0], likely: '2027-07-15', first: '2027-07-02' }] });
+        A.state.engine = Object.create(A.state.engine); A.state.plan.settings.place = { lat: 41.66, lon: -70.28, name: 'Hyannis, MA' }; LRFPestsPage.draw(); }""")
+    ask = words(".np-pest-row:has([data-hook='pest-covered'])"); check("a week before the first flies Do Today says what to cover, where, and which beds to skip", "Cover radishes and kale" in ask and "from about July 2" in ask and "Skip beds that had brassicas last year" in ask, ask); shot("cover")
+    check("an insect that is covered against is not left alone", page.locator('[data-insect="cabbage-maggot"]').count() == 0)
+    js("LRFApp.setView('sow')"); page.wait_for_selector('[data-line="pest:cover:cabbage-maggot"]'); check("Today has the same job", "Cover radishes and kale" in words('[data-line="pest:cover:cabbage-maggot"]'), words('[data-line="pest:cover:cabbage-maggot"]')); shot("cover-today")
+    # what may not be left out when the page is not at hand: the beds to skip, and until when the job can wait
+    sent = js("LRFFarmDay.read().days[0].jobs.filter(j => j.name.startsWith('Cover '))"); check("the page of jobs for the phone's widget says which beds to skip, and is not late before the peak", len(sent) == 1 and "Skip beds that had brassicas last year" in sent[0]["place"] and sent[0]["due"] == "2027-07-14", sent)
+    if PHONE:
+        js("LRFOutdoors.open('job')"); page.wait_for_selector(".np-out h1"); out = words(".np-out"); shot("cover-outdoors")
+        check("Outdoors says it too", "cover radishes and kale" in out.lower() and "Skip beds that had brassicas last year" in out, out); js("LRFOutdoors.close()")
+    page.locator('[data-line="pest:cover:cabbage-maggot"] [data-hook="tasks-pest-tick"]').click(); page.wait_for_function("!document.querySelector('[data-line=\"pest:cover:cabbage-maggot\"]')"); check("ticked on Today it is written down", [x["kind"] for x in entries()] == ["cover"], entries())
+    js("LRFApp.undo()"); page.wait_for_selector('[data-line="pest:cover:cabbage-maggot"]')
+    two = js("LRFPestsPage.whereWords({ places: ['g-north-field', 'g-south-field'].map(gardenId => ({ gardenId, bedIds: LRFPestsPage.bedsOf(gardenId).slice(0, 2) })) })"); check("of two gardens each has its beds named the same way", two.count(", beds ") == 2, two)
+    js("LRFSowView.openPage('pests')"); hook("pest-covered").click(); row = entries(); beds = js("coverBeds")
+    check("Covered writes down the beds and the insect, and asks no more", len(row) == 1 and row[0]["kind"] == "cover" and row[0]["day"] == DAY and row[0]["why"] == "Cabbage maggot" and sorted(row[0]["places"][0]["bedIds"]) == sorted(beds) and hook("pest-covered").count() == 0, row)
+    hook("pest-entry").first.click(); shot("cover-edit"); page.locator(f'[data-hook="pest-bed"][data-bed="{beds[0]}"]').click(); save(); row = entries()
+    check("opened again, a bed left bare is taken off it, and asked for again", len(row) == 1 and beds[0] not in row[0]["places"][0]["bedIds"] and len(row[0]["places"][0]["bedIds"]) == 2 and row[0]["why"] == "Cabbage maggot" and "Cover radishes" in words("#pestsWrap"), row)
+    hook("pest-entry").first.click(); hook("pest-out-key").click(); check("and it can be taken out", entries() == [] and hook("pest-covered").count() == 1, entries())
+    js("LRFApp.undo(); LRFApp.undo(); LRFApp.undo(); LRFPestLooks.covers = window.coversWas; LRFPestLooks.plantings = window.standsWas; LRFPestsPage.draw()"); check("undone, nothing is left of it", entries() == [], entries())
     js("LRFApp.state.plan.settings.place = window.placeWas; LRFPestsPage.draw()")
 
     # a spray: what its label rules out isn't offered, and the foot says what the page then says

@@ -50,6 +50,11 @@ const leap = line(H.due({ today: '2028-02-25', days: run('2028-01-01', '2028-02-
 check('February 29 is a day of its own, also from a season that had none', leap.likely === '2028-03-31', leap);
 check('the flights come by date', ahead.every((x, i) => !i || !x.likely || ahead[i - 1].likely <= x.likely));
 
+// 5, 10 and 20 a day: 290 is there on February 27, January 29 and January 15; onion maggot's peak on day 147, 74 and 37
+const usual = H.due({ today: '2027-01-01', days: [], past: [warm, warmer, cool] }), starts = ['cabbage-maggot', 'onion-maggot'].map(id => line(usual, id, 'peak-1'));
+check('the first cabbage maggot flies have a sum of their own; onion maggot’s come two weeks before the peak', starts[0].first === '2027-01-29' && starts[1].likely === '2027-03-15' && starts[1].first === '2027-03-01', starts.map(x => [x.first, x.likely]));
+check('no other flight has a day to cover before, nor has one with no date', usual.filter(x => x.first).length === 2 && line(steady, 'onion-maggot', 'peak-1').first === null, usual.filter(x => x.first).map(x => [x.insect.id, x.event.id]));
+
 // ── a day from its hours ──
 const HOUR = 3600000, noon = Date.UTC(2027, 3, 10, 4), hours = (from, n, temp) => Array.from({ length: n }, (_, i) => ({ ms: from + i * HOUR, tempF: temp(i) }));   // midnight of April 10 in New York
 const day = H.daysOf(hours(noon, 12, i => 40 + i), hours(noon - 5 * HOUR, 41, i => (i < 17 ? 99 : 30)), 'America/New_York');
@@ -62,6 +67,8 @@ check('22 hours of a day are enough, 21 are not', [22, 21].map(n => H.daysOf(hou
 const past = H.seasonsNear({ lat: 41.63, lon: -70.39 });
 check('Osterville is near enough to Hyannis; New Bedford, and a farm with no place, are not', !!past && past.length === 12 && H.seasonsNear({ lat: 41.64, lon: -70.93 }) === null && H.seasonsNear(null) === null && H.seasonsNear({}) === null);
 check('every past season has all its days to September 30', past.every(s => s.days.size === (s.year % 4 ? 273 : 274) && [...s.days.values()].every(v => v >= 0 && v < 95)), past.map(s => [s.year, s.days.size]));
+const near27 = ['cabbage-maggot', 'onion-maggot'].map(id => H.due({ today: '2027-01-02', days: [], past }).find(x => x.insect.id === id && x.event.id === 'peak-1'));
+check('in a usual year at Hyannis the first cabbage maggot flies come April 24, 17 days before their peak, and onion maggot’s May 13', near27.map(x => `${x.first} ${x.likely}`).join() === '2027-04-24 2027-05-11,2027-05-13 2027-05-27', near27.map(x => [x.first, x.likely]));
 const lived = s => [...s.days].map(([d, v]) => ({ date: `${s.year}-${d}`, hiF: v, loF: v })), whole = s => H.due({ today: `${s.year}-10-01`, days: lived(s), past: null });
 const [head, ...rows] = fs.readFileSync(path.join(repo, 'docs/data/pests-and-diseases/degree_days_hyannis.csv'), 'utf8').trim().split('\n').map(l => l.split(','));
 const EVENT = { 'first peak': 'peak-1', 'second peak': 'peak-2', 'third peak': 'peak-3', 'first flight starts': 'flight-1', 'first flight peaks': 'peak-1', 'second flight starts': 'flight-2', 'second eggs hatch': 'hatch-2', 'spring flight starts': 'flight-1' };

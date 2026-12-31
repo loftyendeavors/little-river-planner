@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* What was looked at, sprayed and released on the farm (#1551), bed by bed. Rules only: it keeps and reads; no screen.
+/* What was looked at, sprayed, released and covered on the farm (#1551), bed by bed. Rules only: it keeps and reads; no screen.
  *
  * Kept in the water and feed book (plan.lrfNext.waterFeed.pests), which every version of the planner carries whole, so a page still
  * on an older version cannot drop it from a saved file.
@@ -13,6 +13,7 @@
  *                corrected later never changes an old record. A figure not entered is null, and is never guessed
  *     release    product, name, form (sachets or loose), count, came (alive or weak), why, find, weeks to the next (null: none),
  *                lead: days ahead it is ordered, ordered: the day the next was ordered
+ *     cover      a row cover laid over the beds: why, the insect it keeps out
  *     gone       the day an entry was taken out. It stays, so that a phone that was offline cannot bring the entry back
  *   products."<id>"   what the farm uses, with the figures read off its own label: { name, kind, epa, rei, phi, off, at }
  * Two phones on one farm: js/merge.js takes each entry and each product whole, from the later time. A note written on one phone never
@@ -24,7 +25,7 @@
   const A = node ? require('./advicelog.js') : root.LRFAdviceLog;
   if (!A) throw Error('pestlog needs js/advicelog.js loaded first.');
 
-  const KINDS = ['look', 'spray', 'release'];
+  const KINDS = ['look', 'spray', 'release', 'cover'];
   const LEVELS = ['few', 'many', 'all'];
   const ENDS = ['north', 'middle', 'south'];
   const FORMS = ['sachets', 'loose'];
@@ -115,7 +116,8 @@
       return { product: need(f.product, 'what was released'), name: need(f.name, 'what was released'), form: word(f.form, FORMS, 'how they came'),
         count: figure(f.count, 'how many', 1, 10000000, true), came: wordOr(f.came, CAME, 'whether they came alive'), why: text(f.why), find: text(f.find),
         weeks, lead: weeks === null ? undefined : figure(f.lead, 'the days to order ahead', 0, 90, true), ordered: given(f.ordered) ? dayOf(f.ordered, 'the day it was ordered') : undefined };
-    }
+    },
+    cover: f => ({ why: text(f.why) })
   };
   const put = (book, part, id, row, at) => {
     const pests = pestsOf(book), was = mapOf(pests[part]);

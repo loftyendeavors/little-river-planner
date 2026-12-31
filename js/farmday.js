@@ -94,7 +94,7 @@
     const days = Array.from({ length: DAYS }, (_, i) => {
       const day = E.d2s(E.addDays(E.s2d(today), i)), at = Sow.desk.on(day), cut = picks(day, told);
       const house = at.house.filter(t => !t.tells).map(t => housed(t, day));   // whom to tell of a failed crop is a customer's name
-      const pests = i ? [] : Say.due().map(x => ({ name: x.name, n: x.amount[0] ? root.LRFUI.num(x.amount[0]) : '', unit: x.amount[0] ? x.amount[1] : '', place: x.place, state: x.since ? 'late' : 'todo', since: x.since, due: x.id.startsWith('pest:order:') ? '' : day, inside: roofed(x.gardens || []) }));
+      const pests = i ? [] : Say.due().map(x => ({ name: x.name, n: x.amount[0] ? root.LRFUI.num(x.amount[0]) : '', unit: x.amount[0] ? x.amount[1] : '', place: [x.place, x.warn].filter(Boolean).join('. '), state: x.since ? 'late' : 'todo', since: x.since, due: x.id.startsWith('pest:order:') ? '' : x.until || day, inside: roofed(x.gardens || []) }));
       // what can't be begun yet, for a spray, never stands first
       const all = [...at.late.map(t => planted(t, 'late', day)), ...cut.filter(x => !x.waits), ...pests, ...at.own.map(t => planted(t, 'todo', day)), ...house, ...cut.filter(x => x.waits), ...at.done.map(t => planted(t, 'done', day))];
       const order = ['late', 'todo', 'done'];

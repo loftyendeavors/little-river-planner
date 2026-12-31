@@ -1205,12 +1205,12 @@
           if (!isObj(row) || !row.name || !isAmount(row.asked) || (given(row.have) && !isAmount(row.have)) || !isObj(row.who) || !Object.values(row.who).every(x => isObj(x) && (given(x.ask) || given(x.order)) && [x.ask, x.order].every(n => !given(n) || isAmount(n)))) note(`${here}.rows.${key}`, 'an ask that does not read as one');
         }
       }
-      // #1551: what was looked at, sprayed and released (js/pestlog.js)
+      // #1551: what was looked at, sprayed, released and covered (js/pestlog.js)
       const pests = isObj(book) ? book.pests : null, readsAsDay = x => typeof x === 'string' && x.length === 10 && isDay(x);
       for (const [id, row] of entriesOf(pests, 'log')) {
         const here = `${where}.pests.log.${id}`;
         timed(here, row, null);
-        if (!['look', 'spray', 'release'].includes(row.kind)) note(`${here}.kind`, `an entry that is not a look, a spray or a release (${row.kind})`);
+        if (!['look', 'spray', 'release', 'cover'].includes(row.kind)) note(`${here}.kind`, `an entry that is not a look, a spray, a release or a cover (${row.kind})`);
         for (const key of ['day', 'again', 'ordered', 'gone']) {
           if ((key === 'day' || given(row[key])) && !readsAsDay(row[key])) note(`${here}.${key}`, `a day that does not read as one (${row[key]})`);
         }
