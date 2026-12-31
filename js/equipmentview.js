@@ -91,8 +91,8 @@
     const read = root.LRFWaterView.clocksRead(), clocks = { ...read, status: Y.seen(read.status, zones(), zoneShown) }, offline = Y.offline(clocks.status).map(offlineCard), cards = [[...offline, clocksCard(clocks)], [tanksCard()], [metersCard()], housesCards()], stood = page.scrollTop, kept = page.contains(document.activeElement) ? document.activeElement.dataset.at : '';
     const to = id => () => document.getElementById(id).scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     page.toggleAttribute('data-phone', phone());
-    const body = phone() ? [P.phoneHead('Equipment', { note: 'Clocks, tanks and meters' }), P.phoneSides('equipment'), h('div.np-fl-stack', cards[0].slice(0, -1), cards[1], cards[0].at(-1), cards.slice(2)),
-      h('nav.np-fl-thumb', { 'aria-label': 'On this page' }, [['Tanks', 'eqTanks'], ['Clocks', 'eqClocks'], ['Meters', 'eqMeters']].map(([words, id]) => named(P.key(words, to(id), { look: 'white', big: true }), 'to.' + id)))]
+    const jumps = phone() && h('nav.np-topkeys', { 'aria-label': 'On this page' }, [['Tanks', 'eqTanks'], ['Clocks', 'eqClocks'], ['Meters', 'eqMeters']].map(([words, id]) => named(P.key(words, to(id), { look: 'white', big: true }), 'to.' + id)));
+    const body = phone() ? [P.phoneHead('Equipment', { note: 'Clocks, tanks and meters' }), jumps, h('div.np-fl-stack', cards[0].slice(0, -1), cards[1], cards[0].at(-1), cards.slice(2))]
       : [h('div.np-fl-cols', cards.filter(c => c.some(Boolean)).map(c => h('div.np-fl-side', c)))];
     page.replaceChildren(...body.flat(3).filter(Boolean));
     page.scrollTop = stood;

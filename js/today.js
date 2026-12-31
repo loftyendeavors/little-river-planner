@@ -120,10 +120,22 @@
     const onDay = dayCards(m).map(c => c.id), away = id => !onDay.includes(id);
     return Farm.list(m.now).filter(c => c.needs && !onDay.includes(c.id)).length + (away('houses') && root.LRFClimateView.forToday()?.needs.length ? 1 : 0) + (away('water') && waterCard(m) ? 1 : 0);
   }
-  function needOf(m) {
-    const need = asksElsewhere(m);
-    return h('i.np-need', { 'aria-label': `${need} to look at`, hidden: !need }, String(need));
+  // the day, what is done, the rest of the farm and the whole week are pages of Today, in the drawer (js/drawer.js). shown: which is on screen, whether the day has a page of what is done, and how much asks for something away from the day
+  const shown = { view: 'day', done: true, need: 0 };
+  function tell(m) {
+    Object.assign(shown, { view: m.farm ? 'farm' : m.record && m.live ? 'done' : m.day ? 'day' : 'week', done: m.day === m.now && !App.crew, need: asksElsewhere(m) });
+    root.LRFDrawer.draw();
   }
+  root.LRFDrawer.own('today', () => ({
+    tabs: [['day', 'The day'], shown.done ? ['done', 'Done'] : null, large() ? null : ['farm', 'Rest of the farm', { waits: shown.need ? String(shown.need) : '' }], ['week', 'Whole week']].filter(Boolean), view: shown.view,
+    open: view => {
+      if (Arrange.on()) {
+        Arrange.stop();
+        root.LRFSowView.render();
+      }
+      Desk().mode(view);
+    }
+  }));
   const arrangeKey = m => {
     const key = P.key('Arrange', () => Arrange.start(dayCards(m).map(c => c.id)), { look: 'white' });
     key.dataset.hook = 'arrange-open';
@@ -143,7 +155,8 @@
       const scout = App.crew ? (m.day === m.now ? Crew().addKey() : null) : m.day === m.now ? root.LRFScoutGuide.phoneKey(!!m.open) : root.LRFScoutGuide.markKey();
       return P.phoneHead(titleKey(m), { note: noteOf(m), scout, keys: act('Week', { act: 'mode', mode: m.day ? 'week' : 'day', hook: 'tasks-mode' }, { look: 'white', on: !m.day }) });
     }
-    return P.head([titleKey(m), root.LRFPageHelp.key('On Today', HELP)], { name: 'Today', view: m.farm ? 'farm' : m.record && m.live ? 'done' : m.day ? 'day' : 'week', tabs: [['day', 'The day'], m.day === m.now && !App.crew ? ['done', 'Done'] : null, large() ? null : ['farm', ['Rest of the farm', needOf(m)]], ['week', 'Whole week']].filter(Boolean), open: view => Desk().mode(view),
+    tell(m);
+    return P.head([titleKey(m), root.LRFPageHelp.key('On Today', HELP)], {
       keys: m.farm ? (tablet() ? null : arrangeKey(m)) : [harvestKey(), m.framed ? null : withId(act('Print', { act: 'print' }, { look: 'white' }), 'wkPrint'), m.live && m.day && !m.record && !tablet() ? arrangeKey(m) : null, moreKey(),
         h('div.np-trio', stepKey(m, -1), withId(act('Today', { act: 'today' }, { look: 'white' }), 'wkToday'), stepKey(m, 1))] });
   }
@@ -732,14 +745,14 @@
     hosts.forEach((host, i) => (job && !i ? null : host.replaceWith(next[i])));
   }
   const linesOf = m => Farm.lines(m.now, dayCards(m).map(c => c.id));
-  /** What asks for something away from the day, said again: the number on its tab, or its lines at the foot of a phone. The last day to sow is known by now, and what runs out leads by it. */
+  /** What asks for something away from the day, said again: the number on its page in the drawer, or its lines at the foot of a phone. The last day to sow is known by now, and what runs out leads by it. */
   function asks() {
     if (App.crew) return;
     const was = led, m = Desk().page();
     dayCards(m);
     if (led !== was) refresh();
-    const need = document.querySelector('#swWrap .np-need'), lines = document.querySelector('#swWrap .np-rest-lines');
-    if (need) need.replaceWith(needOf(m));
+    const lines = document.querySelector('#swWrap .np-rest-lines');
+    if (!phone()) tell(m);
     if (lines && phone()) lines.replaceWith(linesOf(m) || '');
   }
   /** Draw the day into `host`, or the head and the strip that stand over the whole week's lists. A list scrolled by hand stays where it was. */

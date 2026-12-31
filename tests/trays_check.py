@@ -132,7 +132,7 @@ with sync_playwright() as pw:
     go(page, 'trays')
     wait_until("S.view === 'trays' && !!document.getElementById('nuTitle')", timeout=5000)
     settle()
-    opened_on = js("({tab: LRFTraysView.tab(), tabs: [...document.querySelectorAll('#nuTabs button')].map(b => b.textContent), nav: document.querySelector('[data-view-btn=\"trays\"]').textContent})")
+    opened_on = js("({tab: LRFTraysView.tab(), tabs: [...document.querySelectorAll('#pageDrawer button')].map(b => b.textContent), nav: document.querySelector('[data-view-btn=\"trays\"]').textContent})")
     check("the view is the Nursery, and opens on This week with Benches, Live trays and Supplies beside it", opened_on["tab"] == "week" and opened_on["tabs"] == ["This week", "Benches", "Live trays", "Supplies"] and opened_on["nav"] == "Nursery", opened_on)
     st = stats()
     tab("benches")

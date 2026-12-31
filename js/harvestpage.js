@@ -407,21 +407,19 @@
   }
   const allPicked = () => m.asked && m.mode === 'ordered' && !m.left.length;
   function wide() {
-    const head = P.head(dayTitle(), { name: 'Harvest', tabs: P.pagesOf('pick'), view: 'pick', open: v => root.LRFSowView.openPage(v), keys: m.lines.length ? [h('span', h('b', `${m.picked.length} of ${m.lines.length}`), ' picked'), modes(), allPicked() ? P.key('Pack the orders', toOrders, { look: 'white' }) : null, P.key('Print', print, { look: 'white', hook: 'pick-print' })] : null });
+    const head = P.head(dayTitle(), { keys: m.lines.length ? [h('span', h('b', `${m.picked.length} of ${m.lines.length}`), ' picked'), modes(), allPicked() ? P.key('Pack the orders', toOrders, { look: 'white' }) : null, P.key('Print', print, { look: 'white', hook: 'pick-print' })] : null });
     if (!m.lines.length) return [head, h('section.np-hv-empty', nothing())];
     return [head, h('div.np-hv-work', h('section.np-hv-list', { 'aria-label': 'What to pick, in the order it is walked' }, h('div.np-hv-scroll', h('div', stopsList(), notes()))), gardenCard())];
   }
   function small() {
     const x = m.at;
+    root.LRFDrawer.draw();   // shut while a crop is picked
     if (ui.screen === 'crop' && x) return [P.phoneHead(x.stop.name ? root.LRFUI.own(x.stop.name) : 'In no garden', { note: `Stop ${x.stop.n}, ${lower(x.name)}`, back: () => back('list') }), band(), h('div.np-hv-beds', bedsOf(x)), keys()];
     if (ui.screen === 'picked' && m.picked.length) return [P.phoneHead('Picked', { note: longDay(m.day), back: () => back('list') }), h('div.np-hv-list', m.picked.map(row))];
     ui.screen = 'list';
-    const sides = P.phoneSides('pick'), short = m.picked.filter(x => x.short);
-    if (sides) for (const el of sides.children) {
-      if (el.dataset.side === 'pick' && m.left.some(ready)) el.textContent = `Pick ${m.left.filter(ready).length}`;
-      if (el.dataset.side === 'orders' && m.of) el.textContent = `Orders ${m.of.orders.length}`;
-    }
-    return [P.phoneHead('Harvest', { note: [dayName(m.day), App.crew && m.left.some(ready) ? `${num(m.left.filter(ready).length)} to pick` : ''].filter(Boolean).join(', '), keys: App.crew ? (dayChoices().length > 1 ? dayTitle() : null) : m.lines.length || dayChoices().length > 1 ? P.key('', more, { icon: 'more', look: 'white', label: 'The day, the list and printing', hook: 'pick-more-menu' }) : null }), sides, m.can ? root.LRFOutdoors.wayIn('pick') : null,
+    const short = m.picked.filter(x => x.short);
+    root.LRFDrawer.count('pick', { pick: m.left.filter(ready).length, orders: m.of ? m.of.orders.length : 0 });
+    return [P.phoneHead('Harvest', { note: [dayName(m.day), App.crew && m.left.some(ready) ? `${num(m.left.filter(ready).length)} to pick` : ''].filter(Boolean).join(', '), keys: App.crew ? (dayChoices().length > 1 ? dayTitle() : null) : m.lines.length || dayChoices().length > 1 ? P.key('', more, { icon: 'more', look: 'white', label: 'The day, the list and printing', hook: 'pick-more-menu' }) : null }), m.can ? root.LRFOutdoors.wayIn('pick') : null,
       !m.lines.length ? h('section.np-hv-empty', nothing()) : m.left.length ? h('div.np-hv-list', m.left.map(row), notes()) : h('section.np-hv-empty', h('div.np-hv-none', h('p', 'All of it is picked.'), m.asked && !App.crew ? P.key('Pack the orders', toOrders, { look: 'go' }) : null)),
       tally(short)];
   }
@@ -546,6 +544,7 @@
     if (App.crew) return 'pick';
     return read().left.length ? 'pick' : pages.includes('orders') && Orders.today() ? 'orders' : 'harvest';
   }
+  root.LRFDrawer.during('pick', () => ui.screen === 'crop' && !!m?.at);
   root.LRFHarvestPage = { init, draw, opensOn, setDay, print, sheetOf, deliveries, where: x => (x.garden === null ? where(x) : `${nameOfGarden(x.garden)} ${H.numbers(x.plantings.map(p => p.bed))}`.trim()), freshOrders, line: () => (m ? m.at : null),
     toPick, write: (x, n) => {
       const got = write(x, n);

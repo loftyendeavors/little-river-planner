@@ -384,7 +384,7 @@
   const undoKey = v => (v.week.approved ? key('Undo', () => undoWeek(v), { hook: 'ww-week-undo', look: 'quiet', label: 'Undo the week’s approval', shut: v.shut }) : null);
   function draw(v) {
     const gardens = gardensOf(v), quiet = quietLines(v), notes = quiet.length ? h('section.np-ww-quiet', { 'aria-label': 'Checked' }, quiet) : null;
-    const head = v.phone ? [P.phoneHead('Water', { note: `${weekday(v.day)}, ${monthDay(v.day)}`, keys: offlineKey(v, true) }), P.phoneSides('water'), P.phoneTabs('Water page', TABS, 'This week', v.ctx.open)]
+    const head = v.phone ? [P.phoneHead('Water', { note: `${weekday(v.day)}, ${monthDay(v.day)}`, keys: offlineKey(v, true) }), P.phoneTabs('Water page', TABS, 'This week', v.ctx.open)]
       : P.head('Water', { tabs: TABS, view: 'This week', open: v.ctx.open, keys: [h('span', weekWords(v)), undoKey(v), offlineKey(v)] });
     const foot = v.phone && weekWords(v) ? h('div.np-ww-end', h('p', weekWords(v)), undoKey(v)) : null;
     if (!gardens.length) return [shades(), head, h('div.np-ww-bare', v.zones.length ? restLand(v) : startLand(v), asksOf(v), resting(v), v.zones.length ? byHand(v) : null, records(v), notes), leakPressed(v) && !v.phone ? panel(v) : null, foot];

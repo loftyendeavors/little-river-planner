@@ -434,7 +434,7 @@
     read();
     const host = $('sowingsWrap'), small = phone(), crops = now.of.crops(), was = { focus: root.LRFTowerSheets.held(host), list: host.querySelector('.np-cs-list')?.scrollTop || 0, one: host.querySelector('.np-cs-one')?.scrollTop || 0, page: host.parentElement.scrollTop };
     const toMap = P.key('Plan From A Bed', () => root.LRFSowView.openPage('map'), { icon: 'map', look: 'white', hook: 'cs-bed-first' });
-    const head = small ? P.phoneHead('Successions', { keys: P.key('', () => root.LRFSowView.openPage('map'), { icon: 'map', look: 'white', label: 'Plan From A Bed' }) }) : P.head('Plan', { tabs: P.pagesOf('sowings'), view: 'sowings', open: v => root.LRFSowView.openPage(v), keys: toMap });
+    const head = small ? P.phoneHead('Successions', { keys: P.key('', () => root.LRFSowView.openPage('map'), { icon: 'map', look: 'white', label: 'Plan From A Bed' }) }) : P.head('Successions', { keys: toMap });
     if (!crops.length) {
       add(clear(host), head, h('section.np-card.np-cs-first', h('h2.np-cs-ans', 'Sow a crop again before it runs out.'), h('p', 'A succession is one crop sown several times, so there is always some to pick. Choose a crop, and the weeks it would be picked show here, with the beds that are open for it.'), P.key('Choose A Crop', () => root.LRFSuccessions.page({}), { look: 'go', hook: 'cs-new' })));
       return;

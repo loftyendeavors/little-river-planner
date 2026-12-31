@@ -1418,7 +1418,7 @@
   const pages = () => ['This week', 'Feed', 'Clocks', ...(['Irrigation', 'Fertility'].includes(lens) ? ['Irrigation', 'Fertility'] : [])];
   /** The page's name, what its parts are, and the switch between them. */
   function pageTitle() {
-    if (Parts.onPhone()) return h('div.np.np-water-top', Parts.phoneHead('Water', { note: new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) }), Parts.phoneSides('water'), Parts.phoneTabs('Water page', pages().map(x => [x, x]), lens, x => { lens = x; render(); }));
+    if (Parts.onPhone()) return h('div.np.np-water-top', Parts.phoneHead('Water', { note: new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) }), Parts.phoneTabs('Water page', pages().map(x => [x, x]), lens, x => { lens = x; render(); }));
     const help = UI.help('Water and feed. Records stay in this plan and its copies.', null, [
       ['This week', 'What needs a yes, and every zone’s minutes from now to Sunday. Irrigation and Fertility, the records, open from its foot.'],
       ['Feed', 'What to weigh for each tank and when the next ones run out. Recipes, the ppm chart, the pH tank and the fertilizer on the shelf open from Recipes and stock.'],

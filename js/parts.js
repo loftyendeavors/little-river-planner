@@ -155,17 +155,14 @@
   function tile(thumb, big) {
     return h('span.np-tile', root.LRFThumbs.el({ ...thumb, size: big ? 48 : 40 }));
   }
-  /** The head of a page: its title, its pages as tabs, then its keys. tabs: [[view, words], …]; the page on screen is marked. `name` says the tabs' group where the title is not words alone. */
+  /** The head of a page: its title, the tabs of what is on this page alone, then its keys. The pages of its word are in the drawer. tabs: [[view, words], …]; the page on screen is marked. `name` says the tabs' group where the title is not words alone. */
   function head(title, { tabs = [], view, open, keys, name } = {}) {
     return h('header.np-head', h('h1', title),
       tabs.length > 1 ? h('nav', { 'aria-label': name || title }, tabs.map(([id, words]) =>
         h('button', { type: 'button', 'aria-current': id === view ? 'page' : null, dataset: { page: id }, onclick: () => open(id) }, words))) : null,
       keys ? h('div.np-keys', keys) : null);
   }
-  /**
-   * The pages of the word a page stands under, as tabs for its head: [[view, words], …], a page switched off left out. The page's own tab in
-   * index.html says data-own-head, and while it is on screen the bar leaves these to its head (js/main.js), so they are never said twice.
-   */
+  /** The pages of the word a page stands under: [[view, words], …], a page switched off left out. They are pressed in the drawer (js/drawer.js). */
   const pagesOf = view => pagesUnder(wordOf(view));
   /** The pages of the whole farm, one each, that stand under Houses and under Field (js/waterview.js, wordsNow), after the pages of the word itself. */
   const SHARED = ['water', 'equipment'];
@@ -186,15 +183,6 @@
   }
   /** The page's own tabs on a phone: words with a line under the one on screen, as on a computer. */
   const phoneTabs = (name, tabs, view, open) => h('nav.np-tabs', { 'aria-label': name }, tabs.map(([v, words]) => h('button', { type: 'button', 'aria-current': v === view ? 'page' : null, onclick: () => open(v) }, words)));
-  /** Under the head on a phone: the pages of the place, where it has more than one, in one switch as wide as the page. */
-  function phoneSides(view) {
-    const sides = pagesOf(view).map(([id, words]) => [id, document.querySelector(`.np-words [data-view-btn="${id}"]`).dataset.phone || words]);
-    if (sides.length < 2) return null;
-    const el = segment('Pages', sides, view, to => root.LRFSowView.openPage(to));
-    el.classList.add('np-sides');
-    for (const [i, side] of sides.entries()) el.children[i].dataset.side = side[0];
-    return el;
-  }
   /**
    * The row of houses, over every page of Houses. rows: { id, name, figure, note, bad }. The figure is a reading; the note says
    * what is coming or what is dry, and `bad` puts it in orange: it needs the grower now.
@@ -491,5 +479,5 @@
     return svg;
   }
   const onPhone = () => document.body.classList.contains('phone');
-  root.LRFParts = { onPhone, houseOf, trayPic, icon, key, segment, sheet, week, stepper, figure, toggle, card, tile, head, SHARED, wordOf, pagesUnder, pagesOf, phoneHead, phoneSides, phoneTabs, places, scale, photo, tickRow, beds, dial };
+  root.LRFParts = { onPhone, houseOf, trayPic, icon, key, segment, sheet, week, stepper, figure, toggle, card, tile, head, SHARED, wordOf, pagesUnder, pagesOf, phoneHead, phoneTabs, places, scale, photo, tickRow, beds, dial };
 })(window);

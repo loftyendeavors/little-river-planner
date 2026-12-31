@@ -86,7 +86,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     there = page.evaluate("({ rows: [...document.querySelectorAll('#swWrap .tk-list[data-half=\"nursery\"] .tk-row')].map(r => r.dataset.line).sort(), where: LRFSowView.where().week })")
     check("Tasks lists the same nursery jobs, on the same week", page.evaluate("LRFApp.state.view") == "sow" and here["rows"] == there["rows"] and here["where"] == there["where"], [here, there])
-    page.click('[data-hook="tasks-day"] >> nth=2'); page.click('.np-today nav button:text-is("Whole week")')
+    page.click('[data-hook="tasks-day"] >> nth=2'); page.click('#pageDrawer [data-page="week"]')
     page.click('[data-hook="tasks-tray-map"]')
     page.wait_for_timeout(300)
     check("and the Nursery opens on the whole of the week Tasks was on", page.evaluate("[LRFApp.state.view, LRFSowView.where().day, LRFSowView.where().week]") == ["trays", None, there["where"]], page.evaluate("LRFSowView.where()"))

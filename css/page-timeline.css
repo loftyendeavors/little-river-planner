@@ -15,7 +15,6 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
 .np-tl-one { display: flex; flex: none; align-items: center; gap: var(--np-space-8); }
 .np-head[data-gone~="name"] .np-tl-one { flex: 0 1 auto; min-width: 0; }
 .np-tl-one h2 { margin: 0 var(--np-space-8) 0 var(--np-space-16); overflow: hidden; text-overflow: ellipsis; font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; white-space: nowrap; }
-.np-timeline .np-head nav { margin-right: var(--np-space-16); }
 .np-tl-n { color: var(--np-g4); }
 .np-timeline .np-head[data-gone~="season"] [data-for="season"], .np-timeline .np-head[data-gone~="words"] .np-tl-n,
 .np-timeline .np-head[data-gone~="sowing"] .np-keys > [data-for="sowing"], .np-timeline .np-head[data-gone~="library"] .np-keys > [data-for="library"], .np-timeline .np-head[data-gone~="seg"] > .np-seg { display: none; }
@@ -326,7 +325,6 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
   .np-tl-frost:last-child { transform: translateX(-100%); }
   .np-tl-today { z-index: 4; }
   .np-timeline .np-head h1 { display: none; }
-  .np-timeline .np-head nav { gap: var(--np-space-16); margin: 0 auto 0 var(--np-space-4); }
   .np-tl-menu { width: calc(100vw - 24px); max-height: calc(100dvh - 160px); overflow: auto; }
   .np-tl-corner { font-size: 0; }
   .np-tl-month { overflow: clip; }

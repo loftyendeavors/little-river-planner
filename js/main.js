@@ -82,7 +82,7 @@
   // tests/env.sh). The farm's page says it.
   root.LRFChanges.init(`Preview ${(root.LRFBuilt && root.LRFBuilt.label) || '?'}`);
 
-  // ── the words, and after them the pages of the open one (#1302) ──
+  // ── the words. The pages of the open one stand in the drawer under it (js/drawer.js) ──
   const nav = document.querySelector('.np-words'), words = [...nav.querySelectorAll('.np-word')];
   const keyOf = word => word.querySelector('[data-word-btn]'), tabsOf = word => [...word.querySelectorAll('[data-view-btn]')];
   const bar = document.querySelector('header.np-bar'), Glide = root.LRFBarGlide;
@@ -103,29 +103,24 @@
   let shown = null;   // where the bar last stood
   function drawWords() {
     const view = App.state.view, now = placeOf(view), was = shown;
-    // Water and Equipment go on under the word the grower is in, and their tabs stand beside its other pages
+    // Water and Equipment go on under the word the grower is in: Find and Scout name them by it
     if (now && pagesOf(now.word).includes('water') && !shared.every(tab => now.word.contains(tab))) {
       const pages = now.word.querySelector('.np-pages');
       pages.append(...shared, ...pages.querySelectorAll('[data-last]'));   // a tab marked last stays after the shared ones
     }
     if (now && ['climate', 'fields'].includes(view)) App.state.waterWord = now.word.dataset.word;
     for (const word of words) {
-      // a page of the new look with a head of its own says its word's pages there (js/parts.js, pagesOf): the bar keeps the word alone. On a phone the bar says them
-      const pages = pagesOf(word), on = !!now && word === now.word, own = on && (!now.tab || (!document.body.classList.contains('phone') && !!word.querySelector(`[data-view-btn="${view}"][data-own-head]`))), many = pages.length > 1, open = on && many && !own, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
+      const pages = pagesOf(word), on = !!now && word === now.word, open = on && pages.length > 1, key = keyOf(word), waits = word.querySelector('[data-view-btn][data-pending]:not([hidden])');
       word.hidden = !pages.length;   // its pages are switched off: the word goes with them and the bar closes up
-      word.toggleAttribute('data-many', many);
-      word.toggleAttribute('data-open', open);
       key.toggleAttribute('data-here', on);
       if (on) key.setAttribute('aria-current', open ? 'true' : 'page');
       else key.removeAttribute('aria-current');
-      // a count that waits on a page shows on its word while the page itself is not beside it
+      // a count that waits on a page shows on its word while the drawer with the page is shut
       if (waits && !open) key.dataset.pending = waits.dataset.pending;
       else delete key.dataset.pending;
       for (const tab of tabsOf(word)) tab.setAttribute('aria-pressed', String(on && tab === now.tab));
     }
-    if (now && was && now.word === was.word) {
-      if (now.tab !== was.tab && now.tab && was.tab) Glide.slide(was.tab, now.tab);
-    } else if (now) Glide.glide(nav, was && keyOf(was.word), keyOf(now.word));
+    if (now && !(was && now.word === was.word)) Glide.glide(nav, was && keyOf(was.word), keyOf(now.word));
     if (!now) Glide.glide(nav);   // the farm's own page stands under no word
     shown = now;
     if (view === 'farm') $('dataBtn').setAttribute('aria-current', 'page');
@@ -277,6 +272,7 @@
     for (let n = 1; !fits() && n <= LEAVES.length; n++) bar.dataset.gone = LEAVES.slice(0, n).join(' ');
     const here = words.querySelector('[data-here]');
     if (here && words.scrollWidth > words.clientWidth) here.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    root.LRFDrawer.place();   // it stands under its word, wherever that has gone
   }
   // the header's own parts changing size, or changing at all, measure it again (coalesced per animation frame)
   let fitQueued = 0;
@@ -297,6 +293,7 @@
   root.LRFOutdoors.init();
   root.LRFFarmPage.init();
   root.LRFPhoneBar.init();
+  root.LRFDrawer.init();
   root.LRFBack.init();
 
   // Ctrl+S or Cmd+S saves the plan to its file, as it would in any program that has one.

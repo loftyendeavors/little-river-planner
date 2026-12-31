@@ -144,9 +144,9 @@
   const bareCard = m => (m.zones.length ? null : h('section.np-card', { 'aria-label': 'Zones' }, h('header', h('h3', 'No zone outside yet')), h('p', 'A zone is the beds one valve waters. With its flow and its beds the planner sizes its minutes each Monday.'), h('footer', named(P.key('Set one up', () => root.LRFWaterView.openPart('Irrigation'), { look: 'pale' }), 'setup'))));
   function phonePage(m) {
     const { title, why, dry } = says(m), keys = m.zones.length ? answers(m) : [];
-    return [P.phoneHead('Fields', { note: m.zones.length ? h('span', { 'data-look': dry ? 'hot' : null }, title) : null }), P.phoneSides('fields'), mapCard(m), h('div.np-fl-stack', m.zones.length && why ? h('p.np-fl-said', why) : null, bareCard(m),
+    return [P.phoneHead('Fields', { note: m.zones.length ? h('span', { 'data-look': dry ? 'hot' : null }, title) : null }), keys.length ? h('div.np-topkeys', keys) : null, mapCard(m), h('div.np-fl-stack', m.zones.length && why ? h('p.np-fl-said', why) : null, bareCard(m),
       m.zones.map(z => h('section.np-card.np-fl-tile', { 'aria-label': z.name, dataset: { zone: z.id } }, named(h('button', { type: 'button', 'aria-expanded': String(z.id === at.zone), dataset: { hook: 'fields-zone', zone: z.id }, onclick: () => press(z.id) }, h('i', { 'data-look': isDry(z) ? 'hot' : LOOK[z.state] || null }), h('span', h('b', z.name), h('small', z.says ? `${z.says.words}, ${z.says.more[0].toLowerCase()}${z.says.more.slice(1)}` : z.none)), h('b', { 'data-look': extraOf(z) ? 'go' : null }, extraOf(z) || z.minutes)), 'zone.' + z.id),
-        z.id === at.zone ? [h('p', cropsIn(z)), zoneBody(z)] : null)), handCard(m), healthCard()), keys.length ? h('div.np-fl-thumb', keys) : null];
+        z.id === at.zone ? [h('p', cropsIn(z)), zoneBody(z)] : null)), handCard(m), healthCard())];
   }
   const deskPage = m => h('div.np-fl-page', h('div.np-fl-side', m.zones.length ? needsCard(m) : bareCard(m), handCard(m)), mapCard(m), h('div.np-fl-side', zoneCard(m), healthCard()));
   function draw() {

@@ -39,7 +39,7 @@
 .np-lt-tray { flex: none; display: inline-block; width: 16px; height: 24px; border: 2px solid var(--np-rim); border-radius: 4px; }
 /* the weeks scroll in their own card, so the crops stay beside them */
 .np-lt-weeks { position: sticky; top: var(--np-space-12); }
-.np-lt-weeks > div { position: relative; max-height: max(400px, calc(100dvh - 256px)); margin: 0 calc(-1 * var(--np-space-8)); padding: 0 var(--np-space-8); overflow: auto; scrollbar-width: thin; }
+.np-lt-weeks > div { position: relative; max-height: max(400px, calc(100dvh - 256px - var(--np-subs, 0px))); margin: 0 calc(-1 * var(--np-space-8)); padding: 0 var(--np-space-8); overflow: auto; scrollbar-width: thin; }
 .np-lt-weeks thead th { position: sticky; top: 0; z-index: 1; height: 32px; background: var(--np-sheet); }
 .np-lt-weeks thead th:nth-child(2) { width: 50%; text-align: left; }
 .np-lt-weeks tbody tr { position: relative; }

@@ -122,11 +122,6 @@
     return h('div.np-sd-pop', opener, ui.menu === name ? h('div.np-pop', { role: 'group', 'aria-label': what }, rows()) : null);
   }
   const choice = (id, name, note, press, hook) => h('button', { type: 'button', id, dataset: { key: id || hook, ...(hook ? { hook } : {}) }, onclick: () => { shut(); press(); } }, h('b', name), note ? h('small', note) : null);
-  function goTo(id) {
-    if (id === 'seeds') return;
-    root.LRFCropView.goTo(id);
-    App.setView('assume');
-  }
   let notes = [];   // how the seed counts are made, for "?": written as the page is drawn, read when "?" opens
   function help() {
     const lead = () => `Press a variety to see it whole: what to buy, its packets, and each day it is sown. ↑ and ↓ move between varieties, and Enter goes into the one that is open. ${S.serviceReady() ? 'Links are read for you: paste a product page’s address.' : 'Links are read through Cloud sync once this device is connected. Where a link cannot be read, the page’s text can be copied in instead.'}`;
@@ -148,9 +143,9 @@
   /** The head while Orders stands in the list's place: how the sheet leaves the planner, and the way back. */
   function drawOrdersHead(host, short) {
     const back = key('Seed library', () => leaveOrders(), { icon: 'left', look: 'white' }, { hook: 'orders-back', key: 'orders-back' });
-    const head = P.head('Orders', { tabs: TABS(), view: 'seeds', open: id => (id === 'seeds' ? leaveOrders() : goTo(id)), keys: [...root.LRFSeedOrders.keys(key), back] });
+    const head = P.head('Orders', { keys: [...root.LRFSeedOrders.keys(key), back] });
     head.querySelector('h1').id = 'sdTitle';
-    head.querySelector('nav').after(h('p.np-sd-figs', { id: 'sdFigs' }, h('span', short.length ? [h('b', num(short.length)), ' short of seed or plants'] : 'Enough seed for everything still to sow')));
+    head.querySelector('h1').after(h('p.np-sd-figs', { id: 'sdFigs' }, h('span', short.length ? [h('b', num(short.length)), ' short of seed or plants'] : 'Enough seed for everything still to sow')));
     add(clear(host), head);
   }
   function leaveOrders() {
@@ -158,20 +153,19 @@
     schedule();
     requestAnimationFrame(() => requestAnimationFrame(() => { const el = $('sdOrder'); if (el) el.focus({ preventScroll: true }); }));
   }
-  const TABS = () => P.pagesOf('assume').flatMap(t => (t[0] === 'assume' ? [t, ['one', 'Crop figures']] : [t]));
   function drawHead(host) {
     const any = lines.length > 0, short = lines.filter(x => x.r.short > 0), from = new Map(short.map(x => [x, shortFrom(x.r)])), next = [...from.values()].filter(Boolean).sort((a, b) => a - b)[0], first = next ? short.filter(x => +from.get(x) === +next) : [], n = first.length;
     if (ui.orders) { drawOrdersHead(host, short); return; }
     const adding = menu('add', key('Add', () => { ui.menu = ui.menu === 'add' ? '' : 'add'; schedule(); }, { icon: 'plus', look: 'white' }, { hook: 'seeds-add', key: 'add' }), 'What to add', () => [
       choice('sdAddLot', 'A packet', 'Of a variety you have, or a new one', () => requestAnimationFrame(() => S.showQuick(true))), choice('sdAddLink', 'A variety, from its page', 'Paste the supplier’s link', () => S.openImporter()),
       choice('sdAddHand', 'A variety, by hand', 'Name, crop and days', () => S.openVariety(null)), choice('sdAddCrop', 'A crop', 'With figures of its own', () => root.LRFCropView.add(''))]);
-    const head = P.head('Crops', { tabs: TABS(), view: 'seeds', open: goTo, keys: [adding, any ? key('Orders', S.openOrder, { look: 'white' }, { id: 'sdOrder', key: 'orders' }) : null,
+    const head = P.head('Seed library', { keys: [adding, any ? key('Orders', S.openOrder, { look: 'white' }, { id: 'sdOrder', key: 'orders' }) : null,
       any ? key('Count seed', () => root.LRFSeedCount.open(), { look: ui.sel && !ui.sel.auto ? 'white' : 'go' }, { id: 'sdCount', hook: 'count-seed', key: 'count' }) : null,
       menu('more', key('', () => { ui.menu = ui.menu === 'more' ? '' : 'more'; schedule(); }, { icon: 'more', look: 'white', label: 'More of Seed library' }, { hook: 'seeds-more', key: 'more' }), 'More of Seed library', moreRows)] });
     head.querySelector('h1').id = 'sdTitle';
     if (any) {
       const late = next && next < today(), verb = next && first.every(x => !seedUnit(x.r)) ? (late ? 'were due out' : 'go out') : late ? 'were due' : 'sown';
-      head.querySelector('nav').after(h('p.np-sd-figs', { id: 'sdFigs' }, short.length ? [h('span', h('b', num(short.length)), ' short of seed or plants'), n ? h('span', ', ', h('b', num(n)), ` of them ${verb} ${longDay(next)}`) : null] : h('span', 'Enough seed for everything still to sow')));
+      head.querySelector('h1').after(h('p.np-sd-figs', { id: 'sdFigs' }, short.length ? [h('span', h('b', num(short.length)), ' short of seed or plants'), n ? h('span', ', ', h('b', num(n)), ` of them ${verb} ${longDay(next)}`) : null] : h('span', 'Enough seed for everything still to sow')));
     }
     add(clear(host), head);
   }
@@ -484,5 +478,5 @@
     // on the click and not as the pointer goes down: drawing between the two would take away the key that is being pressed
     document.addEventListener('click', e => { if (ui.menu && !(e.target.closest && e.target.closest('.np-sd-pop, .hint'))) shut(); }, true);
   }
-  root.LRFSeedPage = { init, draw, showFound, showAll, drawn: () => ({ ...tally }) };
+  root.LRFSeedPage = { init, draw, leaveOrders: () => ui.orders && leaveOrders(), showFound, showAll, drawn: () => ({ ...tally }) };
 })(window);

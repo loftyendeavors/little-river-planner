@@ -1237,11 +1237,10 @@
       const back = ui.table ? () => goTo('assume') : own ? () => root.LRFPhoneBar.open() : null, find = key('', findPress, { icon: 'find', look: 'white', label: 'Find a crop or variety' }, { hook: 'cd-finding', key: 'finding' });
       return UI.add(host, P.phoneHead(name, { note: any ? note : null, back, keys: [finding || !any ? null : find, dots()] }), finding ? finder() : null, ui.table && any ? h('div.np-cr-segs', figureSeg()) : null, any && narrowed().length ? h('div.np-cr-only', narrowed()) : null);
     }
-    const tabs = P.pagesOf('assume').flatMap(t => (t[0] === 'assume' ? [t, ['one', 'Crop figures']] : [t]));
-    const head = P.head('Crops', { tabs, view: ui.table ? 'one' : 'assume', open: goTo, keys: [finding ? finder() : !all.list.length ? null : ui.table ? [narrowed(), figureSeg()] : LESS.matches ? narrowed() : [kindSeg(), checkKey('white')], ui.table || (WIDEST.matches && ui.show !== 'ask') ? null : confirmKey('white'), dots()] });
+    root.LRFDrawer.draw();
+    const head = P.head('Crops', { keys: [finding ? finder() : !all.list.length ? null : ui.table ? [narrowed(), figureSeg()] : LESS.matches ? narrowed() : [kindSeg(), checkKey('white')], ui.table || (WIDEST.matches && ui.show !== 'ask') ? null : confirmKey('white'), dots()] });
     head.querySelector('h1').id = 'cdTitle';
-    head.querySelectorAll('nav button').forEach((b, i) => Object.assign(b.dataset, tabs[i][0] === 'one' ? { hook: 'cd-table', key: 'table' } : tabs[i][0] === 'assume' ? { hook: 'cd-table-close', key: 'list' } : { hook: 'cd-to-seed', key: 'seed' }));
-    if (!ui.table && all.list.length) head.querySelector('nav').after(h('p.np-cr-figs', S.worth > 0 ? h('span', h('b', money(S.worth)), ' ready this week') : null, h('span', h('b', money(all.worth)), ' projected')));
+    if (!ui.table && all.list.length) head.querySelector('h1').after(h('p.np-cr-figs', S.worth > 0 ? h('span', h('b', money(S.worth)), ' ready this week') : null, h('span', h('b', money(all.worth)), ' projected')));
     UI.add(host, head);
   }
   function drawList(host) {
@@ -2252,6 +2251,17 @@
     }
   }
   function init() {
+    // Crop figures is this page's own table, a page of its own among the pages of Crops
+    root.LRFDrawer.own('crops', ({ tabs, view }) => ({
+      tabs: tabs.flatMap(t => (t[0] === 'assume' ? [[t[0], t[1], { hook: 'cd-table-close' }], ['one', 'Crop figures', { hook: 'cd-table' }]] : [[t[0], t[1], { hook: 'cd-to-seed' }]])),
+      view: view === 'assume' && ui.table ? 'one' : view,
+      open: id => {
+        const at = App.state.view;
+        if (id === 'seeds' && at === 'seeds') { root.LRFSeedPage.leaveOrders(); return; }
+        goTo(id);
+        if (at === 'seeds') App.setView('assume');
+      }
+    }));
     quietLink = $('asLoose');
     UI.answerHere(answer);
     App.on('plan', () => { if (ui.said && ui.said.step !== top()) ui.said = null; if (!wait.saving) follow(); schedule(); });

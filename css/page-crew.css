@@ -1,5 +1,5 @@
 /* A helper's own phone (js/crewapp.js, js/crewtoday.js): what its pages have that the grower's do not. Sizes and colors are css/parts.css. */
-.crew .np-foot#phoneBar > :not([data-place="today"], [data-place="map"], [data-place="harvest"]) { display: none; }
+.crew .np-foot#phoneBar > [data-place]:not([data-place="today"], [data-place="map"], [data-place="harvest"]) { display: none; }
 /* the Map is to look at: finding, planting, the open beds and the other ways to color it are the grower's */
 .crew .np-map :is(.np-map-ask, .np-map-three, .np-keys > [aria-label="Find"], .np-map-where ~ .np-key, .np-way ~ .np-key) { display: none; }
 .crew .np-map-where > .np-key:disabled { opacity: 1; }

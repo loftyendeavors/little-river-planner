@@ -1136,7 +1136,6 @@
     const sold = ask ? [...left.short, ...left.rest].reduce((n, x) => n + x.sold, 0) : 0, whole = money(m.rows.reduce((n, r) => n + r.worth, 0));
     return [
       P.phoneHead('Forecast', { note: h('span', { title: GROSS, dataset: { hook: 'fc-worth' } }, ask ? `${money(sold)} asked of ${whole}` : `${whole} projected`) }),
-      P.phoneSides('harvest'),
       sidesRow(),
       ask && kitchens.trouble ? h('p', { role: 'status' }, kitchens.trouble) : null,
       ask && left.short.length ? h('section.np-fc-shorts', { dataset: { hook: 'fc-shorts' } }, h('h2', 'Weeks short'), left.short.map(shortLine)) : null,
@@ -1445,7 +1444,6 @@
     const led = picked(), todo = cards();
     return [
       P.phoneHead('Forecast', { note: h('span', { title: GROSS, dataset: { hook: 'fc-worth' } }, `${money(led.picked)} of ${money(led.forecast)} forecast`) }),
-      P.phoneSides('harvest'),
       h('div.np-fc-sides', sides()), todo,
       h('section.np-fc-every', { dataset: { hook: 'fc-every' } }, h('h2', 'Every crop'), h('ul', pickedRows().map(x => h('li', { dataset: { hook: 'fc-crop-line', crop: x.row.cropId } },
         root.LRFThumbs.el({ cropId: x.row.cropId, color: x.row.color, label: x.row.name, size: 32 }), h('span', h('b', UI.cropName(x.row.name)), h('small', x.off == null ? `${F.amount(x.left, x.row.unit, x.row.group)} to come` : `${num(F.shown(x.picked), 1)} of ${F.amount(x.forecast, x.row.unit, x.row.group)}`)), offMark(x)))))];
@@ -1453,7 +1451,7 @@
   /** The top of Look back on a phone: the page's own, or, where one crop is open, the way back to them all. */
   function backPhone() {
     const Back = root.LRFLookBackPage;
-    return Back.opened() ? P.phoneHead('All crops', { back: () => { Back.close(); render(); } }) : [P.phoneHead('Forecast'), P.phoneSides('harvest'), sidesRow()];
+    return Back.opened() ? P.phoneHead('All crops', { back: () => { Back.close(); render(); } }) : [P.phoneHead('Forecast'), sidesRow()];
   }
   /** A crop the planner sorted wrongly is moved by hand, and stays moved. */
   function moveCrop(row, to) {
@@ -1553,9 +1551,9 @@
     moreKey.id = 'hvMoreKey'; moreKey.dataset.hook = 'fc-more-menu';
     const more = [line('Recorded harvest', 'What was picked, beside its forecast', () => recordedHarvest(), { id: 'hvRecorded', dataset: { hook: 'fc-recorded' } }),
       App.feature('restaurants') ? line('Buyer demand', 'What each buyer takes, week by week', () => openBuyerDemand(), { id: 'hvBuyers', dataset: { hook: 'fc-buyers' } }) : null];
-    const send = P.key('Send a list', () => share(), { look: 'pale' }), tabs = P.pagesOf('harvest');
+    const send = P.key('Send a list', () => share(), { look: 'pale' });
     send.id = 'hvShareBtn';
-    const el = P.head([h('span', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, titleOf(App.state.date)), tabs.length > 1 ? null : h('small', 'Forecast')], { name: 'Harvest', tabs, view: 'harvest', open: view => root.LRFSowView.openPage(view),
+    const el = P.head([h('span', { id: 'hvTitle', dataset: { hook: 'fc-title' } }, titleOf(App.state.date)), P.pagesOf('harvest').length > 1 ? null : h('small', 'Forecast')], {
       keys: [onYields() ? null : onAsked() ? kitchensKey() : onPicked() || onBack() ? null : WIDE.matches ? h('div.np-fc-show', { id: 'hvShow' }, show) : menuOf('show', showKey, show, '.np-fc-show'), helpBtn, menuOf('more', moreKey, more), sides(), send] });
     el.append(lead(m, marked));
     return el;
@@ -1575,7 +1573,7 @@
     // the page is also drawn with nothing pressed, once the days to sow by are worked out: the focus stays on the key it was on
     const on = host.contains(document.activeElement) ? document.activeElement : null, held = on?.id || '', line = on?.matches('.np-fc-crop') ? on.closest('tr') : null;
     host.toggleAttribute('data-phone', phone);
-    UI.add(clear(host), own ? [phone ? [P.phoneHead('Forecast', { note: `${money(own.worth)} projected` }), P.phoneSides('harvest'), sidesRow()] : drawHead(m, marked, wk), root.LRFYieldAsk.page(own)] : looked ? [phone ? backPhone() : drawHead(m, marked, wk), root.LRFLookBackPage.page(m, countedEntries(), phone, render)] : phone ? (pick ? pickedPhone() : any ? phonePage(model('commercial')) : [P.phoneHead('Forecast'), P.phoneSides('harvest'), none()]) : [drawHead(m, marked, wk),
+    UI.add(clear(host), own ? [phone ? [P.phoneHead('Forecast', { note: `${money(own.worth)} projected` }), sidesRow()] : drawHead(m, marked, wk), root.LRFYieldAsk.page(own)] : looked ? [phone ? backPhone() : drawHead(m, marked, wk), root.LRFLookBackPage.page(m, countedEntries(), phone, render)] : phone ? (pick ? pickedPhone() : any ? phonePage(model('commercial')) : [P.phoneHead('Forecast'), none()]) : [drawHead(m, marked, wk),
       ask ? askedTable(m, cols) : pick ? pickedTable(m, cols) : !any ? none()
         : !rows.length ? nothing('No crop matches.', 'Show every crop', () => { query = ''; group = 'all'; render(); }) : table(m, cols, rows, fig)]);
     const back = held && ($(held) || (held.startsWith('hvCard') && $('hvScroll')));   // a card that is gone leaves the keyboard on the table beside it

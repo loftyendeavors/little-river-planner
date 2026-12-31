@@ -111,16 +111,16 @@ with sync_playwright() as pw:
 
     # ── the Nursery: it opens on This week; its four pages are tabs, and Set-up opens from Benches ──
     go(page, 'trays'); wait(700)
-    nu = js("""const tabs = [...document.querySelectorAll('#nuTabs button[data-tab]')], keys = [...document.querySelectorAll('#nuHead button')].map(b => b.getBoundingClientRect());
-      return { tab: NV.tab(), title: txt('nuTitle'), tabs: tabs.map(b => [b.dataset.tab, b.textContent, b.getAttribute('aria-current')]), past: Math.round(Math.max(...keys.map(r => r.right)) - innerWidth),
-        top: Math.round($('nuTabs').getBoundingClientRect().top), clipped: tabs.filter(b => b.scrollWidth > b.clientWidth + 1).length, library: getComputedStyle(document.querySelector('.library')).display };""")
+    nu = js("""const tabs = [...document.querySelectorAll('#pageDrawer button')], keys = [...document.querySelectorAll('#nuHead button')].map(b => b.getBoundingClientRect());
+      return { tab: NV.tab(), title: txt('nuTitle'), tabs: tabs.map(b => [b.dataset.page, b.textContent, b.getAttribute('aria-current')]), past: Math.round(Math.max(...keys.map(r => r.right)) - innerWidth),
+        top: Math.round($('nuTitle').closest('.np-head').getBoundingClientRect().top), clipped: tabs.filter(b => b.scrollWidth > b.clientWidth + 1).length, library: getComputedStyle(document.querySelector('.library')).display };""")
     check("the view is the Nursery and opens on This week, with Benches, Live trays and Supplies as its other tabs, and no key of its head cut", nu["tab"] == "week" and nu["tabs"] == [["week", "This week", "page"], ["benches", "Benches", None], ["live", "Live trays", None], ["supplies", "Supplies", None]] and nu["past"] <= 0 and nu["clipped"] == 0, nu)
     mine = js("""const rows = [...document.querySelectorAll('[data-hook="nursery-job"], [data-hook="nursery-done"]')].flatMap(r => (r.dataset.keys || r.dataset.line).split(' ')).sort(), now0 = A.today(), open = x => x.state === 'open' || x.state === 'part', end = T.add(now, 6);
       return { got: rows, mine: V.tasks().filter(x => x.half === 'nursery' && ((open(x) && x.due <= end && !(x.before && x.due < now0)) || (!open(x) && x.on && x.on >= now && x.on <= end))).map(x => x.key).sort(), bench: !!$('bnRoom') };""")
     check("on it stand that week's nursery jobs and the late ones, every one Tasks has and no other, and no bench", mine["got"] == mine["mine"] and len(mine["mine"]) > 0 and not mine["bench"], mine)
     tops = {"week": nu["top"]}
-    click('#nuTabs [data-tab="benches"]')
-    room = js("""const f = B.figures(), t = f.tightest, top = Math.round($('nuTabs').getBoundingClientRect().top);
+    click('#pageDrawer [data-page="benches"]')
+    room = js("""const f = B.figures(), t = f.tightest, top = Math.round($('nuTitle').closest('.np-head').getBoundingClientRect().top);
       return { where: V.where(), reading: document.querySelector('[data-hook="bench-reading"]').textContent, t: t && { used: Math.round(t.used), cap: t.cap }, top, title: txt('nuTitle'), kinds: [...new Set([...document.querySelectorAll('#bnFloor .np-bp-house')].map(e => e.dataset.pool))], shown: f.shown, editor: !!$('bnEditor'), supplies: !!$('bnSupplies'), demand: !!document.querySelector('.np-lt'),
         now: T.monday(E.d2s(E.addDays(E.s2d(f.weeks[0].week), Number(($('bnSlide') || {}).value)))), floor: !!$('bnFloor'), side: document.querySelector('.view-trays').scrollWidth > document.querySelector('.view-trays').clientWidth + 1 };""")
     check("Benches reads how the season stands from the engine's own figure, draws each kind of bench, and has the week in hand marked on the season", room["t"] and f"{room['t']['used']} of {room['t']['cap']}" in room["reading"] and room["kinds"] == room["shown"] and room["now"] == js("return now") == room["where"]["week"], room)
@@ -128,9 +128,9 @@ with sync_playwright() as pw:
     page.screenshot(path=str(shots / f"r1-room-{WIDTH}.png"))
     tops["benches"] = room["top"]
     # Live trays
-    click('#nuTabs [data-tab="live"]')
+    click('#pageDrawer [data-page="live"]')
     live = js("""const plans = (S.plan.liveTrayPlans || []).filter(p => p.year === year), f = NV.figures();
-      return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTabs').getBoundingClientRect().top), plans: plans.length, rows: document.querySelectorAll('.np-lt-crops-card tbody tr').length, wantRows: new Set(plans.flatMap(p => p.rows.map(r => r.cropId || r.name))).size,
+      return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTitle').closest('.np-head').getBoundingClientRect().top), plans: plans.length, rows: document.querySelectorAll('.np-lt-crops-card tbody tr').length, wantRows: new Set(plans.flatMap(p => p.rows.map(r => r.cropId || r.name))).size,
         said: txt('ltNote'), trays: f.trays, sown: [...document.querySelectorAll('.np-lt-sow')].reduce((n, e) => n + Number(e.dataset.trays), 0), bench: !!document.querySelector('#trWrap .bn'), supplies: !!$('bnSupplies') };""")
     tops["live"] = live["top"]
     check("Live trays has a line for each crop the kitchens take and the season's figures, and nothing of the benches or the supplies", live["tab"] == "live" and live["title"] == "Live trays" and live["rows"] == live["wantRows"] and live["said"].startswith(f"{live['trays']:,} tray" if live["plans"] else "No kitchen") and not live["bench"] and not live["supplies"], live)
@@ -138,15 +138,15 @@ with sync_playwright() as pw:
     else: check("with no demand yet the tab opens on the way to start a plan", has("[data-hook=live-start]"), live)
     page.screenshot(path=str(shots / f"r1-live-{WIDTH}.png"))
     # Supplies
-    click('#nuTabs [data-tab="supplies"]')
+    click('#pageDrawer [data-page="supplies"]')
     sup = js("""const s = N.supplies(eng, year, (S.plan.lrfNext || {}).supplies || null), rows = [...document.querySelectorAll('#bnSupplies tbody tr')];
-      return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTabs').getBoundingClientRect().top), want: s.rows.map(r => [r.id, String(r.need)]), got: rows.map(r => [r.dataset.supply, r.querySelector('[data-is=need]').textContent.replace(/,/g, '')]), bench: !!document.querySelector('#trWrap .bn'), demand: !!document.querySelector('.np-lt') };""")
+      return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTitle').closest('.np-head').getBoundingClientRect().top), want: s.rows.map(r => [r.id, String(r.need)]), got: rows.map(r => [r.dataset.supply, r.querySelector('[data-is=need]').textContent.replace(/,/g, '')]), bench: !!document.querySelector('#trWrap .bn'), demand: !!document.querySelector('.np-lt') };""")
     tops["supplies"] = sup["top"]
     check("Supplies is the supplies table and nothing else, row for row the nursery's own count", sup["tab"] == "supplies" and sup["got"] == sup["want"] and len(sup["want"]) >= 3 and not sup["bench"] and not sup["demand"], sup)
     # Set-up
-    click('#nuTabs [data-tab="benches"]'); click("#nuHead .np-keys .np-key:text-is('Change benches')")
+    click('#pageDrawer [data-page="benches"]'); click("#nuHead .np-keys .np-key:text-is('Change benches')")
     su = js("""const list = eng.benchList(), rows = [...document.querySelectorAll('#bnEditor tbody tr')];
-      return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTabs').getBoundingClientRect().top), rows: rows.length, list: list.length, boxes: [...document.querySelectorAll('#bnSetup .bn-edit')].map(b => [b.id, (b.querySelector('.bn-edit-head h3') || {}).textContent]), lines: [...document.querySelectorAll('#bnSetup .bn-pools li')].map(l => l.dataset.pool),
+      return { tab: NV.tab(), title: txt('nuTitle'), top: Math.round($('nuTitle').closest('.np-head').getBoundingClientRect().top), rows: rows.length, list: list.length, boxes: [...document.querySelectorAll('#bnSetup .bn-edit')].map(b => [b.id, (b.querySelector('.bn-edit-head h3') || {}).textContent]), lines: [...document.querySelectorAll('#bnSetup .bn-pools li')].map(l => l.dataset.pool),
         order: (() => { const a = document.querySelector('#bnSetup .bn-pools'), b = $('bnEditor'), c = $('bnRules'); return !!a && !!b && !!c && !!(a.compareDocumentPosition(b) & 4) && !!(b.compareDocumentPosition(c) & 4); })(), harden: $('bnHarden') && $('bnHarden').closest('#bnRules') ? $('bnHarden').value : null, cool: !!($('bnCool') && $('bnCool').closest('#bnRules')), packing: !!($('bnPacking') && $('bnPacking').closest('#bnEditor')),
         counted: [...document.querySelectorAll('#bnCount .bn-facts dt')].map(e => e.textContent), close: !!$('bnEditClose'), toggle: !!$('bnEdit'), key: A.contentKey(), undo: S.undo.length, days: String(eng.hardenDays()),
         wide: !$('bnEditor') || !$('bnEditor').querySelector('table') || $('bnEditor').querySelector('table').scrollWidth > $('bnEditor').querySelector('.tr-scroll').clientWidth + 1, side: document.querySelector('.view-trays').scrollWidth > document.querySelector('.view-trays').clientWidth + 1 };""")
@@ -162,17 +162,17 @@ with sync_playwright() as pw:
         page.select_option(f"#bnEditor tbody tr:nth-child({n}) [data-f=kind]", "outside"); wait(550)
     moved = js("return { lines: [...document.querySelectorAll('#bnSetup .bn-pools li')].map(l => l.dataset.pool), toast: $('toast').firstChild ? $('toast').firstChild.textContent : '', focus: document.activeElement && document.activeElement.getAttribute('aria-label'), tab: NV.tab(), undo: S.undo.length, kind: eng.benchList().pop().kind };")
     check("a bench set outside there is one step: the toast says what it does to the room, the line above gains the benches outside, and the cursor stays in the field", moved["kind"] == "outside" and "outside 0 →" in moved["toast"] and "outside" in moved["lines"] and moved["focus"] == f"Bench {n}: kind" and moved["tab"] == "setup" and moved["undo"] == 1, moved)
-    click('#nuTabs [data-tab="benches"]')
+    click('#pageDrawer [data-page="benches"]')
     two = js("return { kinds: [...new Set([...document.querySelectorAll('#bnFloor .np-bp-house')].map(e => e.dataset.pool))] };")
     js("A.undo()"); wait(500)
     one = js("return { kinds: [...new Set([...document.querySelectorAll('#bnFloor .np-bp-house')].map(e => e.dataset.pool))], key: A.contentKey() };")
     check("Benches then draws the benches outside, and undoing takes it away again", two["kinds"] == ["heated", "outside"] and one["kinds"] == ["heated"] and one["key"] == key0, [two, one])
-    click('#nuTabs [data-tab="benches"]'); click("#nuHead .np-keys .np-key:text-is('Change benches')")
+    click('#pageDrawer [data-page="benches"]'); click("#nuHead .np-keys .np-key:text-is('Change benches')")
     page.screenshot(path=str(shots / f"r1-setup-{WIDTH}.png"))
     js("B.openEditor(false);"); wait(300)
     check("what was written for the old toggle still works: shutting the benches is going back to Benches, opening them is Set-up", js("return NV.tab()") == "benches" and js("B.openEditor(true); return NV.tab();") == "setup")
     # between the two pages the day or the week is kept
-    click('#nuTabs [data-tab="week"]'); js("V.open('nursery')"); wait(600)
+    click('#pageDrawer [data-page="week"]'); js("V.open('nursery')"); wait(600)
     to = js("return { view: S.view, scope: V.scope(), where: V.where() };")
     check("from This week to Tasks: the same week, with the Nursery's list the one a phone would show", to["view"] == "sow" and to["scope"] == "nursery" and to["where"]["week"] == js("return now") and to["where"]["day"] is None, to)
     js("A.setView('trays'); A.setDate(E.addDays(E.s2d(now), 21));"); wait(500); go(page, 'sow'); wait(500)
@@ -195,7 +195,7 @@ with sync_playwright() as pw:
           and all(len(h["rows"]) == h["want"] > 0 for h in tk["lists"]) and len(set(hv["nursery"]["rows"] + hv["field"]["rows"])) == hv["nursery"]["want"] + hv["field"]["want"], tk)
     page.screenshot(path=str(shots / f"r1-tasks-all-{WIDTH}.png"))
     js("V.show(A.today())"); wait(300)
-    rest = page.locator('.np-today nav button', has_text="Rest of the farm")
+    rest = page.locator('#pageDrawer [data-page="farm"]')
     if rest.count(): rest.click(); wait(300)   # a very large screen has the whole farm beside the day; a smaller one has the benches behind the tab while other cards fill the day
     lineOk = js("const p = B.figures().weeks.find(w => w.week === now).pools.heated; return { said: (document.querySelector('.np-rest-bench') || {}).textContent || '', used: Math.round(p.used), cap: p.cap };")
     check("Rest of the farm says what stands on the benches this week, the engine's own figure", f"{lineOk['used']} of {lineOk['cap']} taken this week" in lineOk["said"], lineOk)
@@ -204,7 +204,7 @@ with sync_playwright() as pw:
     tomorrow = js("return E.d2s(E.addDays(E.s2d(A.today()), 1))")
     click(f'#tkDays [data-day="{tomorrow}"]')
     dayv = js("return { day: V.where().day, pressed: [...document.querySelectorAll('#tkDays [aria-pressed=true]')].map(b => b.dataset.day) };")
-    click('.np-today nav button:text-is("Whole week")')
+    click('#pageDrawer [data-page="week"]')
     weekv = js("return V.where()")
     click('[data-hook="tasks-step"][data-by="1"]')
     nxt = js("return { day: V.where().day, week: V.where().week, late: document.querySelectorAll('[data-hook=\"tasks-late\"]').length };")

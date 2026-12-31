@@ -57,7 +57,7 @@ with sync_playwright() as pw:
     go(page, 'sow'); wait(800)
     COUNT = """const week = '2027-05-03', span = (w, n) => { const until = E.d2s(E.addDays(E.s2d(w), 7 * n - 1)); return V.figures().list.filter(l => l.week >= w && l.week <= until && l.state !== 'done').length + V.jobs().filter(l => l.week >= w && l.week <= until && !l.passed && l.state !== 'done').length; };
       const rows = () => document.querySelectorAll('#swWrap .tk-list .tk-row:not(.done)').length;"""
-    TABS = "[...document.querySelectorAll('.np-today nav button')].map(b => [b.textContent, b.getAttribute('aria-current') === 'page'])"
+    TABS = "[...document.querySelectorAll('#pageDrawer button')].map(b => [b.textContent, b.getAttribute('aria-current') === 'page'])"
     OPEN = lambda t: [name for name, on in t['tabs'] if on]
     t0 = js("return { title: txt('tkDate'), today: A.today(), where: V.where(), print: txt('wkPrint'), tabs: " + TABS + " };")
     check('it opens on today, by its date, and the whole week is one press away', t0['where']['day'] == t0['today'] and t0['print'] == 'Print' and OPEN(t0) == ['The day'] and t0['tabs'][-1][0] == 'Whole week', t0)

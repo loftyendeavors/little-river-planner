@@ -28,7 +28,7 @@ def as_typed(browser):
 
 
 def go(page, view):
-    """Press the page's name in the bar, or in the head of the page on screen; where it is in neither, press its word first. On a phone, the page beside this one."""
+    """Press the page's name in the drawer; where the drawer is another word's, press its word first. On a phone, the page beside this one."""
     if view == 'succession':   # days apart, back to back, bench trays: opened from Successions, which plans from a crop
         press_page(page, 'sowings')
         page.click('[data-hook="cs-other"]')
@@ -45,22 +45,16 @@ def settled(page):
 
 def press_page(page, view):
     width_taken(page)
-    if on_phone(page):   # the pages of one place are beside each other at the head of the page
+    here = f'#pageDrawer [data-page="{view}"]'   # the pages of the open word, in its drawer
+    if on_phone(page):
         if page.evaluate("LRFApp.state.view") != view:
-            page.click(f'.np-sides:visible [data-side="{view}"]')
+            page.click(here)
         return
-    tab, beside = f'[data-view-btn="{view}"]', f'.np-head [data-page="{view}"]:visible'
-    here = page.locator(f'.np-word[data-open] {tab}')   # the pages of the word just left are still fading out
-    if not here.is_visible() and page.locator(beside).is_visible():
-        page.click(beside)
-        return
-    if not here.is_visible():
-        page.click(f'.np-word:has({tab}) > [data-word-btn]')
+    if not page.locator(here).is_visible():
+        page.click(f'.np-word:has([data-view-btn="{view}"]) > [data-word-btn]')
         if page.evaluate("LRFApp.state.view") == view:
             return
-        if page.locator(beside).is_visible():
-            tab = beside
-    page.click(tab)
+    page.click(here)
 
 
 def save_crops(page, answer=True):
@@ -95,14 +89,14 @@ def shown(page, sel, wait=400):
     return True
 
 
-# pages: how many are switched on. words, beside: what is read in the bar. whole: every word and page name in sight on one line, nothing
+# pages: how many are switched on. words, beside: what is read in the bar and in its drawer. whole: every word and page name in sight on one line, nothing
 # over anything else or off the side. gone: what has left for want of room (js/main.js, fitHeader). said: the save's words, where they stand
 BAR = """(() => {
   const box = e => e.getBoundingClientRect(), top = document.querySelector('header.np-bar'), nav = top.querySelector('.np-words');
   const drawn = e => e.checkVisibility({ visibilityProperty: true }), keys = [...nav.querySelectorAll('button')].filter(drawn), n = box(nav), acts = box(top.querySelector('.np-acts')), said = document.getElementById('saveState');
   const inside = b => box(b).left >= n.left - 0.5 && box(b).right <= n.right + 0.5 && b.scrollWidth <= b.clientWidth + 1 && Math.abs(box(b).top - box(keys[0]).top) <= 1;
   return { pages: [...nav.querySelectorAll('[data-view-btn]')].filter(b => !b.hidden).length,
-    words: keys.filter(b => b.dataset.wordBtn).map(b => b.textContent), beside: keys.filter(b => b.dataset.viewBtn).map(b => b.textContent),
+    words: keys.filter(b => b.dataset.wordBtn).map(b => b.textContent), beside: [...top.querySelectorAll('#pageDrawer button')].filter(drawn).map(b => b.textContent),
     whole: nav.scrollWidth <= nav.clientWidth && keys.every(inside) && box(top.querySelector('.np-farm')).right <= n.left + 0.5 && n.right <= acts.left + 0.5
       && acts.right <= innerWidth + 0.5 && top.scrollWidth <= top.clientWidth && document.documentElement.scrollWidth <= innerWidth,
     gone: (top.dataset.gone || '').split(' ').filter(Boolean), sizes: [...new Set(keys.map(b => getComputedStyle(b).fontSize))], high: Math.round(box(top).height),

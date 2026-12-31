@@ -92,7 +92,7 @@ with sync_playwright() as p:
     back(page); until(page, at("timeline"), "a garden the grower has shut is not opened by Back")
 
     go(page, "trays"); rested(page); page.evaluate("LRFTraysView.setTab('week')"); page.keyboard.press("Shift"); rested(page)
-    page.click('.np-head [data-page="benches"]:visible'); rested(page)
+    page.click('#pageDrawer [data-page="benches"]'); rested(page)
     back(page); until(page, f"{at('trays')} && LRFTraysView.tab() === 'week'", "a tab of the Nursery is a step of its own")
 
     go(page, "assume"); rested(page)

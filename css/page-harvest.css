@@ -7,7 +7,6 @@
 .np-harvest small[data-hot], .np-harvest p[data-hot] { color: var(--np-hot-ink); font-weight: 600; }
 .np-harvest .np-tile .thumb { width: 100%; height: 100%; aspect-ratio: 1; }
 .np-harvest .np-head h1 { min-width: 232px; }
-.np-harvest .np-head nav button { padding: 0; }
 .np-hv-day { max-width: 100%; margin: 0; padding: 0 var(--np-space-32) 0 0; border: 0; border-radius: var(--np-corner-8); box-shadow: none; background-color: transparent; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; field-sizing: content; }
 .np-hv-work { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / 648px minmax(0, 1fr); gap: var(--np-space-12); }
 .np-hv-empty { flex: 1; display: grid; border-radius: var(--np-corner-18); background: var(--np-sheet); }
