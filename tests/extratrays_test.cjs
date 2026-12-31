@@ -132,6 +132,33 @@ for (const [name, start, mine, cloud, wants] of [
   is('weeks added on one device and an extra changed on the other come together at the next save', [got.ok, T.extraOf(got.plan, YEAR).rows[0].spring, beside(next)], [true, 2, [[2], 0]]);
 }
 
+{
+  // what the other device takes from the kitchens, the extras of the joined plan lose too, on either device
+  const kitchen = change => p => { const t = T.kitchensOf(p, YEAR)[0]; return T.apply(p, change(t), how()).plan; }, gone = p => T.kitchensOf(p, YEAR).reduce((q, k) => T.remove(q, k.id, {}, how()), p);
+  const seen = p => [beside(p)[1], extra(p).filter(x => !theirs(p).some(q => q.cropId === x.cropId && q.date === x.date && q.dtm === x.dtm)).length], shape = p => extra(p).map(x => [x.id, x.date, x.dtm, x.trays]).sort();
+  for (const [name, change] of [
+    ['a crop is not taken in spring any more', kitchen(t => ({ ...t, rows: t.rows.map((r, i) => (i ? r : { ...r, spring: 0 })) }))],
+    ['a crop takes longer to grow', kitchen(t => ({ ...t, rows: t.rows.map((r, i) => (i ? r : { ...r, days: r.days + 4 })) }))],
+    ['the season opens later', kitchen(t => ({ ...t, from: T.add(t.from, 21) }))],
+  ]) {
+    const a = T.setExtras(farm, YEAR, each(1), how()), b = change(farm), [x, y] = [M.merge(farm, a, b, { order: SL.DONE_ORDER }), M.merge(farm, b, a, { order: SL.DONE_ORDER })].map(g => T.settle(g.plan, how()));
+    is(`one adds extras and on the other ${name}: joined, each extra stands with a kitchen's tray, the same on both`, [beside(x)[0], seen(x), same(shape(x), shape(y)), T.settle(x, how()) === x], [[1], [0, 0], true, true]);
+  }
+  const none = T.settle(M.merge(farm, T.setExtras(farm, YEAR, each(1), how()), gone(farm), { order: SL.DONE_ORDER }).plan, how());
+  is('one adds extras and the other deletes the last kitchen: joined, none is left', [extra(none).length, T.extraOf(none, YEAR)], [0, null]);
+}
+
+// ── put off ──
+{
+  const W = req('week.js'), late = (plan, p, n = 2) => { const q = W.delay(make(plan), p, 'sow', T.add(p.date, n)).planting; return { ...plan, plantings: plan.plantings.map(x => (x.id === q.id ? q : x)) }; };
+  const own = extra(one).find(p => p.cropId === first.cropId), tray = kitchens.map(k => theirs(one).find(p => p.liveTray.planId === k.id && p.cropId === own.cropId && p.liveTray.week === own.liveTray.week)).find(Boolean), at = (plan, id = own.id) => { const p = plan.plantings.find(x => x.id === id); return [p.date, p.trays, !!(p.tasks && p.tasks.delay && p.tasks.delay.sow)]; }, to = T.add(own.date, 2);
+  const put = late(one, own);
+  is('an extra put off keeps its day when another record is saved, or more of it is sown', [at(amount(put, 1, 'summer', 9)), at(T.setExtras(put, YEAR, each(2), how())), T.weigh(T.standing(put, YEAR, { E, engineOf: make, ...how() }), each(1)).changed], [[to, 1, true], [to, 2, true], false]);
+  is('one whose kitchen sows on another day goes to that day, and is put off no more', at(T.apply(put, { ...kitchens[0], rows: kitchens[0].rows.map((r, i) => (i ? r : { ...r, days: r.days + 4 })) }, how()).plan), [T.add(own.date, -4), 1, false]);
+  const fresh = T.setExtras(late(farm, farm.plantings.find(p => p.id === tray.id)), YEAR, each(1), how());
+  is('an extra added for a tray put off is sown with it', at(fresh), [to, 1, true]);
+}
+
 // ── a planner that knows no extras ──
 if (oldJs && !fs.readFileSync(path.join(oldJs, 'trays.js'), 'utf8').includes('setExtras')) {
   const O = require(path.join(oldJs, 'trays.js')), t = T.kitchensOf(one, YEAR)[0], after = O.apply(one, { ...t, rows: t.rows.map((r, i) => (i ? r : { ...r, summer: r.summer + 5 })) }, how()).plan;

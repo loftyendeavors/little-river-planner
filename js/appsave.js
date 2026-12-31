@@ -993,9 +993,12 @@
         if (!r.ok) return { ok: false, apart: true, why: r.why };
         // the cloud's plan says nothing the plan here does not (it was sent again as it was, or with only its sender's own notes changed): there is nothing to take in
         if (r.same && !r.taken.any) return { ok: true, same: true, key: contentKey(plan), taken: r.taken, report: r.report, twice: 0 };
-        let core, attic;
+        let core, attic, same = r.same;
         try {
           ({ core, attic } = openedCore(JSON.parse(r.text), plan.lrfNext || {}));
+          // extra trays follow the kitchens, which the other device may have changed: worked out again, the plan is no longer the cloud's and is sent
+          const settled = root.LRFTrays.settle(core, { today: E.d2s(new Date()), records: { harvests: attic.rest.harvests, fieldRecords: attic.rest.fieldRecords } });
+          if (settled !== core) { core = settled; same = false; }
         } catch (error) { return { ok: false, apart: true, why: `The joined plan could not be opened (${(error && error.message) || 'unreadable'}).` }; }
         // The first join of a device that was never asked: its plan is kept by name too, and goes to the cloud. Found again by its content when this is tried again.
         if (o.first && !wholeOf(await snapshot(`Before joining plans from two devices, ${day(new Date())}`, { why: 'first-join:' + contentKey(plan), quiet: true, plan }))) return { ok: false, why: 'The plan here could not be kept first (this browser gives the page no room for earlier versions), so nothing was taken in.' };
@@ -1040,7 +1043,7 @@
         folderSoon();
         emit('plan');
         if (selGone) emit('sel');
-        return { ok: true, same: r.same, key: contentKey(core), taken: r.taken, report: r.report, kept: !!o.first, twice: Math.max(0, bookedTwice(state.engine) - twiceBefore) };
+        return { ok: true, same, key: contentKey(core), taken: r.taken, report: r.report, kept: !!o.first, twice: Math.max(0, bookedTwice(state.engine) - twiceBefore) };
       }
       return { ok: false, why: 'The plan here kept changing while the two were being joined. It is tried again at the next look.' };
     }

@@ -17,7 +17,7 @@ NODE = [
  ('a kitchen taken out leaves its extras', 'js/trays.js', 'return gone && !isExtra(gone) ? follow(left, gone.year, { ...options, records }) : left;', 'return left;'),
  ('a sown extra follows the new amount', 'js/trays.js', 'if (original && done.includes(original)) return original;', ''),
  ("a sown extra taken off its record is a kitchen's", 'js/trays.js', 'return isSpare(p) ? { ...rest, spare: true } : rest;', 'const { spare, ...own } = rest; return own;'),
- ('a day that is past gains an extra', 'js/trays.js', 'if (was) batches.push({ ...b, trays: Math.min(b.trays, +was.trays || 0) });', 'batches.push(b);'),
+ ('a day that is past gains an extra', 'js/trays.js', 'if (was) batches.push({ ...b, put, trays: Math.min(b.trays, +was.trays || 0) });', 'batches.push(b);'),
  ('a day that is past gains more', 'js/trays.js', 'trays: Math.min(b.trays, +was.trays || 0)', 'trays: b.trays'),
  ("a day set by hand is the kitchen's alone", 'js/trays.js', 'if (!original && b.sowOn) p.sowOn = b.sowOn;', ''),
  ('the extra is of no variety', 'js/trays.js', 'varietyId: w.varietyId, from: w.from', 'varietyId: null, from: w.from'),
@@ -25,9 +25,12 @@ NODE = [
  ('an extra is changed as a kitchen is', 'js/trays.js', 'if (isExtra(input)) throw', 'if (false) throw'),
  ('an undo keeps every extra it finds', 'js/trays.js', '    if (!own) return false;\n', '    if (!own) return isSpare(p);\n'),
  ('one a planner without extras made is sold', 'js/trays.js', 'const isSpare = p => p.spare === true || !!(p.liveTray && String(p.liveTray.planId).startsWith(EXTRA));', 'const isSpare = p => p.spare === true;'),
- ('the benches of a day miss the day it is sown', 'js/trays.js', 'for (let d = p.date; d < p.liveTray.ready;', 'for (let d = addDay(p.date); d < p.liveTray.ready;'),
- ('the benches hold it on the day it is ready', 'js/trays.js', 'd < p.liveTray.ready;', 'd <= p.liveTray.ready;'),
+ ('the benches of a day miss the day it is sown', 'js/trays.js', 'for (let d = p.date, end', 'for (let d = addDay(p.date), end'),
+ ('the benches hold it on the day it is ready', 'js/trays.js', 'd < end;', 'd <= end;'),
  ('a bench over full by the kitchens alone is laid to the extras', 'js/trays.js', 'crowded: full.some(d => up.has(d))', 'crowded: full.length > 0'),
+ ('an extra put off jumps back at the next save', 'js/trays.js', 'const put = putOff(was || first, b.sow)', 'const put = null'),
+ ('a put-off outlives the day it was from', 'js/trays.js', 'd && d.from === sow && d.to === p.date', 'd && d.to === p.date'),
+ ('a joined plan is taken as it is', 'js/trays.js', 'next = follow(next, t.year, { ...options, keepRecorded: true });', ''),
  ('runs that sow differently are told as one', 'js/trays.js', 'run.kitchens === kitchens && ', ''),
 ]
 if mode == "list":

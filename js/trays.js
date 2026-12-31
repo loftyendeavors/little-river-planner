@@ -148,6 +148,11 @@
     }
     return out;
   }
+  /** The put-off that stands on an unsown batch due to be sown on `sow` (js/week.js, delay): { from, to }, or null. One with a day set by hand carries it there. */
+  function putOff(p, sow) {
+    const d = p && !p.sowOn && p.tasks && p.tasks.delay && p.tasks.delay.sow;
+    return d && d.from === sow && d.to === p.date ? d : null;
+  }
   /** Does a demand plan among these ask for the week this batch is of? */
   function lists(plans, p) {
     const own = (plans || []).find(t => t.id === p.liveTray.planId);
@@ -184,7 +189,17 @@
       if (p.sowOn && p.sowOn < b.ready) { p.date = p.sowOn; p.dtm = Math.round((date(b.ready) - date(p.sowOn)) / 86400000); } else delete p.sowOn;
       // A crop row may name the variety its trays are sown with, so that sowing them draws that variety's seed.
       if ('varietyId' in b) { if (b.varietyId) p.varietyId = b.varietyId; else delete p.varietyId; }
-      if (isExtra(plan)) p.spare = true;
+      if (isExtra(plan)) {
+        p.spare = true;
+        const { sow, ...others } = (p.tasks && p.tasks.delay) || {};
+        // put off by the grower, it keeps that day. A day it was put off from that is no longer its own is forgotten with the put-off.
+        if (b.put) Object.assign(p, { date: b.put.to, tasks: { ...p.tasks, delay: { ...others, sow: b.put } } });
+        else if (sow && !p.sowOn) {
+          const { delay, ...tasks } = p.tasks;
+          if (Object.keys(others).length) tasks.delay = others;
+          if (Object.keys(tasks).length) p.tasks = tasks; else delete p.tasks;
+        }
+      }
       return p;
     });
     const wanted = new Map(records.map(p => [p.id, p]));
@@ -249,13 +264,22 @@
     const batches = [];
     for (const b of extraBatches(plan, kitchens)) {
       const first = at.get(b.from[0].planId + '\u0000' + b.from[0].key), was = had.get(b.key), sowOn = first && first.sowOn < b.ready ? first.sowOn : undefined;
-      const sow = (was ? was.sowOn : sowOn) || b.sow;
+      const put = putOff(was || first, b.sow), sow = (put && put.to) || (was ? was.sowOn : sowOn) || b.sow;
       if (options.today && sow < options.today) {
-        if (was) batches.push({ ...b, trays: Math.min(b.trays, +was.trays || 0) });
-      } else batches.push({ ...b, sowOn });
+        if (was) batches.push({ ...b, put, trays: Math.min(b.trays, +was.trays || 0) });
+      } else batches.push({ ...b, put, sowOn });
     }
     write(state, plan, batches, bed, old, done, options);
     return state;
+  }
+  /**
+   * A plan two devices' changes were joined into, with its extras worked out again: a join takes the extra one device added and the week
+   * another device took from a kitchen, each as it was. The same plan gives both devices the same answer. The plan itself, where nothing differs.
+   */
+  function settle(farm, options) {
+    let next = farm;
+    for (const t of (farm.liveTrayPlans || []).filter(isExtra)) next = follow(next, t.year, { ...options, keepRecorded: true });
+    return ops(farm, next).length ? next : farm;
   }
   /**
    * Say how many extra trays of each crop to sow every week a kitchen takes it: each: { cropId: trays }. A crop left out, or that no kitchen
@@ -289,8 +313,8 @@
    */
   function weigh(base, each) {
     const { farm, year, options, cap, kept } = base, prior = extraOf(farm, year), next = setExtras(farm, year, each, { ...options, now: (prior && prior.updatedAt) || options.now });
-    const add = next.plantings.filter(p => isSpare(p) && !kept.has(p.id)), up = new Map();
-    for (const p of add) for (let d = p.date; d < p.liveTray.ready; d = addDay(d)) up.set(d, (up.get(d) || 0) + p.trays);
+    const more = next.plantings.filter(p => isSpare(p) && !kept.has(p.id)), up = new Map();
+    for (const p of more) for (let d = p.date, end = add(p.date, p.dtm); d < end; d = addDay(d)) up.set(d, (up.get(d) || 0) + p.trays);
     const weeks = [], full = [];
     for (const { day, base: b } of base.days) {
       const key = monday(day), most = b + (up.get(day) || 0);
@@ -312,7 +336,7 @@
     });
     const beds = new Set(farm.beds.filter(b => b.liveTrayPool === true).map(b => b.id)), on = plan => plan.plantings.filter(p => beds.has(p.bedId) && (p.date.startsWith(year + '-') || (p.liveTray && p.liveTray.ready.startsWith(year + '-'))));
     const all = on(next), spare = all.filter(isSpare), trays = list => sum(list, p => +p.trays || 0);
-    return { cap, weeks, crops, total: trays(all), extra: trays(spare), more: trays(spare) - trays(on(farm).filter(isSpare)), first: add.map(p => p.date).sort()[0] || null,
+    return { cap, weeks, crops, total: trays(all), extra: trays(spare), more: trays(spare) - trays(on(farm).filter(isSpare)), first: more.map(p => p.date).filter(d => !options.today || d >= options.today).sort()[0] || null,
       changed: ops(farm, next).length > 0, crowded: full.some(d => up.has(d)), full };
   }
   /**
@@ -400,5 +424,5 @@
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  return { POOL_NAME, POOL_NAME_BEFORE, poolRenamed, draft, validate, schedule, locked, apply, remove, removable, isExtra, isSpare, kitchensOf, extraOf, wantedOf, setExtras, standing, weigh, lists, ops, batches, weeks, byCrop, monday, mondayOnOrAfter, add, short, norm, SEASONS };
+  return { POOL_NAME, POOL_NAME_BEFORE, poolRenamed, draft, validate, schedule, locked, apply, remove, removable, isExtra, isSpare, kitchensOf, extraOf, wantedOf, setExtras, settle, standing, weigh, lists, ops, batches, weeks, byCrop, monday, mondayOnOrAfter, add, short, norm, SEASONS };
 });
