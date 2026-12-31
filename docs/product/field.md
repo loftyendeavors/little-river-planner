@@ -144,4 +144,11 @@ Kept as drawn December 29, 2026 (`docs/design/rescue-plan/round-2/`). What can s
 - **The planner writes to a kitchen and the grower sends.** On a phone Text opens its messages with the words in place, and the grower picks who they go to; on a computer the words are copied. A kitchen that is skipped becomes a job for today.
 - **A kitchen was counting on it** when it has a saved order, or was sent a yes, for a week in which the failure leaves less than was promised. With none, only the bed is asked about. One no longer sold to is never told. The words say every stretch with none of the crop, and where there is only less.
 - **The failure is saved when its day is chosen.** Leaving halfway keeps it and nothing else. Seed that is short is said beside a choice and never bars it.
-- **Fields only.** A planting in a greenhouse or a tunnel, or one that has only some of its bed's rows, is marked failed and nothing more is asked.
+- **A bed in a greenhouse or a tunnel is asked the same two questions** (kept December 30, 2026, `docs/design/rescue-plan/house-1/`, #1824), with these differences:
+  - Only crops the plan already grows in that kind of house are offered, and a choice needs two weeks of picking, or all it ever has.
+  - "Plants Bought In" stands beside the same crop sown again. The grower sets the day the plants arrive, a week at a time; a week from today stands at first.
+  - Where a crop's yield is a season's total, every choice is measured in weeks of picking, and a line says why. Pounds would show no loss, since the total is the same however short the season.
+  - A first pick in October or later says "Fall light may make it later", because the plan's days to the first pick are the same in every month.
+  - The one choice of another family is pointed out when there is only one. The planner doesn't ask which disease or pest it was.
+  - The kitchens hear only the weeks they come up short, because the other beds often go on picking. Where one of those weeks has nothing left, they hear every stretch with none, as for a field.
+- **A planting that has only some of its bed's rows** is offered its own crop in those rows, in a house. In a field it is marked failed and nothing more is asked.

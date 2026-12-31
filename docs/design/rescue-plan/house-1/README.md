@@ -1,6 +1,6 @@
 # When a planting fails under a roof, round 1
 
-Drawn December 30, 2026. A drawing only: nothing is built, and the design waits for an answer in the review book.
+Drawn December 30, 2026. **Kept:** form 1, on December 30, 2026, 7:06 pm. Built in #1824.
 
 ## The goal
 The page kept for field beds (`../round-2/`, #1721), for a bed in a greenhouse or tunnel. The grower marks a planting as failed, sees what can still go in the bed, and learns which kitchens to tell, and about which weeks.

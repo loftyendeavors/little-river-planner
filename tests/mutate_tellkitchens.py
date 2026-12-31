@@ -10,6 +10,12 @@ mode = sys.argv[5] if len(sys.argv) > 5 else "node"
 words = [w.lower() for w in sys.argv[6:]]
 TK = "js/tellkitchens.js"
 NODE = [
+ ("a week with nothing left is said to have less", TK, "nothingLeft ? null : ", ""),
+ ("the weeks that come up short end a week early", TK, "E.addDays(E.s2d(last), 6)", "E.s2d(last)"),
+ ("a week that is not short is named", TK, "if (short) lean.push(", "lean.push("),
+ ("a full amount is promised after the last order", TK, "asked.some(w => w > last)", "true"),
+ ("days gone by are named as short", TK, "weeks[0] > today ? weeks[0] : today", "weeks[0]"),
+ ("the most that is left is said for the least", TK, "left = Math.min(...lean", "left = Math.max(...lean"),
  ("an order counts for nothing", TK, "k.ordered.set(x.week, (k.ordered.get(x.week) || 0) + +x.amount)", "0"),
  ("two orders for a week count as the last", TK, "(k.ordered.get(x.week) || 0) + +x.amount", "+x.amount"),
  ("another crop's order counts", TK, "!x || x.product !== row.key || !(+x.amount > 0)", "!x || !(+x.amount > 0)"),
