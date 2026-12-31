@@ -40,6 +40,7 @@ FAULTS = [
  ("crates moved out half way are covered", L, "r.out > last", "r.out > first", "crates in the nursery"),
  ("the fourth flight's sum is mistyped", L, "'Fourth flight peaks', 3014", "'Fourth flight peaks', 3041", "the 15 sums"),
  ("a day needs 23 hours", L, "const HOURS = 22;", "const HOURS = 23;", "22 hours of a day"),
+ ("garlic is a seedling in April", L, "either(LEGUME, CORN, ONION)", "either(LEGUME, CORN, ALLIUM)", "seedcorn maggot feeds on"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)
 faults = [f for f in FAULTS if not words or any(w in f[0].lower() for w in words)]

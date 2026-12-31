@@ -27,18 +27,19 @@
     miner: { name: 'Cornell: allium leafminer', url: 'https://cals.cornell.edu/integrated-pest-management/outreach-education/fact-sheets/allium-leafminer' }
   };
   /* A crop's family is typed by hand and may be left empty; then its name says. One of another family is another crop, whatever it is called. */
-  const kin = (family, words) => c => (typed => (typed ? typed.startsWith(family) : words.test(c.name || '')))(String(c.family || '').trim().toLowerCase());
+  const kin = (family, words) => c => (typed => (typed ? family.test(typed) : words.test(c.name || '')))(String(c.family || '').trim().toLowerCase());
   const called = words => c => words.test(c.name || ''), either = (...tests) => c => tests.some(t => t(c));
-  const LEGUME = kin('legum', /\b(beans?|peas?|edamame)\b/i), ALLIUM = kin('allium', /\b(onions?|shallots?|leeks?|garlic|scallions?|chives?|ramps?)\b/i);
-  const BRASSICA = kin('brassic', /\b(cabbages?|kales?|collards?|broccoli|broccolini|cauliflowers?|brussels|kohlrabis?|radish(es)?|daikons?|turnips?|rutabagas?|arugula|mustards?|mizuna|tatsoi|komatsuna|(bok|pak) cho[iy]|stock)\b/i);
-  const NIGHTSHADE = kin('solan', /./), HOT = called(/\b(peppers?|shishitos?|habaneros?|poblanos?)\b|\bjalape/i), CORN = called(/\bcorn\b(?! salad)/i);
+  const LEGUME = kin(/^(legum|faba|bean|pea\b)/, /\b(beans?|peas?|edamame)\b/i), ALLIUM = kin(/^(alli|onion)/, /\b(onions?|shallots?|leeks?|garlic|scallions?|chives?|ramps?)\b/i);
+  const BRASSICA = kin(/^(brassic|crucifer|cabbage|mustard)/, /\b(cabbages?|kales?|collards?|broccoli|broccolini|cauliflowers?|brussels|kohlrabis?|radish(es)?|daikons?|turnips?|rutabagas?|arugula|mustards?|mizuna|tatsoi|komatsuna|(bok|pak) cho[iy]|stock)\b/i);
+  const ONION = c => ALLIUM(c) && /\bonions?\b/i.test(c.name || '');
+  const NIGHTSHADE = kin(/^(solan|nightshade)/, /./), HOT = called(/\b(peppers?|shishitos?|habaneros?|poblanos?)\b|\bjalape/i), CORN = called(/\bcorn\b(?! salad)/i);
   const PEPPER = c => NIGHTSHADE(c) && HOT(c);
   /* sums: degree days °F from January 1 over baseF. on: the crops it feeds on; a flight that feeds on others says so itself. */
   const INSECTS = [
     { id: 'seedcorn-maggot', name: 'Seedcorn maggot', baseF: 40, source: 'peaks', second: 'UC IPM: half are out at 342 over 39 °F',
       // it feeds on seed and young seedlings: of corn, beans and peas most, and early on of onions too (UMass)
       on: either(LEGUME, CORN),
-      sums: [['peak-1', 'First flight peaks', 360, either(LEGUME, CORN, ALLIUM)], ['peak-2', 'Second flight peaks', 1080], ['peak-3', 'Third flight peaks', 1800]] },
+      sums: [['peak-1', 'First flight peaks', 360, either(LEGUME, CORN, ONION)], ['peak-2', 'Second flight peaks', 1080], ['peak-3', 'Third flight peaks', 1800]] },
     { id: 'cabbage-maggot', name: 'Cabbage maggot', baseF: 40, source: 'peaks', second: 'UC IPM: the first flies at 300 over 43 °F',
       on: BRASSICA,
       sums: [['peak-1', 'First flight peaks', 452], ['peak-2', 'Second flight peaks', 1261], ['peak-3', 'Third flight peaks', 2176], ['peak-4', 'Fourth flight peaks', 3014]] },
