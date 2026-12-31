@@ -3,7 +3,7 @@
 //
 // A deploy replaces the service's settings with this file, so every binding it has is listed here: one left out is taken away.
 // Matched to the live service as read in the Cloudflare dashboard on Dec 15, 2026; HOUSES and HOUSES_SEND are the additions.
-// Secrets are never in this file. They are set in the dashboard and a deploy leaves them as they are: SYNC_KEY, HYDRAWISE_KEY, SYNC_FARMS,
+// Secrets are never in this file. They are set in the dashboard and a deploy leaves them as they are: SYNC_KEY, HYDRAWISE_KEY, SYNC_FARMS, RESEND_KEY,
 // and, for changing a clock's schedule (#695), HYDRAWISE_USER, HYDRAWISE_PASSWORD and HYDRAWISE_APP.
 //
 // In the dashboard (the Worker, Settings, Builds):
@@ -25,7 +25,8 @@
   "keep_vars": true,
   // whether the farm at the root address saves itself, as every farm at an address of its own does: "1" joins two devices' changes with nobody
   // asked, "0" goes back to asking. Written out as "0", never left out: a deploy keeps a variable this file no longer names.
-  "vars": { "OWN_FARM_SAVES_ITSELF": "0" },
+  // SIGNIN_OPEN: whether a new device can sign in with an emailed code. It also needs the secret RESEND_KEY, which may only send from the address below.
+  "vars": { "OWN_FARM_SAVES_ITSELF": "0", "SIGNIN_OPEN": "0", "SIGNIN_FROM": "code@planner.farmerjosh.com" },
   "ai": { "binding": "RIVER_AI" },
   // the plan itself
   "r2_buckets": [{ "binding": "PLAN", "bucket_name": "lrf-plan" }],

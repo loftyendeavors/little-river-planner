@@ -2,13 +2,16 @@
 // browser tests, with no Cloudflare account. Nothing is kept once it stops.
 //   node tools/sync_dev_server.mjs [port] [passphrase]
 // With LRF_SYNC_DEV=1 a test may reach behind the service: POST /__dev { add: seconds to move its clock, key: a new
-// passphrase, itself: 1 or 0, whether the farm at the root saves itself, wipe: true to empty the bucket } answers with the clock's offset and the names of what is stored.
+// passphrase, itself: 1 or 0, whether the farm at the root saves itself, mail: true or false, whether codes are mailed, wipe: true to empty the bucket } answers with the clock's offset and the names of what is stored, and the last mail.
 import http from 'node:http';
 import worker from '../worker/lrf-plan-sync.js';
 import { fakeBucket } from './fake_r2.mjs';
+import { fakeMail } from './fake_mail.mjs';
 
 const port = +(process.argv[2] || 8791), key = process.argv[3] || 'dev passphrase';
 const { bucket, store } = fakeBucket(), env = { PLAN: bucket, SYNC_KEY: key, ...(process.env.SYNC_FARMS ? { SYNC_FARMS: process.env.SYNC_FARMS } : {}), ...(process.env.CHEF_ORIGIN ? { CHEF_ORIGIN: process.env.CHEF_ORIGIN } : {}) };
+const mail = Object.assign([], { key: 'dev mail key' });
+fakeMail(mail);
 let skew = 0;
 const realNow = Date.now.bind(Date);
 Date.now = () => realNow() + skew * 1000;
@@ -29,9 +32,10 @@ http.createServer(async (req, res) => {
         else env.CHEF_ORIGIN = String(ask.chefOrigin);
       }
       if ('itself' in ask) env.OWN_FARM_SAVES_ITSELF = String(ask.itself);
+      if ('mail' in ask) Object.assign(env, { SIGNIN_OPEN: ask.mail ? '1' : '0', SIGNIN_FROM: 'code@farm.example', RESEND_KEY: mail.key });
       if (ask.wipe) store.clear();
     } catch (_) { /* nothing asked */ }
-    res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ skew, keys: [...store.keys()].sort() })); return;
+    res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ skew, keys: [...store.keys()].sort(), mail: mail.at(-1) || null })); return;
   }
   const headers = new Headers();
   for (const [name, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(name, value);

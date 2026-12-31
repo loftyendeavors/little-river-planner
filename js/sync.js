@@ -308,6 +308,11 @@
       let said = {};
       try { said = (await res.json()) || {}; } catch (_) { said = {}; }
       if (res.status === 401 && said.error === 'wrong') throw problem('wrong', said.left > 0 ? `That is not the passphrase. ${said.left} more tr${said.left === 1 ? 'y' : 'ies'} before the service shuts for a while.` : 'That is not the passphrase. One more wrong try shuts the service for a while.', said);
+      if (res.status === 400 && said.error === 'address') throw problem('address', 'That is not a whole email address.', said);
+      if (res.status === 401 && said.error === 'code') throw problem('code', said.left > 0 ? `That is not the code. ${said.left} more tr${said.left === 1 ? 'y' : 'ies'}.` : 'That is not the code. Send a new one.', said);
+      if (res.status === 401 && said.error === 'old') throw problem('old', 'That code no longer works. Send a new one.', said);
+      if (res.status === 429 && said.error === 'asks') throw problem('asks', `No more codes can be sent until ${when(said.until)}.`, said);
+      if (res.status === 401 && said.out) throw problem('signin', 'This device was signed out. Sign in again to go on.', said);
       if (res.status === 401) throw problem('signin', 'The cloud needs the passphrase again.');
       if (res.status === 429) throw problem('locked', `Too many wrong passphrases have been tried. The service takes no passphrase until ${clock(said.until)}.`, said);
       if (res.status === 412) throw problem('changed', 'The cloud holds a different plan.', said);
@@ -1008,16 +1013,42 @@
       if (!at) throw problem('address', 'That is not an address the planner can use. It looks like https://lrf-plan-sync.your-name.workers.dev');
       if (!String(passphrase || '').length) throw problem('wrong', 'Type the passphrase.');
       let got;
-      try { got = await call('POST', '/login', { at, token: null, body: JSON.stringify({ key: String(passphrase) }), headers: { 'content-type': 'application/json' } }); }
+      try { got = await call('POST', '/login', { at, token: null, body: JSON.stringify({ key: String(passphrase), name: String(label || '') }), headers: { 'content-type': 'application/json' } }); }
       catch (error) { if (error.kind === 'locked') st.until = error.detail && error.detail.until; throw error; }
       if (!got || typeof got.token !== 'string') throw problem('server', 'That address did not answer like the plan sync service.');
+      return enter(at, got.token, label, options);
+    }
+    /** This browser holds a token for a farm: it is kept with the farm's address, and the plan there is looked at. */
+    function enter(at, token, label, options) {
       const sameHome = cfg.url === at;
       if (!sameHome) { st.day = null; st.chefOrigin = ''; st.river = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
-      keep({ url: at, token: got.token, label: String(label == null ? cfg.label || '' : label).trim().slice(0, 40) });
+      keep({ url: at, token, label: String(label == null ? cfg.label || '' : label).trim().slice(0, 40) });
       keep({ holdFirst: options && options.invite && host.mode() === 'plan' ? true : null });
       st.until = null; st.status = 'checking'; st.loads = host.loads();
       return run('connect');
     }
+    /** Signing in with a mailed code, at the address of the service and not of one farm. `at` is that address. */
+    const byCode = {
+      /** Whether the service can mail a code. One that can't be asked, or is older than this page, can't. */
+      open: async at => { try { return (await call('GET', '/code', { at, token: null })).open === true; } catch (_) { return false; } },
+      /** @returns { ticket, until }, the same whether or not a farm has named that address. */
+      send: (at, email) => call('POST', '/code', { at, token: null, body: JSON.stringify({ email }), headers: { 'content-type': 'application/json' } }),
+      /** @returns the farms the code opens: [{ farm, token }], farm '' for the one at the service's own address. */
+      check: async (at, ticket, code, name) => (await call('POST', '/code/check', { at, token: null, body: JSON.stringify({ ticket, code, name }), headers: { 'content-type': 'application/json' } })).farms,
+      enter: (at, farm, label) => enter(farm.farm ? `${at}/f/${farm.farm}` : at, farm.token, label)
+    };
+    /** The addresses that may sign in to this farm by a mailed code. */
+    const people = {
+      look: () => call('GET', '/signin'),
+      add: email => call('POST', '/signin', { body: JSON.stringify({ add: email }), headers: { 'content-type': 'application/json' } }),
+      remove: email => call('POST', '/signin', { body: JSON.stringify({ remove: email }), headers: { 'content-type': 'application/json' } })
+    };
+    /** The devices signed in as this one is. */
+    const devices = {
+      look: () => call('GET', '/devices'),
+      out: id => call('POST', '/devices', { body: JSON.stringify({ out: id }), headers: { 'content-type': 'application/json' } }),
+      rename: name => call('POST', '/devices', { body: JSON.stringify({ name }), headers: { 'content-type': 'application/json' } })
+    };
     function disconnect() { st.chefOrigin = ''; cancel(timer); timer = null; cfg = {}; if (!quiet()) store.set(null); behind = false; noted = false; forget(); Object.assign(st, { status: 'off', cloud: null, files: null, first: false, error: '', snoozed: null, tries: 0, day: null, dayNote: '' }); emit(); }
     const rename = label => { keep({ label: String(label || '').trim().slice(0, 40) }); emit(); };
     /** The user's answer to "which plan": the cloud's. */
@@ -1120,7 +1151,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, inStep, historyEnded: () => historyOut.ended(), linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew, farmday };
+    return { info, inStep, historyEnded: () => historyOut.ended(), linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, byCode, people, devices, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew, farmday };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

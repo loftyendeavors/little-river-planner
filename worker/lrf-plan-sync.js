@@ -27,6 +27,11 @@
  *
  *   GET    /                 says whether it is set up
  *   POST   /login            { key }  ->  { token, exp }           the passphrase is checked here and nowhere else
+ *   GET    /code             ->  { open }: whether a code can be mailed
+ *   POST   /code             { email }  ->  { ticket, until }: a code is mailed if a farm has named that address; the answer is the same if none has
+ *   POST   /code/check       { ticket, code, name }  ->  { farms: [{ farm, token, exp }] }: a token for each farm the address opens
+ *   GET    /signin           the addresses that may sign in to this farm by a mailed code; POST { add } or { remove } changes them. The owner's only
+ *   GET    /devices          the devices of whoever asks; POST { out: id } signs one out, POST { name } renames this one
  *   GET    /state            what the bucket holds: the plan's stamp, the photo files' stamps
  *   GET    /plan             the plan
  *   PUT    /plan             store the plan, only if the bucket still holds what the sender last saw
@@ -107,6 +112,10 @@
  * The /messages routes need a service binding named MESSAGES to the private Worker that writes to phones (worker/messages/). It holds
  * the phones' addresses and the signing key; this one passes the request on and keeps neither. Without it GET answers { configured: false }.
  *
+ * A code by mail needs three things, and until all three are there /code says { open: false } and serves nothing else: a secret named
+ * RESEND_KEY (a key of Resend's that may only send), the variable SIGNIN_FROM (the address the mail comes from) and SIGNIN_OPEN set to "1". The code lives ten minutes and
+ * opens the door once. Only marks of the ticket, the code and the address are kept with it; the addresses themselves are kept with their farm.
+ *
  * Four rules:
  *   1. A write never lands on a plan the sender has not seen. Every PUT /plan names the stamp (etag) of the plan
  *      it replaces; if the bucket holds a different one, nothing is written and the sender is told what is there.
@@ -115,7 +124,7 @@
  *      plan replaced on purpose over a different one is kept as a snapshot first. Since version 3, so is a plan
  *      replaced by one that joins two devices' changes (the sender's note says `merged`): the last 10 of those,
  *      and the first of each hour for a day. That way back does not depend on the joining being right.
- *   3. The passphrase is the only thing between the internet and the plan, so guesses are counted. Five tries in
+ *   3. The passphrase (or a mailed code, where that is on) is the only thing between the internet and the plan, so guesses are counted. Five tries in
  *      fifteen minutes, then /login is shut for fifteen minutes, then thirty, doubling to a day. The count is
  *      taken before the answer is given, one request at a time, so a burst of guesses gets no more tries than
  *      a slow one. A device that is already signed in is not affected: it carries a token, not the passphrase.
@@ -127,6 +136,7 @@
  * Browsers are answered only from the planner's own addresses. The plan is never logged.
  */
 const PLANNERS = ['https://loftyendeavors.github.io', 'https://planner.farmerjosh.com'];   // both open the same planner, and devices use either
+const APP_NAME = 'Planner';   // what the app is called in the mail this service sends: here and nowhere else in it
 const LIMITS = { plan: 8 * 1024 * 1024, file: 16 * 1024 * 1024, meta: 1800, days: 30, season: 400, hours: 48, autos: 20, snaps: 300, merges: 10, mergeHours: 24 };
 const GUARD = { key: 'guard', tries: 5, window: 15 * 60, lock: 15 * 60, longest: 24 * 3600, forget: 24 * 3600 };
 const TOKEN = { life: 180 * 24 * 3600, renew: 7 * 24 * 3600 };
@@ -216,10 +226,19 @@ async function sign(secret, text) {
   const key = await crypto.subtle.importKey('raw', await sha('lrf-plan-sync token v1\n' + secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return b64url(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
 }
-const newToken = async (scope, now) => {
-  const exp = now + TOKEN.life, head = scope.slug ? `v2.${scope.slug}.${exp}` : `v1.${exp}`;
+/** A token for a farm. With `device`, the id of a kept record, it is good only for as long as that record is there. */
+const newToken = async (scope, now, device) => {
+  const exp = now + TOKEN.life, head = device ? `v3.${scope.slug || '-'}.${device}.${exp}` : scope.slug ? `v2.${scope.slug}.${exp}` : `v1.${exp}`;
   return { token: `${head}.${await sign(scope.key, head)}`, exp };
 };
+/** @returns { left, device } of a token that names a device, or null if it isn't one. `out`: the token is good and the device was signed out. */
+async function deviceToken(scope, bucket, header, now) {
+  const m = /^Bearer (v3\.([a-z0-9-]{1,32})\.([A-Za-z0-9_-]{22}))\.(\d{9,12})\.([A-Za-z0-9_-]{20,90})$/.exec(String(header || ''));
+  if (!m) return null;
+  if (scope.unset || m[2] !== (scope.slug || '-') || +m[4] <= now || !(await same(m[5], await sign(scope.key, `${m[1]}.${m[4]}`)))) return { left: 0 };
+  const kept = await bucket.head(DEVICE.dir + m[3]);
+  return kept ? { left: +m[4] - now, device: deviceOf(kept) } : { left: 0, out: true };
+}
 /** @returns seconds left on a good token, or 0. A token is made from the passphrase: change the passphrase and every token stops working. */
 async function tokenLeft(scope, header, now) {
   const raw = String(header || '');
@@ -3394,7 +3413,207 @@ async function crewMine(request, bucket, origin, path, url, now) {
   return json(403, { error: 'That is not open to the crew.' }, origin);
 }
 
-async function route(request, env, bucket, origin, url, path, now, seen, scope) {
+// ── signing in with an emailed code ──
+// A new device is let in by six figures sent to an address its farm has named. The code only opens the door: what the device keeps is the same
+// token a passphrase gives. An address nobody has named is answered word for word as one that is, and no mail goes to it.
+// Off until SIGNIN_OPEN is "1", RESEND_KEY is there and SIGNIN_FROM names the address the mail comes from.
+// An address gets few codes a day because each is worth five guesses in a million: at six codes a day a year of guessing opens one farm in ninety.
+const SIGNIN = { people: 'signin/people', count: 'signin/count', ask: 'signin/ask/', life: 600, tries: 5, each: 6, day: 86400, from: 10, all: 40, hour: 3600, most: 20 };
+const mailAddress = value => {
+  const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  return text.length <= 254 && /^[^\s@<>",;:()[\]\\]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(text) ? text : '';
+};
+const signinOpen = env => String(env.SIGNIN_OPEN || '').trim() === '1' && typeof env.RESEND_KEY === 'string' && !!env.RESEND_KEY && !!mailAddress(env.SIGNIN_FROM);
+/** What stands for an address in the count and in a code's record, so that neither names who is signing in. */
+const signinWho = (env, email) => sign(env.SYNC_KEY, 'signin who\n' + email);
+/** The same in a device's record, made with the farm's own passphrase as its tokens are, so that a new passphrase ends both together. No address: the passphrase itself. */
+const deviceWho = (scope, email) => sign(scope.key, 'signin device\n' + email);
+const signinCode = (env, ticket, code) => sign(env.SYNC_KEY, `signin code\n${ticket}\n${code}`);
+async function signinRead(bucket, key, none) {
+  const obj = await bucket.get(key);
+  if (!obj) return { state: none, etag: null };
+  return { state: JSON.parse(await obj.text()), etag: obj.etag };   // one that can't be read stops the sign-in: it is never taken for an empty one and written over
+}
+const signinPut = (bucket, key, state, etag) => putIf(bucket, key, JSON.stringify(state), etag, { httpMetadata: { contentType: 'application/json' } });
+/** The farms an address opens, by its mark. */
+async function signinFarms(env, farms, who) {
+  const all = [{ slug: null, prefix: '', key: env.SYNC_KEY }, ...Object.keys(farms.map).map(slug => ({ slug, prefix: `farms/${slug}/`, key: farms.map[slug] }))];
+  const found = await Promise.all(all.map(async farm => {
+    const { state } = await signinRead(scopeBucket(env.PLAN, farm.prefix), SIGNIN.people, { people: [] });
+    const marks = await Promise.all(state.people.map(p => signinWho(env, p.email))), at = marks.indexOf(who);
+    return at < 0 ? null : { ...farm, email: state.people[at].email };
+  }));
+  return found.filter(Boolean);
+}
+/** One more code asked for: null, or until when no more are sent: to this address, to whoever asks from one place, or to anybody. */
+async function signinCount(bucket, who, visitor, now) {
+  for (let turn = 0; turn < 8; turn++) {
+    const { state, etag } = await signinRead(bucket, SIGNIN.count, { hour: now, all: 0, from: {}, day: now, each: {} });
+    const next = { ...state, from: { ...state.from }, each: { ...state.each } };
+    if (now - next.hour >= SIGNIN.hour) { next.hour = now; next.all = 0; next.from = {}; }
+    if (now - next.day >= SIGNIN.day) { next.day = now; next.each = {}; }
+    if ((next.each[who] || 0) >= SIGNIN.each) return next.day + SIGNIN.day;
+    if (next.all >= SIGNIN.all || (visitor && (next.from[visitor] || 0) >= SIGNIN.from)) return next.hour + SIGNIN.hour;
+    if (visitor) next.from[visitor] = (next.from[visitor] || 0) + 1;
+    next.all += 1;
+    next.each[who] = (next.each[who] || 0) + 1;
+    if (await signinPut(bucket, SIGNIN.count, next, etag)) return null;
+  }
+  return now + 30;
+}
+/** One mail, through Resend: the only place that knows who carries it. What went wrong is told by its number, since the answer may name the address. */
+async function signinMail(env, to, subject, text, html) {
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    // Resend turns away a request that names no sender program
+    headers: { authorization: 'Bearer ' + env.RESEND_KEY, 'content-type': 'application/json', 'user-agent': 'planner-sign-in/1.0' },
+    body: JSON.stringify({ from: `${APP_NAME} <${mailAddress(env.SIGNIN_FROM)}>`, to: [to], subject, text, html }),
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw Object.assign(new Error('mail'), { status: response.status });
+}
+async function signinSend(env, farms, email, who, ticket, code, now) {
+  const old = (await listAll(env.PLAN, SIGNIN.ask)).filter(o => o.uploaded instanceof Date && now - o.uploaded / 1000 > SIGNIN.life * 2).map(o => o.key);
+  if (old.length) await env.PLAN.delete(old.slice(0, 1000));
+  if (!(await signinFarms(env, farms, who)).length) return;
+  const shown = `${code.slice(0, 3)} ${code.slice(3)}`;
+  // the button signs in the device it is pressed on. What it carries stands after the #, which a browser never sends, so no server's log keeps it;
+  // and the page asks for a press of its own, because a mail scanner opens every link it finds
+  const link = `${PLANNERS[1]}/#in=${ticket}.${code}`, foot = 'If you didn’t ask for this, do nothing: nobody gets in without it.';
+  await signinMail(env, email, `${shown} is your sign-in code`,
+    `Open your farm: ${link}\n\nOr type ${shown} where you were asked for it.\n\nEither works once, within 10 minutes.\n\n${foot}\n`,
+    `<!doctype html><html lang="en"><body style="margin:0;padding:32px 20px;background:#d9e6dd;color:#13241c;font:16px/24px system-ui,-apple-system,'Segoe UI',sans-serif"><div style="max-width:420px;margin:auto;padding:28px;border-radius:20px;background:#f8f9f4"><p style="margin:0 0 20px;font-size:24px;line-height:30px;font-weight:600">Your way into ${APP_NAME}</p><a href="${link}" style="display:block;padding:16px;border-radius:14px;background:#1f6b41;color:#ffffff;font-weight:600;text-align:center;text-decoration:none">Open My Farm</a><p style="margin:24px 0 4px">Or type these numbers where you were asked for them:</p><p style="margin:0 0 24px;font-size:32px;line-height:40px;font-weight:600">${shown}</p><p style="margin:0;color:#4d5f55;font-size:14px;line-height:20px">Either works once, within 10 minutes. ${foot}</p></div></body></html>`);
+}
+/** POST /code { email } sends a code and answers with a ticket; POST /code/check { ticket, code } gives a token for each farm the address opens. */
+async function signin(request, env, farms, origin, path, now, later) {
+  const open = signinOpen(env);
+  if (path === '/code' && request.method === 'GET') return json(200, { open }, origin);
+  if (!open) return json(404, { error: 'Nothing is served at that address.' }, origin);
+  if (request.method !== 'POST') return json(405, { error: 'Use POST.' }, origin);
+  const raw = await body(request, 2000);
+  let sent = null;
+  try { sent = raw && JSON.parse(new TextDecoder().decode(raw)); } catch (_) { sent = null; }
+  const wait = until => json(429, { error: 'asks', until: new Date(until * 1000).toISOString(), wait: Math.max(1, until - now) }, origin, { 'retry-after': String(Math.max(1, until - now)) });
+  if (path === '/code') {
+    const email = mailAddress(sent && sent.email);
+    if (!email) return json(400, { error: 'address' }, origin);
+    const who = await signinWho(env, email), ip = request.headers.get('cf-connecting-ip');
+    const full = await signinCount(env.PLAN, who, ip ? await sign(env.SYNC_KEY, 'signin from\n' + ip) : '', now);
+    if (full) return wait(full);
+    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0'), ticket = b64url(crypto.getRandomValues(new Uint8Array(32)));
+    await signinPut(env.PLAN, SIGNIN.ask + b64url(await sha(ticket)), { who, code: await signinCode(env, ticket, code), until: now + SIGNIN.life, n: 0 }, null);
+    // whether the address is a farm's is looked up after the answer has gone, so the time it takes tells nothing either
+    const mail = signinSend(env, farms, email, who, ticket, code, now).catch(error => console.log(`signin: a code could not be sent (${Number(error.status) || 'no answer'})`));
+    if (later) later(mail);
+    else await mail;
+    return json(200, { ticket, until: new Date((now + SIGNIN.life) * 1000).toISOString() }, origin);
+  }
+  if (!sent || typeof sent.ticket !== 'string' || typeof sent.code !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(sent.ticket) || !/^\d{6}$/.test(sent.code)) return json(400, { error: 'code' }, origin);
+  const key = SIGNIN.ask + b64url(await sha(sent.ticket));
+  for (let turn = 0; turn < 8; turn++) {
+    const { state, etag } = await signinRead(env.PLAN, key, null);
+    if (!state || state.until <= now || state.n >= SIGNIN.tries) return json(401, { error: 'old' }, origin);
+    const right = await same(state.code, await signinCode(env, sent.ticket, sent.code));
+    // the try is written down before it is answered, and a right one ends the code: of two at once, one is let in
+    if (!(await signinPut(env.PLAN, key, { ...state, n: right ? SIGNIN.tries : state.n + 1 }, etag))) continue;
+    if (!right) return json(401, { error: 'code', left: SIGNIN.tries - state.n - 1 }, origin);
+    // looked up again: an address taken off the list in those ten minutes opens nothing
+    const mine = await signinFarms(env, farms, state.who);
+    if (!mine.length) return json(401, { error: 'old' }, origin);
+    const ids = await Promise.all(mine.map(async farm => deviceKeep(scopeBucket(env.PLAN, farm.prefix), await deviceWho(farm, farm.email), sent.name, now)));
+    // and once more now that the devices are written down: one taken off in between had no device yet to be signed out
+    const still = await signinFarms(env, farms, state.who), farm = await Promise.all(mine.map(async (f, i) => {
+      if (still.some(s => s.slug === f.slug)) return { farm: f.slug || '', ...(await newToken(f, now, ids[i])) };
+      await scopeBucket(env.PLAN, f.prefix).delete(DEVICE.dir + ids[i]);
+      return null;
+    }));
+    return still.length ? json(200, { farms: farm.filter(Boolean) }, origin) : json(401, { error: 'old' }, origin);
+  }
+  return wait(now + 30);
+}
+// ── the devices that are signed in ──
+// Each has a small record of its own, and its token is good only while that record is there: to sign one out is to delete its record.
+// A device that signed in before there were records carries a token that names none. It gets a record when its token is next renewed, within a week of use.
+const DEVICE = { dir: 'signin/device/', touch: 3600 };
+const deviceOf = o => {
+  const m = o.customMetadata || {};
+  let name = '';
+  try { name = decodeURIComponent(m.name || ''); } catch (_) { name = ''; }
+  return { id: o.key.slice(DEVICE.dir.length), etag: o.etag, who: m.who || '', name, at: +m.at || 0, seen: +m.seen || 0 };
+};
+// what is stored says when and under what name, so that no two states of a record share a stamp
+const devicePut = (bucket, d, etag) => putIf(bucket, DEVICE.dir + d.id, JSON.stringify([d.name, d.at, d.seen]), etag, { customMetadata: { who: d.who, name: encodeURIComponent(d.name), at: String(d.at), seen: String(d.seen) } });
+async function deviceKeep(bucket, who, name, now) {
+  const id = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  await devicePut(bucket, { id, who, name: deviceName(name), at: now, seen: now }, null);
+  return id;
+}
+const deviceName = value => [...(typeof value === 'string' ? value : '').replace(/\p{C}/gu, '').trim()].slice(0, 40).join('');
+/** The farm's own: the passphrase, a token from before there were records, and the first address the farm named. Only they say who may sign in. */
+async function signinOwner(scope, bucket, device) {
+  const first = (await signinRead(bucket, SIGNIN.people, { people: [] })).state.people[0];
+  const marks = await Promise.all([deviceWho(scope, ''), ...(first ? [deviceWho(scope, first.email)] : [])]), owner = !device || marks.includes(device.who);
+  return { owner, whose: owner ? marks : [device.who] };
+}
+/** GET: the devices of whoever asks; the owner's are those of the passphrase and of the owner's address together. POST { out: id } signs one of them out; POST { name } renames the one that asks. */
+async function signinDevices(request, scope, bucket, origin, now, device) {
+  if (request.method !== 'GET' && request.method !== 'POST') return json(405, { error: 'Use POST.' }, origin);
+  const { whose } = await signinOwner(scope, bucket, device);
+  const look = async () => {
+    const all = (await listAll(bucket, DEVICE.dir)).map(deviceOf), dead = all.filter(d => now - d.seen > TOKEN.life);
+    if (dead.length) await bucket.delete(dead.slice(0, 1000).map(d => DEVICE.dir + d.id));
+    return all.filter(d => !dead.includes(d) && whose.includes(d.who));
+  };
+  const say = list => json(200, { devices: list.sort((a, b) => b.seen - a.seen).map(d => ({ id: d.id, name: d.name, at: d.at, seen: d.seen, here: !!device && d.id === device.id })) }, origin);
+  if (request.method === 'GET') return say(await look());
+  let sent = null;
+  try { sent = await request.json(); } catch (_) { sent = null; }
+  if (sent && typeof sent.out === 'string') {
+    const mine = await look();
+    if (mine.some(d => d.id === sent.out)) await bucket.delete(DEVICE.dir + sent.out);
+    return say(mine.filter(d => d.id !== sent.out));
+  }
+  if (sent && typeof sent.name === 'string' && device) {
+    for (let turn = 0; turn < 4; turn++) {
+      const kept = await bucket.head(DEVICE.dir + device.id);
+      if (!kept) return json(401, { error: 'signin', out: true }, origin);
+      if (await devicePut(bucket, { ...deviceOf(kept), name: deviceName(sent.name) }, kept.etag)) return say(await look());
+    }
+    return json(503, { error: 'Try again.' }, origin);
+  }
+  return json(400, { error: 'Say which device.' }, origin);
+}
+/** The addresses that open this farm, the first of them its owner's. Taking one off also signs out every device it was used on. */
+async function signinPeople(request, env, scope, bucket, origin, now, device) {
+  const { owner } = await signinOwner(scope, bucket, device);
+  if (request.method !== 'GET' && request.method !== 'POST') return json(405, { error: 'Use POST.' }, origin);
+  if (!owner) return json(403, { error: 'Only the farm’s owner can say who signs in.' }, origin);
+  const say = people => json(200, { open: signinOpen(env), people }, origin);
+  if (request.method === 'GET') return say((await signinRead(bucket, SIGNIN.people, { people: [] })).state.people);
+  let sent = null;
+  try { sent = await request.json(); } catch (_) { sent = null; }
+  const add = mailAddress(sent && sent.add), gone = mailAddress(sent && sent.remove);
+  if (!add === !gone) return json(400, { error: 'That is not an email address.' }, origin);
+  const shut = async people => {
+    const who = await deviceWho(scope, gone), theirs = (await listAll(bucket, DEVICE.dir)).filter(o => deviceOf(o).who === who).map(o => o.key);
+    if (theirs.length) await bucket.delete(theirs.slice(0, 1000));
+    return say(people);
+  };
+  for (let turn = 0; turn < 8; turn++) {
+    const { state, etag } = await signinRead(bucket, SIGNIN.people, { people: [] });
+    const has = state.people.some(p => p.email === (add || gone));
+    // asked for again after a failure half way, taking one off still signs its devices out
+    if (add ? has : !has) return add ? say(state.people) : shut(state.people);
+    if (add && state.people.length >= SIGNIN.most) return json(409, { error: `A farm keeps ${SIGNIN.most} addresses. Take one off first.` }, origin);
+    // with others still on the list, taking the first off would hand the farm to whoever came second
+    if (gone && state.people.length > 1 && state.people[0].email === gone) return json(409, { error: 'The owner’s address can’t be taken off while others are on the farm.' }, origin);
+    const people = add ? [...state.people, { email: add, at: new Date(now * 1000).toISOString() }] : state.people.filter(p => p.email !== gone);
+    if (await signinPut(bucket, SIGNIN.people, { people }, etag)) return add ? say(people) : shut(people);
+  }
+  return json(503, { error: 'Someone else is changing the list. Try again.' }, origin);
+}
+
+async function route(request, env, bucket, origin, url, path, now, seen, scope, device) {
   const method = request.method;
   if (path === '/river' && url.pathname === '/river' && method === 'POST' && PLANNERS.includes(origin))
     return riverQuestion(request, env, bucket, origin, now);
@@ -3431,6 +3650,8 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope) 
   if ((path === '/chef/links' || path.startsWith('/chef/links/')) && !url.pathname.startsWith('/f/')) return chefLinks(request, bucket, origin, path);
   if (path === '/crew' || path.startsWith('/crew/')) return crewOwner(request, bucket, origin, path, url, now);
   if (path === '/farmday' || path.startsWith('/farmday/')) return farmdayOwner(request, bucket, origin, path, now);
+  if (path === '/signin') return signinPeople(request, env, scope, bucket, origin, now, device);
+  if (path === '/devices') return signinDevices(request, scope, bucket, origin, now, device);
   if (path === '/state' && method === 'GET') {
     const [plan, map, thumbs, crew, day] = await Promise.all(['plan', 'file/map', 'file/thumbs', CREW.people, FARMDAY.key].map(name => bucket.head(name)));
     const wrote = crew && await bucket.head(CREW.log);   // so a device that asks how the plan stands also hears that the crew wrote something
@@ -3526,6 +3747,8 @@ export default {
       }
       if (!allowedOrigin(origin)) return json(403, { error: 'This service answers the planner only.' }, origin);
       if (!ready) return json(503, { error: 'No bucket is bound to this Worker under the name PLAN.' }, origin);
+      if (keyed && (url.pathname === '/code' || url.pathname === '/code/check'))
+        return await signin(request, env, farms, origin, url.pathname, now, ctx && typeof ctx.waitUntil === 'function' ? p => ctx.waitUntil(p) : null);
       const scope = resolveScope(url.pathname, env, farms);
       if (scope.error) return json(scope.error, { error: scope.message }, origin);
       if (!scope.key && !scope.unset) return json(503, { error: 'No passphrase is set on this Worker (the secret SYNC_KEY).' }, origin);
@@ -3533,15 +3756,15 @@ export default {
       const bucket = scopeBucket(env.PLAN, prefix);
       if (scope.path === '/login') {
         if (request.method !== 'POST') return json(405, { error: 'Use POST.' }, origin);
-        let given = null;
-        try { const sent = await request.json(); given = sent && typeof sent.key === 'string' ? sent.key : null; } catch (_) { given = null; }
+        let given = null, name = '';
+        try { const sent = await request.json(); given = sent && typeof sent.key === 'string' ? sent.key : null; name = sent && sent.name; } catch (_) { given = null; }
         if (given == null || given.length > 400) return json(400, { error: 'Send the passphrase.' }, origin);
         const turn = await claim(bucket, now);
         if (!turn.go) return json(429, { error: 'locked', until: new Date(turn.until * 1000).toISOString(), wait: Math.max(1, turn.until - now) }, origin, { 'retry-after': String(Math.max(1, turn.until - now)) });
         const right = await same(given, scope.key);
         if (scope.unset || !right) return json(401, { error: 'wrong', left: turn.left }, origin);
         await bucket.put(GUARD.key, JSON.stringify(freshGuard()), { httpMetadata: { contentType: 'application/json' } });
-        return json(200, await newToken(scope, now), origin);
+        return json(200, await newToken(scope, now, signinOpen(env) ? await deviceKeep(bucket, await deviceWho(scope, ''), name, now) : ''), origin);
       }
       // the live line carries a ticket in place of the token, which a browser cannot send with a WebSocket
       if (url.pathname === '/hear' && request.method === 'GET' && PLANNERS.includes(origin) && /^websocket$/i.test(request.headers.get('upgrade') || ''))
@@ -3551,11 +3774,23 @@ export default {
         return await crewMine(request, bucket, origin, scope.path, url, now);
       // the seed library's reader sends its token the way it sends a key to a fetch service of its own
       const viaKey = scope.path === '/fetch' && !request.headers.get('authorization') ? request.headers.get('x-lrf-key') : null;
-      const left = await tokenLeft(scope, viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), now);
-      if (!left) return json(401, { error: 'signin' }, origin);
-      const response = await route(request, env, bucket, origin, url, scope.path, now, ctx && typeof ctx.waitUntil === 'function' ? p => ctx.waitUntil(p) : null, scope);
+      const bearer = viaKey ? 'Bearer ' + viaKey : request.headers.get('authorization'), known = await deviceToken(scope, bucket, bearer, now);
+      const left = known ? known.left : await tokenLeft(scope, bearer, now), device = known && known.device;
+      if (!left) return json(401, { error: 'signin', ...(known && known.out ? { out: true } : {}) }, origin);
+      const later = ctx && typeof ctx.waitUntil === 'function' ? p => ctx.waitUntil(p) : null;
+      // when it was last here, once an hour, and only over the record just read: one signed out meanwhile is not written back
+      if (device && now - device.seen > DEVICE.touch) {
+        const touched = devicePut(bucket, { ...device, seen: now }, device.etag).catch(() => null);
+        if (later) later(touched);
+        else await touched;
+      }
+      const response = await route(request, env, bucket, origin, url, scope.path, now, later, scope, device);
       // a device in regular use never has to type the passphrase again: its token is renewed as it goes
-      if (response.ok && left < TOKEN.life - TOKEN.renew) response.headers.set('x-lrf-token', (await newToken(scope, now)).token);
+      if (response.ok && left < TOKEN.life - TOKEN.renew) {
+        // one from before there were records is given its own here, so that it too can be signed out: only as it asks how the plan stands, which it does one at a time
+        const id = device ? device.id : signinOpen(env) && scope.path === '/state' ? await deviceKeep(bucket, await deviceWho(scope, ''), '', now) : '';
+        if (device || id || !signinOpen(env)) response.headers.set('x-lrf-token', (await newToken(scope, now, id)).token);
+      }
       return response;
     } catch (error) {
       return json(500, { error: 'The sync service failed: ' + String((error && error.message) || error).slice(0, 200) }, origin);
