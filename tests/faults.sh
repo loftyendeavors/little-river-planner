@@ -65,6 +65,7 @@ yearedge
 bought
 towers
 countvoice
+scoutpick
 seedcard
 seedorders
 packetread
@@ -83,6 +84,7 @@ advice
 dosatrons
 soilmeter
 fertshelf
+cropfeed
 gardentests
 labtests
 walk
@@ -212,6 +214,7 @@ script() {
     towers) SCRIPT=$T/mutate_towers.py; ARGS="$APP $F $T $PLAN" ;;   # #1322: a tower's ports and a crate's squares (node)
     seedcount) SCRIPT=$T/mutate_seedcount.py; ARGS="$APP $F $T $PLAN" ;;   # counting the seed (#1261): its rules (node)
     countvoice) SCRIPT=$T/mutate_countvoice.py; ARGS="$APP $F $T" ;;   # counting the seed by voice (#1262): what a sentence means (node), what is written down (page)
+    scoutpick) SCRIPT=$T/mutate_scoutpick.py; ARGS="$APP $F $T" ;;   # a picking said to Scout (#1256): what an answer means (node), what is asked and written down (page)
     seedcard) SCRIPT=$T/mutate_seedcard.py; ARGS="$APP $F $T" ;;   # a variety's card on Seeds (page)
     seedorders) SCRIPT=$T/mutate_seedorders.py; ARGS="$APP $F $T $PLAN" ;;   # Orders on Seed: what an order and a delivery write (node), packets poured into one (pour), the page (page)
     packetread) SCRIPT=$T/mutate_packetread.py; ARGS="$APP $F $T" ;;   # new packets by their labels (#1384): which lot a packet is and what is saved (node)
@@ -224,6 +227,7 @@ script() {
     dosatrons) SCRIPT=$T/mutate_dosatrons.py; ARGS="$APP $F $T $PLAN" ;;   # #416: the Dosatron record: what it holds and feeds, its marks, shape, notes and join (node), and its two screens (page)
     soilmeter) SCRIPT=$T/mutate_soilmeter.py; ARGS="$APP $F $T $PLAN" ;;   # the soil meters: when a bed is watered next and what stays of a history (node), and the page of a garden's meters (page)
     fertshelf) SCRIPT=$T/mutate_fertshelf.py; ARGS="$APP $F $T $PLAN" ;;   # the fertilizer shelf: bags, fills, what to buy and what is written down (node), and the page (page)
+    cropfeed) SCRIPT=$T/mutate_cropfeed.py; ARGS="$APP $F $T $PLAN" ;;   # the nitrogen a crop is due by a day, and how it stands against what it was fed
     gardentests) SCRIPT=$T/mutate_gardentests.py; ARGS="$APP $F $T $PLAN" ;;   # a garden's tests: the lab's range and the pounds to feed (node), and the page (page)
     labtests) SCRIPT=$T/mutate_labtests.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # #628 (#416 build 2): the unified lab test record: legacy reconciliation, printed readings, comparability, baseline renewal, shape, notes, join and backup count (node)
     walk) SCRIPT=$T/mutate_walk.py; ARGS="$APP $F $T $PLAN" ;;   # #451: the farm walk's records: their writers, shape, notes and join (node); a walk's photo through a backup and a restore (page)

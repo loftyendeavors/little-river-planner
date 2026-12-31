@@ -8,7 +8,7 @@
 
 The owner's want (Dec 18, 2026): one page, a well-made set of widgets, that shows how the whole farm is running: money, crop health, trends, and what needs dealing with. The planner already collects the data (forecast, harvest records, sales read from QuickBooks, the houses' climate, water, the farm walk, Loose ends) but there is no one place to see it.
 
-- **Its own page, and the planner's home page,** not part of Forecast or Tasks: Forecast is the detail of supply, Tasks the work of the week. The dashboard sits above both and every widget opens the page where the thing is acted on.
+- **It is Today, the planner's home page:** the day's work first, whole, and beside it Rest of the farm, where every widget opens the page where the thing is acted on (#1299). Forecast stays the detail of supply.
 - **A small map of the farm on it** (Dec 18): each house and bed coloured by whether something needs the grower (a problem, something to watch, or nothing); a tap opens the full Map. The full map stays on its own page.
 - **Each widget answers a question the grower acts on** (is this week's picking on forecast, which house is off its steering goal, which restaurant is short, what is overdue); no chart is there only to be looked at.
 - **A restaurant that is short is the first job in Today** (Dec 23): the crop, how much, for whom, and a bar as long as what was asked for. It is not shown under Money or in Picking.
@@ -19,6 +19,7 @@ The owner's want (Dec 18, 2026): one page, a well-made set of widgets, that show
 - **A farm with gardens and no planting has one next step** (Dec 28, 2026): Today shows one card, "Plant your first crop", and its key opens the Map ready to plant.
 - **One count of what needs the grower** (Dec 28, 2026): Loose ends in the bar adds what Climate and Water list as needing them, empty tanks and changes that wait for a yes included, to what the plan has wrong. Those two come first, because they are today's. Climate counts as it was last read, on Today, Climate or Water.
   - **A question answers itself only where one answer is plain.** Two crops booked into one bed: one press puts the later one in on the first day the bed is clear, with Undo in its place. No press is offered where that would move another planting, move one with work recorded on it, shorten its picking, cut its yield, sow in the past or bring a warning, or where both were booked for the same time: the row then opens the bed's card, where every way is listed.
+  - **A price to confirm is asked one crop at a time,** the one that brings most first: "Kale, $3.00 a bunch?" and "Yes, $3.00", which is the tick Crops gives it for the year. A crop with a second price the question doesn't say (a variety's, a planting's, another unit's or product's) is confirmed on Crops. It can wait, so it is never counted and its key is never green.
 - **It reads, never writes:** figures come from the rules files that already compute them (`forecast.js`, `sales.js`, `farmcore.js`, `walklog.js`), never worked out again on the page.
 - Claude draws it on the owner's farm first (§ "The look"); its widgets are settled with him before any is built.
 

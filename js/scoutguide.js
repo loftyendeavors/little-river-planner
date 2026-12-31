@@ -11,12 +11,16 @@
  *           title              what stands on her card: a short question, never a description or an explanation
  *           yes, no, rows, sig     the keys, the rows on the page, and what the question is about
  *           totals(unit)           the numbers that are all of it: of its trays, sheets, beds, containers or jobs, or with no unit
+ *           hear, back, all        for a question that asks how much: hear(text) is what an answer means, { count, all, yes, date, none } or null; back(n, date) is
+ *                                  that amount said back, for a yes, as { ask, title, yes, no }; all: the amount of the first key
  *           planned                the plants of the one bed it asks about: then "only 40 went in" is an answer, asked once more before it is saved
  *   save()  { said, note, step }              saved, or needed no saving
+ *           { said, note, step, part }      saved, and some of it is still to do: it counts as left for later
  *           { warn, facts, ask, title, yes, date }  the grower has to hear this first; a second yes comes back with `sure`
  *           { refused, note, again }          not saved, and why; again: ask the same question once more
  *           { changed }                not what was asked about any more
  *           { stop }                   saving itself failed
+ *   left    what she says to a "not now", where the work is not on Today's list
  *   later() the questions that a "not now" leaves out with this one
  * The day's jobs are the first list. A page that keeps its own questions, as the farm walk does (js/walkvoice.js), is a guest: host() lends it this bar,
  * her voice and the microphone, and what is asked and what is saved stays with that page.
@@ -260,7 +264,14 @@
     });
   }
   /** What was heard, once it has stood long enough to be read. */
-  const take = text => (run.guest ? run.guest.heard(text, run.asked) : answer(read(text)));
+  const take = text => (run.guest ? run.guest.heard(text, run.asked) : answer(meant(text)));
+  /** Where she asked how much, a sentence is an amount, or one of the words that answer any question; a yes is one only to an amount said back. */
+  function meant(text) {
+    const a = read(text), { hear } = run.view || {};
+    if (!hear || (a && (a.undo || a.stop || a.wait || a.no))) return a;
+    const much = hear(text);
+    return much ? (much.none ? { no: true } : much) : a && a.yes && a.all === undefined ? a : null;
+  }
   function listen() {
     if (run.deaf || document.hidden) return mode('waiting');
     const turn = run.turn, mine = fn => (...args) => (run && run.turn === turn ? fn(...args) : undefined);
@@ -354,6 +365,12 @@
     if (!a) return miss();
     if (a.undo) return undo();
     if (a.stop) return finish('', true);
+    if (run.view.back && !a.wait && !a.no) {
+      const n = a.count ?? (a.all || (!run.sure && pressed) ? run.view.all : null);   // "all of it" is all that is asked for, whatever amount is up
+      if (n != null && !(a.yes && asked && n === run.sure?.count)) return heardOf(n, a.date, asked);
+      if (!run.sure || !a.yes) return miss();          // "yes" is no amount
+      a = { yes: true, date: a.date };
+    }
     const all = !a.unit && a.all === (run.sure?.count ?? (run.view.planned || undefined));   // "all 60", of the plants of its one bed
     if (a.all !== undefined && !all && !(run.view.totals?.(a.unit) || []).includes(a.all)) a = { part: true };   // "all ten trays", of twelve
     if (a.part && run.view.planned && (a.count ?? a.short) != null) {
@@ -372,7 +389,7 @@
       const also = q.later ? q.later() : [];
       for (const x of [q, ...also]) run.marks.set(x, 'later');
       run.past.push({ q, also });
-      return next(a.part ? 'Mark the part you did in Tasks. I’ll leave it on your list.' : q.counts === false ? 'Okay.' : 'Okay, it stays on your list.', a.part ? 'Mark the part in Tasks' : '');
+      return next(a.part ? 'Mark the part you did in Tasks. I’ll leave it on your list.' : q.counts === false ? 'Okay.' : q.left || 'Okay, it stays on your list.', a.part ? 'Mark the part in Tasks' : '');
     }
     if (!asked) return put('');                        // a yes from before the question was out is to nothing the grower has heard
     save(a.date || (run.sure ? run.sure.date : ''), a.date ? null : run.sure, run.sure?.count);
@@ -387,6 +404,11 @@
     put('');
   }
   function askOf(n, date) {
+    if (run.view.back) {
+      run.sure = { heard: true, count: n, date, ...run.view.back(n, date) };
+      run.misses = 0;
+      return;
+    }
     const { planned } = run.view, now = A.today(), of = n > planned ? `${n}, with ${planned} planned` : n === planned ? `all ${n}` : n ? `${n} of the ${planned}` : `none of the ${planned}`;
     const says = of + (date && date !== now ? `, ${onDay(date, now)}` : '');
     run.sure = { heard: true, count: n, date, ask: `${cap(says)}. Shall I save that?`, title: `Save ${says}?`, yes: n ? `Yes, ${n} planted` : 'Yes, none', no: 'No' };
@@ -416,10 +438,10 @@
     }
     if (got.refused && got.again) {
       run.sure = null;
-      if (count != null) askOf(count, '');             // the day is refused, and not the number the bed shows
+      if (count != null && !view.back) askOf(count, '');   // the day is refused, and not the number the bed shows; an amount to pick is asked for again, or a yes would put it on today
       return put(got.refused, got.note);
     }
-    run.marks.set(q, got.refused ? 'later' : 'done');
+    run.marks.set(q, got.refused || got.part ? 'later' : 'done');
     run.past.push({ q, step: got.step, also: [] });
     next(got.refused ? join(got.refused, 'I’ll leave it on your list.') : got.said, got.note);
   }
@@ -784,6 +806,16 @@
       if (at >= 0 && at < groups.indexOf(out)) groups.splice(at, 0, ...groups.splice(groups.indexOf(out), 1));
     }
     const list = groups.map(g => Object.assign(question(g.ts.flatMap(t => t.items()), g.ts[0].due < now), { place: placeOf(g.ts[0]), size: g.ts.length }));
+    // what is ordered is picked before anything else is done in its garden, so a bed is never pulled out first
+    const picks = root.LRFScoutPick.questions(), gardens = new Map(A.state.plan.gardens.map(g => [g.id, g]));
+    list.forEach((q, i) => {
+      q.at = q.late ? null : place(areaOf(groups[i].ts[0]));
+    });
+    for (const pick of picks) {
+      pick.at = place(gardens.get(pick.garden));
+      const i = list.findIndex(q => q.at && (before(pick.at, q.at) < 0 || (!before(pick.at, q.at) && !q.garden)));
+      list.splice(i < 0 ? list.length : i, 0, pick);
+    }
     // many late: ten at a time, and "not now" goes on to today's
     const late = list.filter(q => q.late);
     for (let at = Math.floor((late.length - 1) / LATE_AT_ONCE) * LATE_AT_ONCE; at > 0; at -= LATE_AT_ONCE) {
@@ -794,7 +826,7 @@
         save: () => ({ said: 'Okay.' })
       });
     }
-    return { list, jobs: open.length, late: open.filter(t => t.due < now).length, questions: list.filter(q => q.counts !== false).length };
+    return { list, jobs: open.length, picks: picks.length, late: open.filter(t => t.due < now).length, questions: list.filter(q => q.counts !== false).length };
   }
 
   const DAY_KEY = 'lrf-scout-guided';
@@ -832,13 +864,16 @@
     Bar().close(false);
     const ears = await Bar().hearing().catch(() => 'no');
     if (A.stockBlock()) await A.loadInventory().catch(() => {});
+    // the orders say what to pick; on a weak signal she begins with them as they were last read
+    await Promise.race([root.LRFHarvestPage.freshOrders(), new Promise(done => setTimeout(done, 4000))]).catch(() => {});
     starting = false;
-    const { list, jobs, late, questions } = day();
+    const { list, jobs, picks, late, questions } = day();
     if (run || !list.length) return S.render();
     if (ears === 'ask') list.unshift(consent());
     const say = n => (n > 12 ? String(n) : inWords(n)), lead = `${cap(say(jobs))} job${jobs === 1 ? '' : 's'}${late === jobs ? `, ${late === 1 ? 'and it’s' : 'all'} late` : late ? ` today, and ${say(late)} of them ${late === 1 ? 'is' : 'are'} late` : ' today'}.`;
+    const toPick = picks ? `There ${picks === 1 ? 'is one crop' : `are ${say(picks)} crops`} to pick${jobs ? ' as well' : ''}.` : root.LRFScoutPick.unread() ? 'I couldn’t read the orders, so I’ll leave out the picking.' : '';
     start(list, {
-      first: questions < jobs ? `${lead} I’ll ask in ${questions} question${questions === 1 ? '' : 's'}.` : lead,
+      first: join(jobs ? lead : '', toPick, questions < jobs + picks ? `I’ll ask in ${questions} question${questions === 1 ? '' : 's'}.` : ''),
       point: S.point,
       ended: got => {
         if (got.done || got.later) {
@@ -853,12 +888,15 @@
   /** The run's first key: "Start" while there is a run to offer, or null. `pale` where something else on the page holds the page's main key. */
   function startKey(pale) {
     if (!canRecord() || run || ranToday()) return null;
-    const { list, jobs, late } = day();
+    const { list, jobs, picks, late } = day();
     if (!list.length) return null;
-    const go = root.LRFParts.key('Start', startDay, { look: pale ? 'pale' : 'go', label: onPhone() ? `Go through ${jobsWord(jobs)} ${late === jobs ? 'late' : 'today'} with Scout` : null });
+    const go = root.LRFParts.key('Start', startDay, { look: pale ? 'pale' : 'go', label: onPhone() ? `Go through ${offered(jobs, picks, late)} with Scout` : null });
     go.dataset.hook = 'guide-start';
     return go;
   }
+  /** What the run would go through: "5 jobs today and 2 crops to pick". */
+  const offered = (jobs, picks, late) => [jobs ? `${jobsWord(jobs)} ${late === jobs ? 'late' : 'today'}` : '', picks ? cropsWord(picks) : ''].filter(Boolean).join(' and ');
+  const cropsWord = n => `${n} crop${n === 1 ? '' : 's'} to pick`;
   /** A round key with Scout's own mark, for a page whose bar is not on screen. */
   function markKey() {
     if (A.crew) return null;   // Scout can speak of prices and change the plan
@@ -883,8 +921,8 @@
     if (canRecord() && !run && result && result.day === A.today()) return say([h('b', `${jobsWord(result.done)} done`), result.later ? h('small', ` ${result.later} left for later`) : null]);
     const go = onPhone() ? null : startKey(pale);
     if (!go) return null;
-    const { jobs, late } = day();
-    return say(h('b', late === jobs ? `${jobsWord(jobs)} late` : [`${jobsWord(jobs - late)} today`, late ? [', ', h('span.np-hot', `${late} late`)] : null], '. Shall we go through them?'), [root.LRFParts.key('Not now', notToday, { look: 'quiet' }), go]);
+    const { jobs, picks, late } = day();
+    return say(h('b', !jobs ? cropsWord(picks) : [late === jobs ? `${jobsWord(jobs)} late` : [`${jobsWord(jobs - late)} today`, late ? [', ', h('span.np-hot', `${late} late`)] : null], picks ? `, ${cropsWord(picks)}` : ''], '. Shall we go through them?'), [root.LRFParts.key('Not now', notToday, { look: 'quiet' }), go]);
   }
   /** The offer, put away for the rest of the day. */
   function notToday() {
