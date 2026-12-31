@@ -141,12 +141,12 @@
     const work = (kind, did) => {
       const st = Week.step(e, p, kind);
       if (st && st.done) return `${did} ${day(E.s2d(st.done))}, as recorded. ${TAKE_BACK}`;
-      return st && st.passed ? `Later work is recorded. ${TAKE_BACK}` : '';
+      return picked || (st && st.passed ? `Later work is recorded. ${TAKE_BACK}` : '');   // a harvest closes the earlier work too, and is what has to be taken back first
     };
     const picked = App.harvestEntries().some(x => x.plantingId === p.id) || root.LRFSeedLib.doneDate(p, 'harvest') ? 'A harvest is recorded on it. Take that back first to change this day' : '';
     const removed = (e.removalOf(p, r) || {}).actual, out = removed ? `Out ${day(removed)}, as recorded. ${TAKE_BACK}` : '';
     const direct = !r.plannedSow && r.c.method !== 'TP' && !r.bulbs;
-    return { sow: work('sow', 'Sown') || picked, plant: work('field', direct ? 'Sown' : 'Planted') || picked, pick: picked || out, out };
+    return { sow: work('sow', 'Sown'), plant: work('field', direct ? 'Sown' : 'Planted'), pick: picked || out, out };
   }
 
   // ── the words for a crop ──

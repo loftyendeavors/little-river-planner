@@ -410,11 +410,24 @@ def missed(page):
       const named = rows => rows.flatMap(r => [...r.querySelectorAll('[data-hook="week-line"]')]).flatMap(x => x.textContent.split(', ')).length;
       const mine = late(), short = named(mine), said = mine.some(r => r.textContent.includes(`${m.length} sowings over two weeks late are not listed here`));
       LRFTodayMissed.wait = 1e4; const whole = named(late()); LRFTodayMissed.wait = was;
-      const own = S.plan.lrfNext, kept = own.harvestEntries, id = m[0].items()[0].id; own.harvestEntries = [{ plantingId: id }];
-      const after = LRFTodayMissed.split([...V.tasks()], now).missed.length; own.harvestEntries = kept; LRFTodayMissed.split([], now); V.show(now);
-      return { short, whole, said, n: m.length, after };""")
+      LRFTodayMissed.split([], now); V.show(now);
+      return { short, whole, said, n: m.length };""")
     check("the printed week leaves them out and says how many", paper["said"] and paper["short"] < paper["whole"], paper)
-    check("a planting with a picking recorded is not one of them", paper["after"] == paper["n"] - 1, paper)
+    # what was picked was sown: a harvest with nothing ticked takes the sowing and the work before it off the page, and Undo brings them back;
+    # clearing the bed is work after a harvest, so it alone may stand as late from then on
+    held = js("""const jobs = id => V.tasks().filter(t => open(t) && t.id !== 'out' && t.id !== 'move' && t.items().some(i => i.id === id)).map(t => t.id), said = () => ({ line: V.desk.page().missed.length, late: V.standing().filter(t => open(t) && t.due < now).map(t => `${t.id} ${t.key}`) });
+      for (const t of V.desk.page().missed.filter(t => t.items().length === 1)) {
+        const id = t.items()[0].id, p = S.engine.planting(id), g = A.harvestProducts(p)[0], before = { jobs: jobs(id), ...said() };
+        if (!g || before.jobs.length < 2 || !A.recordHarvest({ id: 'was-sown', plantingId: id, date: now, thing: g.thing, unit: g.unit, marketable: 8, culls: 0 })) continue;
+        const after = { jobs: jobs(id), ...said() }, seed = V.laterSowing(S.engine.planting(id));
+        A.undo();
+        const back = { jobs: jobs(id), ...said() }, fresh = after.late.filter(x => !before.late.includes(x)).map(x => x.split(' ')[0]);
+        return { before: { ...before, late: before.late.length }, after: { ...after, late: after.late.length }, fresh, back: { ...back, late: back.late.length }, seed: seed && { max: seed.max, by: seed.by, kind: seed.byKind }, now };
+      }
+      return null;""")
+    check("a harvest of a sowing never ticked takes it off the line, and none of its work comes back as late", held and held["after"]["jobs"] == [] and held["after"]["line"] == held["before"]["line"] - 1 and set(held["fresh"]) <= {"out", "move"}, held)
+    check("the seed of that sowing can still be taken off stock, on no day after the harvest", held and held["seed"] == {"max": held["now"], "by": held["now"], "kind": "harvest"}, held)
+    check("Undo of the harvest brings the sowing and its work back", held and held["back"] == held["before"], held)
     page.locator('[data-hook="tasks-missed-line"]').click()
     page.wait_for_timeout(300)
     check("the line opens every one of them", left()["window"] == asked["n"], left())
