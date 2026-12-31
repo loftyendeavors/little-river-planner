@@ -65,9 +65,10 @@
   /**
    * A controller's run as a report of a watering of its zone. Its id is the run's own with the id of the act that added it (addId), and its job is the run's zone
    * and start. So two devices that add the same run hold two reports of one watering, counted once; and a device that takes its
-   * own back voids its own report alone, never the one another device added and kept. flow: the flow stored on it where its garden has a drip tape (the screen works it, as for a run typed by hand).
+   * own back voids its own report alone, never the one another device added and kept. flow: the flow stored on it where its garden has a drip tape, and feed: what its
+   * Dosatron gave it (js/gardenwater.js clockRun works out both, as for a run typed by hand).
    */
-  function report(zone, run, flow, addId) {
+  function report(zone, run, flow, addId, feed = null) {
     const at = new Date(run.start).toISOString(), ended = new Date(Date.parse(at) + run.seconds * 1000).toISOString();
     const short = run.planned > 0 && run.seconds < run.planned - 30;
     const r = W.run(zone, { id: 'hw:' + run.id + ':' + addId, at, entered: ended, elapsed: minutes(run.seconds), planned: run.planned > 0 ? minutes(run.planned) : '', meter: '', status: short ? 'Interrupted' : 'Completed', source: 'Controller record' });
@@ -77,6 +78,7 @@
     r.job = JSON.stringify([zone.id, at, 'hw']);
     r.reference = 'Hydrawise · ' + (WHO[run.by] || WHO.controller);
     if (flow) r.flow = flow;
+    if (feed) r.feed = feed;
     return r;   // its job is its zone and its start, the same on every device; the watering it joins is worked out when runs are grouped (W.groups)
   }
   /**
@@ -98,8 +100,8 @@
     for (const list of Object.values(out)) list.sort((a, b) => a.run.start.localeCompare(b.run.start));
     return out;
   }
-  /** The book with the ready runs added, one report each; prep(zone, at) gives { zone, flow }: the zone with its rated flow worked
-   *  out, and the flow to store on the run where its garden has a drip tape (as for a watering typed by hand).
+  /** The book with the ready runs added, one report each; prep(zone, at) gives { zone, flow, feed }: the zone with its rated flow
+   *  worked out, the flow to store on the run where its garden has a drip tape, and what the water carried (js/gardenwater.js clockRun).
    *  undo: the same book with those reports taken back and nothing else touched, so that Undo can never take a watering the
    *  grower typed, joined by a run or not. */
   function add(book, ready, prep, addId = Math.random().toString(36).slice(2, 10)) {
@@ -107,7 +109,7 @@
     const added = [];
     for (const { run, zone } of ready) {
       const made = prep ? prep(zone, new Date(run.start).toISOString()) : { zone, flow: null };
-      const r = report(made.zone, run, made.flow, addId);
+      const r = report(made.zone, run, made.flow, addId, made.feed);
       next = W.put(next, 'reports', r); added.push(r);
     }
     return { book: next, added, undo: { ...next, voids: { ...next.voids, ...Object.fromEntries(added.map(r => [r.id, true])) } } };

@@ -16,6 +16,7 @@ PAGE = [
     ("Scout's questions to the AI get out too", [(PA, "'/listen']", "'/listen', '/river']")]),
     ("the page's own guard lets every call through", [(PA, "return may(url, method) ?", "return true ?")]),
     ("the browser is not told the rule", [(PA, "    doc.head.prepend(rule);\n", "")]),
+    ("a run added from a clock leaves out its flow and feed", [("js/clocksview.js", "root.LRFGardenWater.clockRun(App.state.engine, b)", "null")]),
     ("the copy syncs", [(PA, "all.filter(([k]) => k !== SYNC)", "all"), (SV, "if (!Sync || sync || (root.LRFPutAway && root.LRFPutAway.on)) return;", "if (!Sync || sync) return;")]),
     ("work before the day is left late", [(PA, "if (day > real) catchUp();", "")]),
     ("four months of sowings empty the shelf", [(PA, "if (shelf && drawn !== shelf)", "if (false)")]),
