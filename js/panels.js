@@ -905,7 +905,7 @@
         h('ol.schedule',
           h('li' + (sown ? '.done' : ''), h('span', sown ? 'Sown' : 'Sow'), h('b', UI.dayLong(r.field).replace(/, \d{4}$/, ''))),
           h('li', h('span', 'Ready'), h('b', UI.dayLong(r.first).replace(/, \d{4}$/, '')))),
-        h('p.help', spare ? `Sown in case another tray fails, so they take seed and room and are not sold.${sown || !plan ? '' : ' How many is set under Bench Trays, in Successions.'}` : plan ? `From the weekly demand in ${plan.name}${sown ? '. It is sown, so it stays as recorded whatever the demand becomes.' : ': trays, days and dates are set there, and this batch follows them.'}` : 'This batch is not tied to a demand plan.'),
+        h('p.help', spare ? `Sown in case another tray fails, so they take seed and room and are not sold. If one takes a failed tray’s place, record the harvest on the batch it stands beside.${sown || !plan ? '' : ' How many is set under Bench Trays, in Successions.'}` : plan ? `From the weekly demand in ${plan.name}${sown ? '. It is sown, so it stays as recorded whatever the demand becomes.' : ': trays, days and dates are set there, and this batch follows them.'}` : 'This batch is not tied to a demand plan.'),
         !App.feature('nursery') ? null : h('button.btn', { type: 'button', id: 'fToLive', onclick: () => root.LRFTraysView.open('live') }, 'Open Live trays, in Nursery')),
       !(spare && plan) && (varieties.length || v) ? h('section.insp-section.form', field('Variety sown', variety, plan && row && mates > 1 ? `Applies to all ${num(mates)} ${name} batches not yet sown, so their seed comes off that variety’s stock.` : null)) : null,
       App.sowingOf(p) ? h('section.insp-section', h('h3', 'Sowing'), sowingBox(p)) : null,
