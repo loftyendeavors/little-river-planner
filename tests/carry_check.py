@@ -243,14 +243,14 @@ with sync_playwright() as pw:
 
     # The same for a file of another farm, opened by hand: it keeps what it holds of its own and gets nothing sold here
     page.evaluate("""() => LRFApp.commit('Sold', [{ kind: 'own', key: 'sales', before: [], after: [{ id: 'north', cropId: 'kale', amount: 10, price: 4, date: '2026-07-10', customerId: '7' }] }, { kind: 'own', key: 'saleBuyers', before: {}, after: { 7: 'Customer A' } }, { kind: 'own', key: 'saleApart', before: {}, after: { '2026|okra': '2027-01-02' } }], { unchecked: true })""")
-    ok_south, _ = open_json_backup("""(() => {
+    ok_south, asks_south = open_json_backup("""(() => {
       const plan = LRFPlanIO.join(LRFApp.state.plan, { v: 1, rest: {}, varieties: {} });
       plan.settings = { ...plan.settings, farm: 'South Farm' };
       plan.lrfNextKeep = { v: 1, savedAt: '2027-06-01T00:00:00.000Z', keep: { saleBuyers: { 7: 'Customer B' } } };
       return plan;
-    })()""", "south.json", "none", "{ asked: true, quiet: true }")
+    })()""", "south.json", "accept", "{ quiet: true }")
     south = js("[((S.plan.lrfNext || {}).sales || []).length, (S.plan.lrfNext || {}).saleBuyers || {}, (S.plan.lrfNext || {}).saleApart || {}]")
-    check("a file of another farm keeps its own buyers and gets none of what sold here", ok_south is True and south == [0, {"7": "Customer B"}, {}], [ok_south, south])
+    check("a file of another farm keeps its own buyers and gets none of what sold here, and the question says so", ok_south is True and "what sold here is not carried" in (asks_south or "") and south == [0, {"7": "Customer B"}, {}], [ok_south, asks_south, south])
 
     # 6. Sales and saleItems carry seam through importBackup: app backups merge by id and empty arrays do not wipe local records
     page.evaluate("""async () => {
