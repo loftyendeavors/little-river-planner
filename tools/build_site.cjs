@@ -18,7 +18,7 @@ if (lacking.length && !process.argv.includes('--drop')) {
 }
 // The same from the other side: the app's own index.html is kept apart from this repo, so it can be the stale part. Every script in the
 // app folder must be one the page loads; a script nothing loads is work that would be served and never run (and what leans on it would break).
-const UNWIRED = new Set(['pwa.js', 'cropclock.js']); // rules built while index.html waits on the redesign (#351)
+const UNWIRED = new Set(['pwa.js', 'cropclock.js', 'insectheat.js']); // rules that wait for a page to use them (#351, #1307)
 const loaded = new Set([...read('index.html').matchAll(/<script src="js\/([\w.-]+)"><\/script>/g)].map(m => m[1]));
 const unloaded = fs.readdirSync(path.join(appDir, 'js')).filter(f => f.endsWith('.js') && !UNWIRED.has(f) && !loaded.has(f));
 if (unloaded.length) {
