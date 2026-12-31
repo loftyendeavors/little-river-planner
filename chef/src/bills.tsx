@@ -74,8 +74,9 @@ export function BillsCard({bills,farm,Sheet,notes}:{bills:Bills|null,farm:string
   const other=!bills.payer&&Sheet&&<button type="button" className="wLink" onClick={()=>share(true)}><Send size={16}/>Someone else pays</button>
   // Once this sheet made the link the card waits for them, however it was closed. Closed before that, what was typed stays.
   const done=()=>bills.put({sharing:false,form:false,step:0,draft:null,own:false,error:''})
+  // Escape calls the close the sheet was opened with, so it looks up whether a link was made since.
   // The sheet stands beside the card, never in it: making the link changes the card's face, and the sheet has to stay.
-  const sheet=sharing&&Sheet&&<Sheet title="Someone else pays" compact close={at.linked?done:()=>share(false)}><Share bills={bills} farm={farm} done={done}/></Sheet>
+  const sheet=sharing&&Sheet&&<Sheet title="Someone else pays" compact close={()=>bills.get().linked?done():share(false)}><Share bills={bills} farm={farm} done={done}/></Sheet>
   return <>{drawn()}{sheet}</>
   function drawn(){
     const bad=at.error&&!sharing&&<p className="wBad" role="alert">{at.error}</p>
