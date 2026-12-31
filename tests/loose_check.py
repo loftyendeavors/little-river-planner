@@ -462,6 +462,72 @@ with sync_playwright() as pw:
     js("while (S.undo.length > arg) A.undo({ quiet: true })", base); wait(900); settled()
     check("all of that undone too, the plan is what it was", js("return A.contentKey()") == key1)
 
+    # ══ a price to confirm: a yes is the answer, one crop at a time ══
+    prices = """const C = LRFCropView.crops(), ticked = id => eng.harvestFor(id).looked, q = () => (LRFPanels.looseEnds().find(r => r.key === 'prices') || {}).question || null;
+      const plain = m => !m.lines.length && !m.units.some(u => u.thing) && S.plan.plantings.every(p => p.cropId !== m.id || (eng.priceOf(p, m.c, eng.variety(p.varietyId)) === m.hc.price.value && eng.unitOf(m.c, eng.variety(p.varietyId)) === m.hc.unit.value));
+      const marks = change => { const a = S.plan.assumptions, next = structuredClone(a || {}); change(next); return [{ kind: 'assume', before: a, after: next }]; };
+      const besides = id => { const a = structuredClone(S.plan.assumptions || {}); delete ((a.sell || {})[id] || {}).looked; if (a.sell && a.sell[id] && !Object.keys(a.sell[id]).length) delete a.sell[id]; if (a.sell && !Object.keys(a.sell).length) delete a.sell; return JSON.stringify([a, S.plan.plantings, S.plan.crops, S.plan.varieties, S.plan.settings]); };"""
+    pkey = '#looseList .np-key[data-loose="prices"]:not([data-look=white])'
+    js("A.setView('map'); A.select(null)"); wait(300); settled()
+    # a price of each kind is left to confirm: every tick is taken off first, so that what is asked is known
+    base = js("return S.undo.length")
+    js(prices + "return A.commit('Ticks off, by the check', marks(a => { for (const x of Object.values(a.sell || {})) delete x.looked; }), { unchecked: true })"); wait(500); settled()
+    ask3 = js(prices + "const L = C.open.filter(plain).slice(0, 3); return { n: C.open.length, first: L.map(m => ({ id: m.id, name: LRFUI.cropName(m.c.name), value: '$' + m.hc.price.value.toFixed(2), unit: m.hc.unit.value })), worth: C.worth, was: L.map(m => besides(m.id)), year: C.year }")
+    said_ = lambda x: f"{x['value']} {'each' if x['unit'] == 'each' else 'a ' + x['unit']}"
+    def prices_now():
+        return js(prices + card + """ const at = [...document.querySelectorAll('#looseList h3, #looseList .np-end')], h3 = at.findIndex(x => x.tagName === 'H3'), k = document.querySelector(arg[0]), row = k && k.closest('.np-end'), g = document.querySelector('#looseList [data-hook=loose-given]');
+          return { ...seen, asks: row ? { words: row.querySelector('b').textContent, small: row.querySelector('small').textContent, key: k.textContent, look: k.dataset.look || '', below: at.indexOf(row) > h3 } : null,
+            gave: g ? { words: g.querySelector('b').textContent, small: g.querySelector('small').textContent, below: at.indexOf(g) > h3 && at.indexOf(g) < at.indexOf(row) } : null, ticks: arg[1].map(ticked), worth: C.worth, left: C.open.length, was: arg[1].map(besides), undo: S.undo.length }""", [pkey, [x["id"] for x in ask3["first"]]])
+    js("$('toast').classList.remove('show')"); open_list(); p0 = prices_now(); A3 = ask3["first"]
+    check("a price to confirm is asked as one question, for the crop that brings most: its price and unit, how many wait, and a yes with the figure, which is never the green key; it is not counted as needing anyone",
+          len(A3) == 3 and bool(p0["asks"]) and p0["asks"] == {"words": f"{A3[0]['name']}, {said_(A3[0])}?", "small": f"{ask3['n']} prices to confirm", "key": f"Yes, {A3[0]['value']}", "look": "", "below": True} and p0["n"] == js("return LRFPanels.needsYou(LRFPanels.looseEnds(false))"), [ask3, p0])
+    press(pkey, 700); settled(); p1 = prices_now()
+    check("yes ticks that crop for the year, and no price, planting or season's worth changes; the row says so with Undo under what can wait, no message comes, and the next crop is asked",
+          p1["ticks"] == [ask3["year"], None, None] and p1["was"][0] == ask3["was"][0] and p1["worth"] == ask3["worth"] and p1["left"] == ask3["n"] - 1 and p1["undo"] == p0["undo"] + 1 and not p1["said"]
+          and p1["gave"] == {"words": f"{A3[0]['name']}, {said_(A3[0])}", "small": f"Confirmed for {ask3['year']}", "below": True} and bool(p1["asks"]) and p1["asks"]["words"].startswith(A3[1]["name"]), p1)
+    page.wait_for_timeout(600)
+    # the second press of a slow double click comes when the card is drawn again, with the next question where this one stood
+    spot = page.locator(pkey).first.bounding_box() if page.locator(pkey).count() else None
+    if spot:
+        page.mouse.move(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2)
+        for nth in (1, 2): page.mouse.down(click_count=nth); page.mouse.up(click_count=nth); settled()
+    wait(900); settled(); p2 = prices_now()
+    check("a double click says yes to one price, not to the next one that takes its place", p2["ticks"] == [ask3["year"], ask3["year"], None] and p2["left"] == ask3["n"] - 2, p2)
+    page.wait_for_timeout(600)
+    for _ in range(2): press("#looseList [data-hook=loose-given] .np-key", 700); settled(); page.wait_for_timeout(600)
+    p3 = prices_now()
+    check("each Undo takes its own tick back, and the plan is what it was", p3["key"] == p0["key"] and p3["asks"] == p0["asks"] and p3["gave"] is None, p3)
+    # the price is changed after the card was drawn, before it is drawn again
+    late = js(prices + """const k = document.querySelector(arg[0]), ok = A.commit('Another price, by the check', marks(a => { a.sell = a.sell || {}; a.sell[arg[1]] = { ...(a.sell[arg[1]] || {}), price: 99, looked: 0 }; }), { unchecked: true }), at = A.contentKey(); if (k) k.click(); return { ok, at }""", [pkey, A3[0]["id"]] if A3 else ["", ""])
+    wait(700); settled(); p4 = prices_now()
+    check("where the price has changed since the key said it, yes confirms nothing, and the card then asks with the new one", late["ok"] and p4["key"] == late["at"] and p4["gave"] is None and bool(p4["asks"]) and "$99.00" in p4["asks"]["words"], [late, p4])
+    shut(); js("A.undo({ quiet: true })"); settled()
+    open_list(); press('#looseList [data-show="prices"]', 900)
+    at_ = js("return { view: S.view, show: LRFCropView.state.show, cur: LRFCropView.state.cur, key: A.contentKey() }")
+    check("the words of the question open Crops at the prices to confirm, with that crop open, and change nothing", bool(A3) and at_ == {"view": "assume", "show": "ask", "cur": A3[0]["id"], "key": p0["key"]}, at_)
+    # a price typed on Crops and not saved is not in the question: there is no yes until it is
+    box_ = page.locator(f'#cdSheet input.np-cr-f[data-key$="|{A3[0]["id"]}|price"]') if A3 else None
+    if box_ and box_.count(): box_.first.fill("7"); box_.first.press("Tab")
+    wait(700); open_list(); press(pkey, 600)
+    held = js(prices + "const x = q(); return x && { key: x.go || '', yes: !!x.answer, asks: !!document.querySelector('#cdLeave[open]'), same: A.contentKey() === arg }", p0["key"])
+    press('#cdLeave [data-hook="cd-leave-go"]', 600)
+    js("A.setView('map'); document.querySelectorAll('dialog[open]').forEach(d => d.remove())"); wait(400)
+    other = js(prices + """const [m, next] = C.open.filter(plain), p = S.plan.plantings.find(x => x.cropId === m.id && x.varietyId), first = () => { const x = LRFCropView.loose().find(r => r.key === 'prices').question; return [x.crop, !!x.answer]; };
+      const tried = ops => { const n = S.undo.length; if (!A.commit('Tried by the check', ops, { unchecked: true })) return 'refused'; const out = first(); while (S.undo.length > n) A.undo({ quiet: true }); return out; };
+      const sell = change => marks(a => { a.sell = a.sell || {}; a.sell[m.id] = { ...(a.sell[m.id] || {}), ...change }; });
+      return { m: m.id, next: next.id, as: first(), planting: tried([{ before: p, after: { ...p, price: 41 } }]), variety: tried(marks(a => { a.sellV = { ...(a.sellV || {}), [p.varietyId]: { price: 41 } }; })),
+        product: tried(sell({ things: { t1: { name: 'Seconds', unit: 'lb', price: 1, from: 'harvest', share: 10, weighs: 1 } } })) };""")
+    check("no yes where the crop has another price the question doesn't say: a planting's own, a variety's, or that of another product; the next crop is asked instead, and with a price typed on Crops and not saved there is no yes, and the key asks to save it first",
+          other["as"] == [other["m"], True] and all(other[k] == [other["next"], True] for k in ("planting", "variety", "product")) and held == {"key": "Look", "yes": False, "asks": True, "same": True}, [other, held])
+    page.set_viewport_size({"width": 390, "height": 800}); wait(900)
+    press('#phoneBar [data-place="more"]', 300); press('[data-hook="more-loose"]', 400)
+    thumb = js("const k = document.querySelector(arg), l = $('looseList'); if (k) k.scrollIntoView({ block: 'center' }); return k ? { said: k.textContent, wide: Math.round(l.clientWidth - k.getBoundingClientRect().width), high: Math.round(k.getBoundingClientRect().height), side: l.scrollWidth > l.clientWidth } : null", pkey)
+    check("on a phone its key is as wide as the card and says the figure", bool(thumb) and thumb["said"] == f"Yes, {A3[0]['value']}" and thumb["wide"] <= 40 and thumb["high"] >= 48 and not thumb["side"], thumb)
+    shot("loose-phone-price")
+    page.keyboard.press("Escape"); page.set_viewport_size({"width": WIDTH, "height": 900}); wait(700)
+    js("while (S.undo.length > arg) A.undo({ quiet: true })", base); wait(900); settled()
+    check("the ticks put back, the plan is what it was", js("return A.contentKey()") == key1)
+
     if undo0: js("A.undo()"); wait(700)
     js("A.select(null); A.setView('map')"); wait(400)
     end = js("return saved()")

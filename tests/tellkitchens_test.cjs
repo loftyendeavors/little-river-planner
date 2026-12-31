@@ -45,7 +45,7 @@ check('of an order and a yes for one week the larger counts', who(lost({ orders:
 check('a yes for any amount counts where nothing is left', who(lost({ answers: { [`2027/${BISTRO}/a`]: yes({ [JULY]: 0 }) } })) === 'Corner Bistro 0');
 check('the farm’s own stand has nobody to tell', !lost({ orders: [order(STAND, 20)], customers: farm.customers.map(c => (c.id === STAND ? { ...c, kind: 'retail' } : c)) }).who.length);
 check('a kitchen no longer sold to has nobody to tell', !lost({ orders: [order(BISTRO, 20)], customers: farm.customers.map(c => (c.id === BISTRO ? { ...c, active: false } : c)) }).who.length);
-check('an order by name alone is its kitchen’s', who(lost({ orders: [order(BISTRO, 20), order('', 5, JULY, { buyer: 'corner bistro ' })] })) === 'Corner Bistro 25');
+check('an order by name alone is its kitchen’s', who(lost({ orders: [order(BISTRO, 20), order('', 5, JULY, { buyer: 'corner  bistro ' })] })) === 'Corner Bistro 25');
 check('one grown for the house tells nobody', !lost({ orders: [order(BISTRO, 20)], edit: { use: 'personal' } }).who.length, who(lost({ orders: [order(BISTRO, 20)], edit: { use: 'personal' } })));
 
 // other squash beside it, picked in the same weeks

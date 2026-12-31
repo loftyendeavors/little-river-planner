@@ -467,7 +467,7 @@
     if (soil && Ahead && all.length) {
       const open = Ahead.openings(eng, { bedId: bed.id });
       if (open.length) host.append(h('section.insp-section', { id: 'bedOpenings' }, h('h3', 'Openings'),
-        open.map(o => { const n = Ahead.fits(eng, o).length, next = o.before ? `before the ${o.before.r.c.name.toLowerCase()}` : o.after ? `after the ${o.after.r.c.name.toLowerCase()}` : 'open';
+        open.map(o => { const n = Ahead.fits(eng, o, { today: App.today() }).length, next = o.before ? `before the ${o.before.r.c.name.toLowerCase()}` : o.after ? `after the ${o.after.r.c.name.toLowerCase()}` : 'open';
           return h('button.p-open', { type: 'button', title: 'See what fits', dataset: { opening: o.id }, onclick: () => App.select({ type: 'opening', id: o.id, bedId: bed.id }) },
             h('b', span(o.from, o.to)), h('span', `${num(o.days)} days ${next}${o.whole ? '' : ` · ${num(o.length, 1)} ft`}`), h('small', n ? `${num(n)} crop${n === 1 ? '' : 's'} fit` : '')); })));
     }
@@ -1240,7 +1240,7 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { newer: -1, apart: -0.6, climate: -0.5, water: -0.4, kitchens: -0.3, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
+  const LOOSE = { newer: -1, apart: -0.6, climate: -0.5, water: -0.4, kitchens: -0.3, ground: 0, wait: 0.5, lots: 1, differ: 2, prices: 2.5, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
   /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
   function askStillPicking(item) {
     const Week = root.LRFWeek;

@@ -688,7 +688,7 @@
     return App.saveWaterFeed(next, 'Taken back · ' + nameOf(model, slots));
   }
 
-  /** The answer to a suggested recipe, kept with what was suggested: 'approved' or 'declined'. One said yes to can still be declined before its fill. */
+  /** The answer to a suggested recipe, kept with what was suggested: 'approved', 'declined', or 'open' for one taken back, which asks again. One said yes to can still be declined before its fill. */
   function answer(model, fate) {
     const sug = model.pendingSuggestion || model.acceptedSuggestion;
     const rawMs = Date.now(), filled = model.lastFeedRefillAt ? Date.parse(model.lastFeedRefillAt) : NaN;
@@ -701,7 +701,7 @@
       return false;
     }
   }
-  const answerLabel = (model, fate) => (fate === 'approved' ? 'Accepted fill recipe · ' : 'Kept recipe · ') + model.d.name;
+  const answerLabel = (model, fate) => ({ approved: 'Accepted fill recipe · ', open: 'Fill recipe asked again · ' }[fate] || 'Kept recipe · ') + model.d.name;
 
   function openSetup(id) {
     if (root.LRFWaterView && typeof root.LRFWaterView.openDosatrons === 'function') {
@@ -1026,5 +1026,5 @@
     return drawD14Rig(model, width, true);
   }
 
-  root.LRFFeedView = { recipes, select, rig, unit: drawD14Unit, liquid: tankLiquidColor, model: d => buildModel(d, book()), holdsOldMix, suggestedSlot, fill, markEmpty, unfill, answer, answerLabel, undoes, openSetup };
+  root.LRFFeedView = { ELEMENT_NAMES, recipes, select, rig, unit: drawD14Unit, liquid: tankLiquidColor, model: d => buildModel(d, book()), holdsOldMix, suggestedSlot, fill, markEmpty, unfill, answer, answerLabel, undoes, openSetup };
 })(window);

@@ -78,6 +78,7 @@
   root.LRFClimateView.init();
   root.LRFFieldsView.init();
   root.LRFEquipmentView.init();
+  root.LRFAutopilotPage.init();
   root.LRFMapPage.init();
   // The build's label is written by tools/shared.cjs into js/built.js, with what each build did (the checks read it there too,
   // tests/env.sh). The farm's page says it.
@@ -97,6 +98,7 @@
   /** The word a page is open under, with the page's own tab. */
   const placeOf = view => {
     if (['towers', 'crates', 'short', 'succession'].includes(view)) return { tab: null, word: nav.querySelector('[data-word="plan"]') };   // opened from the Map or from Successions; part of the plan, with no tab of its own
+    if (view === 'autopilot') return { tab: null, word: nav.querySelector(`[data-word="${root.LRFAutopilotPage.wordNow()}"]`) };   // opened from Houses or Water, with no tab of its own
     const tab = nav.querySelector(`[data-view-btn="${view}"]`);
     return tab && { tab, word: nav.querySelector(`[data-word="${Parts.wordOf(view)}"]`) };
   };

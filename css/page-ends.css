@@ -14,7 +14,7 @@ body:has(> .np-bar-card) > #pguide { visibility: hidden; }   /* Scout's question
 .np-end-none { display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--np-corner-round); background: var(--np-g1); color: var(--np-g4); }
 .np-end-words { flex: 1; min-width: 0; }
 .np-end-words :is(b, small), .np-end-line small { display: block; }
-button.np-end-words { padding: 0; border: 0; border-radius: 0; background: none; color: var(--np-ink); text-align: left; }
+button.np-end-words { min-height: var(--np-key); padding: 0; border: 0; border-radius: 0; background: none; color: var(--np-ink); text-align: left; }
 .np-end-words b { font: 600 var(--np-type-16)/20px var(--np-face); }
 .np-end-words small, .np-end-line small { color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
 .np-end > .np-key { flex: none; min-width: 112px; }

@@ -1181,7 +1181,6 @@
       return null;
     }
     const roundQty = n => Math.round(n * 1e6) / 1e6;
-    const normBuyerName = s => String(s || '').replace(/\u00a0/g, ' ').trim().replace(/\s+/g, ' ').toLowerCase();
     const shortCropName = name => String(name || '').replace(/^micro\s*[·-]?\s*/i, '').trim() || String(name || '');
     const posQty = v => {
       if (v === null || v === undefined || v === '' || typeof v === 'boolean') return 0;
@@ -1193,17 +1192,10 @@
     const APPROVED_DEMAND_KIND = new Set(['allocation', 'approval', 'approved']);
     function buyerSlotKey(entry, customers) {
       const rawId = entry && (entry.buyerId || entry.customerId) ? String(entry.buyerId || entry.customerId) : '';
-      const rawName = normBuyerName(entry && (entry.buyer || entry.buyerName));
-      if (rawId) {
-        const byId = customers.find(c => c && c.id === rawId);
-        if (byId) return 'id:' + byId.id;
-      }
-      if (rawName) {
-        const byName = customers.find(c => c && normBuyerName(c.name) === rawName);
-        if (byName) return 'id:' + byName.id;
-      }
+      const name = entry && (entry.buyer || entry.buyerName), account = root.LRFForecast.accountOf(customers, rawId, name);
+      if (account && account.id) return 'id:' + account.id;
       if (rawId && !rawId.startsWith('name/')) return 'id:' + rawId;
-      return 'name:' + (rawName || rawId.replace(/^name\//, ''));
+      return 'name:' + (root.LRFForecast.buyerKey(name) || rawId.replace(/^name\//, ''));
     }
     function commitmentRecords(plan) {
       const own = plan && plan.lrfNext;

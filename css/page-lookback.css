@@ -1,5 +1,5 @@
 /* ── "Look Back" on the Forecast (js/lookbackpage.js; #1701) ── the crops at the left, and one crop's season at the right as a bar a week: the white
-   bar is what was forecast, and it fills with what was picked. Its colors are the hills' own, so the two kinds of chart belong together. */
+   bar is what was forecast, and it fills with what was picked: dark where the week was good, pale where it came in short. Its greens are the hills'. */
 .np-lb { flex: 1; min-height: 0; display: grid; grid-template-columns: 408px minmax(0, 1fr); gap: var(--np-space-12); }
 .np-lb > section, .np-lb-early { box-sizing: border-box; padding: var(--np-space-24); border-radius: var(--np-corner-18); background: var(--np-sheet); }
 .np-lb > section { display: flex; flex-direction: column; min-width: 0; overflow: auto; scrollbar-width: thin; }
@@ -17,10 +17,9 @@
 :is(.np-lb-foot, .np-lb-top p, .np-lb-note, .np-lb-mut, .np-lb-keys p) { color: var(--np-mut); }
 
 /* ── a crop: its photo and the answer, and beside them how far ahead it held ── */
-.np-lb-one { --lb-top: var(--np-hill-3); --lb-low: var(--np-foot-3); --lb-edge: var(--np-g3); --lb-pale: var(--np-hill-1); --lb-foot: var(--np-foot-1); --lb-on: #fff; --lb-tall: clamp(200px, 100vh - 484px - var(--np-subs, 0px), 420px); }
+.np-lb-one { --lb-top: var(--np-hill-3); --lb-low: var(--np-foot-3); --lb-edge: var(--np-g3); --lb-pale: var(--np-hill-1); --lb-foot: var(--np-foot-1); --lb-on: #fff; --lb-tall: clamp(200px, 100vh - 448px - var(--np-subs, 0px), 480px); }
 .np-lb-one[data-tone="micro"] { --lb-top: var(--np-hill-micro); --lb-low: var(--np-foot-micro); --lb-edge: #3f8a8c; --lb-pale: #d6eeeb; --lb-foot: #b6dcd9; --lb-on: var(--np-ink); }
 .np-lb-one[data-tone="flower"] { --lb-top: var(--np-hill-flower); --lb-low: var(--np-foot-flower); --lb-edge: #587a9e; --lb-pale: #d3dfec; --lb-foot: #b7c9dd; --lb-on: var(--np-ink); }
-.np-lb-one, .np-lb-one * { --lb-lines: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='150' viewBox='0 0 40 150' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='%23fff'%3E%3Cpath d='M0 22Q0 11 11 11H29Q40 11 40 22' opacity='.3'/%3E%3Cpath d='M0 36Q0 25 12 25H28Q40 25 40 36' opacity='.2'/%3E%3Cpath d='M0 54Q0 43 13 43H27Q40 43 40 54' opacity='.13'/%3E%3Cpath d='M0 77Q0 66 14 66H26Q40 66 40 77' opacity='.08'/%3E%3C/g%3E%3C/svg%3E"); }
 .np-lb-one :is(i, em, u) { font-style: normal; text-decoration: none; }
 .np-lb-lead { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--np-space-24); }
 .np-lb-top { flex: 1; display: grid; grid-template-columns: 128px minmax(0, 1fr); align-items: center; gap: var(--np-space-24); min-height: 112px; }
@@ -32,18 +31,17 @@
 .np-lb .np-lb-leads p { margin-bottom: var(--np-space-8); font: 400 var(--np-type-13)/16px var(--np-face); }
 .np-lb-leads p b { font-weight: 600; }
 .np-lb-leads p span { color: var(--np-mut); }
-.np-lb-leads > div { display: grid; grid-template-columns: repeat(7, 64px); margin: 0 -4px; }
-.np-lb-leads button { display: grid; justify-items: center; gap: var(--np-space-4); min-width: 0; padding: 0 var(--np-space-4); border: 0; border-radius: var(--np-corner-12); background: none; color: inherit; cursor: pointer; }
-.np-lb-leads button:focus-visible { outline-offset: 6px; }
-.np-lb-leads button > span { position: relative; display: block; width: 100%; height: 68px; overflow: hidden; border-radius: var(--np-corner-12); background: var(--np-field); transition: box-shadow var(--speed-press) var(--ease); }
-.np-lb-leads button > b { min-width: 32px; color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); }
-.np-lb-leads i { position: absolute; inset: auto 0 0; background: linear-gradient(var(--lb-pale), var(--lb-foot)); }
-.np-lb-leads [data-good="true"] i { background: var(--lb-lines) top / 100% 150px no-repeat, linear-gradient(var(--lb-top), var(--lb-low)); }
+.np-lb-leads > div { display: grid; grid-template-columns: repeat(7, 60px); }
+.np-lb-leads button { display: grid; justify-items: center; gap: var(--np-space-4); min-width: 0; padding: 0 2px; border: 0; border-radius: var(--np-corner-8); background: none; color: inherit; cursor: pointer; }
+.np-lb-leads button:focus-visible { outline-offset: 2px; }
+.np-lb-leads button > span { position: relative; display: block; width: 100%; height: 72px; overflow: hidden; border-radius: var(--np-corner-8) var(--np-corner-8) 0 0; background: #fff; box-shadow: inset 0 0 0 1.5px var(--lb-edge); }
+.np-lb-leads button > b { min-width: 32px; border-radius: var(--np-corner-round); color: var(--np-mut); font: 400 var(--np-type-15)/24px var(--np-face); transition: background-color var(--speed-press) var(--ease), color var(--speed-press) var(--ease); }
+.np-lb-leads i { position: absolute; inset: auto 0 0; background: linear-gradient(var(--lb-pale), var(--lb-foot)); box-shadow: inset 0 0 0 1.5px var(--lb-edge); }
+.np-lb-leads [data-good="true"] i { background: linear-gradient(var(--lb-top), var(--lb-low)); box-shadow: none; }
 .np-lb-leads u { position: absolute; left: 0; right: 0; height: 2px; background: #fff; }   /* its forecast, where more came */
 .np-lb-leads em { position: absolute; left: 0; right: 0; bottom: 8px; font: 600 var(--np-type-15)/20px var(--np-face); }
 .np-lb-leads [data-good="true"] em { color: var(--lb-on); }
-.np-lb-leads [aria-pressed="true"] > span { box-shadow: 0 0 0 2px var(--np-sheet), 0 0 0 4px var(--np-ink); }
-.np-lb-leads [aria-pressed="true"] > b { color: var(--np-ink); font-weight: 600; }
+.np-lb-leads [aria-pressed="true"] > b { background: #0f3a28; color: #fff; font-weight: 600; }
 
 /* ── what the season came to, which is also the key ── */
 .np-lb .np-lb-sums { display: flex; gap: var(--np-space-32); margin-top: var(--np-space-16); list-style: none; }
@@ -73,10 +71,14 @@
 .np-lb-said { background: rgb(255 255 255 / 0.8); box-shadow: inset 0 0 0 1.5px var(--lb-edge); transition: height var(--speed-move) var(--ease); }
 [data-state="unwritten"] .np-lb-said { opacity: 0.45; }
 .np-lb-came { background: linear-gradient(var(--lb-pale), var(--lb-foot)); box-shadow: 0 -1px 6px rgb(15 58 40 / 0.16); }
-.np-lb-sold, .np-lb-one[data-sales="false"] .np-lb-came { background: var(--lb-lines) top / 100% 150px no-repeat, linear-gradient(var(--lb-top), var(--lb-low)); box-shadow: inset 0 1.3px 0 rgb(255 255 255 / 0.7); }
+.np-lb-sold, .np-lb-one[data-sales="false"] .np-lb-week:not([data-short], [data-unsaid]) .np-lb-came { background: linear-gradient(var(--lb-top), var(--lb-low)); box-shadow: inset 0 1.3px 0 rgb(255 255 255 / 0.7); }
+[data-sales="false"] .np-lb-week[data-short] .np-lb-came { box-shadow: inset 0 0 0 1.5px var(--lb-edge); }
+[data-sales="false"] .np-lb-week[data-short][data-gap] .np-lb-came { border-radius: 0; }
+/* no forecast was kept for it at this distance: picked, and neither good nor short */
+[data-sales="false"] .np-lb-week[data-unsaid] .np-lb-came { background: rgb(255 255 255 / 0.45); box-shadow: inset 0 0 0 1.5px var(--lb-foot); }
 .np-lb-line { border-top: 2px solid #fff; transition: height var(--speed-move) var(--ease), opacity var(--speed-move) var(--ease); }
 .np-lb-week em { position: absolute; left: -4px; right: -4px; bottom: 6px; color: var(--lb-on); font: 600 var(--np-type-13)/16px var(--np-face); }
-.np-lb-week em[data-over] { color: var(--np-ink); }
+.np-lb-one[data-sales="false"] .np-lb-week:is([data-short], [data-unsaid]) em, .np-lb-week em[data-over] { color: var(--np-ink); }
 .np-lb-week[data-at]::before { content: ""; position: absolute; inset: 0 -2px; border-radius: var(--np-corner-8); background: #c4dccd; }
 .np-lb-week[data-at] > small { color: var(--np-ink); font-weight: 600; }
 .np-lb .np-lb-pin { position: absolute; top: 8px; height: 28px; padding: 0 var(--np-space-12); transform: translateX(-50%); border-radius: var(--np-corner-round); background: #0f3a28; color: #fff; font: 600 var(--np-type-15)/28px var(--np-face); white-space: nowrap; pointer-events: none; }
@@ -86,7 +88,7 @@
 .np-lb .np-lb-note { margin-top: var(--np-space-12); }
 .np-lb-keys { display: flex; align-items: center; gap: var(--np-space-12); padding-top: var(--np-space-16); }
 .np-lb-keys .np-key { flex: none; }
-@media (prefers-reduced-motion: reduce) { .np-lb-leads button > span, .np-lb-said, .np-lb-line { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .np-lb-leads button > b, .np-lb-said, .np-lb-line { transition: none; } }
 
 /* ── before there is a season to look back on ── */
 .np-lb-early { flex: none; display: grid; grid-template-columns: 320px minmax(0, 1fr); align-items: center; gap: var(--np-space-32); }
@@ -97,21 +99,23 @@
 
 @media (max-width: 1500px) {
   .np-lb { grid-template-columns: 344px minmax(0, 1fr); }
-  .np-lb-one { --lb-tall: clamp(200px, 100vh - 560px - var(--np-subs, 0px), 360px); }
-  .np-lb-lead { display: block; }
-  .np-lb-top { min-height: 96px; }
-  .np-lb-leads { margin-top: var(--np-space-16); }
-  .np-lb-leads > div { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-  .np-lb-leads button > span { height: 56px; }
+  .np-lb-top { grid-template-columns: 88px minmax(0, 1fr); gap: var(--np-space-16); }
+  .np-lb-top .np-lb-photo { height: 88px; }
+  .np-lb-leads > div { grid-template-columns: repeat(7, 48px); }
 }
 /* ── a phone: the list, then a crop by itself ── */
 .np-forecast[data-phone] :is(.np-lb, .np-lb-early) { display: block; }
 .np-forecast[data-phone] :is(.np-lb > section, .np-lb-early) { padding: var(--np-space-16); overflow: visible; }
 .np-forecast[data-phone] .np-lb-crop { min-height: 56px; }
 .np-forecast[data-phone] .np-lb-crop[aria-current="true"] { background: none; }
-.np-forecast[data-phone] .np-lb-one { --lb-tall: 212px; }
-.np-forecast[data-phone] .np-lb-top { grid-template-columns: minmax(0, 1fr); gap: var(--np-space-12); }
-.np-forecast[data-phone] .np-lb-top .np-lb-photo { height: 80px; }
+.np-forecast[data-phone] .np-lb-one { --lb-tall: clamp(212px, 100vh - 576px, 300px); }
+.np-forecast[data-phone] .np-lb-lead { display: block; }
+.np-forecast[data-phone] .np-lb-top { grid-template-columns: 72px minmax(0, 1fr); align-items: start; gap: var(--np-space-12); min-height: 0; }
+.np-forecast[data-phone] .np-lb-top .np-lb-photo { height: 72px; }
+.np-forecast[data-phone] .np-lb-top .np-lb-ans { font-size: var(--np-type-20); line-height: 24px; }
+.np-forecast[data-phone] .np-lb-leads { margin-top: var(--np-space-12); }
+.np-forecast[data-phone] .np-lb-leads > div { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.np-forecast[data-phone] .np-lb-leads button > span { height: 56px; }
 .np-forecast[data-phone] .np-lb-sums { justify-content: space-between; gap: 0; }
 .np-forecast[data-phone] .np-lb-sums li { display: grid; grid-template-columns: auto 1fr; gap: 0 var(--np-space-4); }
 .np-forecast[data-phone] .np-lb-sums li > span { grid-column: 1 / -1; font-size: var(--np-type-13); }

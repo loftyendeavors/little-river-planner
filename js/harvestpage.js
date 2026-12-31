@@ -50,7 +50,7 @@
   }
   const open = d => d.sent !== d.orders.length;
   /** The day the sheet is for: the one that was chosen, else the next deliveries, else today. */
-  const dayOf = days => ui.day || (days.find(d => d.day >= App.today() && open(d) && d.orders.some(o => o.state === 'reserved' || o.state === 'final')) || { day: App.today() }).day;
+  const dayOf = (days, turned = ui.day) => turned || (days.find(d => d.day >= App.today() && open(d) && d.orders.some(o => o.state === 'reserved' || o.state === 'final')) || { day: App.today() }).day;
   /** A day's sheet as it is listed, each line with its stop. can: a picking of today counts for it. */
   function listOf(day, told) {
     const got = sheetOf(day, told), mode = got.asked && ui.mode !== 'ready' ? 'ordered' : 'ready', lines = got[mode], stops = H.stops(lines, nameOfGarden);
@@ -93,12 +93,22 @@
   // ── one crop at a time (js/outdoors.js) ──
   /** Why nothing of a line can be recorded now, in the sheet's own words, or ''. */
   const heldBy = x => (x.done ? '' : x.waits && x.waits.all ? `Sprayed. ${x.waits.words}.` : x.garden === null ? `${where(x)}.` : refusedIn(bedsFor(x, x.need || 1)));
-  /** The sheet as it stands, or today's where a picking of today doesn't count for that one. Null where Harvest is left out. Each line with `held`, and with `kind`, what its beds are called. */
-  function toPick() {
+  /**
+   * The sheet as it stands, or today's where a picking of today doesn't count for that one. Null where Harvest is left out. Each line with `held`, and with `kind`, what its beds are called.
+   * next: the sheet of the next deliveries, whatever day the page was turned to.
+   */
+  function toPick({ next } = {}) {
     if (!P.pagesOf('pick').some(([view]) => view === 'pick')) return null;
-    const told = deliveries(), mine = listOf(dayOf(told.days), told), got = mine.can ? mine : listOf(App.today(), told);
+    const told = deliveries(), mine = listOf(next ? dayOf(told.days, '') : dayOf(told.days), told), got = mine.can ? mine : listOf(App.today(), told);
     for (const x of got.lines) Object.assign(x, { held: heldBy(x), kind: kindOf(x.plantings.map(p => p.bed)) });
     return { ...got, unread: Orders.enabled(App) && !told.view };
+  }
+  /** The page on one crop of a day's sheet. */
+  function goTo(key, day) {
+    root.LRFSowView.openPage('pick');
+    if (!m || m.day !== day) ui.day = day;
+    ui.mode = '';
+    choose(key);
   }
   /** Take what one press wrote, and nothing else, out of the log. */
   function unwrite(ids) {
@@ -191,9 +201,9 @@
     return true;
   }
   /** One press writes an amount of a line, from the beds it comes from: what it recorded, as ui.last holds it, or null where it was refused, with the reason told. */
-  function write(x, n, each = H.fill(x, n)) {
+  function write(x, n, each = H.fill(x, n), date = App.today()) {
     const ids = H.idsOf(App.uid(), each.length);
-    if (!App.recordHarvests(each.map((e, i) => ({ id: ids[i], date: App.today(), thing: x.thing, unit: x.unit, culls: 0, ...e })))) return null;
+    if (!App.recordHarvests(each.map((e, i) => ({ id: ids[i], date, thing: x.thing, unit: x.unit, culls: 0, ...e })))) return null;
     const beds = each.map(e => x.plantings.find(p => p.p.id === e.plantingId).bed);
     pressed = Date.now();
     ui.last = { key: x.key, ids, words: `${amount(x, n)} of ${lower(x.name)}`, where: `${x.stop.name} ${H.numbers(beds)}` };
@@ -546,8 +556,8 @@
   }
   root.LRFDrawer.during('pick', () => ui.screen === 'crop' && !!m?.at);
   root.LRFHarvestPage = { init, draw, opensOn, setDay, print, sheetOf, deliveries, where: x => (x.garden === null ? where(x) : `${nameOfGarden(x.garden)} ${H.numbers(x.plantings.map(p => p.bed))}`.trim()), freshOrders, line: () => (m ? m.at : null),
-    toPick, write: (x, n) => {
-      const got = write(x, n);
+    toPick, goTo, write: (x, n, date) => {
+      const got = write(x, n, undefined, date);
       if (got) toCloud();
       return got;
     }, unwrite, stands };

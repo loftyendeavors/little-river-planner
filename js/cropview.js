@@ -2081,15 +2081,15 @@
     if (needsRender()) render();
   }
 
-  /** The list at the prices to confirm: the Forecast's note opens it. */
-  function ask() {
-    if (wait.items.size || wait.busy) { leave(ask); return; }
-    const first = crops().open[0];
+  /** The list at the prices to confirm, at the one that is asked about: the Forecast's note and Loose ends open it. */
+  function ask(id) {
+    if (wait.items.size || wait.busy) { leave(() => ask(id)); return; }
+    const first = id ? crops().get(id) : crops().open[0];
     ui.show = 'ask';
     ui.query = '';
     ui.table = false;
     ui.pinned = null;
-    if (first && !PHONE.matches) open(first.id);
+    if (first && (id || !PHONE.matches)) open(first.id);
     else {
       ui.cur = null;
       show();
@@ -2192,6 +2192,36 @@
     document.body.append(dialog);
     dialog.showModal();
   }
+  /**
+   * A crop's price as one question that a yes answers, "Kale, $3.00 a bunch?", or null where that is not all there is to say: it sells by
+   * another unit or as another product too, or a variety or a planting of it has a price or a unit of its own.
+   */
+  function onePrice(m) {
+    const eng = App.state.engine, value = m.hc.price.value, unit = m.hc.unit.value;
+    if (!m.toConfirm || !(value > 0) || m.lines.length || m.units.some(u => u.thing)) return null;
+    const own = App.state.plan.plantings.some(p => {
+      const v = eng.variety(p.varietyId);
+      return p.cropId === m.id && (eng.priceOf(p, m.c, v) !== value || eng.unitOf(m.c, v) !== unit);
+    });
+    return own ? null : { name: m.hc.micro ? m.name[0] : shownName(m), said: `${price(value)} ${unit === 'each' ? unit : `a ${unit}`}`, value: price(value) };
+  }
+  /** The question on the prices to confirm: for the crop that brings most, of those a yes answers. Its yes is the tick Crops gives it. */
+  function priceQuestion() {
+    const { open: L, year } = crops(), waiting = () => wait.items.size > 0 || wait.busy > 0;   // a price typed on Crops and not saved yet is not in the question
+    const m = (!waiting() && L.find(onePrice)) || L[0], q = waiting() ? null : onePrice(m), more = { detail: `${plural(L.length, 'price')} to confirm`, crop: m.id, open: () => ask(m.id) };
+    if (!q) return { ...more, name: `Is the price of ${shownName(m)} right?`, go: 'Look', run: more.open };
+    const run = () => {
+      const now = waiting() ? null : onePrice(crops().get(m.id));
+      return !!now && now.said === q.said && App.setLooked(m.id, true, '', true);
+    };
+    const words = `Yes, ${q.value}`, name = `${q.name}, ${q.said}`;
+    return { ...more, name: `${name}?`, answer: { words, phone: words, done: { name, detail: `Confirmed for ${year}` }, run } };
+  }
+  /** The prices to confirm. What is asked is worked out when the card is drawn: a price typed on Crops changes it, and not the plan. */
+  function priceRow() {
+    const n = crops().open.length;
+    return n ? { key: 'prices', kind: 'minute', name: 'Prices to confirm', n, open: () => ask(), get question() { return priceQuestion(); } } : null;
+  }
   /** All of it can wait: none is counted on the header's button. */
   function loose() {
     const n = Check.count(), L = crops().list, with_ = kinds => L.filter(m => m.issues.some(i => kinds.includes(i.kind))).length;
@@ -2201,6 +2231,7 @@
     const [first] = endAsked(L), question = first && { name: `When do you stop picking ${root.LRFMapSay.cropWord(first.c.name).toLowerCase()}?`, detail: `${num(look)} ${look === 1 ? 'crop' : 'crops'} to check`, crop: first.id, go: 'Set the day', run: askEnd };
     return [
       n.figures || n.guessed ? row0('differ', 'Plantings with figures of their own', n.figures || n.guessed) : null,
+      priceRow(),
       look ? { ...row0('look', 'Crop figures that want a look', look), question } : null,
       open0 ? row0('yields', 'Yields not checked, and crops with no price', open0) : null,
       guide ? row0('guide', 'Published guidance not yet used', guide) : null

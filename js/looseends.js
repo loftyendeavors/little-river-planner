@@ -74,6 +74,8 @@
     el.dataset.loose = r.key;
     return el;
   }
+  /** The key that is the answer. The second press of a double click is not one: the next question may already stand in this one's place. */
+  const giveKey = (r, x, main) => keyOf(phone() ? x.answer.phone : x.answer.words, r, e => e.detail > 1 || give(r, x), main);
   /** An answer that asks for its day in a window of its own, over the page the card was opened on. */
   function answerKey(words, ask, name) {
     const el = P.key(words, () => {
@@ -88,26 +90,28 @@
     : h('button.np-end-line', { type: 'button', dataset: { loose: r.key }, onclick: () => go(r.open) }, h('b', r.name), h('span', num(r.n)), P.icon('right')));
   function body(rows) {
     const needs = rows.filter(r => r.kind === 'needs'), wait = rows.filter(r => r.kind === 'minute'), asks = wait.filter(r => r.ask), first = named(needs), out = [], last = lastGiven();
-    if (last) out.push(givenEl(last));
+    const can = last && last.r.kind === 'minute';   // an answer stands where its question stood
+    if (last && !can) out.push(givenEl(last));
     if (needs.length) {
       const main = first.find(({ r }) => !away(r));
-      for (const f of first) out.push(rowEl(f.r, f.x, away(f.r) ? null : f.x.answer ? keyOf(phone() ? f.x.answer.phone : f.x.answer.words, f.r, () => give(f.r, f.x), f === main) : keyOf(f.r.go, f.r, () => go(f.x.open), f === main)));
+      for (const f of first) out.push(rowEl(f.r, f.x, away(f.r) ? null : f.x.answer ? giveKey(f.r, f.x, f === main) : keyOf(f.r.go, f.r, () => go(f.x.open), f === main)));
       const left = r => {
         const told = first.filter(f => f.r === r).length;
         return r.items ? r.n > told : !told;   // a kind with no things of its own is told by its one row
       };
       out.push(needs.filter(left).map(lineEl));
     } else out.push(h('div.np-end', h('span.np-end-pic', h('span.np-end-none', P.icon('tick'))), h('span.np-end-words', h('b', 'Nothing needs you'))));
-    if (wait.length) out.push(h('h3', { dataset: { kind: 'minute' } }, 'When you have a minute'));
+    if (wait.length || can) out.push(h('h3', { dataset: { kind: 'minute' } }, 'When you have a minute'));
     if (asks.length) {
       const [r] = asks, more = asks.length - 1;
       const el = rowEl(r, { ...r, detail: more ? `${r.detail}, and ${num(more)} more to ask` : r.detail }, h('span.np-end-two', answerKey('Still picking', r.still, { hook: 'loose-still' }), answerKey('Already out', r.alreadyOut, { hook: 'loose-out' })));
       Object.assign(el.dataset, { hook: 'loose-pullout', loose: r.key });
       out.push(el);
     }
+    if (can) out.push(givenEl(last));
     for (const r of wait.filter(x => x.question)) {
-      const q = r.question;
-      out.push(rowEl(r, { ...q, open: r.open, answer: true }, answerKey(q.go, q.run, { loose: r.key })));
+      const q = { open: r.open, ...r.question };
+      out.push(q.answer ? rowEl(r, q, giveKey(r, q, false)) : rowEl(r, { ...q, answer: true }, answerKey(q.go, q.run, { loose: r.key })));
     }
     out.push(wait.filter(r => !r.ask && !r.question).map(lineEl));
     return out.flat();
