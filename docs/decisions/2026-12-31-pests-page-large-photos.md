@@ -1,0 +1,23 @@
+# The Pests page: large photos of the signs
+
+**Pests opens on large photos of what to look for today, over the pest record, with the insects to leave alone beside them.** "Large photos of the signs" was picked from three rough forms on December 31, 2026, at 12:22 pm, and the page was kept at 12:46 pm ("Keep it") on a card in the chat.
+
+**It replaces** nothing on the record (#1551): the season, What Was Done, Do Today and Write Down stay as they were. The two forms not picked were three plain lists, and the heat of the spring drawn over the lists.
+
+**Claude's choices, not answered one by one:**
+
+- **How often.** A sign is asked for again after seven days, as the farm walk is weekly. Cucumber beetles are asked for every three, because UMass has them scouted at least twice a week.
+- **How many.** Four signs a day, and three gardens to a sign: one press says that nothing was there in all of them, so they are few enough to have been walked. What is left over comes in the next days, and the page says how many.
+- **A garden is gone over as one.** It counts as looked at once half of the beds that can have the sign were. On the farm's plan for 2027, looked at bed by bed, one house was asked for on several days of the same week.
+- **The order** when more than four are due: an insect on its flight, then thrips, leaf mold, aphids, powdery mildew, gray mold and bacterial spots, close to what Write Down shows first.
+- **When a sign shows.** Thrips in the flowers two weeks after planting, gray mold on cuts after three, the others after one. Downy mildews and septoria from July 15, cucumber powdery mildew from July 1, aphids outside from June 1, by `docs/data/pests-and-diseases/threats.csv`.
+- **After a flight.** Maggots are looked for during the three weeks after the peak, corn borer's holes in peppers for four, allium leafminer for six. The sums give the day of the flight; no source found gives the day its damage shows.
+- **Flea beetles, mites, whitefly and hornworm have no photo to look for.** The owner called flea beetles minimal, and the others were not on the list of what the farm fights. All can still be written down.
+- **Only a farm near Hyannis** is told what belongs to a season, and only outside the houses are the dated insects looked for.
+- **Nothing There on a photo is about that sign only.** Nothing There on a bed, as before, is about all of them.
+
+**Still to come:** the reminder to cover a bed before a maggot's flight, and Covered. It is saved in the plan, so it is a change of its own. No source found says how many days before the peak the cover goes on; UMass says as soon as the transplants are set.
+
+**The photos** of six signs were made with Figma AI from the descriptions of UMass and Cornell, as the walk's were. They are pictures of the sign, not photographs from the farm.
+
+It changes `docs/product/houses.md`.

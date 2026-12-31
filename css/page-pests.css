@@ -17,6 +17,28 @@
 .np-pest-press + .np-pest-press, .np-pest-press + .np-pest-row, .np-pest-row + .np-pest-press { border-top: 1px solid var(--np-line); }
 .np-pest-none { padding: var(--np-space-16) 0 0; color: var(--np-mut); }
 
+/* what to look for today: a photo a sign, large enough to know it by on a phone in the row */
+.np-pest-signs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--np-space-16); }
+.np-pest-sign { display: flex; flex-direction: column; justify-content: flex-start; min-width: 0; padding: 0; border: 0; background: none; color: var(--np-ink); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.np-pest-sign > span { position: relative; display: block; aspect-ratio: 5 / 6; margin-bottom: var(--np-space-12); overflow: hidden; border-radius: var(--np-corner-12); background: var(--np-g1); transition: scale 120ms ease-out; }
+.np-pest-sign:active > span { scale: 0.98; }
+.np-pest-sign img { width: 100%; height: 100%; }
+.np-pests img[data-look="allium-leafminer"], .np-pest-win img[data-look="allium-leafminer"] { object-position: 100% 0; }   /* the dots are at the leaf's tip */
+.np-pest-sign :is(b, small) { display: block; }
+.np-pest-sign b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-pest-sign b + small { color: var(--np-ink); }
+.np-pest-sign:not([data-done=""]) > span::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 4px var(--np-g4); }
+.np-pest-sign i { position: absolute; z-index: 1; top: 12px; right: 12px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--np-corner-round); background: var(--np-g4); color: #fff; }
+.np-pest-sign i svg { width: 20px; height: 20px; }
+.np-pests .np-pest-looks > header small { margin-left: auto; }
+.np-pest-quiet :is(b, small) { display: block; }
+.np-pest-quiet b { font: 600 var(--np-type-16)/20px var(--np-face); }
+.np-pest-pic > .thumb { width: 48px; height: 48px; border-radius: 0; }
+.np-pest-win .np-pest-foot > .np-pest-two.np-pest-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--np-space-8); }
+.phone .np-pest-signs { grid-template-columns: 1fr 1fr; }
+.phone .np-pest-sign > span { aspect-ratio: 1; }
+@media (prefers-reduced-motion: reduce) { .np-pest-sign > span { transition: none; } }
+
 /* the one thing that needs you */
 .np-pest-out { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 0 var(--np-space-12); padding: var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-hot); color: #fff; }
 .np-pest-out span { grid-column: 1 / -1; font-size: var(--np-type-15); }
@@ -151,8 +173,12 @@
 .np-pest-table em { font-style: normal; }
 .np-pest-table td:nth-child(5) { color: var(--np-mut); }
 .np-pest-cols12[data-one] { grid-template-columns: minmax(0, 1fr); }
+/* one column: what holds and what is due, the photos, the insects to leave alone, and the record under them */
 @media (max-width: 1180px) { .np-pest-cols12 { grid-template-columns: minmax(0, 1fr); }
-.np-pest-cols12 > :last-child:not(:first-child) { order: -1; } }
+.np-pest-cols12 > .np-pest-side { display: contents; }
+.np-pest-cols12 > .np-pest-side:last-child:not(:first-child) > * { order: -1; }
+.np-pest-cols12 > .np-pest-side > .np-pest-alone.np-pest-alone { order: 1; }
+.np-pest-cols12 > .np-pest-side:first-child > .np-pest-looks ~ * { order: 2; } }
 
 /* the window: one on a computer, a page at each step on a phone */
 .np-pest-win { font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-ink); }

@@ -65,6 +65,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Pests and diseases | branch `design/pests-page-round-2` | **Kept** (9:54 pm) | #1307 |
 | Correct a harvest where it stands | `harvest-correct/round-5/` | Approved as `round-4/`, page 260, with one more polish; `round-5/` is that, and what is built. `round-1/` was sent back to be simpler | #770 |
 | Pests: writing down a look, a spray or a release | `pests-and-diseases/record-1/` | **Kept** (Dec 29) | #1551 |
+| Pests: what to look for today, in photos, and what to leave alone | `pests-and-diseases/three-lists-2/` | **Kept** (Dec 31, 2026, 12:46 pm), built; the covers come next | #1307 |
 | Messages from the planner on a phone | `phone-messages/round-2/` | **Kept** (Dec 29) | #1720 |
 | When a planting fails | `rescue-plan/round-2/` | **Kept** (Dec 29) | #1721 |
 | When a planting fails in a house | `rescue-plan/house-1/`, form 1 | **Kept** (Dec 30) | #1824 |

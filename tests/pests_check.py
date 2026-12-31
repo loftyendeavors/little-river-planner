@@ -39,7 +39,33 @@ def run(page):
 
     js("LRFSowView.openPage('climate')"); press_page(page, "pests")
     check("Pests is the last page under Houses", js("LRFParts.pagesUnder('houses').map(x => x[0])") == ["climate", "water", "equipment", "pests"], js("LRFParts.pagesUnder('houses')"))
-    check("a farm with nothing written down is asked to write", hook("pest-empty").is_visible() and hook("pest-out").count() == 0); shot("empty")
+    check("a farm with nothing written down is shown what to look for, and not told twice to begin", hook("pest-sign").count() > 0 and hook("pest-empty").count() == 0 and hook("pest-out").count() == 0, words("#pestsWrap")); shot("empty")
+
+    # what to look for on the walk: a photo a sign, answered in one press, and asked again in a week
+    signs = lambda: hook("pest-sign").evaluate_all("all => all.map(x => [x.dataset.look, x.dataset.done])")
+    first = signs(); check("four photos at most, each with its picture", 0 < len(first) <= 4 and all(not x[1] for x in first) and js("[...document.querySelectorAll('.np-pest-sign img')].every(x => x.complete && x.naturalWidth > 0)"), first)
+    where = js("LRFPestLooks.LOOKS.find(x => x.id === document.querySelector('.np-pest-sign').dataset.look).code")
+    hook("pest-sign").first.click(); hook("pest-sign-open").wait_for(); shot("sign")
+    keys = hook("pest-sign-open").evaluate("x => [...x.querySelectorAll('.np-pest-foot button')].map(b => b.getBoundingClientRect()).map(r => Math.round(Math.min(r.width, r.height)))")
+    check("the photo opens with its two answers, large enough to press", len(keys) == 2 and min(keys) >= 48 and wide(".np-pest-win") <= 1, keys)
+    hook("pest-sign-none").click(); page.wait_for_selector(".np-pest-win", state="detached"); row = entries()
+    check("Nothing There is kept for that sign alone, an entry for each place", len(row) > 0 and all(x.get("none") and x["code"] == where and x["day"] == DAY and len(x["places"]) == 1 for x in row), row)
+    check("the photos keep their places, the answered one ticked", signs() == [[first[0][0], "none"]] + first[1:], signs()); shot("sign-none")
+    page.clock.set_system_time("2027-06-29T14:00:00Z"); js("LRFPestsPage.draw()"); check("the next day it is not asked again", first[0][0] not in [x[0] for x in signs()], signs())
+    page.clock.set_system_time("2027-07-05T14:00:00Z"); js("LRFPestsPage.draw()"); check("in a week it is", first[0][0] in [x[0] for x in signs()], signs())
+    page.clock.set_system_time(f"{DAY}T14:05:00Z"); js("LRFApp.undo(); LRFPestsPage.draw()"); check("Undo takes it back whole", entries() == [] and signs() == first, [entries(), signs()])
+    hook("pest-sign").first.click(); hook("pest-sign-found").click()
+    if hook("pest-where").count(): hook("pest-where").first.click()
+    if hook("pest-save").is_disabled(): hook("pest-bed").first.click()
+    shot("sign-found"); save(); row = entries()
+    check("Found It goes on to the beds, and keeps the sign with the day to look again", len(row) == 1 and row[0]["code"] == where and not row[0].get("none") and row[0]["again"] == "2027-07-05" and len(row[0]["places"][0]["bedIds"]) <= 1, row)
+    js("LRFApp.undo(); LRFPestsPage.draw()")
+
+    # the insects of the field have a date only where the farm says it is
+    check("without a place the page asks for it, and dates no insect", hook("pest-place").count() == 1 and page.locator("[data-insect]").count() == 0, words("#pestsWrap"))
+    js("window.placeWas = LRFApp.state.plan.settings.place; LRFApp.state.plan.settings.place = { lat: 41.65, lon: -70.28, name: 'Hyannis, MA' }; LRFPestsPage.draw()")
+    alone = page.locator("[data-insect]").all_inner_texts(); check("with one, the next flights are named with their days", hook("pest-place").count() == 0 and len(alone) > 0 and all("about" in x or "Usually" in x for x in alone), alone); shot("place")
+    js("LRFApp.state.plan.settings.place = window.placeWas; LRFPestsPage.draw()")
 
     # a spray: what its label rules out isn't offered, and the foot says what the page then says
     write("spray", "g-house-a"); offered = hook("pest-product").evaluate_all("all => all.map(x => x.dataset.product)")
@@ -50,6 +76,8 @@ def run(page):
     check("nothing on the form runs off its side", wide(".np-pest-win") <= 1, wide(".np-pest-win"))
     save(); row = entries()[0]
     check("the spray is kept with its hours, its times and the whole house", (row["name"], row["start"], row["end"], row["rei"], row["phi"], row["places"]) == ("OSO", "08:55", "09:25", 4, 0, [{"gardenId": "g-house-a", "bedIds": []}]), row)
+    hold = [x.replace("\u00a0", " ") for x in hook("pest-sign").all_inner_texts() if "House A" in x]
+    check("a photo to look for in the sprayed house says from which hour", len(hold) > 0 and all("After 1:25 pm" in x for x in hold), hold)
     check("the page says to keep out until the same hour", "Keep Out Until 1:25 pm" in words('[data-hook="pest-out"]'), words('[data-hook="pest-out"]'))
 
     # the farm walk says it too, before anybody is led in

@@ -6,7 +6,8 @@
  *   log."<id>"   one thing done on one day, in one or more places: { kind, day, places: [{ gardenId, bedIds }], by, note, at }
  *                No beds named: the whole garden. Beside that, by its kind:
  *     look       code (the problem, by js/cropguide.js or a name typed), level, end, photos, again: the day to look again;
- *                or none: true. A look that found nothing is kept, because a quiet week and a week nobody looked must be told apart
+ *                or none: true. A look that found nothing is kept, because a quiet week and a week nobody looked must be told apart.
+ *                With a code beside it, only that problem was looked for, and nothing is said of the others
  *     spray      product, name, epa, start and end ('08:55'), why (a problem's code or name), find (the look it answers), mixed and
  *                used ({ n, unit }), how, rei (hours to stay out) and phi (days to picking) as they stood that day: a label
  *                corrected later never changes an old record. A figure not entered is null, and is never guessed
@@ -96,7 +97,7 @@
   }
   const PARTS = {
     look(f, day) {
-      if (f.none) return { none: true };
+      if (f.none) return { none: true, code: text(f.code) };
       const photos = [...new Set((Array.isArray(f.photos) ? f.photos : []).map(text).filter(Boolean))];
       if (photos.length > MAX_PHOTOS) throw Error(`Choose up to ${MAX_PHOTOS} photos.`);
       const again = given(f.again) ? dayOf(f.again, 'the day to look again') : undefined;
@@ -229,12 +230,12 @@
   }
   /**
    * The finds to look at again, the soonest first. Later looks at the same place answer one, together where they took a bed each: at the
-   * same problem, or that found nothing.
+   * same problem, or that found nothing. One that looked for another problem and did not find it is no answer.
    * @param {(gardenId: string) => string[]} [beds]  a garden's beds, as for nextReleases
    */
   function looksAgain(book, beds) {
     const looks = ofKind(book, 'look');
-    const after = (x, row) => x.id !== row.id && (x.day > row.day || (x.day === row.day && Date.parse(x.at) > Date.parse(row.at))) && (x.none || x.code === row.code);
+    const after = (x, row) => x.id !== row.id && (x.day > row.day || (x.day === row.day && Date.parse(x.at) > Date.parse(row.at))) && (x.none ? !x.code || x.code === row.code : x.code === row.code);
     const answered = row => {
       const later = looks.filter(x => after(x, row)), wholly = p => later.some(x => x.places.some(q => q.gardenId === p.gardenId && !q.bedIds.length));
       return row.places.length > 0 && row.places.every(p => wholly(p) || (ids => ids.length > 0 && ids.every(id => later.some(x => covers(x, p.gardenId, id))))(partsOf(p, beds).filter(Boolean)));

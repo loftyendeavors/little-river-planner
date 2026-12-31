@@ -32,7 +32,7 @@ It works on a computer and on a phone, which has a layout of its own.
 - **Today.** The week's jobs, nursery and field, ticked as they are done. A tick dates the planting and takes the seed off the shelf. A job done late shows what it moves before it is recorded. On a phone, **Outdoors** shows one job at a time in large letters, to read in bright sun.
 - **Nursery.** Each tray drawn with its rows and varieties, the seed it takes, and the room left on the benches. Prints for the potting shed.
 - **Harvest sheet.** What to pick, garden by garden in the order you walk them, and from which beds. An amount typed wrong is put right where it stands.
-- **Pests.** What was looked at, sprayed and released, bed by bed: until when to keep out, when picking may begin, when to hang the next sachets and when to order them.
+- **Pests.** What to look for on today's walk, in large photos, and which insects to leave alone. What was looked at, sprayed and released, bed by bed: until when to keep out, when picking may begin, when to hang the next sachets and when to order them.
 - **Crew.** A helper gets a link and uses their own phone for the jobs, the Map, what to pick and the farm walk, without seeing prices, orders or customers' names.
 - **When a planting fails** in a field bed, the planner shows what can still finish there and drafts the words for each kitchen that was counting on it.
 - **Seeds.** Varieties, stock and orders. It says what is short and the cheapest pack sizes that cover it, counts packets by picture or by voice, and reads a variety's details from a supplier's page.
