@@ -19,6 +19,8 @@
     'Potato': 'Potatoes', 'Radish': 'Radishes', 'Raspberry': 'Raspberries',
     'Seasoning Pepper': 'Seasoning peppers', 'Snap pea': 'Snap peas'
   };
+  /** A crop's name as a kitchen reads it. */
+  const nameOf = name => Object.hasOwn(names, name) ? names[name] : name;
   function customersFor(plan) {
     // Give no implicit 100% share to a customer. A share must be assigned.
     return (plan.customers || []).filter(c => c && c.name).map(c => ({
@@ -59,7 +61,7 @@
       if (mode !== 'library' && !ids) continue;
       const kind = kindOf(F.groupOf(c, engine.unitOf(c), plan.lrfNext?.groups));
       const varieties = engine.varietiesOf(c.id).filter(v => safeKey(v.id) && v.name && (mode === 'library' || ids?.has(v.id)));
-      const name = Object.hasOwn(names, c.name) ? names[c.name] : c.name;
+      const name = nameOf(c.name);
       list.push({ id: c.id, kind, name, scheduled: !!ids, varieties: varieties.map(v => ({ id: v.id, name: v.name })),
         photo: (kind === 'micro' ? 'm_' : '') + slug(name) });
     }
@@ -189,7 +191,7 @@
           leave('unit');
           continue;
         }
-        const name = Object.hasOwn(names, row.name) ? names[row.name] : row.name;
+        const name = nameOf(row.name);
         const restricted = (row.varieties || []).some(v => hidden.has(v.id));
         const photo = restricted ? '' : (micro ? 'm_' : '') + slug(name);
         const unit = row.unit;
@@ -444,9 +446,9 @@
       if (!Array.isArray(links)) throw new Error('Reload the links.');
       return links.map(({ account, year, paused, setup }) => ({ account, year: String(year), paused: !!paused, setup: setup || null }));
     }
-    return { publish, schedule, manage, inbox, pages, waiting, catalog, selected, buildSheet, owner: () => !!ownerService(), available: () => !!page(), eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
+    return { publish, schedule, manage, inbox, pages, waiting, catalog, selected, buildSheet, nameOf, owner: () => !!ownerService(), available: () => !!page(), eligible: buyer => !!page() && buyer && restaurant(customersFor(app.state.plan), buyer.id) };
   }
-  if (node) module.exports = { buildSheet, connect, catalog, selected };
+  if (node) module.exports = { buildSheet, connect, catalog, selected, nameOf };
   else {
     const links = connect(root.LRFApp, (...args) => root.fetch(...args), root.LRFUI.toast);
     root.LRFApp.on('sync', () => links.schedule());

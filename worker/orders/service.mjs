@@ -2,6 +2,7 @@
 import { newBook, kitchen, offers, monday, submit, decide, reserveWeek, workSummary, farmView, saveDelivery, OrderError } from './book.mjs';
 import { invoiceBody, createInvoice, target, invoicePdf, invoicesPaid, mailInvoice } from './quickbooks.mjs';
 import { connected, setup, callback, kitchensOf, matchBooks, findStandin } from './connection.mjs';
+import { itemNames, freshItems } from './items.mjs';
 import { saveContact, contactOf, contactView } from './billing.mjs';
 
 import { queueNotice, queueDecision, noticeStatus, flushNotices, mailRelay } from './notifications.mjs';
@@ -121,7 +122,11 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
   const today = day(now);
   const raw = env;
   // If Intuit does not answer, the order goes on and its invoice is held; Retry looks again.
-  if (path === '/farm' && ['approve','pack','retry'].includes(input.action)) await findStandin(raw,send).catch(()=>{});
+  if (path === '/farm' && ['approve','pack','retry'].includes(input.action)) {
+    await findStandin(raw,send).catch(()=>{});
+    const o = (await read(raw)).book.orders.find(x=>x.key === input.key);
+    if (o && !o.invoice?.body) await freshItems(raw,send).catch(()=>{});
+  }
   env = await connected(env);
   const view = (book,more={}) => {
     const ids = new Set([...kitchensOf(book,input).map(b=>b.id),...Object.keys(env.contacts.kitchens)]);
@@ -129,8 +134,13 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
     return { ...farmView(book,harvest), mail:noticeStatus(env,book), groupReservations:true, summary:workSummary(book),
       mode:target(env).split('/')[0] || 'off', quickbooks:true,
       billTo:Object.fromEntries(bills.map(([buyer,b])=>[buyer,b.emails.join(', ')])),
-      billing:Object.fromEntries(bills), billingRevision:env.contacts.revision, ...more };
+      billing:Object.fromEntries(bills), ...(raw.QBO_MAP ? {} : {itemsMade:Object.keys(env.made || {})}), billingRevision:env.contacts.revision, ...more };
   };
+  if (path === '/farm' && Array.isArray(harvest) && /^names(-|$)/.test(input.action)) {
+    const names = await itemNames(raw,input,send), {book} = await read(env);
+    env = await connected(raw);
+    return view(book,{names});
+  }
   if (path === '/farm' && Array.isArray(harvest) && /^(qb|invoice-|bill-)/.test(input.action)) {
     const { book } = await read(env);
     if (input.action === 'invoice-pdf') return view(book,{pdf:await invoicePdf(env,book.orders.find(o=>o.key===input.key)?.invoice,send)});

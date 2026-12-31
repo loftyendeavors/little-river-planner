@@ -17,6 +17,8 @@ const initialCustomers = () => [
     ShipAddr: { Line1: '34 Harbor Road', City: 'Exampletown', CountrySubDivisionCode: 'MA', PostalCode: '02000' } },
   { Id: '42', SyncToken: '0', Active: true, DisplayName: 'Dune House' }
 ];
+const generalItems = () => [['3', 'Vegetables', '80'], ['4', 'Flowers', '81'], ['6', 'Microgreens', '82']].map(([Id, Name, value]) => ({ Id, Name, Type: 'Service', Taxable: false, IncomeAccountRef: { value } }));
+let items = generalItems(), itemRoom = Infinity;   // itemRoom: how many items it holds before it stops answering
 let customers = initialCustomers(), createdByReq = new Map();
 const intuit = async (url, options = {}) => {
   if (quiet) throw new Error('no answer');
@@ -58,11 +60,15 @@ const intuit = async (url, options = {}) => {
     }
     return Response.json({ QueryResponse: { Customer: structuredClone(list) } });
   }
-  if (/from Item/.test(q)) {
-    return Response.json({ QueryResponse: { Item: [
-      { Id: '3', Name: 'Vegetables', Type: 'Service' }, { Id: '4', Name: 'Flowers', Type: 'Service' }, { Id: '6', Name: 'Microgreens', Type: 'Service' }
-    ] } });
+  if (u.pathname.endsWith('/item') && method === 'POST') {
+    if (items.length >= itemRoom) throw new Error('no answer');
+    const b = JSON.parse(options.body), was = items.find(i => i.Id === b.Id);
+    if (items.some(i => i !== was && i.Name.toLowerCase() === b.Name.toLowerCase())) return Response.json({ Fault: { Error: [{ code: '6240' }] } }, { status: 400 });
+    const item = was ? Object.assign(was, b) : { Id: String(100 + items.length), SyncToken: '0', ...b };
+    if (!was) items.push(item);
+    return Response.json({ Item: item });
   }
+  if (/from Item/.test(q)) return Response.json({ QueryResponse: { Item: structuredClone(items.filter(i => i.Active !== false)) } });
   if (/from Invoice where Id in/.test(q)) {
     return Response.json({ QueryResponse: { Invoice: [...q.matchAll(/'(\d+)'/g)].map(([, Id]) => ({ Id, TotalAmt: 100, Balance: owed })) } });
   }
@@ -71,7 +77,7 @@ const intuit = async (url, options = {}) => {
   return Response.json({ Invoice: { Id: String(++invoice), DocNumber: String(invoice), CustomerRef: b.CustomerRef, TotalAmt: b.Line.reduce((n, l) => n + l.Amount, 0) } });
 };
 for await (const text of readline.createInterface({ input: process.stdin })) {
-  const { path, input, harvest, kitchen, now, setup, books, signedIn, tick, answers, left } = JSON.parse(text);
+  const { path, input, harvest, kitchen, now, setup, books, signedIn, tick, answers, left, room, rename, away, sellAs, listed } = JSON.parse(text);
   let reply;
   try {
     if (setup) {
@@ -83,6 +89,20 @@ for await (const text of readline.createInterface({ input: process.stdin })) {
     } else if (left !== undefined) {
       owed = left;
       reply = { ok: true };
+    } else if (room !== undefined) {
+      itemRoom = room ?? Infinity;
+      reply = { ok: true };
+    } else if (rename) {
+      items.find(i => i.Name === rename[0]).Name = rename[1];
+      reply = { ok: true };
+    } else if (away) {
+      items.find(i => i.Name === away).Active = false;
+      reply = { ok: true };
+    } else if (sellAs) {
+      items.push({ Id: String(100 + items.length), SyncToken: '0', Name: sellAs, Type: 'Service', IncomeAccountRef: { value: '80' } });
+      reply = { ok: true };
+    } else if (listed) {
+      reply = { items };
     } else if (books) {
       customers = initialCustomers();
       createdByReq = new Map();

@@ -25,6 +25,24 @@ While it is set, the chef menu's `dates` holds only delivery days still open, wi
 
 Until it is packed, the grower may change an approved order: `{action:'change', key, buyer, year, revision, amounts:[…], day?, time?, add?:[{row,variant,unit,amount,cents}]}`. `amounts` has one entry a line, in thousandths, and may be more or less than was asked; 0 takes the crop off and is told to the chef as "Taken off". `requested` never changes, so the page can show both. The kitchen's weekly share binds the kitchen, not the grower. So what an order takes of that share is never more than it asked for, in the week it asked for. Lowering an amount gives its share back to the kitchen; raising it again takes only what is left by then, and the rest is the grower's to give. So raising an amount, up to what was asked, needs the live link; lowering or moving does not. For a crop or variety no longer offered it takes back all that was asked, and is refused when another of the kitchen's orders counts on that crop. A line that holds less than it gives keeps that as `share`. An order that was moved keeps the first day and time as `asked`, and goes back to review on them. Less goes back to free stock or off the harvest sheet at once. A share held from a short harvest (`fixed`) grows only by what is picked and free, never by what another approved order counts on. The day is any of the next 14, the time one the farm offers or the order's own. `{action:'offers', key, buyer, year, day}` lists what that kitchen can be given on a day at its own prices; an added crop needs its live link and goes again when the order goes back to review. The same action with the earlier amounts, day and time undoes a change. The farm view says `change:true` where the service can do this.
 
+## One QuickBooks item for each crop and unit
+
+`items.mjs`. The item is named as a kitchen reads it, `Lettuce (head)`, and its SKU is the planner's key (`crop|unit`), so a sale is known by its crop whatever the name becomes. Nothing is made, renamed or matched on a look.
+
+| Action | What it does |
+| --- | --- |
+| `names` | Reads the company's active items beside the farm's own names. Returns `state` (`off`, `confirm`, `signin`, `quiet` or `ready`), `saved`, `made`, `general` (what each kind bills under) and `taken` (every other item there). |
+| `names-save` `{sku,name}` | Keeps a name the grower typed, with QuickBooks connected or not. A colon is taken out, because it would make a sub-item. |
+| `names-make` `{company,items:[{sku,kind,name}]}` | Makes at most six. Account and tax are copied from the kind's general item; a kind whose general item has no income account makes none. Returns `refused` by SKU, and `stopped` when QuickBooks no longer answers. |
+| `names-use` `{company,sku,id,kind}` | Bills a crop under an item the company has already. Nothing is written to QuickBooks. |
+| `names-keep`, `names-back` `{company,sku,now}` | For a name changed in QuickBooks: takes it as the farm's, or writes the farm's name back over it. Writing back is refused outside the practice company until the trial below is done. `now` is the name the grower was looking at. |
+
+The names typed are in `names/v1` in BOOK. The items are in `quickbooks/v1` beside the company they belong to: `made` by SKU, and `trying` for one that was sent and not answered, with the request ID it is sent again under. A look takes back any item that carries a planner's key as its SKU and lets go of one that is no longer active, whose crop then bills under the general item. The same is done before an order's lines are frozen for its invoice. An invoice already frozen with an item put away after that is refused: make the item active again in QuickBooks, then press Retry. A crop renamed within two minutes of an unanswered send waits, so that the first item can't arrive beside a second. The farm view gives `itemsMade`, the keys that have an item; a planner page that finds none there knows that this service is older than the page. With QBO_MAP set on the service, all of it is refused.
+
+An invoice line bills under the crop's own item when there is one, with only the variety as its description. A line of an order packed earlier keeps what it was frozen with.
+
+**To try in the practice company before the real books:** whether changing an item's name changes the name on invoices already made, whether a second item with the same name is refused with code 6240 as this service expects, and whether the item keeps its account and tax after its name is put back.
+
 ## Taking back a write-off, and what is paid
 
 `{action:'other-undo', revision, use}` takes one entry of other use back out, so its amount is free again. `use` is the `id` the farm view gives beside each of the latest 60 entries in `uses`. A second press finds nothing and is refused.

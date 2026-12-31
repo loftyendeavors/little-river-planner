@@ -60,6 +60,20 @@
     }
     return picks;
   }
+  /** Every crop and unit sold: what the plan grows for sale, and what was picked for sale by another unit than the plan's. */
+  function soldAs(app,F) {
+    const eng = app.state.engine, seen = new Map(), kindOf = g => g==='produce' ? 'veg' : g;
+    const rows = F.kept(eng,{use:'commercial'}).rows;
+    // By the crop itself, because a flower picked for sale and no longer grown would else take the vegetables' account and tax.
+    const kindBy = crop => kindOf(F.groupOf(crop,eng.unitOf(crop),app.state.plan?.lrfNext?.groups));
+    const add = (key,cropId,thing,kind) => {
+      const planner = eng.crop(cropId)?.name;
+      if (planner && !seen.has(key)) seen.set(key,{sku:key,kind,planner,thing:thing ? eng.thingsOf?.(cropId)?.find(t=>t.id===thing)?.name || thing : ''});
+    };
+    for (const r of rows) add(sku(r),r.cropId,r.thing,kindOf(r.group));
+    for (const h of picksOf(app,F)) if (eng.crop(h.cropId)) add(h.sku,h.cropId,h.sku.split('|')[2],kindBy(eng.crop(h.cropId)));
+    return [...seen.values()];
+  }
   function harvestOf(app,F) {
     const weekly = new Map();
     for (const {row,sku,unit,week,amount} of picksOf(app,F)) {
@@ -270,17 +284,18 @@
     const top = document.createElement('div');
     top.className = 'np np-orders-top';
     function head() {
-      const P = root.LRFParts, on = source?.where?.() || {tab:'orders'}, stock = on.tab==='stock', bills = on.tab==='bills';
+      const P = root.LRFParts, on = source?.where?.() || {tab:'orders'}, names = on.names, stock = on.tab==='stock', bills = on.tab==='bills';
       const record = () => P.key(P.onPhone() ? '' : 'Harvest',()=>source.record(),{icon:'plus',look:'white',label:'Record harvest'});
       const days = () => on.ready ? P.key('Delivery days',()=>source.days(),{look:'white',hook:'orders-days'}) : null;
       if (P.onPhone()) {
         const o = on.order;
-        return top.replaceChildren(...(o ? [P.phoneHead(root.LRFUI.own(o.name),{note:o.word,back:()=>source.back()})] :
+        return top.replaceChildren(...(names ? [P.phoneHead('Invoice Names',{back:()=>source.show('bills')})] : o ? [P.phoneHead(root.LRFUI.own(o.name),{note:o.word,back:()=>source.back()})] :
           stock ? [P.phoneHead('Inventory',{back:()=>source.show('orders'),keys:record()})] :
           bills ? [P.phoneHead('Invoices',{note:on.toSend,back:()=>source.show('orders')})] :
           [P.phoneHead('Orders',{keys:source?.show ? [P.key('Inventory',()=>source.show('stock'),{look:'white',hook:'orders-inventory'}),P.key('Invoices',()=>source.show('bills'),{look:'white',hook:'orders-invoices'})] : null})]).filter(Boolean));
       }
       root.LRFDrawer.draw();
+      if (names) return top.replaceChildren(root.LRFUI.h('header.np-head.np-cn-head',P.key('',()=>source.show('bills'),{icon:'left',look:'white',label:'Back to Invoices'}),root.LRFUI.h('h1','Invoice Names'),names.key()));
       top.replaceChildren(P.head(new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'}),{
         keys:bills ? [on.toSend ? root.LRFUI.h('span.np-or-tosend',on.toSend) : null,on.books ? P.key('QuickBooks',()=>source.show('qb'),{look:'white'}) : null] : [stock ? record() : days()]}));
     }
@@ -483,7 +498,7 @@
   function mount(host,call,source) {
     host.classList.add('np-orders');
     let data, selected, busy = false, error = '', confirmed = '', confirm = '', timer;
-    // tab: 'orders', 'stock', 'bills', or 'share' while a short harvest is shared out, which no key of the row above leads to
+    // tab: 'orders', 'stock', 'bills', 'names' beside Invoices, or 'share' while a short harvest is shared out, which no key of the row above leads to
     let tab = source?.start || 'orders', query = '', finding = false, earlier = false, shareWeek = '';
     // Where one column fits, the list and the open order take turns.
     let modal = null, stale = false, opened = false;   // stale: a harvest was recorded here, and the book has not been read since
@@ -1091,6 +1106,47 @@
       }
       if (host.isConnected && tab==='bills' && !busy && !modal) paint();
     }
+    // ---- Invoice names (js/invoicenames.js) ----
+    let naming = null;
+    function names() {
+      if (naming || !source || !root.LRFInvoiceNames) return naming;
+      const {app,F} = source, engine = () => app.state.engine;
+      let rows = null, of = null;
+      return naming = root.LRFInvoiceNames.page({
+        rows:() => of===engine() ? rows : (of = engine(),rows = soldAs(app,F)),
+        example(crops) {
+          const known = new Set(crops.map(c=>c.sku)), keyOf = l => { const p = l.sku || productOf(app,F,l); return typeof p==='string' ? p : p ? sku(p) : ''; };
+          const o = root.LRFInvoiceNames.example(data.orders,l=>{ const k = keyOf(l); return known.has(k) ? k : ''; });
+          if (o) return {name:o.name,lines:o.lines.filter(l=>l.final ?? holdOf(l)).map(l=>({...l,sku:keyOf(l),amount:l.final ?? holdOf(l)}))};
+          // Before the first order: a few of the plan's own crops, one of each, at the plan's prices.
+          const prices = new Map(F.kept(engine(),{use:'commercial'}).rows.map(r=>[sku(r),r.total>0 ? Math.round(r.worth/r.total*100) : 0]));
+          const some = [...crops].filter(c=>!c.gone).sort((a,b)=>Number(b.short)-Number(a.short)).slice(0,6);
+          return {name:'',lines:some.map(c=>({sku:c.sku,kind:c.kind,name:c.name,variety:'',unit:c.unit,amount:1000,cents:prices.get(c.sku) || 0}))};
+        },
+        async ask(input) {
+          // A plan that has gone up since the orders were read asks for them again first.
+          if (app.sync()?.chefBase?.()!==source.reviewed) data = await call({action:'list'});
+          const next = await call(input);
+          data = next;
+          return next.names || {};
+        },
+        can:() => Array.isArray(data?.itemsMade),farm:() => app.state.plan?.settings?.farm || 'Your farm',line,cash,
+        books:() => host.onclick({target:{closest:s=>s==='[data-go]'?{dataset:{go:'qb'}}:null}}),head:() => source.drawHead?.()
+      });
+    }
+    // Connecting, or choosing what a kind bills under, changes what Invoice Names can do.
+    function shutModal() {
+      const was = modal;
+      modal = null;
+      paint();
+      if (tab==='names' && was?.kind==='books') names().look();
+    }
+    function namesCard() {
+      const page = names(), told = page && Array.isArray(data.itemsMade) && page.waiting(data.itemsMade);
+      if (data.itemsMade?.length) page?.look(true)?.then(read=>{ if (read && host.isConnected && tab==='bills' && !busy && !modal) paint(); });
+      return told ? `<section class="np-or-card np-cn-in"><div><b>${esc(told.title)}</b><small>${esc(told.note)}</small></div>${nkey('names','Check Names')}</section>` : '';
+    }
+    const namesKey = () => names() && data.quickbooks && !names().waiting(data.itemsMade || []) || !Array.isArray(data.itemsMade) && names() ? nkey('names','Invoice Names','quiet') : '';
     function billsTab() {
       askPaid();
       const model = billsModel();
@@ -1381,18 +1437,22 @@
       if (changing && !(active()?.state==='reserved' && changing===selected)) stopChange();
       const old = html => html ? `<div class="fo">${html}</div>` : '';
       host.innerHTML = `<p class="np-or-say" role="status" data-changes hidden><span>Orders changed.</span> ${nkey('refresh','Refresh','white')}</p>
-        ${modal?'':errorBar}${answer()}${old(deficits())}
-        ${tab==='orders'?ordersTab()+old(billingCheck()):tab==='stock'?stockTab():tab==='bills'?billsTab():old(nkey('orders',icon('back')+'All orders','quiet')+shareTab())}
-        <footer class="np-or-end" data-tab="${tab}"><small>${mail}</small>${tab==='orders' && source?.days && root.LRFParts?.onPhone()?nkey('days','Delivery days','quiet','data-hook="orders-days"'):''}${data.quickbooks?nkey('qb','QuickBooks','quiet'):''}${nkey('refresh',icon('refresh')+'Refresh','quiet')}</footer>
+        ${modal?'':errorBar}${answer()}${old(tab==='names'?'':deficits())}
+        ${tab==='orders'?ordersTab()+old(billingCheck()):tab==='stock'?stockTab():tab==='bills'?namesCard()+billsTab():tab==='names'?'<div class="np-cn" data-names></div>':old(nkey('orders',icon('back')+'All orders','quiet')+shareTab())}
+        ${tab==='names'?'':`<footer class="np-or-end" data-tab="${tab}"><small>${mail}</small>${tab==='orders' && source?.days && root.LRFParts?.onPhone()?nkey('days','Delivery days','quiet','data-hook="orders-days"'):''}${tab==='bills'?namesKey():''}${data.quickbooks?nkey('qb','QuickBooks','quiet'):''}${nkey('refresh',icon('refresh')+'Refresh','quiet')}</footer>`}
         ${old(!modal?'':modal.kind==='books'?`<dialog class="fo-dialog ig" aria-label="QuickBooks">${booksForm()}</dialog>`:
           `<dialog class="fo-dialog" aria-label="Other use"><h3>Other use</h3>${useForm()}</dialog>`)}`;
       source?.drawHead?.();
       drawPhotos();
       updatePack();
       if (tab==='share') checkSplits();
+      if (tab==='names') names().show($('[data-names]'));
       const box = $('dialog');
       if (box?.showModal) {
-        box.oncancel = e => { e.preventDefault(); modal = null; paint(); };
+        box.oncancel = e => {
+          e.preventDefault();
+          shutModal();
+        };
         box.showModal();
       }
       const back = at && $(at);
@@ -1662,7 +1722,8 @@
         groupWeek = confirm = '';
         return choose(b.dataset.key);
       }
-      if (['orders','stock','bills'].includes(k)) {
+      if (['orders','stock','bills','names'].includes(k)) {
+        if (k==='names') names().look();
         tab = k;
         opened = false;
         lot.opened = billsOpen = false;
@@ -1850,7 +1911,10 @@
       if (k==='mless' || k==='mmore') {
         return step(b.closest('form').querySelector('[data-amount]'),data.stock[modal.index].unit,k==='mmore');
       }
-      if (k==='close') { modal = null; return paint(); }
+      if (k==='close') {
+        shutModal();
+        return;
+      }
     };
     host.onkeydown = e => {
       if (e.key!=='Escape' || !popped) return;
@@ -1862,7 +1926,7 @@
     if (source) {
       // For the head over the page: which page is on, the order open where one column fits, and what its keys do.
       const act = go => host.onclick({target:{closest:s=>s==='[data-go]'?{dataset:{go}}:null}});
-      Object.assign(source,{where:()=>({ready:!!data,tab:['stock','bills'].includes(tab)?tab:'orders',...(data && {aged:stockModel().old.length,toSend:root.LRFOrderBills.toSend(billsModel(),cash),books:!!data.quickbooks}),order:tab==='orders' && opened && active() ? {name:active().name,word:status(active())} :
+      Object.assign(source,{where:()=>({ready:!!data,tab:tab==='names'?'bills':['stock','bills'].includes(tab)?tab:'orders',names:tab==='names'?names():null,...(data && {aged:stockModel().old.length,toSend:root.LRFOrderBills.toSend(billsModel(),cash),books:!!data.quickbooks}),order:tab==='orders' && opened && active() ? {name:active().name,word:status(active())} :
         tab==='stock' && lot.opened && lotOf() ? {name:stockName(lotOf().slot,data,source),word:'Inventory'} :
         tab==='bills' && billsOpen && active() ? {name:active().name,word:active().invoice?.number ? 'Invoice '+active().invoice.number : 'Invoice'} : null}),
         show:act,back:()=>act('list'),record:()=>act('harvest'),
@@ -1888,7 +1952,7 @@
     host.innerHTML = '<p role="status">Checking restaurant orders…</p>';
     return run({action:'list'});
   }
-  const api = {init,enabled,visible,open,today,lastBook,bookIsOld,readBook,wanted,mount,picksOf,harvestOf,pickTotals,productOf,shareAvailable,splitBalance,
+  const api = {init,enabled,visible,open,today,lastBook,bookIsOld,readBook,wanted,mount,picksOf,soldAs,harvestOf,pickTotals,productOf,shareAvailable,splitBalance,
     deliveryDays,uncovered,crateDraft,splitStamp,
     stockName,otherUseConstraints,otherUseAmount,onHand,harvestSheet};
   if (typeof module === 'object' && module.exports) module.exports = api;
