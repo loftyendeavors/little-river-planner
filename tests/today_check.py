@@ -65,6 +65,17 @@ def run(page):
     check("Take back on the done job's photo puts it back among the open ones", js("return job(arg).state;", first) == "open" and first in js("return keys();"))
     undo_all()
 
+    # a watering alone, with no job done and nothing picked
+    lone = lambda: js("const l = document.querySelector('[data-hook=\"tasks-done-open\"]'); l?.click(); const seen = [...document.querySelectorAll('[data-hook=\"done-photo\"]')].map(x => x.dataset.rec.split('|')[0]); V.show(now); return { line: !!l, seen };")
+    check("with nothing recorded today there is no line to the day's photos", not lone()["line"])
+    js("""const bed = S.plan.beds[0], zone = { id: 'z-lone', gardenId: bed.gardenId, beds: [bed.id], name: 'Zone 1' }, at = now + 'T12:00:00.000Z';
+      const b = { ...(S.plan.lrfNext?.waterFeed || {}) }; b.zones = { ...(b.zones || {}), 'z-lone': zone };
+      A.saveWaterFeed(LRFWaterFeed.put(b, 'reports', LRFWaterFeed.run(zone, { id: 'lone-1', at, entered: at, elapsed: 45, status: 'Completed', source: 'Grower observation' })), 'Watering');""")
+    settle()
+    seen = lone()
+    check("a watering alone brings the line to the day's photos, with the watering in them", seen["line"] and seen["seen"] == ["water"], seen)
+    undo_all()
+
     # a job's card: the seed that was typed is the seed that comes off stock
     sow = js("""const t = V.standing().find(t => t.due === now && open(t) && t.sow && t.items().length === 1 && t.line.unit === 'seeds' && t.line.amount > 20); return t && { key: t.key, id: t.items()[0].id, planned: t.line.amount };""")
     check("a sowing of seed is due, for the card's check", sow)

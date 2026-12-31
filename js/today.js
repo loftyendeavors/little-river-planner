@@ -369,7 +369,8 @@
         if (next.length) rows.push(restLine('Next'), next.map(t => rowEl(t, m, true)));
         if (m.held?.length) rows.push(restLine('On hold'), m.held.map(t => rowEl(t, m)));
         const did = [...doneEls(m.done, m), ...m.house.filter(t => t.done).map(houseEl)], picked = m.live && !App.crew ? Done.pickedWords(m.now) : '';
-        if (m.live && !App.crew) rows.push(did.length || picked ? h('button.np-do-fold', { type: 'button', dataset: { act: 'mode', mode: 'done', hook: 'tasks-done-open' } }, `${did.length ? `${num(did.length)} done today` : 'Today'}${did.length ? picked : picked.replace(',', ':')}`, P.icon('right')) : null);
+        // on a phone this line is the only way to today's photos, so a watering alone, or culls alone, brings it too
+        if (m.live && !App.crew) rows.push(Done.holds(m) ? h('button.np-do-fold', { type: 'button', dataset: { act: 'mode', mode: 'done', hook: 'tasks-done-open' } }, `${did.length ? `${num(did.length)} done today${picked}` : picked ? `Today${picked.replace(',', ':')}` : 'What got done today'}`, P.icon('right')) : null);
         else if (did.length) rows.push(h('button.np-do-fold', { type: 'button', 'aria-expanded': String(!!m.shown.day), dataset: { act: 'fold', half: 'day', hook: 'tasks-done-fold' } }, `${num(did.length)} done${m.live ? ' today' : ''}`, P.icon('down')), m.shown.day ? did : null);
       }
       if (m.earlier.length) rows.push(h('button.np-do-fold', { type: 'button', dataset: { act: 'earlier', hook: 'tasks-earlier' }, title: 'Work of plantings dated before this plan’s year, not recorded here. Open it to record it, skip it or leave it.' },

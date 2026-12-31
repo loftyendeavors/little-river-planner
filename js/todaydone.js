@@ -286,5 +286,5 @@
   const leave = () => {
     at = null;
   };
-  root.LRFTodayDone = { page, titleOf, counts, pickedWords, holding, open, shut, leave, on: () => at?.id || '' };
+  root.LRFTodayDone = { page, titleOf, counts, pickedWords, holds: m => records(m).length > 0, holding, open, shut, leave, on: () => at?.id || '' };
 })(window);
