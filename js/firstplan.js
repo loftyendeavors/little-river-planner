@@ -83,10 +83,77 @@
     return got.state === 'ok' ? { bed, p: got.p, r: got.r } : null;
   }
 
+  /** Whether every crop can have the beds it wants (`want`) in gardens that take it, with `room` beds open in each. A crop may be moved to its other ground to make way. */
+  function fits(rows, room) {
+    const free = new Map(room), stands = new Map(rows.map(row => [row, new Map()]));
+    const step = (row, g, by) => stands.get(row).set(g, (stands.get(row).get(g) || 0) + by);
+    const find = (row, seen) => {
+      const mine = [...row.at.keys()].filter(g => !seen.has(g)), open = mine.find(g => free.get(g) > 0);
+      if (open !== undefined) {
+        free.set(open, free.get(open) - 1);
+        step(row, open, 1);
+        return true;
+      }
+      for (const g of mine) {
+        seen.add(g);
+        for (const other of rows) {
+          if (other === row || !(stands.get(other).get(g) > 0) || !find(other, seen)) continue;
+          step(other, g, -1);
+          step(row, g, 1);
+          return true;
+        }
+      }
+      return false;
+    };
+    return rows.every(row => Array.from({ length: row.want }).every(() => find(row, new Set())));
+  }
+  /**
+   * The beds, shared among the crops that can stand in them. The first named have a bed each as far as the ground goes; then each has one more
+   * in turn, up to an even share or what the grower asked for. Gives the crops that have a bed, each with its beds in each garden (`ground`).
+   */
+  function share(rows, beds, gardens, counts) {
+    const room = new Map([...gardens.keys()].map(g => [g, beds.filter(o => o.bed.gardenId === g).length])), placed = [];
+    for (const row of rows) {
+      row.want = 1;
+      if (fits([...placed, row], room)) placed.push(row);
+    }
+    const even = placed.length ? Math.floor(beds.length / placed.length) : 0, most = row => (Object.hasOwn(counts, row.id) ? counts[row.id] : even);
+    for (let still = placed; still.length;) {
+      still = still.filter(row => {
+        if (row.want >= most(row)) return false;
+        row.want++;
+        if (fits(placed, room)) return true;
+        row.want--;
+        return false;
+      });
+    }
+    // which ground: the hardest to place first, and of each the ground it does best in, as long as the others still have theirs
+    const covered = g => gardens.get(g).type !== 'field', size = row => [...row.at.keys()].reduce((n, g) => n + room.get(g), 0);
+    const waiting = [...placed].sort((a, b) => a.turn - b.turn || size(a) - size(b) || rows.indexOf(a) - rows.indexOf(b));
+    for (const row of [...waiting]) {
+      row.ground = new Map();
+      for (const g of [...row.at.keys()].sort((a, b) => (covered(a) === covered(b) ? 0 : covered(a) === row.houses ? -1 : 1))) {
+        const open = room.get(g), want = row.want;
+        for (let n = Math.min(open, want); n > 0; n--) {
+          room.set(g, open - n);
+          row.want = want - n;
+          if (fits(waiting, room)) {
+            row.ground.set(g, n);
+            break;
+          }
+          room.set(g, open);
+          row.want = want;
+        }
+      }
+      waiting.shift();
+    }
+    return placed;
+  }
+
   function draft(plan, lib, { crops: ids, today, counts = {}, again = false }) {
     const asked = ids.map(id => ({ asked: id, ...cropFor(plan, lib, id) })), eng = engineWith(plan, lib, asked);
     const beds = empties(eng), gardens = new Map(beds.map(o => [o.bed.gardenId, eng.gardenOf(o.bed)])), left = [], rows = [];
-    const covered = o => gardens.get(o.bed.gardenId).type !== 'field';
+    const takes = (row, o) => row.at.has(o.bed.gardenId);
     for (const { id, asked: from } of asked) {
       const crop = id && eng.crop(id), name = crop ? crop.name : from, why = heldBack(crop);
       if (why) {
@@ -102,37 +169,19 @@
       const warm = crop.fieldSeason === 'warm' || crop.frostTender === true;
       rows.push({ id: from, cropId: id, name, crop, at, first: null, turn: warm ? crop.method === 'TP' ? 0 : 1 : 2, houses: warm && crop.method === 'TP', beds: [], open: endless(crop), frost: '', count: 0 });
     }
-    while (rows.length > beds.length) left.push({ ...pickOut(rows.pop()), why: WHY.full });
+    const placed = share(rows, beds, gardens, counts);
+    for (const row of rows) if (!placed.includes(row)) left.push({ ...pickOut(row), why: WHY.full });
 
-    // how many beds each has: an even share, or what was asked for as far as the beds go
-    const even = rows.length ? Math.floor(beds.length / rows.length) : 0;
-    let spare = beds.length;
-    for (const row of rows) spare -= row.want = Math.max(1, Object.hasOwn(counts, row.id) ? counts[row.id] : even);
-    for (const row of [...rows].reverse()) {
-      while (spare < 0 && row.want > 1) {
-        row.want--;
-        spare++;
-      }
-    }
-
-    // which ground: the hardest to place first, and of each the ground it does best in
-    const free = new Set(beds), takes = (row, o) => row.at.has(o.bed.gardenId);
-    const room = row => beds.filter(o => takes(row, o)).length;
-    for (const row of [...rows].sort((a, b) => a.turn - b.turn || room(a) - room(b) || rows.indexOf(a) - rows.indexOf(b))) {
-      const mine = [...free].filter(o => takes(row, o)).sort((a, b) => (covered(a) === covered(b) ? 0 : covered(a) === row.houses ? -1 : 1)).slice(0, row.want);
-      for (const o of mine) free.delete(o);
-      row.ground = mine;
-    }
     // in each garden the crops stand in the order they were named, and what is open stands together at the end
     for (const g of gardens.keys()) {
       const line = beds.filter(o => o.bed.gardenId === g).sort((a, b) => natural(a.bed.bed, b.bed.bed));
-      for (const row of rows) for (const _ of row.ground.filter(o => o.bed.gardenId === g)) {
+      for (const row of placed) for (let n = row.ground.get(g) || 0; n > 0; n--) {
         const got = put(eng, line.shift().bed, row.cropId, E.s2d(row.at.get(g).p.date));
         if (got) row.beds.push({ ...got, frost: row.at.get(g).frost || '' });
       }
     }
-    const planted = rows.filter(row => row.beds.length), taken = new Set(planted.flatMap(row => row.beds.map(x => x.bed.id))), open = beds.filter(o => !taken.has(o.bed.id));
-    for (const row of rows) if (!row.beds.length) left.push({ ...pickOut(row), why: WHY.full });
+    const planted = placed.filter(row => row.beds.length), taken = new Set(planted.flatMap(row => row.beds.map(x => x.bed.id))), open = beds.filter(o => !taken.has(o.bed.id));
+    for (const row of placed) if (!row.beds.length) left.push({ ...pickOut(row), why: WHY.full });
     const done = planted.map(row => ({ ...pickOut(row), cropId: row.cropId, count: row.beds.length, beds: row.beds, open: row.open, more: open.some(o => takes(row, o)),
       first: minDate(row.beds.map(x => x.r.first)), last: maxDate(row.beds.map(x => x.r.last)), frost: (row.beds.find(x => x.frost) || {}).frost || '' }));
     const plantings = done.flatMap(row => row.beds.map(x => x.p)), offer = secondSowing(plan, lib, asked, planted, plantings, today);

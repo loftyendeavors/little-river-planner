@@ -41,7 +41,7 @@ function whole(plan, got, today, again) {
   return again && !got.offer ? ['no second sowing'] : bad;
 }
 const all = Common.wall.flatMap(g => g.crops.map(c => c.id)), can = all.filter(id => !First.held(farm(1, 0), Lib, id));
-const cases = [['the example', farm(8, 4), FIVE, '2027-01-05'], ['with its second sowing', farm(8, 4), FIVE, '2027-01-05', true], ['begun in July', farm(8, 4), FIVE, '2027-07-10'], ['every crop at once', farm(120, 40), can.join(' '), '2027-01-05', false], ['every crop, begun in May', farm(120, 40), can.join(' '), '2027-05-20', true]];
+const cases = [['the example', farm(8, 4), FIVE, '2027-01-05'], ['with its second sowing', farm(8, 4), FIVE, '2027-01-05', true], ['begun in July', farm(8, 4), FIVE, '2027-07-10'], ['begun in September', farm(8, 4), 'lettuce_head salanova radicchio endive', '2027-09-05'], ['every crop at once', farm(120, 40), can.join(' '), '2027-01-05', false], ['every crop, begun in May', farm(120, 40), can.join(' '), '2027-05-20', true]];
 for (const [name, plan, crops, today, again] of cases) {
   const got = draft(plan, crops, { today, again }), bad = whole(plan, got, today, again);
   check(`${name}: no day is past, every crop is picked this year, no bed is booked twice, and the planner's own rails take each planting`, got.plantings.length > 0 && !bad.length, bad.slice(0, 5));
@@ -54,6 +54,10 @@ const last = draft(farm(2, 1), 'cauliflower parsley pumpkins');
 check('pumpkins, sown in the ground, have the field though they were named last, and a cool crop goes under cover', last.rows.find(r => r.id === 'pumpkins').beds[0].bed.gardenId === 'f' && last.total === 3, told(last));
 const few = draft(farm(3, 0), 'lettuce_head carrot kale beet');
 check('with more crops than beds the first ones named have a bed and the rest say there is none', few.rows.map(r => r.id).join() === 'lettuce_head,carrot,kale' && few.left.length === 1 && few.left[0].id === 'beet' && /No bed/.test(few.left[0].why), [few.rows.map(r => r.id), few.left]);
+const fall = crops => draft(farm(8, 4), crops, { today: '2027-09-05' }), tight = fall('lettuce_head salanova radicchio endive'), pair = fall('lettuce_head salanova');
+check('too late for the field, four crops have one of the tunnel\'s four beds each, and two have two each', told(tight).join() === 'lettuce_head t-1 10-03,salanova t-2 10-03,radicchio t-3 10-03,endive t-4 10-03' && !tight.left.length && pair.rows.map(r => r.count).join() === '2,2', [told(tight), tight.left, told(pair)]);
+const way = draft(farm(1, 1), 'cucumber ginger', { today: '2027-06-01' });
+check('a crop that can stand in either ground makes way for one that has only the tunnel', way.rows.map(r => `${r.id} ${r.beds.map(x => x.bed.id)}`).join() === 'cucumber f-1,ginger t-1' && !way.left.length, [told(way), way.left]);
 const more = draft(farm(8, 0), 'lettuce_head carrot kale', { counts: { lettuce_head: 2, carrot: 3, kale: 2 } });
 check('one more bed of a crop comes from the open ones and no other crop loses one', more.rows.map(r => r.count).join() === '2,3,2' && more.open.length === 1, more.rows.map(r => r.count));
 const much = draft(farm(8, 0), 'lettuce_head carrot kale', { counts: { lettuce_head: 20, carrot: 2, kale: 2 } });
