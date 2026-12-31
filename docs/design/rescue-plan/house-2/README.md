@@ -1,6 +1,6 @@
 # When a planting fails, the bars redrawn
 
-Drawn December 31, 2026, from the page's own code on the made-up farm. The answer on the last round (`../house-1/`), December 30, 2026, 10:24 pm, was to keep one question at a time and to draw the bars in the planner's own style: "dont like the bar visualization use something consistent with UI". Everything else on the page stays. Field beds share the drawing, so both change.
+Drawn December 31, 2026. **Kept:** bars like the Timeline, the same day, 12:22 pm. Drawn from the page's own code on the made-up farm. The answer on the last round (`../house-1/`), December 30, 2026, 10:24 pm, was to keep one question at a time and to draw the bars in the planner's own style: "dont like the bar visualization use something consistent with UI". Everything else on the page stays. Field beds share the drawing, so both change.
 
 | Form | Shows | Good and bad |
 |---|---|---|
