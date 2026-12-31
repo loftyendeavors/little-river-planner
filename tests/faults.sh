@@ -59,6 +59,7 @@ delay-fit
 put-off
 setout
 sowpart
+picked-sown
 tick
 today
 yearedge
@@ -202,6 +203,7 @@ script() {
     field-sheet) SCRIPT=$T/mutate_field_sheet.py; ARGS="$APP $F $T" ;;   # #755: what waits, out before in, and shared notes on paper (page)
     put-off) SCRIPT=$T/mutate_put_off.py; ARGS="$APP $F $T $PLAN" ;;   # #1304: how long a job can wait, and the crops that move for it (node)
     setout) SCRIPT=$T/mutate_setout.py; ARGS="$APP $F $T $PLAN" ;;   # #784, #787: the plants that went in, and which recording goes back (node | page)
+    picked-sown) SCRIPT=$T/mutate_picked_sown.py; ARGS="$APP $F $T $PLAN" ;;   # #1843: a harvest recorded with nothing ticked: the jobs before it, its seed, a sowing skipped (node)
     sowpart) SCRIPT=$T/mutate_sowpart.py; ARGS="$APP $F $T $PLAN" ;;   # #1301: a sowing stopped part-way: its seed, its rows, taking it back, two devices (node)
     delay-fit) SCRIPT=$T/mutate_delay_fit.py; ARGS="$APP $F $T" ;;   # #759: a delay's days asked of the save (page)
     tick) SCRIPT=$T/mutate_tick.py; ARGS="$APP $F $T" ;;
