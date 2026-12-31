@@ -232,7 +232,7 @@
 
   /**
    * The jobs of one planting, in order: [{ kind, planned: Date, done: 'YYYY-MM-DD' | null, passed, late }].
-   * `planned` is the day the plan works out now; `passed` says later work is recorded though this job has no day;
+   * `planned` is the day the plan works out now; `passed` says later work or a harvest is recorded though this job has no day;
    * `late` is days after the plan's day (negative when early), once done: counted from the day the job was planned for when
    * it was recorded, which its line of history holds. A transplant's sowing has the engine's own reckoning of that day, and a
    * record without the day is counted from the plan as it stands, less what the job itself pushed (`pushed`: { days, from, to }).
@@ -264,10 +264,10 @@
     }
     const stack = pushStack(p);
     const sowOrigin = stack.filter(x => !x.cleared).map(x => x.follow).find(f => isDay(f.sowOn) && f.sowOn < f.from);
-    const standCleared = mateClearDate(engine, p);
+    const standCleared = mateClearDate(engine, p), picked = !!engine.harvestedOn(p);
     for (const st of out) {
       st.done = done(p, st.kind);
-      st.passed = !st.done && AFTER[st.kind].some(k => done(p, k));
+      st.passed = !st.done && (AFTER[st.kind].some(k => done(p, k)) || (picked && AFTER[st.kind].includes('harvest')));
       if (!st.done && st.kind === 'out' && standCleared) {
         st.passed = true;
       }

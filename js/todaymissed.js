@@ -6,8 +6,6 @@
   const { h, num, day } = UI, Desk = () => root.LRFSowView.desk, d = iso => E.s2d(iso), diff = (a, b) => E.dayDiff(d(a), d(b));
   // a batch of a weekly demand stays among the late jobs: it can't be dropped by itself (js/trays.js removable), only skipped; so does work of an earlier year, which has a line of its own
   const weekly = t => t.items().some(i => (App.state.engine.planting(i.id) || {}).liveTray);
-  // what has been picked was sown, though nobody ticked it
-  const picked = () => new Set(((App.state.plan.lrfNext || {}).harvestEntries || []).map(x => x.plantingId));
   const isMissed = (t, now) => !!t.sow && !t.before && (t.state === 'open' || t.state === 'part') && diff(now, t.due) > API.wait && !weekly(t);
   const sowings = n => `${num(n)} sowing${n === 1 ? '' : 's'}`;
   const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
@@ -18,7 +16,7 @@
   /** Of every job of the plan, those of sowings missed: the sowings themselves, first due first, and the later work of the same plantings, which can't be done until they are sown (`gone`, both together). */
   function split(jobs, now) {
     if (cut && cut.jobs === jobs && cut.now === now && cut.wait === API.wait) return cut;
-    const had = picked(), missed = jobs.filter(t => isMissed(t, now) && !t.items().some(i => had.has(i.id))).sort((a, b) => a.due.localeCompare(b.due)), ids = new Set(missed.flatMap(t => t.items().map(i => i.id)));
+    const missed = jobs.filter(t => isMissed(t, now)).sort((a, b) => a.due.localeCompare(b.due)), ids = new Set(missed.flatMap(t => t.items().map(i => i.id)));
     const waits = t => (t.state === 'open' || t.state === 'part') && !!t.items().length && t.items().every(i => ids.has(i.id));
     return cut = { jobs, now, wait: API.wait, missed, gone: ids.size ? new Set(jobs.filter(t => missed.includes(t) || waits(t))) : new Set() };
   }

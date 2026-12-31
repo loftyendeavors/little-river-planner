@@ -1221,7 +1221,8 @@
     // was changed between cells and an open tray, which `prior` does not count), or nothing left to sow: not offered
     const used = (s && Array.isArray(s.uses) ? s.uses : []).some(u => u && Number(u.quantity) > 0);
     if (!s || s.done || !s.sown || s.failed || !(s.unit === 'seeds' || s.unit === 'g') || !E.validDate(s.planned) || used || s.prior > 0 || !(s.estimate > 0)) return null;
-    const first = Object.entries(p.done || {}).filter(([k, v]) => k !== s.kind && SL.SOWN_KINDS.includes(k) && E.validDate(E.s2d(String(v)))).map(([k, v]) => [String(v), k]).sort()[0] || null;
+    const pick = eng.harvestedOn(p), work = [...Object.entries(p.done || {}), ...(pick ? [['harvest', pick]] : [])];   // a harvest closes it as later work does
+    const first = work.filter(([k, v]) => k !== s.kind && SL.SOWN_KINDS.includes(k) && E.validDate(E.s2d(String(v)))).map(([k, v]) => [String(v), k]).sort()[0] || null;
     const by = first ? first[0] : null, planned = E.d2s(s.planned), day = by && by < planned ? by : planned, today = App.today();
     return { kind: s.kind, planned, by, byKind: first ? first[1] : null, day, max: by && by < today ? by : today, estimate: s.estimate, stockUnit: s.stockUnit, unit: s.unit };
   }

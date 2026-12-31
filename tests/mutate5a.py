@@ -43,7 +43,7 @@ NODE = [
  ("a set sowing day survives the push", "js/week.js", "if (planting.sowOn) { follow.sowOn = planting.sowOn; delete planting.sowOn; }", "if (planting.sowOn) { follow.sowOn = planting.sowOn; }"),
  ("a set sowing day is not restored", "js/week.js", "if (back.sowOn) planting.sowOn = back.sowOn;", ""),
  ("a taken-back record still counts", "js/week.js", "return x.action === 'complete' ? x : null;", "if (x.action === 'complete') return x;"),
- ("nothing is ever passed over", "js/week.js", "st.passed = !st.done && AFTER[st.kind].some(k => done(p, k));", "st.passed = false;"),
+ ("nothing is ever passed over", "js/week.js", "st.passed = !st.done && (AFTER[st.kind].some(k => done(p, k)) || (picked && AFTER[st.kind].includes('harvest')));", "st.passed = false;"),
  ("planting out a transplant goes to the seed library", "js/week.js", "if (st.seed) result = SL.recordSowing(engine, inventory, p, input, ctx);", "if (st.seed || kind === 'field') result = SL.recordSowing(engine, inventory, p, input, ctx);"),
  ("a sowing is dated without its seed", "js/week.js", "if (st.seed) result = SL.recordSowing(engine, inventory, p, input, ctx);", "if (false) result = SL.recordSowing(engine, inventory, p, input, ctx);"),
  ("a tray batch gets a planting-out job", "js/week.js", "if (r.rack) push('sow', r.planned);\n    else {", "if (r.rack) push('sow', r.planned);\n    {"),
