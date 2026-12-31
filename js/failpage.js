@@ -148,8 +148,8 @@
   const onlyOther = x => x.other && st.out.list.filter(y => y.other).length === 1 && st.out.list.some(y => !y.other && !y.again);
   /** The one day nobody can look up: when bought-in plants are here. */
   function arrival(x) {
-    const step = (iso, icon, label, hook) => P.key('', () => arrive(iso, icon), { icon, label, shut: !iso, hook });
-    return h('div.np-fp-by', { role: 'group', 'aria-label': 'Plants here by' }, h('span', 'Plants here by'), step(x.sooner, 'minus', 'A week sooner', 'fail-minus'), h('output', dayWords(x.field)), step(x.later, 'plus', 'A week later', 'fail-plus'));
+    const step = (iso, icon, label, by) => P.key('', () => arrive(iso, icon), { icon, label, shut: !iso, ...by });
+    return h('div.np-fp-by', { role: 'group', 'aria-label': 'Plants here by' }, h('span', 'Plants here by'), step(x.sooner, 'minus', 'A week sooner', { hook: 'fail-minus' }), h('output', dayWords(x.field)), step(x.later, 'plus', 'A week later', { hook: 'fail-plus' }));
   }
   function arrive(here, icon) {
     const x = root.LRFBedChoices.choices(App.state.engine, st.id, { today: App.today(), here }).list.find(y => y.bought), body = box.scrollTop;
