@@ -1300,6 +1300,21 @@ tryCase('a run joined the same way in what a file keeps beside the plan (lrfNext
     const rs = [[joined, fixed(joined), took(joined, 'b')], [joined, took(joined, 'b'), fixed(joined)], [said, fixed(said), helper], [said, helper, fixed(said)]].map(x => M.merge(...x));
     return [rs.every(r => ok(r) && sum(r.plan) === 12) && same(rs.map(r => asked(r.plan).length), [1, 1, 0, 0]), rs.map(r => [r.why, r.plan && ownOf(r.plan)])];
   });
+  tryCase('one that took the place of another and was then marked left short is still the same record', () => {
+    const joined = M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan, list = (plan, rows) => ({ ...plan, lrfNext: { ...plan.lrfNext, harvestEntries: rows } });
+    const less = took(joined, 'b'), left = list(less, [pick('a', { left: true })]), fixed = list(joined, [pick('b', { marketable: 12 })]), none = took(less, 'a');
+    const rs = [M.merge(joined, fixed, left), M.merge(joined, left, fixed), M.merge(joined, none, left), M.merge(joined, left, none)];
+    return [rs.every(ok) && same(rs.map(r => sum(r.plan)), [12, 12, 0, 0]) && same(rs.map(r => asked(r.plan).length), [1, 1, 0, 0]), rs.map(r => [r.why, r.plan && ownOf(r.plan)])];
+  });
+  tryCase('kept both, then the first taken back on another device: undoing the answer leaves the second counted', () => {
+    const joined = M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan, both = say(joined, 'a', 'both'), after = M.merge(both, both, took(both, 'b')).plan;
+    return [same(beside(after).a, beside(both).a) && sum(after) === 10, ownOf(after)];
+  });
+  tryCase('of three, one gone on both and each device takes back another: one harvest is left', () => {
+    const three = M.merge(S0, with_(S0, [pick('c')]), M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan).plan, but = ids => ({ ...three, lrfNext: { ...three.lrfNext, pickedTwice: Object.fromEntries(Object.entries(beside(three)).filter(([id]) => !ids.includes(id))) } });
+    const one = but(['a', 'c']), other = took(but(['c']), 'b'), rs = [M.merge(three, one, other), M.merge(three, other, one)];
+    return [rs.every(r => ok(r) && sum(r.plan) === 10), rs.map(r => [r.why, r.plan && ownOf(r.plan)])];
+  });
   tryCase('one device takes back the one that counts while a third record comes in behind it: one counts, one is asked', () => {
     const joined = M.merge(S0, with_(S0, [pick('a')]), with_(S0, [pick('b')])).plan, more = M.merge(S0, with_(S0, [pick('c')]), joined).plan, less = took(joined, 'b');
     const rs = [M.merge(joined, less, more), M.merge(joined, more, less)];

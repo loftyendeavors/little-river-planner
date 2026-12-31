@@ -851,12 +851,12 @@
   function picksTakenBack(s, m, t) {
     const beside = own => (isObj(own) && isObj(own.pickedTwice) ? own.pickedTwice : {}), all = own => new Map([...Object.entries(beside(own)).filter(([, x]) => x.answer !== 'both').map(([id, x]) => [id, x.pick]), ...listOf(own, 'harvestEntries').map(x => [x.id, x])]);
     const [S, M, T] = [s, m, t].map(all), both = own => id => (beside(own)[id] || {}).answer === 'both';
-    const back = new Set([...S.keys()].filter(id => M.has(id) !== T.has(id) && same(S.get(id), M.get(id) || T.get(id)) && !(!both(s)(id) && (both(m)(id) || both(t)(id)))));
+    const back = new Set([...S.keys()].filter(id => M.has(id) !== T.has(id) && untouched('lrfNext.harvestEntries', S.get(id), M.get(id) || T.get(id)) && !(!both(s)(id) && (both(m)(id) || both(t)(id)))));
     const listed = new Set([m, t].flatMap(own => listOf(own, 'harvestEntries').map(x => x.id))), groups = new Map();
     for (const [id, x] of Object.entries(beside(s))) if (x.answer !== 'both') groups.set(x.kept, [...(groups.get(x.kept) || []), id]);
     for (const [lead, ids] of groups) {
-      const all = [lead, ...ids];
-      if (all.every(id => back.has(id)) && [M, T].every(side => all.some(id => side.has(id)))) back.delete(ids.filter(id => listed.has(id)).sort()[0]);
+      const all = [lead, ...ids].filter(id => M.has(id) || T.has(id));
+      if (all.length && all.every(id => back.has(id)) && [M, T].every(side => all.some(id => side.has(id)))) back.delete(ids.filter(id => listed.has(id)).sort()[0]);
     }
     return back;
   }
@@ -874,13 +874,13 @@
       const beside = own => (isObj(own) && isObj(own.pickedTwice) ? own.pickedTwice : {}), inList = new Map(listOf(own, 'harvestEntries').map(x => [x.id, x]));
       for (const [id, x] of Object.entries(beside(s))) {
         const said = [x, beside(m)[id], beside(t)[id]].filter(isObj), last = said.filter(y => y.kept === x.kept).at(-1);
-        if (inList.has(x.kept) && inList.has(id) && !beside(own)[id] && !said.some(y => y.answer === 'both') && same(inList.get(id), x.pick)) own = { ...own, pickedTwice: { ...own.pickedTwice, [id]: said.find(y => y.answer) || last } };
+        if (inList.has(x.kept) && inList.has(id) && !beside(own)[id] && !said.some(y => y.answer === 'both') && untouched('lrfNext.harvestEntries', x.pick, inList.get(id))) own = { ...own, pickedTwice: { ...own.pickedTwice, [id]: said.find(y => y.answer) || last } };
       }
       // one put behind a record on one device, or answered there, while the other took that record back: behind the one that took its place
       if (isObj(own) && isObj(own.pickedTwice)) {
         const there = new Set([...listOf(own, 'harvestEntries').map(x => x.id), ...Object.keys(own.pickedTwice)]);
         for (const [id, x] of Object.entries(own.pickedTwice)) {
-          if (there.has(x.kept)) continue;
+          if (x.answer === 'both' || there.has(x.kept)) continue;
           const now = [beside(m)[id], beside(t)[id]].map(y => (y || {}).kept).find(kept => there.has(kept)) || [s, m, t].flatMap(side => Object.entries(beside(side))).filter(([other, y]) => y.kept === x.kept && inList.has(other)).map(([other]) => other).sort()[0];
           if (now) own = { ...own, pickedTwice: { ...own.pickedTwice, [id]: recording().behind(x, now) } };
         }
