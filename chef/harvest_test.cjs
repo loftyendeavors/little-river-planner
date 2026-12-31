@@ -29,7 +29,7 @@ const sheet = {
 mount(readPublished({sheet}),[])
 {
   // A crop promised two weeks ahead: later weeks are likely, hold no amount and take any ask.
-  const {answerLower,lowerWeeks,unsendable,nudge,everyWeek,coverage,deliveryOpen}=mod.exports
+  const {answerLower,lowerWeeks,lowersTo,unsendable,nudge,everyWeek,coverage,deliveryOpen}=mod.exports
   const year=new Date().getFullYear()+1
   const mondays=Array.from({length:6},(_,i)=>new Date(Date.UTC(year,6,5)+i*604800000).toISOString().slice(0,10))
   const cukes=(weekly,likely,varieties=[])=>({id:'cukes',name:'Cucumbers',kind:'veg',price:2,min:1,unit:'lb',photo:'',ahead:2,weekly,likely,varieties})
@@ -67,6 +67,26 @@ mount(readPublished({sheet}),[])
   assert.equal(unsendable({requests:asked,receipt:sent(...asked)}).length,0)
   assert.equal(unsendable({requests:asked}).length,1)
   assert.equal(unsendable({requests:asked,receipt:sent(q('b',[3],40))}).length,1)
+  // With several lines each can go down by itself, though together they are still too much, and none can go up.
+  assert.deepEqual([25,40,41,40.5].map(n=>lowersTo(r,'',3,n,[q('a',[3],40),q('b',[3],60,'long')])),[true,true,false,false])
+  assert.equal(lowersTo(r,'',3,40,[q('a',[3],40)]),false,'a week that has enough keeps its own cap')
+  // A variety that leaves a likely week takes its ask along, as it does in any other week.
+  at([80,60,50,0,0,0],[3,4,5],kinds)
+  const gone=reconcile({requests:[q('l',[4,5],90,'long'),q('m',[4],90,'mini'),q('x',[4,5],90,'@mix')]})
+  assert.deepEqual(gone.requests.map(x=>[x.variant,x.weeks]),[['long',[5]],['mini',[4]],['@mix',[5]]])
+  assert.equal(gone.changes.length,2)
+  // A week that is over can't be answered: what the farm holds of it stays, and what was only typed goes.
+  {
+    const back=mondays.map(d=>new Date(Date.parse(d)-3*365*86400000-86400000*((new Date(Date.parse(d)-3*365*86400000).getUTCDay()+6)%7)).toISOString().slice(0,10))
+    const s=readPublished({sheet:{...sheet,mondays:back,crops:[cukes([80,60,50,77,60,60],[])]}})
+    assert.ok(s);mount(s,[])
+    const held=x=>({id:'r',at:'2024-07-06',items:x.map(y=>({kind:'amount',row:'cukes',variant:'',unit:'lb',dates:[back[3]],amount:y.amount}))})
+    const kept=(now,then)=>reconcile({requests:now,receipt:held(then)}).requests.map(x=>x.amount)
+    assert.deepEqual(kept([q('b',[3],90)],[q('b',[3],90)]),[90])
+    assert.deepEqual(kept([q('b',[3],90)],[q('b',[3],50)]),[])
+    assert.deepEqual(kept([q('a',[3],50),q('b',[3],40)],[q('a',[3],50)]),[50])
+    assert.deepEqual(kept([q('b',[3],90)],[]),[])
+  }
   // The week ends with nothing: the ask stands until it is taken off.
   r=at([80,60,50,0,0,0],[4,5])
   assert.equal(reconcile({requests:one}).requests.length,2)

@@ -215,7 +215,7 @@ export function reconcile(source:Saved):Saved {
     const r=rowById(q.row)
     const kept:number[]=[]
     for(const i of q.weeks){
-      if(r&&(!q.unit||r.unit===q.unit)&&(fits({...q,weeks:[i]},requests)||stands(r,q,i,source.receipt))){
+      if(r&&(!q.unit||r.unit===q.unit)&&(fits({...q,weeks:[i]},requests)||stands(r,q,i,requests,source.receipt))){
         kept.push(i)
         continue
       }
@@ -229,13 +229,14 @@ export function reconcile(source:Saved):Saved {
 }
 
 // An ask made while a week was likely can come out above the amount. It stays the kitchen's own until the kitchen
-// answers. Of a week that is over nothing is asked any more, so there only an ask the farm has stays.
+// answers. A week that is over can't be answered any more, so there only as much stays as the farm already holds.
 const askedFor=(receipt:Receipt|undefined,r:Row,i:number)=>(receipt?.items||[]).reduce((n,x)=>
   x.kind==='amount'&&x.row===r.id&&x.dates.includes(SNAP.mondays[i])?n+x.amount:n,0)
-function stands(r:Row,q:Req,i:number,receipt?:Receipt){
-  if(!r.ahead||!q.amount||i<weekNow()&&!askedFor(receipt,r,i))return false
-  const v=q.variant?variantFor(r,q.variant):undefined
-  return !r.weekly[i]||!q.variant||!!v&&grows(v,i)
+function stands(r:Row,q:Req,i:number,kept:Req[],receipt?:Receipt){
+  if(!r.ahead||!q.amount||i<weekNow()&&(shown(r,i,kept)?.amount||0)+q.amount>askedFor(receipt,r,i))return false
+  if(!q.variant||!inSeason(r)[i])return true
+  const v=variantFor(r,q.variant)
+  return !!v&&grows(v,i)
 }
 function shown(r:Row,i:number,reqs:Req[]){
   const list=reqs.filter(q=>q.row===r.id&&q.state!=='withdrawn'&&q.weeks.includes(i))
@@ -827,7 +828,9 @@ function weekField(r:Row,v:Variety|undefined,i:number,t:FillTools,showSupply:boo
   const active=draft?.key===key
   const name=v?.name||foodName(r)
   const place=name
-  const {amount,booked,total,open,left,max,skipped,locked}=weeklyQuote(r,v,i,requests)
+  const {amount,booked,total,open,left,max:room,skipped,locked}=weeklyQuote(r,v,i,requests)
+  // Of a week that came in lower, one line can go down though the others still hold too much.
+  const max=lowersTo(r,variant,i,amount,requests)?amount:room
   const editable=open&&!locked
   const initial=amount?fig(amount):''
   const value=active?draft.value:initial
@@ -913,7 +916,7 @@ function weekField(r:Row,v:Variety|undefined,i:number,t:FillTools,showSupply:boo
         {soon&&ok?<><span className="bigAmount">{fig(n)}<small> {unitOf(r,n)}</small></span><span className="soonBy">We’ll tell you by {toldBy(r,i)}.</span></>:<>
           <strong>{place} · {md(i)}</strong>
           <span className={error||over?'inlineError':''}>
-            {error||(full?'You have all we can grow that week. You can ask for more.':over?'That’s '+quantity(r,n-max)+' more than we can grow for you. You can ask.':
+            {error||(full?'You have all we can grow that week. You can ask for more.':over?'That’s '+quantity(r,n-room)+' more than we can grow for you. You can ask.':
               ok?quantity(r,n)+' · '+money(n*r.price):'How many '+unitOf(r,2)+(showSupply||soon?'?':'? Up to '+quantity(r,max)+'.'))}
           </span></>}
         {booked>0&&<span>{quantity(r,booked)} previously requested. Enter only the additional amount.</span>}
@@ -948,6 +951,9 @@ function weekField(r:Row,v:Variety|undefined,i:number,t:FillTools,showSupply:boo
 const DeliveryContext=React.createContext<any>(null)
 // The weeks whose amount came in under what the kitchen asked for while they were likely.
 const lowerWeeks=(r:Row,requests:Req[],weeks:number[])=>r.ahead?weeks.filter(i=>i>=weekNow()&&!likely(r,i)&&(shown(r,i,requests)?.amount||0)>r.weekly[i]):[]
+// Whether a line of such a week may be set to n: no more than it holds now, whatever the other lines ask for.
+const lowersTo=(r:Row,variant:string,i:number,n:number,requests:Req[])=>lowerWeeks(r,requests,[i]).length>0&&
+  n>=(r.min||step(r,0))&&floorTo(r,n)===n&&n<=weeklyQuote(r,variant?variantFor(r,variant):undefined,i,requests).amount
 const allLower=(requests:Req[])=>[...ROWS,...MIXES].flatMap(r=>lowerWeeks(r,requests,r.weekly.map((_,i)=>i)).map(i=>({r,i})))
 // The farm takes an amount above its own only where the kitchen had already asked for as much. The rest is answered first.
 const unsendable=(data:Saved)=>allLower(data.requests).filter(({r,i})=>shown(r,i,data.requests)!.amount>askedFor(data.receipt,r,i))
@@ -1969,11 +1975,12 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
   }
   const commit=(input:any)=>{
     const preserved=otherWeeks(data.requests,input)
-    if(!fits(input,preserved)){report('Availability changed. Check this amount.');return}
+    const row=rowById(input.row)
+    const fit=!!row&&input.weeks.length>0&&input.weeks.every((i:number)=>fits({...input,weeks:[i]},preserved)||lowersTo(row,input.variant||'',i,input.amount,data.requests))
+    if(!fit){report('Availability changed. Check this amount.');return}
     const next:Req={id:'q'+Date.now(),row:input.row,variant:input.variant||'',weeks:input.weeks,amount:input.amount,state:'draft'}
     const other=preserved.map(q=>q.row===input.row&&q.state==='draft'&&!q.amount?
       {...q,weeks:q.weeks.filter(i=>!input.weeks.includes(i))}:q).filter(q=>!q.row||q.weeks.length)
-    const row=rowById(input.row)!
     next.product=titleFor(row,next)
     next.unit=row.unit
     const name=variantFor(row,input.variant)?.name||foodName(row)
@@ -2488,7 +2495,7 @@ export function useCatalog(catalog:any){
 }
 useCatalog({photos:{}})
 export {shot}
-export { tapPick, nudge, everyWeek, usualPlan, seasonWords, wishCrop, cropName, listFrom, listNotes, listWaiting, listWords, readList, startList, unsent, usualWeek, chefName, chefNames, forChef, nameVarieties, initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, answerLower, lowerWeeks, unsendable, readPublished, followSheet }
+export { tapPick, nudge, everyWeek, usualPlan, seasonWords, wishCrop, cropName, listFrom, listNotes, listWaiting, listWords, readList, startList, unsent, usualWeek, chefName, chefNames, forChef, nameVarieties, initialCalendar, landing, deliveryOpen, choicesOf, choicesDue, alreadyTold, answersIn, withChoices, mixFor, rowById, planFor, fits, answerLower, lowerWeeks, lowersTo, unsendable, readPublished, followSheet }
 function runPage(){
 const root=createRoot(document.getElementById('root')!)
 const statusLine=document.createElement('div')
