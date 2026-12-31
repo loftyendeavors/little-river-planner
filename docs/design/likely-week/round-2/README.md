@@ -1,6 +1,6 @@
 # A likely week for kitchens, round 2: polished (Dec 31, 2026)
 
-Waits for "keep it". Form 1 of round 1, an amount in each week, polished.
+Sent back on December 31, 2026, "slightly more polish"; round 3 follows. Form 1 of round 1, an amount in each week, polished.
 
 | Still | What it shows |
 |---|---|
