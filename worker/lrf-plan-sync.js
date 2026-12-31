@@ -114,9 +114,9 @@
  *      stored here carries a number, a send that carries a lower one is refused, in a sentence the older page shows
  *      as it is. It is refused with 409, which leaves that page signed in. Fetching the plan is not refused.
  *
- * Browsers are answered only from the planner's own address. The plan is never logged.
+ * Browsers are answered only from the planner's own addresses. The plan is never logged.
  */
-const PLANNERS = ['https://loftyendeavors.github.io'];
+const PLANNERS = ['https://loftyendeavors.github.io', 'https://planner.farmerjosh.com'];   // both open the same planner, and devices use either
 const LIMITS = { plan: 8 * 1024 * 1024, file: 16 * 1024 * 1024, meta: 1800, days: 30, season: 400, hours: 48, autos: 20, snaps: 300, merges: 10, mergeHours: 24 };
 const GUARD = { key: 'guard', tries: 5, window: 15 * 60, lock: 15 * 60, longest: 24 * 3600, forget: 24 * 3600 };
 const TOKEN = { life: 180 * 24 * 3600, renew: 7 * 24 * 3600 };
