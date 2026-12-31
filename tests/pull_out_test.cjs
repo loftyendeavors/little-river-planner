@@ -170,6 +170,7 @@ check('leftInPrompt uses exact Loose ends phrasing for plural, countable and mas
   W.leftInPrompt('Tomato', 'House A, beds 2 to 4', E.s2d(`${year}-11-24`)) === 'Are the tomatoes still in House A, beds 2 to 4? They were due out Nov 24.' &&
   W.leftInPrompt('Basil', 'House B, bed 3', E.s2d(`${year}-08-12`)) === 'Is the basil still in House B, bed 3? It was due out Aug 12.' &&
   W.leftInPrompt('Green beans', 'House A, bed 1', E.s2d(`${year}-07-04`)) === 'Are the green beans still in House A, bed 1? They were due out Jul 4.' &&
+  W.leftInPrompt('Pak Choi', 'House A, bed 2', E.s2d(`${year}-09-01`)) === 'Is the pak choi still in House A, bed 2? It was due out Sep 1.' &&
   W.leftInPrompt('Italian basil', 'House A, bed 2', E.s2d(`${year}-09-01`)) === 'Is the Italian basil still in House A, bed 2? It was due out Sep 1.',
   [W.leftInPrompt('Tomato', 'House A, beds 2 to 4', E.s2d(`${year}-11-24`)), W.leftInPrompt('Basil', 'House B, bed 3', E.s2d(`${year}-08-12`))]);
 
