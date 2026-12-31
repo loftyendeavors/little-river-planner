@@ -32,17 +32,18 @@ export function tidy(draft) {
 }
 // One card for the visit, kept outside the page: the calendar is drawn again whenever the harvest changes, and what is being typed stays.
 export function makeBills({ask,payer=false}) {
-  let at = {card:null,ended:false,failed:false,form:false,step:0,draft:null,error:'',busy:false,saved:false,sharing:false,own:false};
+  let at = {card:null,ended:false,failed:false,form:false,step:0,draft:null,error:'',busy:false,saved:false,sharing:false,own:false,linked:false};
   const told = new Set();
   const put = more => {
     at = {...at,...more};
     told.forEach(f => f());
   };
+  const held = () => at.busy || at.form || at.saved || at.sharing || !!at.draft || at.step > 0;
   async function read() {
     // An answer that comes while something is pressed or typed waits for the next look.
-    if (at.busy || at.form || at.saved) return;
+    if (held()) return;
     const {status,body} = await ask({action:'bills'});
-    if (at.busy || at.form || at.saved) return;
+    if (held()) return;
     if (status === 200 && typeof body?.name === 'string') return put({card:body,ended:false,failed:false});
     // Paused, withdrawn, or a service that does not know this card: nothing is shown of it. Out of reach keeps what is there.
     if (status) put({card:null,ended:status === 404,failed:status !== 404});
@@ -60,7 +61,9 @@ export function makeBills({ask,payer=false}) {
     // Something else was saved meanwhile: show it beside the reason.
     if (status === 409) {
       const now = await ask({action:'bills'});
-      if (now.status === 200) put({card:now.body});
+      const other = now.body?.want;
+      // The other person's ask came in while this one was typed: it is named, and sending again is a choice.
+      if (now.status === 200) put({card:now.body,...(other && at.draft ? {error:other.emails.join(', ')+' was just asked for. Send again to use yours instead.'} : {})});
     }
     return null;
   }
@@ -87,19 +90,23 @@ export function makeBills({ask,payer=false}) {
     async send() {
       const {draft} = at, error = wrongMail(draft) || wrongPlace(draft);
       if (error) return put({error});
-      if (await tell('bills-change',tidy(draft))) put({form:false,step:0,draft:null});
+      if (await tell('bills-change',{...tidy(draft),at:at.card.asked || 0})) put({form:false,step:0,draft:null});
     },
     async yes() {
       const {emails,business,address} = at.card.now;
-      if (!await tell('bills-yes',{emails,business,address})) return;
+      if (!await tell('bills-yes',{emails,business,address,at:at.card.asked || 0})) return;
       put({saved:true});
       setTimeout(() => put({saved:false}),900);
     },
     fine:() => tell('bills-seen'),
     // The chef answers after all, instead of waiting for whoever pays.
     mine:() => put({own:true}),
-    share:sharing => put({sharing,error:''}),
-    link:async() => (await tell('bills-link'))?.key || ''
+    share:sharing => put({sharing,error:'',linked:false}),
+    async link() {
+      const key = (await tell('bills-link'))?.key || '';
+      if (key) put({linked:true});
+      return key;
+    }
   };
 }
 // One question to the service. A status of 0 is no answer at all.

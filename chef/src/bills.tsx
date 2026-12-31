@@ -7,7 +7,7 @@ type Where={emails:string[],business:string,address:{street:string,town:string,s
 export type Bills=ReturnType<typeof makeBills>
 const Address=({mail}:{mail:string})=>{const cut=mail.lastIndexOf('@');return <>{mail.slice(0,cut)}<wbr/>{mail.slice(cut)}</>}
 const Mails=({w}:{w:Where})=><div className={'wMail'+(w.emails.length>1?' many':'')}>{w.emails.map(m=><b key={m}><Address mail={m}/></b>)}</div>
-const Place=({w}:{w:Where})=><p><span className="nowrap">{w.business}, {w.address.street},</span> <span className="nowrap">{w.address.town}, {w.address.state} {w.address.zip}</span></p>
+const Place=({w}:{w:Where})=><p><span className="wBit">{w.business}, {w.address.street},</span> <span className="wBit">{w.address.town}, {w.address.state} {w.address.zip}</span></p>
 
 function Form({bills,fresh,other}:{bills:Bills,fresh:boolean,other:React.ReactNode}){
   const {draft,step,busy,error,card}=bills.get() as any
@@ -34,14 +34,15 @@ function Form({bills,fresh,other}:{bills:Bills,fresh:boolean,other:React.ReactNo
 function Share({bills,farm,done}:{bills:Bills,farm:string,done:()=>void}){
   const {card,busy,error}=bills.get() as any
   const [link,made]=useState('')
-  const [copied,copy]=useState(false)
+  const [copied,copy]=useState<''|'yes'|'no'>('')
+  const phone=!!navigator.share&&matchMedia('(pointer:coarse)').matches
   const words=`Where should ${farm} send invoices for ${card.name}? Please check it here:`
   async function send(){
     const key=link?'':await bills.link()
     const url=link||(key?location.origin+'/i/'+key:'')
     if(!url)return
     made(url)
-    if(navigator.share&&matchMedia('(pointer:coarse)').matches){
+    if(phone){
       try{
         await navigator.share({text:words+' '+url})
         return done()
@@ -52,13 +53,16 @@ function Share({bills,farm,done}:{bills:Bills,farm:string,done:()=>void}){
     }
     try{
       await navigator.clipboard.writeText(words+' '+url)
-      copy(true)
-    }catch{}
+      copy('yes')
+    }catch{
+      copy('no')
+    }
   }
   return <div className="wShare"><p>Send them this. It shows where invoices go, never your orders or prices.</p>
     <blockquote>{words} {link?<u>{link}</u>:<span>your link</span>}</blockquote>
     {error&&<p className="wBad" role="alert">{error}</p>}
-    <button className="btn main wide" disabled={busy} onClick={send}><Send size={18}/>{busy?'Making the link…':copied?'Copied. Paste it in a message':'Send the link'}</button></div>
+    <button className="btn main wide" disabled={busy} onClick={send}><Send size={18}/>{busy?'Making the link…':copied==='yes'?'Copied. Paste it in a message':link&&!phone?'Copy the link':'Send the link'}</button>
+    {copied==='no'&&<p role="status">Press and hold the words above to copy them.</p>}</div>
 }
 
 export function BillsCard({bills,farm,Sheet,notes}:{bills:Bills|null,farm:string,Sheet?:any,notes?:()=>void}){
@@ -66,26 +70,30 @@ export function BillsCard({bills,farm,Sheet,notes}:{bills:Bills|null,farm:string
   if(!bills||!at?.card)return null
   const card=at.card,sharing=at.sharing,share=bills.share,face=at.saved?'ask':faceOf(card,bills.payer,at.own),now:Where|null=card.now
   const other=!bills.payer&&Sheet&&<button type="button" className="wLink" onClick={()=>share(true)}><Send size={16}/>Someone else pays</button>
-  // Once the link is made the card waits for them, however the sheet was closed.
+  // Once this sheet made the link the card waits for them, however it was closed. Closed before that, what was typed stays.
   const done=()=>bills.put({sharing:false,form:false,step:0,draft:null,own:false,error:''})
-  const sheet=sharing&&Sheet&&<Sheet title="Someone else pays" compact close={card.waiting?done:()=>share(false)}><Share bills={bills} farm={farm} done={done}/></Sheet>
-  const bad=at.error&&!sharing&&<p className="wBad" role="alert">{at.error}</p>
-  if(at.form||face==='none')return <><Form bills={bills} fresh={!now&&!card.want} other={other}/>{sheet}</>
-  if(face==='agreed')return <button className="wRow" onClick={bills.edit}><i><Check size={16} strokeWidth={3}/></i>
-    <span><small>Invoices go to</small><b><Address mail={now!.emails[0]}/>{now!.emails.length>1&&' and '+(now!.emails.length-1)+' more'}</b></span><ChevronRight size={19}/></button>
-  const still=now&&<>Invoices still go to <b>{now.emails.join(', ')}</b></>
-  if(face==='sent')return <section className="wCard told"><h2>Sent to the farm</h2><Mails w={card.want}/>
-    <p>{now?String(now.emails)===String(card.want.emails)?'The old address stays on your invoices until they say yes.':<>{still} until they say yes.</>:'Your invoices go there once they say yes.'}</p>
-    {bad}<div className="wKeys"><button className="btn" onClick={bills.edit}>Change it</button></div></section>
-  if(face==='no')return <section className="wCard told"><h2>{!now?'The farm did not use this one':String(now.emails)===String(card.no.emails)?'The farm kept the old address':'The farm kept the old email'}</h2>
-    <p>{now?<>{still}.</>:card.no.emails.join(', ')}</p>{bad}
-    <div className="wKeys">{notes&&<button className="btn" onClick={notes}><MessageCircle size={18}/>Ask the farm</button>}
-      <button className="btn main" disabled={at.busy} onClick={bills.fine}>{now?'That’s fine':'Give another'}</button></div></section>
-  if(face==='waits')return <section className="wCard told"><h2>Waiting for whoever pays</h2><p>{now?<>{still}.</>:'They have your link.'}</p>{bad}
-    <div className="wKeys"><button className="btn" onClick={bills.mine}>I’ll answer</button><button className="btn" onClick={()=>share(true)}>Send it again</button></div>{sheet}</section>
-  return <section className="wCard"><div className="wSay"><h2>{bills.payer?'Do invoices for '+card.name+' go here?':'Do your invoices go here?'}</h2><Mails w={now!}/><Place w={now!}/>{bad}</div>
-    <div className="wKeys"><button className="btn" disabled={at.busy||at.saved} onClick={bills.edit}>Change</button>
-      <button className={'btn main'+(at.saved?' isSaved':'')} disabled={at.busy} onClick={()=>{if(!at.saved)bills.yes()}}>{at.saved?<><Check size={19} strokeWidth={3}/>Saved</>:'Yes'}</button></div></section>
+  // The sheet stands beside the card, never in it: making the link changes the card's face, and the sheet has to stay.
+  const sheet=sharing&&Sheet&&<Sheet title="Someone else pays" compact close={at.linked?done:()=>share(false)}><Share bills={bills} farm={farm} done={done}/></Sheet>
+  return <>{drawn()}{sheet}</>
+  function drawn(){
+    const bad=at.error&&!sharing&&<p className="wBad" role="alert">{at.error}</p>
+    if(at.form||face==='none')return <Form bills={bills} fresh={!now&&!card.want} other={other}/>
+    if(face==='agreed')return <button className="wRow" onClick={bills.edit}><i><Check size={16} strokeWidth={3}/></i>
+      <span><small>Invoices go to</small><b><Address mail={now!.emails[0]}/>{now!.emails.length>1&&' and '+(now!.emails.length-1)+' more'}</b></span><ChevronRight size={19}/></button>
+    const still=now&&<>Invoices still go to <b>{now.emails.join(', ')}</b></>
+    if(face==='sent')return <section className="wCard told"><h2>Sent to the farm</h2><Mails w={card.want}/>
+      <p>{now?String(now.emails)===String(card.want.emails)?'The old address stays on your invoices until they say yes.':<>{still} until they say yes.</>:'Your invoices go there once they say yes.'}</p>
+      {bad}<div className="wKeys"><button className="btn" onClick={bills.edit}>Change it</button></div></section>
+    if(face==='no')return <section className="wCard told"><h2>{!now?'The farm did not use this one':String(now.emails)===String(card.no.emails)?'The farm kept the old address':'The farm kept the old email'}</h2>
+      <p>{now?<>{still}.</>:card.no.emails.join(', ')}</p>{bad}
+      <div className="wKeys">{notes&&<button className="btn" onClick={notes}><MessageCircle size={18}/>Ask the farm</button>}
+        <button className="btn main" disabled={at.busy} onClick={bills.fine}>{now?'That’s fine':'Give another'}</button></div></section>
+    if(face==='waits')return <section className="wCard told"><h2>Waiting for whoever pays</h2><p>{now?<>{still}.</>:'They have your link.'}</p>{bad}
+      <div className="wKeys"><button className="btn" onClick={bills.mine}>I’ll answer</button><button className="btn" onClick={()=>share(true)}>Send it again</button></div></section>
+    return <section className="wCard"><div className="wSay"><h2>{bills.payer?'Do invoices for '+card.name+' go here?':'Do your invoices go here?'}</h2><Mails w={now!}/><Place w={now!}/>{bad}</div>
+      <div className="wKeys"><button className="btn" disabled={at.busy||at.saved} onClick={bills.edit}>Change</button>
+        <button className={'btn main'+(at.saved?' isSaved':'')} disabled={at.busy} onClick={()=>{if(!at.saved)bills.yes()}}>{at.saved?<><Check size={19} strokeWidth={3}/>Saved</>:'Yes'}</button></div></section>
+  }
 }
 
 // A kitchen's card is read with its harvest, and again when the chef comes back to the page.

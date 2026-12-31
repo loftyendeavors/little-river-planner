@@ -893,7 +893,7 @@ test('a change is checked before it is sent, and what was typed stays when it do
   assert.equal(b.get().draft.emails[0],' Pat@Dune.example ');
   reply = {status:200,body:billCard({want:fresh})};
   await b.send();
-  assert.deepEqual(sent.at(-1),{action:'bills-change',...fresh});
+  assert.deepEqual(sent.at(-1),{action:'bills-change',...fresh,at:0});
   assert.deepEqual([b.get().form,b.get().draft,b.get().card.want],[false,null,fresh]);
 });
 test('Yes names the details that were shown, and a refusal shows the ones on file now',async()=>{
@@ -901,6 +901,34 @@ test('Yes names the details that were shown, and a refusal shows the ones on fil
   const b = where.makeBills({ask:async input=>{ sent.push(input); return replies.shift(); }});
   await b.read();
   await b.yes();
-  assert.deepEqual(sent[1],{action:'bills-yes',...old});
+  assert.deepEqual(sent[1],{action:'bills-yes',...old,at:0});
   assert.deepEqual([b.get().card.now,b.get().error,b.get().saved],[fresh,'These details changed. Look again.',false]);
+});
+test('a kitchen with nothing on file keeps what it typed when the service drops out, and closing the share sheet unsent keeps it too',async()=>{
+  let reply = {status:200,body:billCard({now:null})};
+  const b = where.makeBills({ask:async()=>reply});
+  await b.read();
+  b.type({...where.blank('Harbor Café'),emails:['pat@dune.example']});
+  b.next();
+  reply = {status:503,body:null};
+  await b.read();
+  assert.deepEqual([!!b.get().card,b.get().step,b.get().draft.emails],[true,1,['pat@dune.example']]);
+  b.share(true);
+  assert.equal(b.get().linked,false);
+  reply = {status:200,body:billCard({now:null,waiting:true,key:'k'})};
+  assert.equal(await b.link(),'k');
+  assert.equal(b.get().linked,true);
+});
+test('someone else’s ask that came in meanwhile is named, and only a second press replaces it',async()=>{
+  const sent = [], replies = [{status:200,body:billCard()},{status:409,body:{error:'A change is already waiting. Look again.'}},
+    {status:200,body:billCard({want:{...old,emails:['sam@dune.example']},asked:7})},{status:200,body:billCard({want:fresh,asked:8})}];
+  const b = where.makeBills({ask:async input=>{ sent.push(input); return replies.shift(); }});
+  await b.read();
+  b.edit();
+  b.type(fresh);
+  await b.send();
+  assert.match(b.get().error,/sam@dune\.example/);
+  assert.deepEqual([b.get().form,b.get().draft],[true,fresh]);
+  await b.send();
+  assert.deepEqual([sent.at(-1).at,b.get().form,b.get().card.want],[7,false,fresh]);
 });
