@@ -52,8 +52,8 @@
         more: [['whitefly', 'Whitefly'], ['caterpillars', 'Caterpillars'], ['fungusGnats', 'Fungus gnats']]
       },
       leaves: {
-        pics: [['powderyMildew', 'Powdery mildew', 'c-pm', 'Powdery'], ['downyMildew', 'Downy mildew', 'c-dm', 'Downy'], ['bactSpot', 'Pepper leaf spot', 'p-bact', 'Leaf spot']],
-        more: [['angularLeafSpot', 'Angular leaf spot'], ['tswv', 'Spotted wilt, bronze spots'], ['edema', 'Blisters underneath']]
+        pics: [['powderyMildew', 'Powdery mildew', 'c-pm', 'Powdery'], ['downyMildew', 'Downy mildew', 'c-dm', 'Downy']],
+        more: [['bactSpot', 'Pepper leaf spot', null, '', 'pepper'], ['angularLeafSpot', 'Angular leaf spot'], ['tswv', 'Spotted wilt, bronze spots'], ['edema', 'Blisters underneath']]
       },
       feed: {
         pics: [['nDef', 'Pale all over', 'c-ndef'], ['kDef', 'Scorched edges', 'c-kdef'], ['yellowLower', 'Between veins, cucumbers', 'c-ylow', '', 'cucumber'], ['yellowLower', 'Between veins, peppers', 'p-mg', '', 'pepper'],
@@ -170,26 +170,28 @@
           if (!grows(code, only) || (seen.has(code) && !(only && seen.get(code) === kind))) continue;
           seen.set(code, kind);
           const both = present.has('cucumber') && present.has('pepper');
-          groups[id].pics.push({ code, pic, words: only && !both ? 'Between veins' : words, short: short || words });
+          groups[id].pics.push({ code, kind, pic, words: only && !both ? 'Between veins' : words, short: short || words });
         }
       }
     }
     for (const { id } of GROUPS) {
       for (const kind of kinds) {
-        for (const [code, words, pic] of LISTS[kind][id].more) {
-          if (!grows(code) || seen.has(code)) continue;
+        for (const [code, words, pic, , only] of LISTS[kind][id].more) {
+          // A sign one crop alone shows stays by its name beside the other crop's picture of the same problem.
+          if (!grows(code, only) || (seen.has(code) && !only)) continue;
           seen.set(code, kind);
-          groups[id].more.push({ code, words, pic: pic || '' });
+          groups[id].more.push({ code, kind, words, pic: pic === null ? null : pic || '' });   // null: no true picture, so none is borrowed
         }
       }
     }
     return { kind: kinds[0] || 'A', groups };
   }
 
-  const entriesOf = catalog => Object.values(catalog.groups).flatMap(g => [...g.pics, ...g.more]);
+  /** Those with a picture first: a problem that stands in two groups is meant by its picture. */
+  const entriesOf = catalog => ['pics', 'more'].flatMap(kept => Object.entries(catalog.groups).flatMap(([group, g]) => g[kept].map(x => ({ ...x, group }))));
   const nameOf = (code, catalog) => NAMES[code] || entriesOf(catalog).find(x => x.code === code)?.words || F.PROBLEMS[code]?.label || code;
-  const sayOf = (code, catalog) => (typeof SAY[code] === 'object' ? SAY[code][catalog.kind] : SAY[code]) || '';
-  const groupOf = (code, catalog) => (isWet(code) ? 'water' : GROUPS.find(({ id }) => [...catalog.groups[id].pics, ...catalog.groups[id].more].some(x => x.code === code))?.id);
+  const sayOf = (code, catalog, kind = catalog.kind) => (typeof SAY[code] === 'object' ? SAY[code][kind] : SAY[code]) || '';
+  const groupOf = (code, catalog) => (isWet(code) ? 'water' : entriesOf(catalog).find(x => x.code === code)?.group);
   const findsOf = ctx => Object.entries(ctx.walk?.problems || {}).filter(([, row]) => row?.code).map(([key, row]) => ({ key, ...row }));
   const leaksOf = ctx => Object.values(ctx.walk?.leaks || {}).filter(row => row?.result === 'found');
 
@@ -204,6 +206,9 @@
     }
     return h('div.np-walk-photos', tiles);
   }
+
+  /** Says that a picture of a sign was made, not taken, so nobody holds a real leaf to it line for line. Never on the grower's own photo. */
+  const made = many => h('p.np-walk-made', many ? 'Illustrations' : 'Illustration');
 
   /** Opens a find: the one already added today, the one being placed, or a new one. A leak has its own pages. */
   function openFind(ctx, { code, pic = '', group = '' }, to) {
@@ -452,7 +457,7 @@
     };
     ctx.page({
       fill: true,
-      see: inside ? photosOf([...GROUPS.map(g => tile(g.id, g.words, findPic(g[catalog.kind]))), tile('water', 'Drip, water', pictureSrc('pictures/walk-leak.webp'))]) : waterSee(ctx),
+      see: inside ? [photosOf([...GROUPS.map(g => tile(g.id, g.words, findPic(g[catalog.kind]))), tile('water', 'Drip, water', pictureSrc('pictures/walk-leak.webp'))]), made(true)] : waterSee(ctx),
       ask: ASK.new.ask,
       word: got.length ? ASK.new.more : ASK.new.word,
       line: got.length ? cap(got.map(code => (code === 'unknown' ? 'photos' : low(nameOf(code, catalog))).replace('looks like ', '').replace('?', '')).join(', ')) + ' added.' : inside ? ASK.new.line : ASK.new.outside,
@@ -480,7 +485,7 @@
       tile.dataset.problem = entry.code;
       return tile;
     });
-    ctx.page({ fill: true, see: photosOf(tiles), ask: 'Press the one you see', word: group.ask, line: group.line || 'The photo opens large.', key: more.length ? 'Something else' : 'Press a photo', off: !more.length, look: more.length ? 'white' : 'go', left: naming ? null : photoKey(ctx) });
+    ctx.page({ fill: true, see: [photosOf(tiles), made(true)], ask: 'Press the one you see', word: group.ask, line: group.line || 'The one you press opens large.', key: more.length ? 'Something else' : 'Press a photo', off: !more.length, look: more.length ? 'white' : 'go', left: naming ? null : photoKey(ctx) });
     ctx.onNext(() => ctx.go('more:' + id));
   }
 
@@ -504,7 +509,7 @@
       const out = at < 0 ? null : takeOut(ctx, ctx.session.find, nameOf(more[at].code, catalog));
       left.replaceChildren(...(out ? [out] : naming ? [] : [photoKey(ctx)]));
       rows.forEach((row, i) => row.setAttribute('aria-pressed', String(i === at)));
-      page.say(at < 0 ? { word: 'Something else', line: 'Press its name.' } : { word: nameOf(more[at].code, catalog), line: sayOf(more[at].code, catalog) });
+      page.say(at < 0 ? { word: 'Something else', line: 'Press its name.' } : { word: nameOf(more[at].code, catalog), line: sayOf(more[at].code, catalog, more[at].kind) });
       ctx.key(at < 0 ? 'Press a name above' : naming ? ASK.names.key : 'Next', at < 0);
     }
     show();
@@ -525,13 +530,13 @@
       openFind(ctx, { ...pics[at], group });
       show();
     } }) : null;
-    const page = ctx.page({ see: reel, bar, left, ask: 'You see', key: naming ? ASK.names.key : 'Next' });
+    const page = ctx.page({ see: [reel, made()], bar, left, ask: 'You see', key: naming ? ASK.names.key : 'Next' });
     function show() {
       const { code } = pics[at], name = nameOf(code, catalog), out = takeOut(ctx, ctx.session.find, name);
       if (bar) bar.set(pics[at].pic);
       left.replaceChildren(...(out ? [out] : []));
       reel.style.transform = `translateX(${-100 * at}%)`;
-      page.say({ word: name, line: sayOf(code, catalog) });
+      page.say({ word: name, line: sayOf(code, catalog, pics[at].kind) });
     }
     show();
     ctx.onNext(() => (naming ? giveName(ctx, pics[at].code) : ctx.go('much')));
@@ -565,7 +570,7 @@
     }, slide: at => spread.set(at) });
     const picture = isUnnamed(find) ? find.shots.find(Boolean)?.uri : find.pic && findPic(find.pic);
     const page = ctx.page({
-      see: [h('img.np-walk-cover' + (picture ? '.np-walk-find' : ''), { src: picture || pictureSrc('pictures/walk-room.webp'), alt: '' }), plate],
+      see: [h('img.np-walk-cover' + (picture ? '.np-walk-find' : ''), { src: picture || pictureSrc('pictures/walk-room.webp'), alt: '' }), picture && !isUnnamed(find) ? made() : null, plate],
       bar,
       left: isUnnamed(find) ? takeOut(ctx, find, 'Photos') : null,
       ask: (isUnnamed(find) ? F.PROBLEMS.unknown.label : nameOf(find.code, catalog).replace('?', '')) + '. How much of it?'
@@ -707,6 +712,7 @@
   };
   Walk.kit.findSay = (ctx, code) => sayOf(code, catalogOf(ctx));
   Walk.kit.photosOf = photosOf;
+  Walk.kit.made = made;
   Walk.kit.whereOf = whereOf;
   /** A find's name and photo on the crops in this house, for the pages that list it. */
   Walk.kit.standOver = standOver;
@@ -774,7 +780,7 @@
       show();
     } });
     const page = ctx.page({
-      see: [h('img.np-walk-cover' + (photo ? '.np-walk-find' : ''), { src: photo || pictureSrc('pictures/walk-room.webp'), alt: own ? 'Your photo, ' + shortDate(item.date) : photo ? name : '' }), plate],
+      see: [h('img.np-walk-cover' + (photo ? '.np-walk-find' : ''), { src: photo || pictureSrc('pictures/walk-room.webp'), alt: own ? 'Your photo, ' + shortDate(item.date) : photo ? name : '' }), photo && !own ? made() : null, plate],
       bar,
       left: nameIt && result ? h('div.np-walk-wide.np-walk-two', nameIt, result) : nameIt || result,
       ask: ASK.open.ask(name, where)
@@ -797,7 +803,7 @@
   const KNOWN = Object.values(LISTS).flatMap(kind => Object.values(kind)).flatMap(g => [...g.pics, ...g.more]);
   const PICS = Object.fromEntries(KNOWN.filter(x => x[2]).reverse().map(([code, , pic]) => [code, pic]));
   const plainName = (code, catalog) => (catalog || NAMES[code] ? nameOf(code, catalog) : KNOWN.find(x => x[0] === code)?.[1] || F.PROBLEMS[code]?.label || code);
-  root.LRFWalkFinds = { catalogOf, nameOf: plainName, sayOf, findPic, PICS, SHOT_PX };
+  root.LRFWalkFinds = { catalogOf, groupOf, nameOf: plainName, sayOf, findPic, PICS, SHOT_PX };
 
   Walk.register('open', { stage: 2, show: ctx => openOf(ctx).map(itemKey), render: openPage });
   Walk.register('new', { stage: 2, render: newPage });
