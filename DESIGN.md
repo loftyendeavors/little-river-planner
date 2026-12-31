@@ -327,7 +327,9 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **A row ends on one line:** the ring, the crop, the job and its place, how much, then what the grower has to know before starting (seed short, days late, sheet and rows).
 - **A job's card** takes the middle column on a computer and stands at the foot on a phone: what it is, one main key, "Put it off", and the rest under More.
 - **A planting's bed is a control** (`js/bedrow.js`, `.np-bedrow`) on a planting-out job and on the planting's card: its plants in their rows (`js/bedplants.js`), a white grip where they end, bare ground after it. The figure over it can be typed; minus and plus come once it was touched. Under it stands one line, what the plants should give and from when. Where a number is given another way, as to Scout, the same bed is shown with no grip.
-- **A job done in several presses** is a line for each, with its place and its own Undo.
+- **What got done** (`js/todaydone.js`, `css/page-done.css`) is Today's page Done and the page of any day gone by: a photo a record in groups by kind, the amount on a white label at the photo's foot, name and place under it. The label is dark green once an amount
+  was just saved. A record opens in the side column on a computer and from the foot of a phone, with one large figure to type where the amount can be corrected. It keeps nothing of its own: it reads the harvest entries, the waterings and the jobs.
+- **A job done in several presses** is a photo for each, with its place, and each is taken back by itself.
 - **Coming up** says under a week's jobs how many of its sowings have no seed, in small orange red words.
 - **Sowings over two weeks late stand on one line under the days** (`.np-missed`): how many, since when, up to five of their crops, "Drop or Move". It opens a window of rows; the answer to a press there, with its Undo, stands at the window's own foot.
 - **A short day goes on** to the next jobs, which have no ring because they are not due. More than four late jobs stand behind their total while the day has work of its own.

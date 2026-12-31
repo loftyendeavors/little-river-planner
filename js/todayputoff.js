@@ -182,7 +182,7 @@
       view = null;
       return null;
     }
-    const t = whole ? { key: jobs[0].key, title: `${num(jobs.length)} jobs`, due: jobs.map(x => x.due).sort()[0], items: () => jobs.flatMap(x => x.items()) } : { ...jobs[0], title: nameOf(jobs[0]) };
+    const t = jobs.length > 1 ? { key: jobs[0].key, title: `${num(jobs.length)} jobs`, due: jobs.map(x => x.due).sort()[0], items: () => jobs.flatMap(x => x.items()) } : { ...jobs[0], title: nameOf(jobs[0]) };
     return view.mode === 'days' ? daysEl(t, m) : askEl(t, m);
   }
   /** Let go of what is open here: the page has gone elsewhere, or the card was closed from outside it. */
