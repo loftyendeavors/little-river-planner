@@ -16,6 +16,7 @@
                and this restaurant's trays a week
  *     monthPhotos?: { 'YYYY-MM': photo },
  *     kinds?: ['veg' | 'flower' | 'micro'] }     what the farm offers this restaurant; absent means all
+ * A crop or mix handed in as `empty` stays with every amount 0, so that what a kitchen has asked of it is not lost with its harvest.
  * Amounts are this restaurant's share, never the farm's total. A price of 0 or less means "not set" and is dropped.
  */
 (function (root) {
@@ -77,8 +78,9 @@
   function clean(snap) {
     if (!snap || typeof snap !== 'object') throw new Error('A chef snapshot must be an object.');
     const mondays = (Array.isArray(snap.mondays) ? snap.mondays : []).filter(monday);
+    const none = new Set([snap.crops, snap.trays && snap.trays.mixes].flatMap(list => (Array.isArray(list) ? list : [])).filter(c => c && c.empty === true).map(c => key(c.id)));
     const crops = (Array.isArray(snap.crops) ? snap.crops : []).map(c => cleanCrop(c || {}, mondays.length))
-      .filter(c => c.id && c.name && c.unit && c.price > 0 && c.weekly.some(Boolean));
+      .filter(c => c.id && c.name && c.unit && c.price > 0 && (c.weekly.some(Boolean) || none.has(c.id)));
     const out = {
       v: 1,
       updated: iso(snap.updated),
@@ -99,7 +101,7 @@
       const price = Number(m && m.price);
       return { id: key(m && m.id), name: text(m && m.name, 40), photo: key(m && m.photo), price: Number.isFinite(price) && price > 0 ? Math.round(price * 100) / 100 : 0,
         weekly: Array.from({ length: mondays.length }, (_, i) => Math.floor(amount(Number(((m && m.weekly) || [])[i])))) };
-    }).filter(m => m.id && m.name && m.price > 0 && m.weekly.some(Boolean));
+    }).filter(m => m.id && m.name && m.price > 0 && (m.weekly.some(Boolean) || none.has(m.id)));
     if (mixes.length && (!out.kinds || out.kinds.includes('micro'))) out.trays = { photo: key(snap.trays.photo) || mixes[0].photo, mixes };
     if (snap.monthPhotos && typeof snap.monthPhotos === 'object') {
       const photos = {};

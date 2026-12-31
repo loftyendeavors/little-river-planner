@@ -127,6 +127,10 @@ check('a find in the whole house is answered by looks that took a bed each, and 
   const some = book(FIND, look('l2', [first], TODAY)), every = P.save(some, look('l3', rest, '2027-06-29'));
   return [rest.length > 0 && P.looksAgain(some, bedsOf).length === 1 && !P.looksAgain(every, bedsOf).length && P.looksAgain(every).length === 1];
 });
+check('a look for one problem that found none of it answers a find of that problem, and of no other', () => {
+  const none = code => ({ id: 'l2', kind: 'look', day: TODAY, places: [{ gardenId: A1, bedIds: [] }], none: true, code, at: at(10) }), b = book(APHIDS, none('aphids'));
+  return [b.pests.log.l2.code === 'aphids' && !P.looksAgain(b).length && P.looksAgain(book(APHIDS, none('thrips'))).length === 1 && !('code' in book(none('')).pests.log.l2), b.pests.log.l2];
+});
 check('the photos of a look are named, so a plan opened over this one keeps them', () => [same([...P.photoIds(ALL)], ['ph1']) && same([...P.photoIds(P.remove(ALL, 'l1', TODAY, at(11)))], ['ph1'])]);
 
 // ── the list, and what is refused ──
@@ -173,6 +177,14 @@ check('two phones offline, one sprays and one releases, on a farm with no entry 
 check('one spray put right on both: the later one whole, never the hours of one with the end of the other', () => {
   const start = book(OSO);
   return bothWays(start, P.save(start, { ...OSO, end: '09:40', at: at(10) }), P.save(start, { ...OSO, rei: 12, at: at(11) }), (b, said) => b.pests.log.s1.end === '09:25' && b.pests.log.s1.rei === 12 && !said.length);
+});
+check('a look for one problem and an entry of a kind this page does not know pass whole through two phones, and through an entry saved beside them', () => {
+  const none = { id: 'l2', kind: 'look', day: TODAY, places: [{ gardenId: A1, bedIds: [bed1] }], none: true, code: 'thrips', at: at(10) };
+  const later = { kind: 'later', day: TODAY, places: [{ gardenId: FIELD.gardenId, bedIds: [FIELD.id] }], cover: { on: TODAY, parts: [1, 2] }, at: at(9) };
+  const start = book(APHIDS), theirs = P.save(start, none), whole = { ...theirs, pests: { ...theirs.pests, log: { ...theirs.pests.log, k1: later } } }, had = whole.pests.log;
+  const kept = b => same(b.pests.log.l2, had.l2) && same(b.pests.log.k1, later);
+  const met = bothWays(start, P.save(start, OSO), whole, (b, said) => kept(b) && !!b.pests.log.s1 && !said.length), over = P.save(whole, SWIRSKII);
+  return [met[0] && kept(over) && kept(P.remove(over, 'r1', TODAY, at(11))) && P.entries(whole).length >= 2, met[1]];
 });
 check('an entry taken out on one phone does not come back from the other', () => {
   const start = book(OSO);

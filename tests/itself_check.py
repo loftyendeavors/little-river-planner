@@ -251,6 +251,51 @@ with sync_playwright() as pw:
         kept = [A.evaluate(SHOWN) == green, B.evaluate(SHOWN) == tan]
         B.evaluate(ADD, '#b59a6a'); after = look(B)['photoNote']; look(A)
         check('a farm photo changed on both stays as each has it and the page says so, and the one already here added again goes to the other', kept == [True, True] and 'two devices' in said and after == '' and A.evaluate(SHOWN) == tan, [kept, said, after, A.evaluate(SHOWN) == tan])
+        # ── 4c. #745: one harvest recorded alike on both before either saw the other: one counts, and Loose ends asks on both, once ──
+        where = 'a harvest recorded on two devices'
+        TWICE = """(() => { const A = LRFApp; for (const p of A.state.plan.plantings) { if (p.liveTray) continue; const x = A.harvestProducts(p)[0]; if (x) return { id: p.id, thing: x.thing, unit: x.unit }; } return null; })()"""
+        ONCE = "([s, date]) => LRFApp.recordHarvest({ id: LRFApp.uid(), plantingId: s.id, date, thing: s.thing, unit: s.unit, marketable: 5, culls: 0 })"
+        GOT = "(s) => LRFApp.harvestEntries().filter(x => x.plantingId === s.id).map(x => x.marketable)"
+        QUESTION = "() => (LRFPanels.looseEnds(false).find(r => r.key === 'picked') || { n: 0 }).n"
+        s = A.evaluate(TWICE)
+        def twice(date):
+            B.context.set_offline(True)
+            B.evaluate(ONCE, [s, date]); settled(B, 'waiting')
+            A.evaluate(ONCE, [s, date]); settled(A, 'in-step')
+            B.context.set_offline(False)
+            look(B); look(A)
+            return [A.evaluate(GOT, s), B.evaluate(GOT, s), A.evaluate(QUESTION), B.evaluate(QUESTION)]
+        def asks(page, name):
+            page.evaluate("LRFPanels.openLoose()")
+            wait_until(page, "!!document.querySelector('#looseList [data-loose=\"picked\"]')")
+            page.evaluate("Promise.all(document.querySelector('dialog[open]').getAnimations({ subtree: true }).filter(a => a.effect.getComputedTiming().endTime < 5000).map(a => a.finished.catch(() => {})))")
+            settle(page)
+            page.screenshot(path=os.path.join(shots, name))
+            return page.evaluate("(() => { const k = [...document.querySelectorAll('#looseList button[data-loose=\"picked\"]')]; return { words: k[0].closest('.np-end').querySelector('.np-end-words').innerText, keys: k.map(x => x.textContent) }; })()")
+        first = twice('2027-09-01'); card = asks(B, 'harvest-twice.png')
+        check('a harvest recorded alike on two devices counts once on both, and each asks about it once, with both answers in amounts', first == [[5], [5], 1, 1] and len(card['keys']) == 2 and '5' in card['keys'][0] and '10' in card['keys'][1], [first, card])
+        B.reload(); ready(B)
+        check('the question is still there after the page is opened again', B.evaluate(QUESTION) == 1 and B.evaluate(GOT, s) == [5], B.evaluate(GOT, s))
+        asks(B, 'harvest-twice-again.png'); B.locator('#looseList button[data-loose="picked"]').nth(1).click(); wait_until(B, "!!document.querySelector('[data-hook=\"loose-given\"]')"); B.screenshot(path=os.path.join(shots, 'harvest-twice-both.png'))
+        both = B.evaluate(GOT, s); B.locator('[data-hook="loose-given"] button', has_text='Undo').click(); settle(B); back = [B.evaluate(GOT, s), B.evaluate(QUESTION)]
+        B.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close())")   # an open dialog holds off taking in what the other device saved
+        B.evaluate("LRFApp.answerTwice(LRFApp.askedTwice()[0].id, 'both')"); settled(B, 'in-step'); look(A)
+        check('kept both, the two count on both devices and nothing is asked any more; Undo asks again', both == [5, 5] and back == [[5], 1] and A.evaluate(GOT, s) == [5, 5] and A.evaluate(QUESTION) == B.evaluate(QUESTION) == 0, [both, back, A.evaluate(GOT, s)])
+        twice('2027-09-02'); A.evaluate("LRFApp.answerTwice(LRFApp.askedTwice()[0].id, 'one')"); settled(A, 'in-step'); look(B); look(A)
+        check('kept one, one counts on both devices and nothing is asked any more', A.evaluate(GOT, s) == B.evaluate(GOT, s) == [5, 5, 5] and A.evaluate(QUESTION) == B.evaluate(QUESTION) == 0, [A.evaluate(GOT, s), B.evaluate(GOT, s)])
+        twice('2027-09-03'); B.evaluate("LRFApp.undo()"); settled(B, 'in-step'); look(A)
+        check('the record a device made is undone there: one stands, and nothing is asked', A.evaluate(GOT, s) == B.evaluate(GOT, s) == [5, 5, 5, 5] and A.evaluate(QUESTION) == B.evaluate(QUESTION) == 0, [A.evaluate(GOT, s), B.evaluate(GOT, s)])
+        twice('2027-09-04'); A.evaluate("LRFApp.undo()"); settled(A, 'in-step'); look(B)
+        check('and undone on the device whose record counted, the other device\'s counts in its place', A.evaluate(GOT, s) == B.evaluate(GOT, s) == [5, 5, 5, 5, 5] and A.evaluate(QUESTION) == B.evaluate(QUESTION) == 0, [A.evaluate(GOT, s), B.evaluate(GOT, s)])
+        A.evaluate("LRFApp.redo()"); again = [A.evaluate(GOT, s), A.evaluate(QUESTION)]; A.evaluate("LRFApp.undo()"); settled(A, 'in-step'); look(B)
+        check('Redo puts it back in that place, with the question, and not beside it', again == [[5, 5, 5, 5, 5], 1] and A.evaluate(GOT, s) == B.evaluate(GOT, s) == [5, 5, 5, 5, 5], [again, A.evaluate(GOT, s)])
+        A.evaluate("LRFApp.takeBackHarvest(...LRFApp.harvestEntries().map(x => x.id))"); settled(A, 'in-step'); look(B)
+        check('all of them taken back, none comes back', A.evaluate(GOT, s) == B.evaluate(GOT, s) == [], [A.evaluate(GOT, s), B.evaluate(GOT, s)])
+        twice('2027-09-05'); IDS = "() => [LRFApp.harvestEntries().map(x => x.id), LRFApp.askedTwice().map(x => x.id)]"; before = A.evaluate(IDS)
+        A.evaluate("LRFApp.takeBackHarvest(LRFApp.harvestEntries()[0].id)"); less = A.evaluate(IDS); A.evaluate("LRFApp.undo()"); undone = A.evaluate(IDS); A.evaluate("LRFApp.redo()"); redone = A.evaluate(IDS); A.evaluate("LRFApp.undo()"); settled(A, 'in-step'); look(B)
+        check('the only harvest taken back: the other record counts; Undo brings it back with its question, Redo takes it back again', len(before[0]) == len(before[1]) == 1 and less == redone == [before[1], []] and undone == before and B.evaluate(IDS) == before, [before, less, undone, redone, B.evaluate(IDS)])
+        A.evaluate("LRFApp.answerTwice(LRFApp.askedTwice()[0].id, 'one')"); A.evaluate("LRFApp.takeBackHarvest(LRFApp.harvestEntries()[0].id)"); settled(A, 'in-step'); look(B)
+        check('one harvest by the grower\'s word, taken back, is gone on both devices', A.evaluate(IDS) == B.evaluate(IDS) == [[], []], [A.evaluate(IDS), B.evaluate(IDS)])
         # ── 5. going back to a version: one step, that the other device follows, with what it did meanwhile kept ──
         where = 'going back'
         BACK = "(name) => LRFApp.snapshots().then(s => LRFApp.restoreSnapshot(s.rows.find(r => r.name === name), { asked: true }))"

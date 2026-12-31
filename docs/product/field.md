@@ -61,7 +61,7 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 **One press can fill an amount from several beds.** Each planting gets a harvest of its own, all of them or none, and one Undo takes them back together.
 
-**Two devices that recorded the same picking count it once.** It is the same picking when the planting, the day, the product and the amounts are the same and the rows don't say otherwise. The same pounds from other rows are two pickings. Where the rows only partly match, both are kept and the planner says so, for the grower to settle.
+**Two devices that recorded the same picking count it once.** It is the same picking when the planting, the day, the product and the amounts are the same and the rows don't say otherwise. The same pounds from other rows are two pickings. Because two real pickings can be alike too, the second record is kept, and Loose Ends asks once, under Needs you: "Keep one: 5 heads" or "Keep both: 10 heads". Until that is answered one counts, and nothing else waits for it. Where the rows only partly match, both are kept and the planner says so, for the grower to settle.
 
 **Once a season the Forecast asks to use the farm's own yields next year** (#1605, `js/ownyields.js`). From December 1, on the Forecast and in one line on Today, until it is answered or put away with "Not this year". No yield changes without the grower's yes.
 
@@ -84,7 +84,7 @@ A helper works from their own phone, on the planner's own pages with less on the
 - **A week nobody wrote down is not one with nothing picked.** Its bar stands empty and is not counted. Where that week's own record says there was nothing left to pick, nothing written down means nothing picked: so a planting that failed still counts as weeks that fell short.
 - **A part of the farm switched off** was a choice. What was forecast before that day of the weeks after it is not held against the Forecast. Once the part is on again, the weeks it was off are left out: their own record says nothing to pick, today's plan says something, and nothing was written down. This holds for a crop grown only in that part. One that also stands elsewhere has something to pick by its own record, so those weeks can still count as short: the plan keeps no day of a part that is on again. It errs toward promising less.
 - **Too little to say.** A crop is judged from three weeks at every distance, with at least two thirds of its due weeks written down. Until any crop is, the page gives the day the first one can be.
-- **It changes and saves nothing.** Promising a crop only so far ahead is a step of its own, drawn and kept but not built (#1876): beyond the promise a kitchen sees "Likely" and no amount ([Restaurants](restaurants.md), "A likely week").
+- **Looking changes and saves nothing.** The one key that does is "Promise 2 Weeks Ahead", under a crop that held only so far (#1876, `js/promise.js`). It is the grower's to press or to leave, can be undone, and is asked again only when a promise reaches further than the crop has held. Beyond the promise a kitchen sees "Likely" and no amount ([Restaurants](restaurants.md), "A likely week").
 
 **What sold last year stands beside this year's plan** (kept December 31, 2026, not built: #347, `docs/design/last-year-sold/round-2/`). **Sold**, a side of the Forecast, has a row for each crop: last year's sales over this year's plan, which fills with what has sold so far. A crop pressed opens its months and the kitchens that bought it.
 

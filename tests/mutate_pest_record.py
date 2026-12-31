@@ -24,8 +24,10 @@ FAULTS = [
  ("one bed hung again answers for them all", P, "for (const id of left) seen.add(key + id);", "seen.add(key);", "hung again on one bed only"),
  ("sachets are asked for where nothing grows", P, "!due || (grows && !grows(place.gardenId, bedIds, due))", "!due", "a release with no next one"),
  ("ordered can't be taken back", P, "ordered: given(day) ? dayOf(day, 'the day it was ordered') : undefined }), at);", "ordered: given(day) ? dayOf(day, 'the day it was ordered') : row.ordered }), at);", "ordered is kept"),
- ("a clean look answers nothing", P, "(x.none || x.code === row.code)", "x.code === row.code", "a look that found nothing"),
- ("any look answers a find", P, "(x.none || x.code === row.code)", "true", "a look at another bed"),
+ ("a clean look answers nothing", P, "(x.none ? !x.code || x.code === row.code : x.code === row.code)", "x.code === row.code", "a look that found nothing"),
+ ("any look answers a find", P, "(x.none ? !x.code || x.code === row.code : x.code === row.code)", "true", "a look at another bed"),
+ ("no thrips answers a find of aphids", P, "(x.none ? !x.code || x.code === row.code : x.code === row.code)", "(x.none || x.code === row.code)", "a look for one problem that found none"),
+ ("what was looked for is forgotten", P, "return { none: true, code: text(f.code) };", "return { none: true };", "a look for one problem that found none"),
  ("a look anywhere in the garden answers it", P, "later.some(x => covers(x, p.gardenId, id))", "later.some(x => covers(x, p.gardenId))", "a look at another bed"),
  ("the photos of an entry taken out are forgotten", P, "(isObj(row) && Array.isArray(row.photos) ?", "(isObj(row) && !row.gone && Array.isArray(row.photos) ?", "the photos of a look"),
  ("an entry taken out stays on the list", P, " && !row.gone)", ")", "the list is the newest day first"),
@@ -45,7 +47,7 @@ FAULTS = [
  ("a note is lost to a correction", M, "same(m[k], s[k]) ? t : same(t[k], s[k]) ? m : late;", "mine ? m : t;", "a note written offline"),
  ("an order is lost to a count put right", M, "joinBesides(['note', 'by', 'ordered'])", "joinBesides(['note', 'by'])", "an order pressed on one phone"),
  ("a new name puts back an old label", M, "joinBesides(['name', 'off'])", "joinLater", "a label put right on one phone"),
- ("an emptied book loses the entries", M, "'pests', 'forecasts'];", "'forecasts'];", "a phone whose book was emptied"),
+ ("an emptied book loses the entries", M, "'probePlacements', 'pests', 'forecasts', 'asks'];", "'probePlacements', 'forecasts', 'asks'];", "a phone whose book was emptied"),
  ("a backup of these alone says nothing", I, "if (pests) parts.push(", "if (false) parts.push(", "a backup that holds only these"),
 ]
 if mode == "list": print(json.dumps({"node": len(FAULTS)})); sys.exit(0)

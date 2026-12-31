@@ -299,6 +299,15 @@ with sync_playwright() as p:
     page.locator("#ktShare").fill("0"); page.locator("#ktShare").press("Tab"); main.click()
     check("and its share can be taken away again, with no page a second press away", tide() == 0 and js("saves.length") == before and main.is_disabled(), [tide(), main.inner_text()])
 
+    # ── a crop promised two weeks ahead: what a kitchen wants later is neither short nor approved with the rest ──
+    js("LRFApp.commit('Promise', [{ kind: 'settings', before: LRFApp.state.plan.settings, after: LRFPromise.put(LRFApp.state.plan.settings, 'parsley|bunch', 2) }], { unchecked: true })")
+    js("LRFKitchenPage.close()"); page.wait_for_selector('[data-hook="kt-ask"][data-crop="parsley"]')
+    marks = js("[...document.querySelectorAll('[data-hook=kt-ask][data-crop=parsley] u')].map(u => u.dataset.is).filter(x => x !== 'off')")
+    check("weeks not promised yet are marked so, and are never short", len(marks) > 5 and set(marks) == {"likely"}, marks)
+    ask("guest", "parsley").locator('[data-hook="kt-face"]').click(); box = page.locator('[data-hook="kt-open"]'); shot("likely"); fits("a crop not promised yet")
+    check("none of them is approved unasked", js("document.querySelectorAll('[data-hook=kt-week][aria-pressed=\"true\"]').length") == 0 and box.locator('[data-hook="kt-approve"]').is_disabled())
+    page.keyboard.press("Escape"); js("LRFApp.undo()")
+
     # ── Restaurants left out on the farm's page: the pages and the words go, what is recorded stays, and it is all there again ──
     def open_page(view):
         js(f"LRFSowView.openPage('{view}')" if PHONE else f"LRFApp.setView('{view}')"); page.wait_for_timeout(300)
