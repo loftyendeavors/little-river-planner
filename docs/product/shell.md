@@ -8,7 +8,7 @@
 
 The owner's want (Dec 18, 2026): one page, a well-made set of widgets, that shows how the whole farm is running: money, crop health, trends, and what needs dealing with. The planner already collects the data (forecast, harvest records, sales read from QuickBooks, the houses' climate, water, the farm walk, Loose ends) but there is no one place to see it.
 
-- **Its own page, and the planner's home page,** not part of Forecast or Tasks: Forecast is the detail of supply, Tasks the work of the week. The dashboard sits above both and every widget opens the page where the thing is acted on.
+- **It is Today, the planner's home page:** the day's work first, whole, and beside it Rest of the farm, where every widget opens the page where the thing is acted on (#1299). Forecast stays the detail of supply.
 - **A small map of the farm on it** (Dec 18): each house and bed coloured by whether something needs the grower (a problem, something to watch, or nothing); a tap opens the full Map. The full map stays on its own page.
 - **Each widget answers a question the grower acts on** (is this week's picking on forecast, which house is off its steering goal, which restaurant is short, what is overdue); no chart is there only to be looked at.
 - **A restaurant that is short is the first job in Today** (Dec 23): the crop, how much, for whom, and a bar as long as what was asked for. It is not shown under Money or in Picking.
