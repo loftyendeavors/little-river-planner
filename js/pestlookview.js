@@ -75,8 +75,8 @@
     return (runs.some(x => x.tails.length > 1) ? said.join(', ') : Page.list(said)).replace(/ (?=#?\w{1,2}(?!\w))/g, '\u00a0');   // a house's letter never stands alone on a line
   }
   const pestOf = look => Page.problemName(look.code);
-  const src = look => Finds.findPic(look.pic);
-  const photo = look => h('img', { src: src(look), alt: '', dataset: { look: look.id } });
+  const src = look => (look.pic ? Finds.findPic(look.pic) : '');
+  const photo = look => (src(look) ? h('img', { src: src(look), alt: '', dataset: { look: look.id } }) : Page.pic('look'));
 
   // ── the photos ──
   /** Nothing was there: written down for each garden nobody has answered yet, one entry a garden, so that each can be put right by itself. */
@@ -102,7 +102,7 @@
       clean(x);
     }, { look: 'go', big: true, hook: 'pest-sign-none' });
     box.append(phone() ? P.phoneHead(root.LRFUI.own(x.look.title), { note: where, back: shut, scout: cross }) : h('header', h('div', h('h2', x.look.title), h('small', where)), cross),
-      h('figure.np-pest-big', photo(x.look), h('figcaption', pestOf(x.look))), h('p.np-pest-tell', `${x.look.say}${x.line ? ` ${x.look.told} ${long(x.line.likely)}.` : ''}`), ...(x.left.length ? [h('div.np-pest-foot', h('div.np-pest-two', seen, none))] : []));
+      h('figure.np-pest-big', { 'data-none': !src(x.look) }, src(x.look) ? photo(x.look) : null, h('figcaption', pestOf(x.look), src(x.look) ? h('small', 'Illustration') : null)), h('p.np-pest-tell', `${x.look.say}${x.line ? ` ${x.look.told} ${long(x.line.likely)}.` : ''}`), ...(x.left.length ? [h('div.np-pest-foot', h('div.np-pest-two', seen, none))] : []));
     box.addEventListener('close', () => box.remove(), { once: true });
     document.body.append(box);
     box.showModal();
@@ -116,7 +116,7 @@
   }
   function looks(m) {
     const ctx = farm(), { list, more } = Looks.asked(ctx), then = list.length ? null : nextOf(ctx);
-    const body = list.length ? h('div.np-pest-signs', list.map(x => tile(x, m)))
+    const body = list.length ? [h('div.np-pest-signs', list.map(x => tile(x, m))), h('p.np-pest-made', 'Illustrations, not photos. A real plant can look different.')]
       : h('p.np-pest-quiet', h('b', 'Nothing to look for today.'), then ? h('small', `The next look is on ${long(then.day)}: ${Page.low(then.look.title)}, for ${Page.low(pestOf(then.look))}.`) : null);
     return h('section.np-card.np-pest-looks', { 'aria-label': 'Look On Your Walk', dataset: { hook: 'pest-looks' } }, h('header', h('h3', 'Look On Your Walk'), more ? h('small', `${more} more soon`) : null), body);
   }

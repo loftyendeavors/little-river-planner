@@ -30,7 +30,7 @@
   const event = (insect, id) => Heat.INSECTS.find(x => x.id === insect).events.find(e => e.id === id);
 
   /* The signs, in the order they are asked for. code: what a find of it is saved as, one of the farm walk's own or, for a field insect, its name.
-   * title: the part of the plant. windows: where it is looked for (house, tower or field) and, for a sign with a season, from and to which day of
+   * title: the part of the plant. pic: its illustration, or '' where there is no true one: words alone are better than a beetle of the wrong colors. windows: where it is looked for (house, tower or field) and, for a sign with a season, from and to which day of
    * the year; the seasons are southern New England's, by docs/data/pests-and-diseases/threats.csv. after: days a crop has stood.
    * flights: the insect's flights by js/insectheat.js, wait: days from the flight to its sign, runs: days it is looked for. The published sums
    * give the day of the flight and none gives the day its damage shows: three weeks from a maggot flight's peak is a choice. */
@@ -46,10 +46,10 @@
     { id: 'allium-leafminer', code: 'Allium leafminer', title: 'Onion leaf tips', pic: 'o-leafminer', say: 'Rows of white dots near the tips of the tallest leaves. It is not known to be on Cape Cod yet.', told: 'The flies were due about',
       insect: 'allium-leafminer', flights: ['flight-1'], wait: 0, runs: 42 },
     // UMass has peppers sprayed usually through August; the eggs hatch in the first days of it
-    { id: 'corn-borer', code: 'European corn borer', title: 'By the pepper’s cap', pic: 'p-borer', say: 'A small hole beside the cap, with sawdust at it.', told: 'The eggs were due to hatch about',
+    { id: 'corn-borer', code: 'European corn borer', title: 'By the pepper’s cap', pic: 'p-borer', say: 'Brown sawdust at the edge of the cap. The hole goes in under it.', told: 'The eggs were due to hatch about',
       insect: 'corn-borer', flights: ['hatch-2'], on: PEPPER, wait: 0, runs: 28 },
     // twice a week while the adults come in (UMass)
-    { id: 'cucumber-beetle', code: 'Cucumber beetle', title: 'Flowers and young leaves', pic: 'k-beetle', say: 'Yellow beetles with three black stripes. A runner that wilts by day has the wilt they carry.', on: CUCURBIT, every: 3, after: 0,
+    { id: 'cucumber-beetle', code: 'Cucumber beetle', title: 'Flowers and young leaves', pic: '', say: 'Beetles a quarter inch long: black head, yellow collar, and three black stripes down a yellow back. A runner that wilts by day has the wilt they carry.', on: CUCURBIT, every: 3, after: 0,
       windows: [{ in: ['field'], from: '05-20', to: '06-30' }, { in: ['field'], from: '08-01', to: '09-15' }] },
     { id: 'thrips', code: 'thrips', title: 'Tap the flowers', pic: 'p-thrips', say: 'Tap a flower over white paper. Thrips are thin, and yellow or brown.', on: any(TOMATO, PEPPER, CUCUMBER), after: 14, windows: HOUSE },
     { id: 'leaf-mold', code: 'leafMold', title: 'Lowest leaves', pic: 't-mold', say: 'Turn a low leaf over. Yellow on top, olive velvet underneath.', on: TOMATO, windows: HOUSE },
@@ -68,7 +68,7 @@
   /* What the next flight of an insect is called, and the crops it is named with where it is not called after them. */
   const CALLED = { 'seedcorn-maggot': [['peas', /\bpeas?\b/i], ['beans', /\bbeans?\b/i], ['corn', /\bcorn\b/i]], 'corn-borer': [['peppers', { test: name => PEPPER({ name }) }], ['beans', /\bbeans?\b/i], ['potatoes', /\bpotato/i], ['corn', /\bcorn\b/i]] };
   /** The picture of what was saved under a code the farm walk has none for. */
-  const PICS = Object.fromEntries(LOOKS.filter(x => x.insect || x.id === 'cucumber-beetle').map(x => [x.code, x.pic]));
+  const PICS = Object.fromEntries(LOOKS.filter(x => x.insect).map(x => [x.code, x.pic]));
 
   const plus = Log.plus, apart = (a, b) => E.dayDiff(E.s2d(a), E.s2d(b));
 

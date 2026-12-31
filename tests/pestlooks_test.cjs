@@ -114,5 +114,5 @@ check('a season on the plan: four signs a day at most, each answered in one pres
 
 // ── what the photos stand on ──
 const pictures = path.join(path.resolve(appDir), 'pictures');
-check('every sign has its photo', L.LOOKS.every(x => fs.existsSync(path.join(pictures, `find-${x.pic}.webp`))), L.LOOKS.filter(x => !fs.existsSync(path.join(pictures, `find-${x.pic}.webp`))).map(x => x.pic));
+check('every sign has its picture, or none where no true one is there', L.LOOKS.filter(x => x.pic).length > 12 && L.LOOKS.filter(x => x.pic).every(x => fs.existsSync(path.join(pictures, `find-${x.pic}.webp`))), L.LOOKS.filter(x => !fs.existsSync(path.join(pictures, `find-${x.pic}.webp`))).map(x => x.pic));
 state.finished = true;

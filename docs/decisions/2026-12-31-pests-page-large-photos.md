@@ -18,6 +18,17 @@
 
 **Still to come:** the reminder to cover a bed before a maggot's flight, and Covered. It is saved in the plan, so it is a change of its own. No source found says how many days before the peak the cover goes on; UMass says as soon as the transplants are set.
 
-**The photos** of seven signs were made with Figma AI from the descriptions of UMass and Cornell, as the walk's were. They are pictures of the sign, not photographs from the farm.
+**The pictures are illustrations, and the page says so,** under the signs and on each one opened. They were made with Figma AI, six for this page and the others for the farm walk. The six were held against published words on December 31, 2026:
+
+| Sign | What the picture shows, beside the source |
+|---|---|
+| Allium leafminer | White dots in one straight row near the tip of a tall leaf: as UMass and Cornell say |
+| Basil downy mildew | Yellow bordered by the veins above, gray-purple growth underneath: as UMass says |
+| Cabbage maggot | White legless maggots and tunnels in the root: as UMass says |
+| Seedcorn maggot | A pea seed split open with yellowish-white maggots: as UMass says |
+| European corn borer | Light brown frass by the cap: as UMass says. The hole is drawn in the open; UMass and UConn have it under the edge of the cap, so the words say that |
+| Onion maggot | A rotted base with maggots. UMass says the larvae feed in the bulb and not what they look like, so this one is only partly checked |
+
+A seventh, of the cucumber beetle, was taken out: its collar was black, and a real one's is bright yellow (University of Florida). That sign has words and no picture. No real photo was found that is clearly free to use: Bugwood, where most are, asks for the photographer's permission for commercial use. The walk's own pictures were not checked here.
 
 It changes `docs/product/houses.md`.

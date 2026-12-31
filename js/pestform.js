@@ -326,7 +326,7 @@
       now[key] = value;
       show();
     };
-    stage(gardenName(), Page.cropWords(Page.bedsOf(now.gardenId), now.day), [h('figure.np-pest-big', { 'data-none': !src }, src ? h('img', { src, alt: own ? 'Your photo' : '' }) : null, h('figcaption', name)), (say => (say ? h('p.np-pest-tell', say) : null))(now.sign?.say || known?.say || Looks.LOOKS.find(x => x.code === now.code)?.say),
+    stage(gardenName(), Page.cropWords(Page.bedsOf(now.gardenId), now.day), [h('figure.np-pest-big', { 'data-none': !src }, src ? h('img', { src, alt: own ? 'Your photo' : '' }) : null, h('figcaption', name, src && !own ? h('small', 'Illustration') : null)), (say => (say ? h('p.np-pest-tell', say) : null))(now.sign?.say || known?.say || Looks.LOOKS.find(x => x.code === now.code)?.say),
       h('section.np-card', beds(), dayField(), ask('How many', P.segment('How many', [['few', 'A few'], ['many', 'Many'], ['all', 'All over']], now.level, pick('level'))), ask('Which end', P.segment('Which end', [['north', 'North'], ['middle', 'Middle'], ['south', 'South']], now.end, pick('end'))), noteField())], foundFoot());
   }
   /** An entry of nothing there, opened again: where, when and a note are all it holds. */

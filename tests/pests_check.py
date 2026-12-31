@@ -68,8 +68,18 @@ def run(page):
     ticked = page.locator('[data-hook="pest-sign"][data-done="found"]'); seen = ticked.count()
     if seen: ticked.first.click(); page.wait_for_timeout(300)
     check("a photo that the farm walk answered opens, with no keys to answer it again", seen > 0 and hook("pest-sign-open").count() == 1 and hook("pest-sign-found").count() == 0, seen)
+    check("the page and the open picture both say that it is an illustration", words("#pestsWrap").count("Illustrations, not photos") == 1 and "Illustration" in words('[data-hook="pest-sign-open"]'), words('[data-hook="pest-sign-open"]'))
     if hook("pest-sign-open").count(): page.keyboard.press("Escape"); page.wait_for_selector('[data-hook="pest-sign-open"]', state="detached")
     js("LRFPestsPage.record = window.recordWas; LRFPestsPage.draw()")
+    broken = "[...document.querySelectorAll('#pestsWrap img')].filter(x => x.complete && !x.naturalWidth).length"
+    page.clock.set_system_time("2027-05-28T14:00:00Z")
+    js("""() => { const A = LRFApp, C = A.state.plan; window.pickedWas = LRFPestLooks.asked; const look = LRFPestLooks.LOOKS.find(x => !x.pic);
+        LRFPestLooks.asked = () => ({ list: [{ look, places: [{ gardenId: 'g-house-a', bedIds: [] }], left: [{ gardenId: 'g-house-a', bedIds: [] }], found: [], clean: [] }], more: 0 }); LRFPestsPage.draw(); }""")
+    page.wait_for_timeout(300); check("a sign with no true picture shows its mark and its words, and no broken picture", js(broken) == 0 and hook("pest-sign").locator("svg").count() == 1, js(broken))
+    hook("pest-sign").first.click(); page.wait_for_timeout(300); told = words('[data-hook="pest-sign-open"]')
+    check("and opened, it says how to look without calling itself an illustration", "yellow collar" in told and "Illustration" not in told and page.locator('[data-hook="pest-sign-open"] figure img').count() == 0, told); shot("sign-words")
+    page.keyboard.press("Escape"); page.wait_for_selector('[data-hook="pest-sign-open"]', state="detached")
+    js("LRFPestLooks.asked = window.pickedWas; void 0"); page.clock.set_system_time(f"{DAY}T14:05:00Z"); js("LRFPestsPage.draw()")
 
     # nothing there for one sign is no find: the Map marks no bed for it, another find keeps its mark, and no spray is for it
     js("(async () => { LRFSowView.openPage('map'); await LRFMapPage.whenReady(); LRFSowView.openPage('pests'); })()"); hook("pest-sign").first.wait_for()

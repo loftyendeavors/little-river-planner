@@ -31,6 +31,10 @@
 .np-pest-sign i { position: absolute; z-index: 1; top: 12px; right: 12px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--np-corner-round); background: var(--np-g4); color: #fff; }
 .np-pest-sign i svg { width: 20px; height: 20px; }
 .np-pests .np-pest-looks > header small { margin-left: auto; }
+.np-pest-sign .np-pest-pic { width: 100%; height: 100%; }
+.np-pest-sign .np-pest-pic svg { width: 64px; height: 64px; }
+.np-pests .np-pest-made { margin-top: var(--np-space-16); font-size: var(--np-type-13); line-height: 16px; }
+.np-pest-big figcaption small { display: block; }
 .np-pest-quiet :is(b, small) { display: block; }
 .np-pest-quiet b { font: 600 var(--np-type-16)/20px var(--np-face); }
 .np-pest-pic > .thumb { width: 48px; height: 48px; border-radius: 0; }
