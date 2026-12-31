@@ -18,14 +18,15 @@
   const fin = Number.isFinite;
   /** The controller's outputs that work one kind of thing in a house. */
   const outputsOf = (x, as) => Object.keys(x.drives || {}).filter(key => x.drives[key].as === as);
+  const onController = (x, kind) => HC.VENT.includes(x.gear?.[kind]?.by);
   function equipment(x) {
     if (!x || !x.now || H.isOld(x, Date.now())) return null;
     const out = x.outputs || {}, gear = x.gear || {};
     const runs = as => {
-      const seen = outputsOf(x, as).map(key => out[key]).filter(v => typeof v === 'boolean');
-      return seen.length ? seen.some(Boolean) : null;
+      const seen = outputsOf(x, as).map(key => out[key]);
+      return seen.includes(true) ? true : seen.length && seen.every(v => v === false) ? false : null;
     };
-    const open = kind => (gear[kind] && HC.VENT.includes(gear[kind].by) && fin(out[gear[kind].by]) ? out[gear[kind].by] : null);
+    const open = kind => (onController(x, kind) && fin(out[gear[kind].by]) ? out[gear[kind].by] : null);
     return { heat: runs('heater'), louvers: runs('louvers'), exhaust: runs('exhaust'), roof: open('ridge'), sides: open('sides') };
   }
 
@@ -33,18 +34,21 @@
   function words(x, set) {
     const e = equipment(x);
     if (!e) return x && x.now ? { main: 'Not read', look: null, more: 'What runs now is not known' } : null;
-    const heater = x.gear.boiler && !x.gear.heater ? 'boiler' : 'heater', both = e.roof !== null && e.sides !== null, off = keys => !!set && keys.length > 0 && keys.every(key => set[key] && set[key].mode === 'OFF');
-    const vents = !both ? [[e.roof === null ? 'side vents' : 'vent', e.roof ?? e.sides]] : e.roof === e.sides ? [['vents', e.roof]] : [['roof vents', e.roof], ['side vents', e.sides]];
+    const heater = x.gear.boiler && !x.gear.heater ? 'boiler' : 'heater', both = onController(x, 'ridge') && onController(x, 'sides'), off = keys => !!set && keys.length > 0 && keys.every(key => set[key] && set[key].mode === 'OFF');
+    const vents = !both ? [[onController(x, 'sides') ? 'side vents' : 'vent', e.roof ?? e.sides]] : e.roof === e.sides ? [['vents', e.roof]] : [['roof vents', e.roof], ['side vents', e.sides]];
     const known = vents.filter(([, pct]) => pct !== null), open = known.filter(([, pct]) => pct > 0).map(([name, pct]) => `${name} ${Math.round(pct)}% open`);
+    // Between two copies of its log the service knows the heaters and fans but not how far the vents are open: a vent that is there and not read is named so, never left out or called shut.
+    const has = as => outputsOf(x, as).length > 0, unread = [...(['ridge', 'sides'].some(kind => onController(x, kind)) ? vents.filter(([, pct]) => pct === null).map(([name]) => name) : []),
+      ...(e.louvers === null && has('louvers') ? ['louvers'] : []), ...(e.exhaust === null && has('exhaust') ? ['fan'] : [])], blind = unread.length ? `${and(unread)} not read` : '';
     if (e.louvers) open.push('louvers open');
     if (e.exhaust) open.push('fan running');
     // What is shut is said as switched off only where every one of them is: a switched-off vent does not open however warm it gets.
     const shut = [...known.filter(([, pct]) => !(pct > 0)).map(([name]) => name), ...(e.louvers === false ? ['louvers'] : [])], still = e.exhaust === false;
-    const keys = [...outputsOf(x, 'louvers'), ...outputsOf(x, 'exhaust'), ...HC.VENT.filter(key => ['ridge', 'sides'].some(kind => x.gear[kind]?.by === key))];
+    const keys = [...(e.louvers === null ? [] : outputsOf(x, 'louvers')), ...(e.exhaust === null ? [] : outputsOf(x, 'exhaust')), ...['ridge', 'sides'].filter((kind, i) => [e.roof, e.sides][i] !== null).map(kind => x.gear[kind].by)];
     const rest = off(keys) ? `${and([...shut, ...(still ? ['fan'] : [])])} switched off` : [shut.length ? `${and(shut)} shut` : '', still ? 'fan off' : ''].filter(Boolean).join(', ');
-    const heat = e.heat === null ? '' : e.heat ? `${heater} on` : `${heater} ${off(outputsOf(x, 'heater')) ? 'switched off' : 'off'}`;
-    if (e.heat || !open.length) return { main: big(heat || 'heat not read'), look: e.heat ? 'heat' : null, more: big([...open, rest].filter(Boolean).join(', ') || 'vents not read') };
-    return { main: big(open[0]), look: 'air', more: big([...open.slice(1), rest, heat].filter(Boolean).join(', ') || 'heat not read') };
+    const heat = e.heat === null ? (has('heater') ? `${heater} not read` : '') : e.heat ? `${heater} on` : `${heater} ${off(outputsOf(x, 'heater')) ? 'switched off' : 'off'}`;
+    if (e.heat || !open.length) return { main: big(heat || 'heat not read'), look: e.heat ? 'heat' : null, more: big([...open, rest, blind].filter(Boolean).join(', ') || 'vents not read') };
+    return { main: big(open[0]), look: 'air', more: big([...open.slice(1), rest, blind, heat].filter(Boolean).join(', ') || 'heat not read') };
   }
 
   // ── the drawing: one view, one light ──
@@ -79,14 +83,16 @@
     return [s('radialGradient', { id }, s('stop', { offset: 0, 'stop-color': '#ffb028', 'stop-opacity': 0.95 }), s('stop', { offset: 0.45, 'stop-color': '#ffbe3c', 'stop-opacity': 0.42 }), s('stop', { offset: 1, 'stop-color': '#ffc850', 'stop-opacity': 0 })),
       s('ellipse', { 'data-part': 'heat', cx: n2(X(at)), cy: n2(Y(at)), rx, ry, fill: `url(#${id})` })];
   }
+  /** How strongly a thing is drawn: faint where the house was read and this was not. An old reading grays the whole house instead. */
+  const seenAs = (e, part) => (e && e[part] === null ? 0.4 : null);
   /** Louvers in the end wall: slats flat against the wall when shut, on edge over a dark opening when open. */
-  function louver(x, y, size, z, open) {
+  function louver(x, y, size, z, open, opacity = null) {
     const n = 5, step = size / n, tall = open ? step * 0.26 : step * 0.8;
-    return s('g', { 'data-part': 'louvers', 'data-open': String(!!open) }, s('path', { d: area(pane(x, y, size, size, z)), fill: open ? DARK : tone('steel', SOUTH), 'fill-opacity': open ? 1 : 0.3 }),
+    return s('g', { opacity, 'data-part': 'louvers', 'data-open': String(!!open) }, s('path', { d: area(pane(x, y, size, size, z)), fill: open ? DARK : tone('steel', SOUTH), 'fill-opacity': open ? 1 : 0.3 }),
       Array.from({ length: n }, (_, i) => face(pane(x, y - size / 2 + step * (i + 0.5), size - 0.2, tall, z), 'steel', open ? UP : SOUTH, { a: 1.1, o: open ? 1 : 0.55 })), stroke(area(pane(x, y, size, size, z)), open ? OPEN : FRAME, open ? 2.5 : 1.5));
   }
   /** A fan in the end wall, seen through the house. */
-  const fan = (x, y, r, z, on) => s('g', { 'data-part': 'exhaust', 'data-open': String(on) }, s('path', { d: area(disc(x, y, r, z)), fill: on ? OPEN : tone('steel', SOUTH), 'fill-opacity': on ? 0.9 : 0.8 }),
+  const fan = (x, y, r, z, on, opacity) => s('g', { opacity, 'data-part': 'exhaust', 'data-open': String(on) }, s('path', { d: area(disc(x, y, r, z)), fill: on ? OPEN : tone('steel', SOUTH), 'fill-opacity': on ? 0.9 : 0.8 }),
     [0, 120, 240].map(turn => s('path', { d: line([[x, y, z], [x + Math.cos(turn * RAD) * r * 0.8, y + Math.sin(turn * RAD) * r * 0.8, z]]), fill: 'none', stroke: on ? FRAME : DARK, 'stroke-width': 2 })), stroke(area(disc(x, y, r, z)), on ? OPEN_EDGE : EDGE, 1.5));
   const ground = (hw, hl) => {
     const pad = 3.6, pts = grow => [[-hw - grow, 0, -hl - grow], [hw + grow, 0, -hl - grow], [hw + grow, 0, hl + grow], [-hw - grow, 0, hl + grow]];
@@ -129,7 +135,7 @@
     return [ground(hw, hl),
       face(at(round, -hl), 'inside', SOUTH, { a: 0.8 }), away.map(([a, b]) => strip(a, b, 'inside', [0.4, 0.4, 0], 0.9)),
       face([[-hw, 0, hl], [hw, 0, hl], [hw, 0, -hl], [-hw, 0, -hl]], 'floor', UP), stroke(bows.map(z => line(at(roof, z))).join(''), RIB, 0.8),
-      plan.heaters.map(q => s('g', { opacity: main.includes(q) ? null : 0.4 }, heater(...corner(q), half))),   // one on its own thermostat is not read: it hangs there faint, and is never lit
+      plan.heaters.map(q => s('g', { opacity: main.includes(q) ? seenAs(e, 'heat') : 0.4 }, heater(...corner(q), half))),   // one on its own thermostat is not read: it hangs there faint, and is never lit
       Array.from({ length: plan.hafFans || 0 }, (_, i) => [(i % 2 ? 1 : -1) * hw * 0.48, 7.4, hl * (i < 2 ? 0.45 : -0.45)]).map(([a, b, z]) => stroke([90, 210, 330].map(d => line([[a, b, z], [a + Math.cos(d * RAD) * 0.8, b + Math.sin(d * RAD) * 0.8, z]])).join(''), DARK, 1.6)),
       // the cover, clear enough to see the floor and what hangs in the house
       side.slice(1).map((b, i) => strip(side[i], b, 'skin', lean(side[i], b), 0.42)), near.map(([a, b]) => strip(a, b, 'skin', lean(a, b), 0.6)), face(at(round, hl), 'skin', SOUTH, { o: 0.42 }),
@@ -137,11 +143,11 @@
       [0, ...(plan.shape === 'tunnel' ? [] : [5])].map(y => face([[hw, y, hl], [hw, y, -hl], [hw, y + 0.9, -hl], [hw, y + 0.9, hl]], 'board', EAST, { a: 0.8 })),
       face([[-hw, 0, hl], [hw, 0, hl], [hw, 0.9, hl], [-hw, 0.9, hl]], 'board', SOUTH), stroke(line([[-hw, tall + 0.2, hl], [hw, tall + 0.2, hl]].map(p => [Math.sign(p[0]) * (hw - 0.6), p[1], p[2]])), EDGE, 1.5),
       door ? [face(pane(0, tall / 2, door, tall, hl), 'skin', SOUTH, { a: 1.3 }), stroke(area(pane(0, tall / 2, door, tall, hl)) + line([[0, 0, hl], [0, tall, hl]]), EDGE, 1), stroke(line([[-0.5, 3.4, hl], [-0.5, 4.8, hl]]) + line([[0.5, 3.4, hl], [0.5, 4.8, hl]]), DARK, 2)] : null,
-      louvers.map(v => louver(v, Math.min(tall - 1, between(half, Math.abs(v) + size / 2) - size / 2 - 0.3), size, hl, e?.louvers)),
+      louvers.map(v => louver(v, Math.min(tall - 1, between(half, Math.abs(v) + size / 2) - size / 2 - 0.3), size, hl, e?.louvers, seenAs(e, 'louvers'))),
       x.gear?.shutter?.n && door ? s('g', { opacity: 0.45 }, louver(0, tall + 2, 2.8, hl, false)) : null,   // the peak's own fan has a thermostat of its own and is not read
       stroke(area(at(round, hl)) + line([[0, peak, hl], [0, peak, -hl]]) + line(at(half, -hl)), EDGE, 1.4),
       e?.heat ? main.map(corner).map(([a, z]) => [s('path', { d: area(pane(a, 6, 1.9, 1.2, z + 1)), fill: HOT }), glow([a, 6, z], 6.5, 6.5)]) : null,
-      plan.ridgeVent ? s('g', { 'data-part': 'roof', 'data-open': String(open > 0) }, open ? s('path', { d: area([...at(swung, hl), ...at(swung, -hl).reverse()]), fill: OPEN, stroke: OPEN_EDGE, 'stroke-width': 1.8 }) : [flap.slice(1).map((b, i) => strip(flap[i], b, 'skin', lean(flap[i], b))), stroke(area([...at(flap, hl), ...at(flap, -hl).reverse()]), EDGE)],
+      plan.ridgeVent ? s('g', { opacity: seenAs(e, 'roof'), 'data-part': 'roof', 'data-open': String(open > 0) }, open ? s('path', { d: area([...at(swung, hl), ...at(swung, -hl).reverse()]), fill: OPEN, stroke: OPEN_EDGE, 'stroke-width': 1.8 }) : [flap.slice(1).map((b, i) => strip(flap[i], b, 'skin', lean(flap[i], b))), stroke(area([...at(flap, hl), ...at(flap, -hl).reverse()]), EDGE)],
         open ? stroke(line([[...side.at(-1), hl], [...tip, hl]]) + line([[...side.at(-1), -hl], [...tip, -hl]]), OPEN_EDGE, 1.4) : null) : null];
   }
 
@@ -153,7 +159,7 @@
     /** A row of lights hinged along their top edge: at (hx, hy), so deep, hanging at `rest` below level and swung out by `turn`. */
     const lights = (part, pct, n, hx, hy, deep, rest, most) => {
       const a = rest - (pct || 0) / 100 * most, seg = plan.lengthFt / n, tip = [hx + deep * Math.cos(a), hy - deep * Math.sin(a)], open = pct > 0;
-      return s('g', { 'data-part': part, 'data-open': String(open) }, Array.from({ length: n }, (_, i) => {
+      return s('g', { opacity: seenAs(e, part), 'data-part': part, 'data-open': String(open) }, Array.from({ length: n }, (_, i) => {
         const z0 = hl - seg * i - 0.15, z1 = hl - seg * (i + 1) + 0.15, pts = [[hx, hy, z0], [...tip, z0], [...tip, z1], [hx, hy, z1]];
         return s('path', { d: area(pts), fill: open ? OPEN : tone('glass', tilt), 'fill-opacity': open ? 0.94 : 0.5, stroke: open ? OPEN_EDGE : FRAME, 'stroke-width': 1.6 });
       }));
@@ -163,15 +169,15 @@
       face([[-hw, 0, hl], [hw, 0, hl], [hw, 0, -hl], [-hw, 0, -hl]], 'floor', UP), box(-hw, -hw + 0.6, 0, knee, -hl, hl, 'knee'), box(-hw, hw, 0, knee, -hl, -hl + 0.6, 'knee'),
       face(end(-hl), 'glass', SOUTH, { o: clear }), face([[-hw, knee, hl], [-hw, eave, hl], [-hw, eave, -hl], [-hw, knee, -hl]], 'glass', EAST, { o: clear * 0.7 }), face([[-hw, eave, hl], [0, peak, hl], [0, peak, -hl], [-hw, eave, -hl]], 'glass', UP, { o: clear * 0.6 }),
       stroke(bars.map(z => line([[-hw, knee, z], [-hw, eave, z], [0, peak, z]])).join(''), '#bcd2dc', 0.8),
-      gear.exhaust?.n ? fan(0, eave + 0.4, 1.7, -hl, !!e?.exhaust) : null,
-      stroke(line(pipe), e?.heat ? HOT : EDGE, e?.heat ? 3 : 1.6),
+      gear.exhaust?.n ? fan(0, eave + 0.4, 1.7, -hl, !!e?.exhaust, seenAs(e, 'exhaust')) : null,
+      s('g', { opacity: seenAs(e, 'heat') }, stroke(line(pipe), e?.heat ? HOT : EDGE, e?.heat ? 3 : 1.6)),
       plan.benches === 'benches' ? [-hw + 1.6, hw - 1.6 - wide].map(b => [stroke([hl - 5.4, 0, -hl + 2.4].map(z => line([[b + wide - 0.3, 0, z], [b + wide - 0.3, 2.6, z]])).join(''), EDGE, 1), box(b, b + wide, 2.55, 2.7, -hl + 2, hl - 5, 'bench')]) : null,
       // the near glass and its frame
       face(east(knee, eave), 'glass', EAST, { o: clear }), face([[hw, eave, hl], [0, peak, hl], [0, peak, -hl], [hw, eave, -hl]], 'glass', tilt, { o: clear }), face(end(hl), 'glass', SOUTH, { o: clear }),
       box(hw - 0.6, hw, 0, knee, -hl, hl, 'knee'), box(-hw, -door / 2, 0, knee, hl - 0.6, hl, 'knee'), box(door / 2, hw, 0, knee, hl - 0.6, hl, 'knee'),
       stroke(bars.map(z => line([[hw, knee, z], [hw, eave, z], [0, peak, z]])).join('') + line([[-hw, eave, hl], [hw, eave, hl]]), FRAME, 1.2),
       face(pane(0, tall / 2, door, tall, hl), 'glass', SOUTH, { o: 0.6 }), stroke(area(pane(0, tall / 2, door, tall, hl)), FRAME, 1.8), stroke(line([[door / 2 - 0.5, 3.1, hl], [door / 2 - 0.5, 4.1, hl]]), DARK, 2),
-      gear.louvers?.n ? [-1, 1].slice(0, gear.louvers.n).map(k => louver(k * (door / 2 + (hw - door / 2) / 2), 4.8, 2.8, hl, e?.louvers)) : null,
+      gear.louvers?.n ? [-1, 1].slice(0, gear.louvers.n).map(k => louver(k * (door / 2 + (hw - door / 2) / 2), 4.8, 2.8, hl, e?.louvers, seenAs(e, 'louvers'))) : null,
       stroke(area(end(hl)) + line([[hw, eave, hl], [hw, eave, -hl]]) + line([[0, peak, hl], [0, peak, -hl], [hw, eave, -hl], [hw, 0, -hl]]), '#a8c0cc', 1.5),
       gear.sides ? lights('sides', e?.sides, 7, hw, eave, eave - sill, 90 * RAD, 48 * RAD) : null, plan.ridgeVent ? lights('roof', e?.roof, 7, 0, peak, long, PITCH, LIFT) : null,
       e?.heat ? glow([-hw + 0.9, 2, 3], 11, 5) : null];

@@ -250,6 +250,16 @@ t('an old reading shows nothing as running, and what a reading leaves out is not
   assert.equal(PIC.words(seen('a', { ...QUIET, h1: true }, 50), null).main, 'Not read');
   assert.deepEqual(PIC.equipment(seen('glass', { h1: false, c1: false, vent3: 0 })), { heat: false, roof: 0, sides: null, louvers: false, exhaust: null });
 });
+t('a fresh temperature with a vent or heater that was not read says so, and never shut, off or switched off', () => {
+  const set = { h1: OFF, h2: OFF, c1: OFF, c2: OFF, vent3: OFF, vent4: OFF }, between = { ...QUIET, vent3: null, vent4: null };
+  for (const id of ['a', 'glass']) {
+    const { more } = PIC.words(seen(id, between), set);
+    assert.match(more, /vents? not read/i);
+    assert.doesNotMatch(more, /vents?( and [a-z]+)? (shut|switched off)/i);
+  }
+  const dark = PIC.words(seen('a', { ...between, h1: null, h2: null }), set);
+  assert.deepEqual([/not read/.test(dark.main), dark.look], [true, null]);
+});
 t('heat comes first in the words, then what lets air in; switched off is said only where all of it is', () => {
   const both = PIC.words(seen('a', { ...QUIET, h1: true, vent3: 20 }), null), warm = PIC.words(seen('a', { ...QUIET, vent3: 20 }), null);
   assert.deepEqual([both.look, warm.look, /20%/.test(both.more), /20%/.test(warm.main)], ['heat', 'air', true, true]);

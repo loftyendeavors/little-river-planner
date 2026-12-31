@@ -476,7 +476,7 @@
       // under the shade cloth the crop gets less of that light, on a day it is on (#1118)
       const cut = h.crop ? root.LRFCore.clothCut(h.id, saved(), H.dateKey(Date.now())) : 0;
       if (cut) h.crop = { ...h.crop, sun: root.LRFClimate.underCloth(h.crop.sun, cut) };
-      h.outputs = w ? { h1: !!w.heat1, h2: !!w.heat2, ...Object.fromEntries((w.cool || []).map((on, i) => ['c' + (i + 1), !!on])), vent3: w.ventC ?? w.vent, vent4: w.ventD } : {};   // a vent in percent open
+      h.outputs = w ? { h1: w.heat1 ?? null, h2: w.heat2 ?? null, ...Object.fromEntries((w.cool || []).map((on, i) => ['c' + (i + 1), on ?? null])), vent3: w.ventC ?? w.vent, vent4: w.ventD } : {};   // true or false, and a vent in percent open; null is not read, never off
       SET.read(h);
       h.backup = backupOf(h);
       h.backupCounted = !!h.backup;
