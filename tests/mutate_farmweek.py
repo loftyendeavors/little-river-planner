@@ -102,6 +102,7 @@ faults = {
         ("leak unmarked meter check drops unmarked meters", "farmcore.js", "unmarkedMeters.push({", "if (false) unmarkedMeters.push({", "leak unmarked"),
         ("leak unmarked meter check ignores valid marks", "farmcore.js", "of Q.unmarked(book, date, { timeZone: tz })) {", "of Q.activePlacements(book)) {", "leak unmarked"),
         ("leak unmarked meter check includes stepped-out meters", "farmcore.js", "if (!zone || Q.isSteppedOut(p) || meteredIds", "if (!zone || meteredIds", "leak unmarked"),
+        ("a shared tank names its first zone alone", "farmcore.js", "const fed = fedIds.map(", "const fed = fedIds.slice(0, 1).map(", "a tank that draws too little"),
         ("leak high current becomes a leak", "farmcore.js", "tasks.push({ kind: 'zone-off', zoneId: z.id", "items.push({ kind: 'zone-off', zoneId: z.id", "leak limits"),
         ("leak takes a mark made again for water coming in", "farmcore.js", " || end.scale !== start.scale", "", "leak rise"),
         ("leak calls a line weak because a mark was made again", "farmcore.js", "if (scale !== before.scale) {", "if (false) {", "leak weak"),
