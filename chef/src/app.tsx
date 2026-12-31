@@ -233,15 +233,24 @@ export function reconcile(source:Saved):Saved {
 // answers. A week that is over can't be answered any more, so there only as much stays as the farm already holds.
 const askedFor=(receipt:Receipt|undefined,r:Row,i:number)=>(receipt?.items||[]).reduce((n,x)=>
   x.kind==='amount'&&x.row===r.id&&x.dates.includes(SNAP.mondays[i])?n+x.amount:n,0)
+// What the farm holds of one line of a week, below 0 where it holds no such line.
+const lineHeld=(receipt:Receipt|undefined,r:Row,i:number,kind:'amount'|'more',variant:string)=>(receipt?.items||[]).reduce((n,x)=>
+  x.kind===kind&&x.row===r.id&&(x.variant||'')===variant&&x.dates.includes(SNAP.mondays[i])?x.amount:n,-1)
+// Whether a week that is no longer likely holds more than the farm takes. In a week with an amount the whole counts. In one that ended with
+// nothing each line counts by itself: it can stay or go down, and none can take another's place.
+function beyond(r:Row,i:number,requests:Req[],receipt?:Receipt){
+  const own=requests.filter(q=>q.row===r.id&&q.state!=='withdrawn'&&q.amount>0&&q.weeks.includes(i))
+  if(r.weekly[i])return own.reduce((n,q)=>n+q.amount,0)>askedFor(receipt,r,i)
+  return own.some(q=>q.amount>lineHeld(receipt,r,i,'amount',q.variant||''))||!extrasIn(r,i,requests).every(q=>extraStands(r,q.more!,i,receipt))
+}
 function stands(r:Row,q:Req,i:number,kept:Req[],receipt?:Receipt){
-  if(!r.ahead||!q.amount||i<weekNow()&&(shown(r,i,kept)?.amount||0)+q.amount>askedFor(receipt,r,i))return false
+  if(!r.ahead||!q.amount||i<weekNow()&&beyond(r,i,[...kept.filter(x=>x.row),{...q,weeks:[i]}],receipt))return false
   if(!q.variant||!inSeason(r)[i])return true
   const v=variantFor(r,q.variant)
   return !!v&&grows(v,i)
 }
 // So does an extra the farm already holds, in a week that ended with nothing.
-const extraStands=(r:Row,m:NonNullable<Req['more']>,i:number,receipt?:Receipt)=>!!r.ahead&&(receipt?.items||[]).some(x=>
-  x.kind==='more'&&x.row===r.id&&(x.variant||'')===(m.variant||'')&&x.dates.includes(SNAP.mondays[i])&&(m.desired||0)<=x.amount)
+const extraStands=(r:Row,m:NonNullable<Req['more']>,i:number,receipt?:Receipt)=>!!r.ahead&&(m.desired||0)<=lineHeld(receipt,r,i,'more',m.variant||'')
 const extrasIn=(r:Row,i:number,requests:Req[])=>requests.filter(q=>q.more&&q.state==='draft'&&q.more.row===r.id&&q.more.weeks.includes(i))
 function shown(r:Row,i:number,reqs:Req[]){
   const list=reqs.filter(q=>q.row===r.id&&q.state!=='withdrawn'&&q.weeks.includes(i))
@@ -963,33 +972,44 @@ const lowersTo=(r:Row,variant:string,i:number,n:number,requests:Req[])=>lowerWee
   n>=(r.min||step(r,0))&&floorTo(r,n)===n&&n<=weeklyQuote(r,variant?variantFor(r,variant):undefined,i,requests).amount
 const allLower=(requests:Req[])=>[...ROWS,...MIXES].flatMap(r=>lowerWeeks(r,requests,r.weekly.map((_,i)=>i)).map(i=>({r,i})))
 // The farm takes an amount above its own only where the kitchen had already asked for as much. The rest is answered first.
-const unsendable=(data:Saved)=>allLower(data.requests).filter(({r,i})=>(shown(r,i,data.requests)?.amount||0)>askedFor(data.receipt,r,i))
+const unsendable=(data:Saved)=>allLower(data.requests).filter(({r,i})=>beyond(r,i,data.requests,data.receipt))
+// All a kitchen wants of a week, an extra being the total it asked for: a variety's own, or the whole crop's.
+const extraFor=(r:Row,i:number,requests:Req[],variant:string)=>Math.max(0,...extrasIn(r,i,requests).filter(q=>(q.more!.variant||'')===variant).map(q=>q.more!.desired||0))
+function wanted(r:Row,i:number,requests:Req[]){
+  const lines=new Map<string,number>()
+  for(const q of requests)if(q.row===r.id&&q.state!=='withdrawn'&&q.weeks.includes(i))lines.set(q.variant||'',(lines.get(q.variant||'')||0)+q.amount)
+  for(const q of extrasIn(r,i,requests))if(q.more!.variant)lines.set(q.more!.variant,Math.max(lines.get(q.more!.variant)||0,q.more!.desired||0))
+  return Math.max(extraFor(r,i,requests,''),[...lines.values()].reduce((n,x)=>n+x,0))
+}
 // The kitchen's answer: take the amount, and with "still ask" put the whole of what it wanted to the farm as a question.
 function answerLower(r:Row,i:number,requests:Req[],still:boolean):Req[]{
   const own=requests.filter(q=>q.row===r.id&&q.state==='draft'&&q.amount>0&&q.weeks.includes(i))
-  const rest=requests.map(q=>own.includes(q)?{...q,weeks:q.weeks.filter(w=>w!==i)}:q).filter(q=>!q.row||q.weeks.length)
   const have=harvest(r)[i]
-  // Nothing to take: the extra asked beside it goes with it.
-  if(!have)return rest.map(q=>extrasIn(r,i,rest).includes(q)?{...q,more:{...q.more!,weeks:q.more!.weeks.filter(w=>w!==i)}}:q).filter(q=>!q.more||q.more.weeks.length)
-  const {variant,amount}=own[0]
+  const variant=own[0]?.variant||''
+  // With nothing to take, the extras asked beside it go with it. The one that is asked again makes way for the new question.
+  const gone=extrasIn(r,i,requests).filter(q=>!have||still&&(q.more!.variant||'')===variant)
+  const rest=requests.map(q=>own.includes(q)?{...q,weeks:q.weeks.filter(w=>w!==i)}:gone.includes(q)?{...q,more:{...q.more!,weeks:q.more!.weeks.filter(w=>w!==i)}}:q)
+    .filter(q=>q.more?q.more.weeks.length:!q.row||q.weeks.length)
+  if(!have)return rest
   const next=[...rest,{...own[0],id:'q'+Date.now(),weeks:[i],amount:have}]
-  return still?storeQuestion(next,r,{row:r.id,variant:variant||'',weeks:[i],desired:amount}):next
+  return still?storeQuestion(next,r,{row:r.id,variant,weeks:[i],desired:Math.max(own[0].amount,extraFor(r,i,requests,variant))}):next
 }
 // One line can be taken as it stands. Several share the amount, and only the kitchen knows which to lower.
 function LowerWeek({r,i,tools}:{r:Row,i:number,tools:FillTools}){
   const {requests,apply}=tools
   const own=requests.filter(q=>q.row===r.id&&q.state!=='withdrawn'&&q.amount>0&&q.weeks.includes(i))
   const have=harvest(r)[i]
-  const amount=Math.max(own.reduce((n,q)=>n+q.amount,0),have?0:extrasIn(r,i,requests).reduce((n,q)=>n+(q.more!.desired||0),0))
+  const amount=wanted(r,i,requests)
+  const again=own.length?Math.max(own[0].amount,extraFor(r,i,requests,own[0].variant||'')):0
   const single=own.length===1&&own[0].state==='draft'
   const name=foodName(r)
   const answer=(still:boolean)=>apply(answerLower(r,i,requests,still),
-    name+' · '+md(i)+' · '+(have?quantity(r,have)+(still?' · asked for '+fig(amount):''):'taken off'))
+    name+' · '+md(i)+' · '+(have?quantity(r,have)+(still?' · asked for '+fig(again):''):'taken off'))
   return <div className="fieldActions monthlyAction lowerWeek" role="group" aria-label={name+' · '+md(i)}>
     <p><span className="bigAmount">{have?<>{fig(have)}<small> {unitOf(r,have)}</small></>:'None'}</span>
-      <span className="lowerWords"><b>is what we can promise for {md(i)}</b>You asked for {quantity(r,amount)}{own.length>1?' in all':''}.{have&&!single?' Lower your amounts to fit.':''}</span></p>
+      <span className="lowerWords"><b>is what we can promise for {md(i)}</b>You asked for {amount?quantity(r,amount):'more'}{own.length>1?' in all':''}.{have&&!single?' Lower your amounts to fit.':''}</span></p>
     {(single||!have)&&<div className="fieldKeys">
-      {!!have&&<button className="btn" onClick={()=>answer(true)}>Still ask for {fig(amount)}</button>}
+      {!!have&&<button className="btn" onClick={()=>answer(true)}>Still ask for {fig(again)}</button>}
       <button className="btn main" onClick={()=>answer(false)}>{have?'Take '+fig(have):'Take it off'}</button></div>}
   </div>
 }
@@ -1125,7 +1145,7 @@ function MonthGrid({rows,month,data,heart,review,jump,commit,apply,report,want}:
         </div>
         <WeekBand r={r} tools={tools}/>
       </div>
-      {notes.map(q=><button className="supplyNote" key={q.id} onClick={()=>q.state==='draft'&&q.more?.weeks.length===1&&!likely(r,q.more.weeks[0])?want(r,q.more):review()}>
+      {notes.map(q=><button className="supplyNote" key={q.id} onClick={()=>q.state==='draft'&&q.more?.weeks.length===1&&harvest(r)[q.more.weeks[0]]?want(r,q.more):review()}>
         <MessageCircle size={16}/><span><b>Question</b> · {q.more?.desired?quantity(r,q.more.desired)+' total · ':''}{variantFor(r,q.more?.variant)?.name||r.name} · {weeksText(q.more!.weeks.filter(i=>month.weeks.includes(i)))}</span>
         <ChevronRight size={16}/>
       </button>)}
@@ -2375,8 +2395,10 @@ function App({ first, durable }: { first: Saved, durable: boolean }) {
     setData(d=>again?retake(d):{...d,retaking:false,step:Math.max(0,firstUnanswered(d)),status:'picking'})
     setView('interview')
   }
-  if(!cards.length)return <div className="plain"><Brand/><p>There are no harvests scheduled yet. This page updates automatically.</p><ChangedHarvest data={data} set={set}/><SendPlan data={data} set={set}/></div>
-  if (view === 'interview') return <PickList data={data} set={set} done={() => setView('calendar')}/>
+  // With no harvest left at all, what was asked can still be answered on the calendar.
+  const open=data.requests.some(q=>q.state!=='withdrawn'&&!!rowById(q.row||q.more?.row||''))
+  if(!cards.length&&!open)return <div className="plain"><Brand/><p>There are no harvests scheduled yet. This page updates automatically.</p><ChangedHarvest data={data} set={set}/><SendPlan data={data} set={set}/></div>
+  if (view === 'interview' && cards.length) return <PickList data={data} set={set} done={() => setView('calendar')}/>
   return <><Calendar data={data} set={set} redo={redo} durable={durable}/><Coach/></>
 }
 

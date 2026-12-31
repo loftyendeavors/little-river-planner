@@ -59,6 +59,9 @@ mount(readPublished({sheet}),[])
   assert.deepEqual(taken.map(x=>[x.weeks,x.amount]),[[[2],50],[[3],77]])
   assert.deepEqual([still[1].amount,still[2].more.desired,still[2].more.weeks],[77,90,[3]])
   assert.deepEqual(lowerWeeks(r,taken,[3]),[])
+  // A larger ask the farm already holds is not lowered by asking again.
+  const more=desired=>({id:'e',state:'draft',row:null,variant:null,weeks:[],amount:0,unit:'lb',text:'Cukes extra',more:{row:'cukes',variant:'',weeks:[3],desired}})
+  assert.deepEqual(answerLower(r,3,[more(120),q('b',[3],100)],true).map(x=>x.more?x.more.desired:x.amount),[77,120])
   // One answer leaves the same amount in the other weeks alone.
   const run=[q('run',[3,4,5],90)]
   assert.deepEqual(answerLower(r,3,run,false).map(x=>[x.weeks,x.amount]),[[[4,5],90],[[3],77]])
@@ -99,6 +102,10 @@ mount(readPublished({sheet}),[])
     assert.deepEqual([after(90,90),after(91,90),after(90)].map(x=>[x.requests.length,x.changes.length]),[[1,0],[0,1],[0,1]])
     assert.deepEqual(lowerWeeks(r,[extra(90,[3])],[3]),[3])
     assert.deepEqual(unsendable({requests:[extra(90,[3])],receipt:held(90)}),[])
+    // The farm holds each line of such a week by itself: another variety can't stand in for the one it holds.
+    const line=(variant,n)=>({...held(n),items:[{...held(n).items[0],kind:'amount',variant}]})
+    assert.deepEqual(['mini',''].map(v=>unsendable({requests:[q('v',[3],90,v)],receipt:line('',90)}).length),[1,0])
+    assert.equal(unsendable({requests:[extra(90,[3])]}).length,1,'an extra brought back after it was sent without')
     assert.deepEqual(answerLower(r,3,[...one,extra(90,[2,3])],false).map(x=>x.more?x.more.weeks:x.id),[one[0].id,[2]])
   }
   // Without a promise an ask above the amount leaves the plan, as ever.
