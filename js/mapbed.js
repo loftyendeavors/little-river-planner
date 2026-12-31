@@ -142,7 +142,7 @@
     const live = kit.liveOn(x, year, { paint }, bubble);
     paint(x);
     const name = several ? h('h2', card.name) : h('button.gc-name', { type: 'button', 'aria-haspopup': 'menu', disabled: K.readOnly(), dataset: { hook: 'gc-name' }, title: 'Change the variety', onclick: ev => kit.varieties(p, ev.currentTarget) }, kit.nameWords(r.c.vname || r.c.name));
-    const where = card ? card.sub : `${r.c.vname ? `${K.shortName(r.c)}, ` : ''}${App.bedLabel(r.b).replace(' · ', ' ')}`;
+    const where = card ? card.sub : `${r.c.vname ? `${K.shortName(r.c)}, ` : ''}${UI.bedSaid(App.bedLabel(r.b))}`;
     const settle = root.LRFCardScout.make({ C, H, live, keep: kit.env.keep, keepPlaces: kit.env.keepPlaces, plain: true }, x), pick = kit.pickKey(x), may = !K.readOnly();
     const between = K.cell('Between rows', K.inch(r.rowSp), { type: { value: r.rowSp, set: v => kit.typedLie(x, 'rowSp', v, r.rowSp, 'Change row spacing') }, key: 'rowSp' });
     if (pick) pick.className = 'np-key';

@@ -328,9 +328,9 @@
     const activeDraw = leakDraw(item);
     const rise = leakSign(item, 'rise');
     const weak = leakSign(item, 'weak');
-    const blockage = Boolean(d?.low && tasks.some(t => t.kind === 'blockage' && (item.zoneIds || []).includes(t.zoneId)));
+    const blockage = Boolean(d?.low && tasks.some(t => t.kind === 'blockage' && t.zoneIds.some(id => (item.zoneIds || []).includes(id))));
     const metered = meters.some(m => item.zoneIds.includes(m.zoneId));
-    // a check nothing was read for is not a check passed, and neither is a draw past its line that was answered, mended or named on another zone
+    // a check nothing was read for is not a check passed, and neither is a draw past its line that was answered or mended
     const row = (title, hit, said, read, limit) => h('li', { className: hit ? 'lk-hit' : read ? 'lk-clear' : '' }, h('i', { 'aria-hidden': 'true' }, hit ? '!' : read ? root.LRFParts.icon('tick') : '–'),
       h('div', h('strong', title), h('p', hit ? said : read ? 'Not seen' : 'Can’t tell')), note(limit));
     const drew = d && (d.measured ? num(d.actual, 1) + ' gal on its last run, ' : d.tank + ' at ') + num(d.percent, 1) + '%';

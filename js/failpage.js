@@ -123,7 +123,7 @@
     const v = App.state.engine.variety(st.p.varietyId);
     return v && v.name || title(cropWords(st.crop));
   };
-  const placeOf = () => [App.bedLabel(st.out.bed).replace(' · ', ' '), st.out.ft ? `${num(st.out.ft)} ft` : ''].filter(Boolean).join(', ');
+  const placeOf = () => [UI.bedSaid(App.bedLabel(st.out.bed)), st.out.ft ? `${num(st.out.ft)} ft` : ''].filter(Boolean).join(', ');
   function head() {
     const phone = P.onPhone(), n = st.steps.length;
     return h('header', phone || st.at > 0 ? P.key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', UI.own(nameOf(), '', ' Failed'), h('small', placeOf())),
@@ -133,18 +133,30 @@
   const question = (text, under) => [h('h2', { tabindex: '-1' }, text), under ? h('p.np-fp-say', under) : null];
 
   // ── what goes in the bed ──
-  /** The days across the hills: from the month of the earliest pick, the lost crop's or a choice's, to the end of the month of the last. */
+  /** The days across the bars: from the month the first of the choices goes in the ground, or the lost crop's first pick, to the end of the month of the last pick. */
   function span() {
-    const firsts = [st.was.first, ...st.out.list.map(x => x.first)], lasts = [st.was.last, ...st.out.list.map(x => x.last)];
+    const firsts = [st.was.first, ...st.out.list.map(x => x.field)], lasts = [st.was.last, ...st.out.list.map(x => x.last)];
     const a = new Date(Math.min(...firsts)), z = new Date(Math.max(...lasts)), from = new Date(a.getFullYear(), a.getMonth(), 1), to = new Date(z.getFullYear(), z.getMonth() + 1, 1), months = [];
     for (let d = from; d < to; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(d);
     return { from, days: E.dayDiff(to, from), months };
   }
-  /** A stretch of picking as a hill: which weeks, not how much in each. */
-  function hill(on, a, b, look) {
-    const at = d => E.dayDiff(d, on.from) / on.days * 390, l = at(a), r = at(E.addDays(b, 1)), e = Math.min(14, (r - l) / 2.2), n = v => v.toFixed(1);
-    return s('path', { 'data-look': look, d: `M${n(l)} 36C${n(l + e * 0.6)} 36 ${n(l + e * 0.4)} 6 ${n(l + e)} 6H${n(r - e)}C${n(r - e * 0.4)} 6 ${n(r - e * 0.6)} 36 ${n(r)} 36Z` });
+  /** One planting on the months, as the Timeline draws it: its photo at the head, pale while it grows and deeper while it is picked. The lost crop has a name on its bar in place of a card. */
+  function strip(on, crop, varietyId, field, first, last, name) {
+    const color = App.state.engine.cropColor(crop), at = d => Math.max(0, E.dayDiff(d, on.from) / on.days * 100), pc = n => `${n.toFixed(2)}%`;
+    const a = at(field), b = at(first), z = at(E.addDays(last, 1));
+    const bar = h('span.np-fp-bar', root.LRFThumbs.el({ varietyId: varietyId || '', cropId: crop.id, color, label: '', size: 24 }), name ? h('b', name) : null);
+    if (a > 80) bar.dataset.late = '';   // its name stands before it, where the year has no room after
+    bar.style.cssText = `left:min(${pc(a)}, 100% - 28px);width:${pc(z - a)};--grown:${pc((b - a) / (z - a) * 100)}`;
+    const el = h('span.np-fp-strip', { 'aria-hidden': 'true' }, monthsOf(on, () => h('i')), bar);
+    el.style.cssText = root.LRFTimeline.hueOf(color);
+    return el;
   }
+  /** The months across, each as wide as its days. */
+  const monthsOf = (on, make) => on.months.map(d => {
+    const el = make(d);
+    el.style.flexGrow = String(E.dayDiff(new Date(d.getFullYear(), d.getMonth() + 1, 1), d));
+    return el;
+  });
   /** What stands in a choice's way that the grower can still put right: seed the stock hasn't got. */
   function seedWords(x) {
     if (!['trays', 'bed'].includes(x.start)) return '';
@@ -181,7 +193,7 @@
     return h('label.np-fp-opt', { dataset: { hook: 'fail-choice', crop: open ? '' : x.crop.id, bought: x && x.bought ? '1' : null } }, h('input', { type: 'radio', name: 'npFpPick', value: String(i), checked: st.pick === i, onchange: () => choose(i) }),
       h('b', open ? 'Leave It Open' : title(cropWords(x.crop)) + (x.bought ? ', Plants Bought In' : x.again ? ' Again' : '')), open ? null : h('span.np-fp-n', inWeeks() ? weeksOf(x.weeks) : F.amount(x.units, x.unit, F.groupOf(x.crop, x.unit, null))),
       open ? h('small', 'Decide later') : daysOf(x), !open && onlyOther(x) ? h('small.np-fp-kin', 'The only one here from another family') : null, !open && x.dark ? h('small.np-fp-seed', 'Fall light may make it later') : null, seed ? h('small.np-fp-seed', seed) : null,
-      !open && x.bought && st.pick === i ? arrival(x) : null, open ? null : s('svg', { viewBox: '0 0 390 36', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, hill(on, st.was.first, st.was.last, 'lost'), hill(on, x.first, x.last, 'new')));
+      !open && x.bought && st.pick === i ? arrival(x) : null, open ? null : strip(on, x.crop, x.p.varietyId, x.field, x.first, x.last));
   }
   function choose(i) {
     st.pick = i;
@@ -195,7 +207,8 @@
     const { list } = st.out, on = span(), shown = st.all ? list.length : FIRST, now = list.slice(0, shown).every(x => E.d2s(starts(x)) <= App.today()), sown = list.slice(0, shown).every(x => ['trays', 'bed'].includes(x.start)), units = st.done && st.done.units;
     const lost = units > 0 ? `${F.amount(units, st.done.unit, 'produce')} of ${inWords(st.crop)} is lost${st.out.house ? `, picked over ${weeksOf(st.was.weeks)}` : ''}. ` : '';
     return [question('What goes in the bed?', `${lost}${now && !st.out.house ? `${sown ? 'Sow' : 'Start'} one of these today and it still has time.` : 'These still have time.'}`),
-      h('div.np-fp-months', { 'aria-hidden': 'true' }, on.months.map(d => h('span', { style: { flexGrow: String(E.dayDiff(new Date(d.getFullYear(), d.getMonth() + 1, 1), d)) } }, MONTHS[d.getMonth()].slice(0, 3)))),
+      h('div.np-fp-months', { 'aria-hidden': 'true' }, monthsOf(on, d => h('span', MONTHS[d.getMonth()].slice(0, 3)))),
+      h('div.np-fp-lost', strip(on, st.crop, (App.state.engine.planting(st.id) || {}).varietyId, st.was.first, st.was.first, st.was.last, 'Lost')),
       h('div.np-fp-opts', { role: 'radiogroup', 'aria-label': 'What goes in the bed' }, list.slice(0, shown).map((x, i) => option(i, on)), st.all ? option(-1) : null),
       st.all ? null : P.key(`${num(list.length - FIRST)} More, or Leave It Open`, () => {
         st.all = true;

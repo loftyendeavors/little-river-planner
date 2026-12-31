@@ -20,7 +20,7 @@
 .np-fp-months span { flex: 1 1 0; min-width: 0; }
 .np-fp-opts { display: grid; gap: var(--np-space-8); }
 .np-fp-opt { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--np-space-12); min-height: 64px; box-sizing: border-box; padding: var(--np-space-12) var(--np-space-16); border-radius: var(--np-corner-18); background: var(--np-sheet); overflow: hidden; cursor: pointer; transition: background var(--speed-press) var(--ease), color var(--speed-press) var(--ease); }
-.np-fp-opt:has(svg) { padding-bottom: 0; }
+.np-fp-opt:has(.np-fp-strip) { padding-bottom: 0; }
 .np-fp-opt > input { position: absolute; opacity: 0; pointer-events: none; }
 .np-fp-opt > :is(b, .np-fp-n) { font: 600 var(--np-type-16)/20px var(--np-face); }
 .np-fp-opt > small { grid-column: 1 / -1; font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
@@ -32,14 +32,21 @@
 .np-fp-by .np-key, .np-fp-by .np-key:not(:disabled):hover { background: #ffffff24; color: #fff; }
 @media (hover: hover) { .np-fp-by .np-key:not(:disabled):hover { background: #ffffff3d; } }
 .np-fp-why { margin-top: var(--np-space-12); color: var(--np-mut-land); font: 400 var(--np-type-13)/16px var(--np-face); }
-.np-fp-opt > svg { grid-column: 1 / -1; display: block; width: calc(100% + 32px); height: 36px; margin: var(--np-space-4) calc(-1 * var(--np-space-16)) 0; }
-.np-fp-opt path[data-look="lost"] { fill: var(--np-edge); opacity: 0.75; }
-.np-fp-opt path[data-look="new"] { fill: var(--np-g3); }
+/* each choice on the months, as the Timeline draws a planting (its colors: css/page-timeline.css) */
+.np-fp-strip { position: relative; grid-column: 1 / -1; display: flex; height: 40px; margin: var(--np-space-8) calc(-1 * var(--np-space-16)) 0; background: var(--np-sheet); }
+.np-fp-strip > i { flex: 1 1 0; min-width: 0; }
+.np-fp-strip > i:nth-child(odd) { background: color-mix(in srgb, var(--np-field) 75%, var(--np-sheet)); }
+.np-fp-bar { position: absolute; top: 6px; height: 28px; min-width: 28px; box-sizing: border-box; padding: 2px; border-radius: var(--np-corner-round); background: linear-gradient(to right, var(--np-grow), var(--np-near) var(--grown), var(--np-pick) var(--grown), var(--np-ripe)); box-shadow: 0 1px 2px rgb(19 36 28 / 0.09); }
+.np-fp-bar .thumb { display: block; width: 24px; height: 24px; border-radius: var(--np-corner-round); }
+.np-fp-lost { margin: 0 0 var(--np-space-8); }
+.np-fp-lost .np-fp-strip { margin: 0; border-radius: var(--np-corner-18); overflow: hidden; }
+.np-fp-bar b { position: absolute; top: 4px; left: 32px; font: 600 var(--np-type-15)/20px var(--np-face); white-space: nowrap; color: var(--np-ink); }
+.np-fp-bar[data-late] b { right: calc(100% + 4px); left: auto; }
+.np-fp-lost .np-fp-bar { background: var(--np-edge); }
+.np-fp-lost .np-fp-bar .thumb { filter: grayscale(1); opacity: 0.7; }
 .np-fp-opt:has(:checked) { background: var(--np-g4); color: #fff; }
 .np-fp-opt:has(:checked) > small { color: #dbead9; }
 .np-fp-opt:has(:checked) > .np-fp-seed { color: #f4d9a0; }
-.np-fp-opt:has(:checked) path[data-look="lost"] { fill: #fff; opacity: 0.18; }
-.np-fp-opt:has(:checked) path[data-look="new"] { fill: var(--np-hill-1); }
 .np-fp-opt:has(:focus-visible) { outline: 3px solid color-mix(in srgb, var(--np-g4) 53%, transparent); outline-offset: 2px; }
 @media (hover: hover) { .np-fp-opt:not(:has(:checked)):hover { background: var(--np-white); } }
 .np-fp-body > .np-key { width: 100%; margin-top: var(--np-space-8); color: var(--np-g4); font-weight: 600; font-size: var(--np-type-16); }

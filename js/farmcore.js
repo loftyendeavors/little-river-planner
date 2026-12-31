@@ -1362,14 +1362,20 @@
     }
     const dismissed = A.leakAnswers(book).filter(a => farmDay(a.ms) <= date);
     const pending = new Map();
-    function consider(zone, draw, signs, source, zoneIds) {
+    function consider(zone, draw, signs, source, zoneIds, fedIds = zoneIds) {
       const state = states[zone.id];
       const relevant = dismissed.filter(a => a.source === source || a.source === zone.id);
       const repaired = Math.max(...zoneIds.map(id => states[id].fixed));
       const since = Math.max(repaired, ...relevant.map(a => a.ms));
       const evidence = signs.filter(s => Date.parse(s.at) > Math.max(state.fixed, ...relevant.map(a => a.ms)));
       if (draw && Date.parse(draw.at) > since) {
-        if (draw.low && zone.id === zoneIds[0]) tasks.push({ kind: 'blockage', zoneId: zone.id, gardenId: zone.gardenId, text: zone.name + ' · Less than its minutes allow. Check the valve, blockage and Dosatron.' });
+        // one tank's draw is all its zones' together: it can't say which of them took too little
+        if (draw.low && zone.id === zoneIds[0]) {
+          const fed = fedIds.map(id => book.zones[id]?.name || id), names = fed.slice(0, -1).join(', ') + ' and ' + fed.at(-1);
+          tasks.push({ kind: 'blockage', zoneId: zone.id, zoneIds, gardenId: zone.gardenId, text: fed.length > 1
+            ? draw.tank + ' · Less than its minutes allow. It feeds ' + names + '. Check their valves, a blockage and the Dosatron.'
+            : zone.name + ' · Less than its minutes allow. Check the valve, blockage and Dosatron.' });
+        }
         if (draw.high) evidence.unshift(draw);
       }
       if (!state.open && !evidence.length) return;
@@ -1439,7 +1445,7 @@
       const history = stockDraws(book, d, runs.filter(r => all.some(z => z.id === r.zoneId)), date, farmDay);
       const repaired = Math.max(...all.map(z => states[z.id].fixed));
       const draw = drawSign(history, false, drawFloor(d.id, history, repaired));
-      for (const { z, signs } of members) consider(z, draw, signs, d.id, ids);
+      for (const { z, signs } of members) consider(z, draw, signs, d.id, ids, all.map(x => x.id));
     }
     for (const [source, item] of pending) if (!items.some(x => x.source === source)) items.push(item);
     return { items, tasks, states, meters, unmarkedMeters };
@@ -4780,7 +4786,7 @@
     const midday = week.rows.water.find(z => z.call?.why === 'turgor');
     if (midday && !acting) {
       headline = midday.call.action;
-      say = { plant: midday.call.run ? 'The plants flagged and the meter is low' : 'Still limp by evening on damp ground', action: headline };
+      say = { plant: midday.call.run ? (midday.call.oneOff ? 'Still limp by evening and the meter is low' : 'The plants flagged and the meter is low') : 'Still limp by evening on damp ground', action: headline };
     }
     const act = (!!acting || changes.length > 0) && !['hand', 'guard'].includes(week.mode) && !cantTell;
     const status = cantTell ? 'cant-tell' : act ? 'act' : needsYou.length ? 'needs-you' : week.mode === 'hand' ? 'held' : 'ok';

@@ -586,6 +586,15 @@ tryCase('a job put off is taken whole, whatever the job: a from, a to and its ow
   const d = r.ok && planting(r.plan, X1).tasks.delay, o = other.ok && planting(other.plan, X1).tasks.delay;
   return [ok(r) && same(d.sow, { from: '2027-06-01', to: '2027-06-05', own: '2027-06-01' }) && items(r, 'same-box').length === 1 && ok(other) && o.sow.to === '2027-06-05' && o.field.to === '2027-07-04' && !other.report.items.length, [d, o]];
 });
+tryCase('a note shared with the crew is never joined to words that were not shared: written over on another device, or by a planner that knows only the note, it is private', () => {
+  const at = (plan, change) => putPlanting(plan, change(planting(plan, X1))), read = r => [ok(r) && W.noteOf(planting(r.plan, X1), 'field'), ok(r) && W.sharedOf(planting(r.plan, X1), 'field')];
+  const bare = at(FARM, p => W.withNote(p, 'field', 'Use the blue trays')), shared = at(bare, p => W.share(p, 'field', true)), older = plan => at(plan, p => W.withTask(p, 'note', 'field', 'Pay the crew late'));
+  const both = ways => ways.map(([s, m, t]) => read(M.merge(s, m, t))), changed = both([[bare, shared, older(bare)], [bare, older(bare), shared], [shared, shared, older(shared)], [shared, older(shared), shared]]);
+  const [here, there] = both([[bare, shared, bare], [bare, bare, shared]]), other = M.merge(bare, shared, at(bare, p => W.withNote(p, 'harden', 'Not yet')));
+  const back = IO.unpack(JSON.parse(JSON.stringify(IO.pack(shared))));
+  return [changed.every(([note, crew]) => note && (!crew || crew === note) && crew !== 'Pay the crew late') && same(here, there) && here[1] === 'Use the blue trays' && read(other)[1] === 'Use the blue trays' && W.sharedOf(planting(other.plan, X1), 'harden') === ''
+    && W.sharedOf(planting(back, X1), 'field') === 'Use the blue trays' && !planting(at(shared, p => W.withNote(p, 'field', '')), X1).tasks?.share, [changed, here, there, read(other)]];
+});
 tryCase('keys of one record that are read together are one value: a nursery space\'s from and to, while its name is still joined beside them', () => {
   const SPACE = (FARM.nursery && FARM.nursery.spaces || [])[0];
   if (!SPACE) return [false, 'the farm has no nursery space'];
@@ -1652,6 +1661,11 @@ tryCase('the order walked at harvest set on both devices is taken whole, one of 
   const ids = FARM.gardens.map(g => g.id), walk = order => ({ ...FARM, settings: { ...FARM.settings, harvestOrder: order } }), A = [ids[2], ids[0], ids[1]], B = [ids[1], ids[2]];
   const r = M.merge(FARM, walk(A), walk(B)), one = M.merge(FARM, walk(A), setP(FARM, X2, { note: 't' }));
   return [ok(r) && [A, B].some(x => same(r.plan.settings.harvestOrder, x)) && items(r, 'same-box').length === 1 && ok(one) && same(one.plan.settings.harvestOrder, A) && !one.report.items.length, [r.why, r.ok && r.plan.settings.harvestOrder, r.report, one.why]];
+});
+tryCase('next year’s beds settled on both devices are taken whole, one answer of the two, and said; settled on one they stand', () => {
+  const say = out => ({ ...FARM, settings: { ...FARM.settings, nextBeds: { year: 2026, set: [{ key: 'kale|bunch', beds: 3, out, add: [] }] } } }), A = say(['p1']), B = say(['p2', 'p3']);
+  const r = M.merge(FARM, A, B), one = M.merge(FARM, A, setP(FARM, X2, { note: 't' }));
+  return [ok(r) && [A, B].some(x => same(r.plan.settings.nextBeds, x.settings.nextBeds)) && items(r, 'same-box').length === 1 && ok(one) && same(one.plan.settings.nextBeds, A.settings.nextBeds) && !one.report.items.length, [r.why, r.ok && r.plan.settings.nextBeds, r.report, one.why]];
 });
 tryCase('next year’s own yields answered on both devices are taken whole, one answer of the two, and said; answered on one they stand', () => {
   const say = to => ({ ...FARM, settings: { ...FARM.settings, ownYields: { year: 2026, set: [{ kind: 'crops', id: 'kale', env: 'field', was: 6, to }] } } }), A = say(7.8), B = say(5);

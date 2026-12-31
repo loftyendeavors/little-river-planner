@@ -1,0 +1,313 @@
+--- a/chef/src/app.tsx
++++ b/chef/src/app.tsx
+@@ -124,6 +124,10 @@
+ const rowsOf = (kind: string) => kind === 'micro' ? MIXES : ROWS.filter(r => r.kind === kind)
+ const rowById = (id: string) => ROWS.find(r => r.id === id) || MIXES.find(r => r.id === id)
+ const foodName = (r:Row) => r.kind==='micro'?r.name+' microgreens':r.name
++// A week further off than the farm promises this crop: it is likely, and has no amount.
++const FORM=+(new URLSearchParams(globalThis.location?.search||'').get('form')||1)
++const wordFor=(n:number)=>['no','one','two','three','four','five','six','seven'][n]||String(n)
++const likely=(r:Row,i:number)=>{const n=SNAP.likely?.[r.id];return !!n&&i>weekNow()+n&&r.weekly[i]>=(r.min||step(r,0))}
+ const harvest = (r:Row) => r.weekly.map(n=>n>=(r.min||step(r,0)) ? n : 0)
+ // Keep old, out-of-catalog records dormant so they cannot appear in Review,
+ // use a share, or be reactivated by a batch restore. Do not discard them.
+@@ -207,7 +211,7 @@
+     const r=rowById(q.row)
+     const kept:number[]=[]
+     for(const i of q.weeks){
+-      if(r&&(!q.unit||r.unit===q.unit)&&fits({...q,weeks:[i]},requests)){
++      if(r&&(!q.unit||r.unit===q.unit)&&(fits({...q,weeks:[i]},requests)||SNAP.likely?.[r.id])){
+         kept.push(i)
+         continue
+       }
+@@ -227,7 +231,7 @@
+   return {amount,skip:amount===0}
+ }
+ function remainingFor(r:Row,reqs:Req[],except?:string){
+-  const available=[...r.weekly]
++  const available=r.weekly.map((n,i)=>likely(r,i)?99999:n)
+   for(const q of reqs){
+     if(q.row!==r.id || q.state==='withdrawn' || (except && q.id===except))continue
+     for(const i of q.weeks)available[i]-=q.amount
+@@ -489,7 +493,7 @@
+   const available=harvest(r)
+   const high=peak(r)
+   return available.map((n,i)=>({
+-    n,high:n>0&&n===high,planned:shown(r,i,requests)?.amount||0
++    n,likely:likely(r,i),high:n>0&&n===high&&!likely(r,i),planned:FORM===3&&likely(r,i)?0:shown(r,i,requests)?.amount||0,wish:FORM===3&&likely(r,i)&&!!shown(r,i,requests)?.amount
+   }))
+ }
+ function guideMonths(months:Month[],rows:Row[]){
+@@ -501,7 +505,7 @@
+ }
+ // Chefs type an amount for one week, so Season shows one week: the usual one of the month, never above the middle.
+ function usualWeek(weeks:ReturnType<typeof coverage>,m:Month){
+-  const some=m.weeks.map(i=>weeks[i].n).filter(Boolean).sort((a,b)=>a-b)
++  const some=m.weeks.map(i=>weeks[i].likely?0:weeks[i].n).filter(Boolean).sort((a,b)=>a-b)
+   return some[(some.length-1)>>1]||0
+ }
+ // What the kitchen asked for in most weeks of the month.
+@@ -523,10 +527,23 @@
+   if(!weekly&&r.unit==='lb'&&n%1===0.5)return (n>=1?Math.floor(n)+' lb ':'')+'8 oz'
+   return quantity(r,n)
+ }
++// The likely weeks are one bar that fades with distance, and it carries its own word.
++function LikelyBars({groups,weeks}:{groups:number[][],weeks:ReturnType<typeof coverage>}){
++  const spots=groups.flatMap((g,k)=>g.map((i,j)=>({i,from:(k+j/g.length)/groups.length,to:(k+(j+1)/g.length)/groups.length})))
++  const runs:{from:number,to:number,joined:boolean}[]=[]
++  spots.forEach((s,k)=>{
++    if(!weeks[s.i].likely)return
++    const last=runs[runs.length-1]
++    if(last&&k&&weeks[spots[k-1].i].likely)last.to=s.to
++    else runs.push({from:s.from,to:s.to,joined:!!k&&!!weeks[spots[k-1].i].n})
++  })
++  return <>{runs.map(q=><span key={q.from} className={'likelyBar'+(q.to-q.from<.14?' tight':'')+(q.joined?'':' alone')} aria-hidden="true"
++    style={{left:q.from*100+'%',width:(q.to-q.from)*100+'%'}}><b>Likely</b></span>)}</>
++}
+ function GuideMark({weeks,i,top}:{weeks:ReturnType<typeof coverage>,i:number,top:number}){
+   const w=weeks[i]
+-  const classes=['mapMark',w.n&&'on',w.high&&'isPeak',w.planned&&'hasPlan',w.n&&w.n===top&&'raised',
+-    weeks[i-1]?.n!==top&&'peakStart',weeks[i+1]?.n!==top&&'peakEnd',
++  const classes=['mapMark',w.n&&'on',w.likely&&'maybe',w.likely&&!weeks[i-1]?.likely&&'maybeStart',w.high&&'isPeak',(w.planned||w.wish)&&'hasPlan',w.n&&!w.likely&&w.n===top&&'raised',
++    weeks[i-1]?.n!==top&&'peakStart',(weeks[i+1]?.n!==top||weeks[i+1]?.likely)&&'peakEnd',
+     !weeks[i-1]?.n&&'starts',!weeks[i+1]?.n&&'ends']
+   return <span className={classes.filter(Boolean).join(' ')}/>
+ }
+@@ -570,7 +587,7 @@
+       const room=remainingFor(r,data.requests)
+       // Height follows the visible dates. Dark green always means the season high.
+       const marks:typeof weeks=zoom?focusMonth.weeks.map((i:number)=>weeks[i]):weeks
+-      const top=Math.max(...marks.map(w=>w.n))
++      const top=Math.max(...marks.map(w=>w.likely?0:w.n))
+       const dates=weeks.flatMap((w,i)=>w.n?[i]:[])
+       const totals=months.map((m:Month)=>monthTotal(weeks,m))
+       const usual=months.map((m:Month)=>usualWeek(weeks,m))
+@@ -584,14 +601,14 @@
+         {(!j||groupOf(r)!==groupOf(visible[j-1]))&&<h2 className="mapGroup">{groupOf(r)}</h2>}
+         {zoom?<div data-crop={r.id} className={'mapLine weekLine seasonRow'+(expanded?' opened':'')}>
+           <button className="mapName" aria-expanded={expanded} aria-label={name+' details'} onClick={toggleRow}>{title}</button>
+-          <div className="mapColumns weekAmounts">
++          <div className="mapColumns weekAmounts"><LikelyBars groups={focusMonth.weeks.map((i:number)=>[i])} weeks={weeks}/>
+             {focusMonth.weeks.map((i:number,k:number)=>{
+               const w=weeks[i]
+               return w.n?<button key={i} className="mapChunk supplySpot"
+                 aria-label={name+', '+md(i)+', '+quantity(r,w.n)+' available'+(w.high?', at peak':w.n===top?', highest this month':'')+(w.planned?', '+quantity(r,w.planned)+' planned':'')+', edit amount'}
+                 onClick={()=>locate({r,i})}>
+                   {/* A week with an amount shows the kitchen's own figure, not the farm's. */}
+-                  {w.planned?<span className="mine"><MonthAmount r={r} n={w.planned} weekly/></span>:<MonthAmount r={r} n={w.n} weekly/>}
++                  {w.planned?<span className="mine"><MonthAmount r={r} n={w.planned} weekly/></span>:w.likely?null:<MonthAmount r={r} n={w.n} weekly/>}
+                   <GuideMark weeks={marks} i={k} top={top}/>
+                 </button>:<span key={i} className="mapChunk noSpot"><span className="mapMark"/></span>
+             })}
+@@ -599,7 +616,7 @@
+         </div>:<div data-crop={r.id} className={'mapLine seasonRow'+(expanded?' opened':'')}>
+           <button className="mapName" aria-expanded={expanded} onClick={toggleRow}
+             aria-label={name+', '+weeksText(dates)+'. Peak '+weeksText(highs)+'. Show harvest details'}>{title}</button>
+-          <div className="mapColumns">{months.map((m:Month,k:number)=>{
++          <div className="mapColumns"><LikelyBars groups={months.map((m:Month)=>m.weeks)} weeks={weeks}/>{months.map((m:Month,k:number)=>{
+             const mine=usualPlan(weeks,m)
+             const inside=<>{mine?<span className="mine"><MonthAmount r={r} n={mine} weekly/></span>:<MonthAmount r={r} n={usual[k]} weekly/>}{m.weeks.map(i=><GuideMark key={i} weeks={weeks} i={i} top={top}/>)}</>
+             // The first week still open: to come, not planned yet, with enough left. Else the first with a harvest.
+@@ -709,7 +726,7 @@
+   const total=items.reduce((n,q)=>n+q.amount,0)
+   const inSeason=r.weekly[i]>=(r.min||step(r,0))&&(!v||grows(v,i))
+   const left=floorTo(r,Math.max(0,r.weekly[i]-total))
+-  return {amount,booked,total,inSeason,left,max:floorTo(r,Math.max(0,r.weekly[i]-total+amount)),
++  return {amount,booked,total,inSeason,left,max:likely(r,i)?99999:floorTo(r,Math.max(0,r.weekly[i]-total+amount)),
+     skipped:own.some(q=>q.amount===0),locked:own.some(q=>q.state==='sent'&&q.amount===0)}
+ }
+ function amountCheck(r:Row,value:string){
+@@ -792,8 +809,10 @@
+   const initial=amount?fig(amount):''
+   const value=active?draft.value:initial
+   const {n,min,error}=amountCheck(r,value)
++  const soon=likely(r,i)
+   const full=max<min
+   const over=!!value&&!error&&n>max
++  const lower=!active&&amount>max&&editable
+   const ok=editable&&!!value&&!error&&!over
+   // A question about the crop carries everything already planned that week. One about a variety carries its own.
+   const wanted=n+(variant?booked:total-amount)
+@@ -823,7 +842,7 @@
+   }
+   const season=active&&ok?everyWeek(r,v,i,n,requests):null
+   const repeatable=!!season&&season.weeks.length>1
+-  const nudged=(by:number)=>{const to=nudge(r,value&&!error?n:0,max,by);change({key,value:to?fig(to):''})}
++  const nudged=(by:number)=>{const to=nudge(r,value&&!error?n:0,soon?100:max,by);change({key,value:to?fig(to):''})}
+   const start=()=>{if(!active)change({key,value:initial})}
+   const fieldUnit=unitOf(r,Number(value.replace(',','.'))||2)
+   const prior=booked>0&&!amount&&!active
+@@ -831,11 +850,11 @@
+   const size=String(Math.max(1,Math.min(4,value.length)))+'ch'
+   const empty = !active&&!value&&!prior&&!full&&!skipped
+   const cell=<label key={i} htmlFor={editable?inputId:undefined}
+-    className={'dateCell'+(!editable?' isOff':'')+(active?' writing':'')+(amount||booked?' filled':'')+(over||error?' over':'')}>
++    className={'dateCell'+(soon?' soon'+(!likely(r,i-1)||!t.month.weeks.includes(i-1)?' soonFirst':''):'')+(!editable?' isOff':'')+(active?' writing':'')+(amount||booked?' filled':'')+(over||error?' over':'')+(lower?' lower':'')}>
+     <span className="dayName">{md(i)}</span>
+-    {showSupply&&<span className="amountOpen" aria-label={editable?quantity(r,left)+' available':'Unavailable'}>
++    {showSupply&&soon?<span className="amountOpen">{t.month.weeks.find(w=>likely(r,w))===i&&<span className="soonWord" data-n={t.month.weeks.filter(w=>likely(r,w)).length} style={{'--n':t.month.weeks.filter(w=>likely(r,w)).length} as any}><b>Likely</b>{<span className="soonWhy">Amounts come {wordFor(SNAP.likely[r.id])} weeks before</span>}</span>}</span>:showSupply&&<span className="amountOpen" aria-label={editable?quantity(r,left)+' available':'Unavailable'}>
+       {/* What the farm could grow reads as an offer: faint, with its words. The kitchen's own amount is the bold one below. */}
+-      {editable?<span className="offer">{amount||booked?left?<><b>{fig(left)}</b> left</>:'none left':full?'none left':<>up to <b>{fig(left)}</b></>}</span>:total?<Amount r={r} n={left}/>:'–'}
++      {lower?<span className="offer"><b>{fig(max)} {unitOf(r,max)}</b></span>:editable?<span className="offer">{amount||booked?left?<><b>{fig(left)}</b> left</>:'all yours':full?'none left':<>up to <b>{fig(left)}</b></>}</span>:total?<Amount r={r} n={left}/>:'–'}
+     </span>}
+     {editable?<span className={'amountField'+(empty?' unset':'')+(prior?' previous':'')} style={{'--num':size} as React.CSSProperties}>
+       {empty&&<b className="addWord" aria-hidden="true">Add</b>}
+@@ -861,11 +880,13 @@
+     <div className="weekAsk">
+       <button className="nudge" aria-label="Less" disabled={!n||!!error} onClick={()=>nudged(-1)}><Minus size={22}/></button>
+       <div id="weekFeedback" aria-live="polite">
+-        <strong>{place} · {md(i)}</strong>
++        {soon&&ok?<><span className="bigAmount">{fig(n)}<small> {unitOf(r,n)}</small></span><span className="soonBy">We’ll tell you by {md(i-SNAP.likely[r.id])}.</span></>:<><strong>{place} · {md(i)}</strong>
+         <span className={error||over?'inlineError':''}>
+           {error||(full?'You have all we can grow that week. You can ask for more.':over?'That’s '+quantity(r,n-max)+' more than we can grow for you. You can ask.':
++            soon?(ok?quantity(r,n):'How many '+unitOf(r,2)+'?'):
+             ok?quantity(r,n)+' · '+money(n*r.price):'How many '+unitOf(r,2)+(showSupply?'?':'? Up to '+quantity(r,max)+'.'))}
+         </span>
++        </>}
+         {booked>0&&<span>{quantity(r,booked)} previously requested. Enter only the additional amount.</span>}
+       </div>
+       <button className="nudge" aria-label="More" disabled={full||n>=max||!!error} onClick={()=>nudged(1)}><Plus size={22}/></button>
+@@ -896,6 +917,48 @@
+ // A grower plan and a delivery request stay independent. The kitchen must explicitly
+ // open order weeks. No draft amount is copied from a planning cell.
+ const DeliveryContext=React.createContext<any>(null)
++// Forms 2 and 3: what a kitchen can say about the weeks that have no amount yet.
++function SoonBox({r,tools}:{r:Row,tools:FillTools}){
++  const weeks=tools.month.weeks.filter(i=>likely(r,i))
++  const all=r.weekly.flatMap((_,i)=>likely(r,i)?[i]:[])
++  if(!weeks.length)return null
++  const mine=(i:number)=>shown(r,i,tools.requests)?.amount||0
++  const wide={gridColumn:'span '+weeks.length} as React.CSSProperties
++  if(FORM===3)return <>{weeks.map((i,k)=>{
++    const on=!!mine(i)
++    return <button key={i} className={'dateCell soon tickCell'+(k?'':' soonFirst')+(on?' filled':'')} aria-pressed={on} onClick={()=>on?
++      tools.apply(otherWeeks(tools.requests,{row:r.id,variant:'',weeks:[i],monthTap:true}),r.name+' · '+md(i)+' removed'):
++      tools.commit({row:r.id,variant:'',weeks:[i],monthTap:true,amount:r.min||1,say:r.name+' · '+md(i)+' · You’d want it'})}>
++      <span className="dayName">{md(i)}</span><span className="amountOpen">{!k&&<span className="soonWord" data-n={t.month.weeks.filter(w=>likely(r,w)).length} style={{'--n':weeks.length} as any}>Likely</span>}</span>
++      <span className="amountField"><i className="wantTick">{on&&<Check size={15} strokeWidth={3}/>}</i></span></button>})}</>
++  const n=mine(weeks[0])
++  const cells=weekField(r,undefined,weeks[0],tools,true)
++  return <div className={'dateCell soon soonFirst oneBox'+(n?' filled':'')} style={wide}>
++    <span className="dayName">{weeksText(weeks)}</span><span className="amountOpen"><span className="soonWord">Likely</span></span>
++    <button className="amountField" onClick={()=>tools.commit({row:r.id,variant:'',weeks:all,monthTap:true,amount:n||(r.min||1)*25,say:r.name+' · every likely week'})}>
++      {n?<><b>{fig(n)}</b> <small>{unitOf(r,n)} a week</small></>:<><b>Add</b> <small>{weeks.length>1?unitOf(r,2)+' a week':unitOf(r,2)}</small></>}</button></div>
++}
++// A likely week whose amount came in under what the kitchen asked. Its ask stays until it answers.
++function LowerWeek({r,tools}:{r:Row,tools:FillTools}){
++  if(tools.draft?.key.startsWith(r.id+'/'))return null
++  const now=weekNow()
++  const i=tools.month.weeks.find(w=>w>=now&&!likely(r,w)&&weeklyQuote(r,undefined,w,tools.requests).amount>r.weekly[w])
++  if(i==null)return null
++  const {amount}=weeklyQuote(r,undefined,i,tools.requests)
++  const have=harvest(r)[i]
++  const take=(also:boolean)=>{
++    const kept=otherWeeks(tools.requests,{row:r.id,variant:'',weeks:[i],monthTap:true})
++    let next:Req[]=have?[...kept,{id:'q'+Date.now(),row:r.id,variant:'',weeks:[i],amount:have,state:'draft',product:foodName(r),unit:r.unit} as any]:kept
++    if(also)next=storeQuestion(next,r,{row:r.id,variant:'',weeks:[i],desired:amount} as any)
++    tools.apply(next,foodName(r)+' · '+md(i)+' · '+quantity(r,have)+(also?' · asked for '+fig(amount):''))
++  }
++  return <div className="fieldActions monthlyAction lowerWeek" role="group" aria-label={foodName(r)+' · '+md(i)}>
++    <p><span className="bigAmount">{have?<>{fig(have)}<small> {unitOf(r,have)}</small></>:'None'}</span>
++      <span className="lowerWords"><b>is what we can promise for {md(i)}</b>You asked for {quantity(r,amount)}.</span></p>
++    <div className="fieldKeys"><button className="btn" onClick={()=>take(true)}>Still ask for {fig(amount)}</button>
++      <button className="btn main" onClick={()=>take(false)}>{have?'Take '+fig(have):'Take it off'}</button></div>
++  </div>
++}
+ function WeekBand({r,v,tools}: {r:Row,v?:Variety,tools:FillTools}){
+   const delivery=React.useContext(DeliveryContext)
+   const fields=tools.month.weeks.map(i=>{
+@@ -909,8 +972,9 @@
+   })
+   const name=v?.name||foodName(r)
+   return <div className={'dateBand'+(r.unit==='lb'?' weightBand':'')} role="group" aria-label={name+' by date'}>
+-    <div className="dateTrack">{fields.map(w=>w.cell)}</div>
++    <div className="dateTrack">{FORM===1||v?fields.map(w=>w.cell):<>{fields.filter((_,k)=>!likely(r,tools.month.weeks[k])).map(w=>w.cell)}<SoonBox r={r} tools={tools}/></>}</div>
+     {fields.map(w=>w.detail)}
++    {!v&&<LowerWeek r={r} tools={tools}/>}
+   </div>
+ }
+ 
+--- a/chef/src/chef.css
++++ b/chef/src/chef.css
+@@ -2834,3 +2834,81 @@
+ @keyframes kindFly{from{transform:translate(var(--dx,0),-90px) scale(.22);opacity:0}45%{opacity:1}}
+ @keyframes tickPop{from{transform:scale(.3)}}
+ @media(prefers-reduced-motion:reduce){.kindDrawer,.kindDrawer.shut,.kindTile,.kindTile .kindPhoto i,.foldKey{animation:none;transition:none}}
++
++/* ---------- likely weeks ---------- */
++:root{--likely:#8cc28d}
++.mapColumns{position:relative}
++.likelyBar{position:absolute;top:calc(50% + 7px);height:20px;transform:translateY(-50%);display:flex;align-items:center;border-radius:0 6px 6px 0;background:linear-gradient(90deg,#9fd19c,#d5e9d2);pointer-events:none;z-index:1}
++.likelyBar b{padding-left:8px;font-size:13px;line-height:20px;font-weight:650;color:#0f3826}
++.likelyBar.tight b{position:absolute;left:100%;padding-left:6px}
++.mapMark.on.maybe{background:transparent}
++.dateCell.soon .amountOpen{position:relative}
++.dateCell.soon+.dateCell.soon .dayName,.dateCell.soon+.dateCell.soon .amountOpen{border:0}
++.soonWord{position:absolute;left:0;bottom:0;width:calc(var(--n,1)*100%);height:26px;display:flex;align-items:center;justify-content:center;gap:8px;background:linear-gradient(90deg,#9fd19c,#d5e9d2);color:#0f3826;font-size:14px;letter-spacing:0;z-index:1;white-space:nowrap}
++.soonWord b{font-weight:650}
++.soonWhy{font-weight:500;font-size:13px}
++.soonBy{display:block;font-weight:500!important;color:#4a6552!important;margin-top:2px}
++.dateCell.lower .amountOpen .offer,.dateCell.lower .amountOpen .offer b{color:#0f3d28;font-weight:700}
++.dateCell.lower .amountField{background:#c9531f;color:#fff;box-shadow:none}
++.dateCell.lower .amountField input,.dateCell.lower .amountField small{color:#fff}
++.calendar .dateBand .lowerWeek{display:block;padding:14px}
++.lowerWeek p{margin:0 0 12px;text-align:center;line-height:1.35}
++.lowerWeek p strong{display:block;font-size:20px;letter-spacing:-.02em;color:#12382a}
++.lowerWeek p span{font-size:15px;color:#3f5a49}
++.soonWord[data-n="1"] .soonWhy{display:none}
++@media(max-width:700px){.soonWord:is([data-n="2"],[data-n="3"]) .soonWhy{display:none}.seasonMap:not(.closeMap) .likelyBar{top:calc(50% + 11px)}}
++.weekLine .weekAmounts .likelyBar{top:calc(50% + 11px)}
++/* what the kitchen wants is sea blue; orange is left for the one week that needs an answer */
++:root{--want:#17587a;--want-ground:#d3e6ef;--want-pale:#f3f8fa;--want-line:#2f7ea6}
++.dateCell:not(.isOff):not(.lower) .amountField{background:var(--want-pale);color:var(--want)}
++.dateCell.filled:not(.lower) .amountField,.dateCell.soon.filled:not(.lower) .amountField,.dateCell.soon+.dateCell.soon.filled:not(.lower) .amountField{background:var(--want-ground);color:var(--want);box-shadow:inset 0 -3px var(--want-line)}
++.dateCell:not(.lower) .amountField :is(input,small,b),.amountField.unset small{color:var(--want)}
++.dateCell.writing:not(.lower) .amountField{background:#fff}
++.dateCell.writing:after,.dateCell:focus-within:after{box-shadow:inset 0 0 0 2px var(--want-line)}
++@media(hover:hover){.dateCell:not(.isOff):not(.lower):hover .amountField{background:#e2eff5}}
++.seasonRow .mine .mapAmount,.seasonRow .mine .mapAmount :is(b,span){color:var(--want)!important}
++.mapMark.hasPlan:after{background:var(--want-line)}
++.calendar .monthList .row.requested{box-shadow:0 0 0 1px #b9d3df,0 2px 6px -3px #132d1420}
++.badge{background:#cfe5ef!important;color:#0f3f59!important}
++.calendar .calendarKey .monthKey span:nth-child(2),.mapInfo .infoOrder b{color:var(--want)}
++.monthKey span:nth-child(2) i,.guideKey span:last-child i{background:var(--want-line)}
++.steps li.now button,.steps li.now .stepWord{color:#12382a}
++.steps li.now i{background:#195839}
++.calendar .monthList .row.requested{box-shadow:0 0 0 1px #b4d0dd,0 2px 6px -3px #132d1420!important}
++.likelyBar.alone{border-radius:6px}
++.mapMark.maybe.hasPlan:after{top:calc(50% + 13px)}
++/* one bar to a crop, one height; color alone says peak, and the fade says likely */
++.seasonRow .mapMark{height:4px}
++.seasonRow .mapMark.on,.seasonRow .mapMark.raised{height:18px}
++.seasonRow .mapMark.on.maybe{background:transparent;height:18px}
++.seasonRow .mapMark.raised.peakStart:not(.starts),.seasonRow .mapMark.raised.peakEnd:not(.ends){border-radius:0}
++.seasonRow .mapMark.on.starts{border-radius:9px 0 0 9px}
++.seasonRow .mapMark.on.ends{border-radius:0 9px 9px 0}
++.seasonRow .mapMark.on.starts.ends{border-radius:9px}
++.seasonRow .likelyBar{height:18px;border-radius:0 9px 9px 0;background:linear-gradient(90deg,#a7d5a3,#e1eedd)}
++.seasonRow .likelyBar.alone{border-radius:9px}
++.seasonRow .likelyBar b{line-height:18px;padding-left:10px}
++.seasonRow .mapMark.hasPlan:after{top:calc(50% + 12px);height:3px;border-radius:0}
++.guideKey span:nth-child(-n+2) i{height:12px;border-radius:6px;width:20px}
++.guideKey span:last-child i{height:3px}
++/* the band is the same bar, laid into the weeks */
++.soonWord{justify-content:flex-start;padding-left:14px;box-sizing:border-box;width:calc(var(--n,1)*100% + (var(--n,1) - 1)*1px)}
++.soonWord[data-n="1"]{justify-content:center;padding:0}
++/* an amount is a plain blue cell, with no rule under it */
++.dateCell.filled:not(.lower) .amountField,.dateCell.soon.filled:not(.lower) .amountField,.dateCell.soon+.dateCell.soon.filled:not(.lower) .amountField{box-shadow:none;background:#c6deea}
++.dateCell.filled+.dateCell.filled:not(.lower) .amountField{border-left:1px solid #fff!important}
++.dateCell.filled:not(.lower) .amountField input{font-size:19px;font-weight:700}
++.dateCell.lower .amountField input{font-size:19px;font-weight:700}
++.calendar .dateBand .fieldActions{background:#eef4ee;border-radius:14px;padding:14px;margin-top:10px}
++.bigAmount{display:block;font-size:34px!important;line-height:1;font-weight:680!important;letter-spacing:-.035em;color:#12382a!important;font-variant-numeric:tabular-nums}
++.bigAmount small{font-size:18px;font-weight:560;letter-spacing:-.01em}
++.weekAsk .soonBy{margin-top:7px;font-size:15px}
++.fieldMore .textAction{min-height:36px}
++.calendar .dateBand .lowerWeek{padding:16px}
++.lowerWeek p{display:flex;align-items:center;gap:14px;text-align:left;margin:0 0 14px}
++.lowerWeek .bigAmount{font-size:38px!important;flex:none}
++.lowerWeek p .lowerWords{font-size:15px;line-height:1.35;color:#3f5a49}
++.lowerWeek .lowerWords b{display:block;color:#12382a;font-weight:650}
++.lowerWeek .fieldKeys .btn{max-width:none!important}
++@media(min-width:900px){.calendar .monthList .monthCrop:has(+.dateBand .fieldActions){align-self:start;padding-top:24px}}
++.calendar .dateBand .fieldActions .weekAsk+.fieldKeys{margin-top:8px}

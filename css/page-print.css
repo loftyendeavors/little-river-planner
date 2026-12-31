@@ -45,9 +45,21 @@
 .np-pr-gardens { padding: 9pt 0 14pt; }
 .np-pr-row { display: grid; grid-template-columns: var(--np-pr-beds, 30pt) minmax(0, 1fr) 40pt; align-items: center; min-height: var(--np-pr-line, 30pt); border-top: 0.6pt solid #8c8c8c; font-size: 12.5pt; line-height: 16pt; white-space: nowrap; }
 .np-pr-row[data-cols="many"] { grid-template-columns: var(--np-pr-beds, 30pt) minmax(0, 1fr) calc(var(--np-pr-figure, 28pt) + 42pt) 26pt; }
-.np-pr-row[data-cols="rows"] { grid-template-columns: var(--np-pr-beds, 30pt) 95pt 71pt minmax(0, 1fr) calc(var(--np-pr-figure, 28pt) + 42pt) 26pt; }
+.np-pr-row[data-cols="rows"] { grid-template-columns: var(--np-pr-beds, 30pt) var(--np-pr-rows, 95pt) 71pt minmax(0, 1fr) calc(var(--np-pr-figure, 28pt) + 42pt) 26pt; }
 .np-pr-row[data-wide] > .np-pr-beds { grid-column: span 3; }
 .np-pr-row > :last-child { justify-self: end; }
+/* a note the grower shared, whole under its line, whatever the line is a grid of */
+.np-pr-note { display: block; white-space: normal; overflow-wrap: anywhere; }
+.np-pr-note > span { display: block; }
+:is(.np-pr-row, .np-sheet-row) > .np-pr-note { grid-row: 2; grid-column: 2 / -1; padding-bottom: 4pt; font-size: 11.5pt; line-height: 14pt; }
+.np-pr-row[data-note] { grid-template-rows: minmax(var(--np-pr-line, 30pt), auto) auto; }
+/* what waits for its bed: its number is an outline, as black is the day's work, and it has no box */
+.np-pr-held { grid-template-columns: var(--np-pr-beds, 30pt) minmax(0, 1fr) auto; column-gap: 0; padding: 3pt 0; white-space: normal; }
+.np-pr-held > span:nth-child(2) > span { display: block; }
+.np-pr-held .np-pr-no { box-sizing: border-box; border: 1.1pt solid #000; background: #fff; color: #000; line-height: 17.8pt; }
+.np-pr-held > .np-pr-many { display: block; padding-left: 12pt; }
+.np-sheet .np-pr-waits { margin-top: 14pt; }
+.np-pr-gap { letter-spacing: -0.012em; }
 .np-pr-gap b { font-size: 16pt; line-height: 0; letter-spacing: -0.02em; }
 .np-pr-row .np-sheet-box { width: 15pt; height: 15pt; border-width: 1.1pt; }
 .np-pr-row[data-tight] .np-pr-no:not([data-long]) { width: 18pt; height: 18pt; font-size: 11.5pt; line-height: 18pt; }
