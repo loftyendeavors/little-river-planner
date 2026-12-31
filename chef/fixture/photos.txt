@@ -255,6 +255,7 @@ radicchio          dw13d7e705/images/products/vegetables/02555_01_leonardo.jpg  
 dandelion_greens   dw5cef6097/images/products/vegetables/02634_01_clio.jpg                        vegetables/chicory/italian-dandelion/clio-f1-italian-dandelion-seed-2634.html
 amaranth_greens    dw5d32bbe1/images/products/vegetables/00516_01_red_leaf_amaranth.jpg           vegetables/greens/specialty-greens/red-leaf-vegetable-amaranth-specialty-green-seed-516.html
 parsnips           dwf104fd51/images/products/vegetables/04571_01_warrior_parsnip.jpg             vegetables/parsnips/warrior-f1-parsnip-seed-4571.html
+turnips            dw4f18e064/images/products/vegetables/0705g_01_purple_top_white_globe.jpg     vegetables/turnips/purple-top-white-globe-organic-turnip-seed-705G.html
 rutabagas          dw7b6f3381/images/products/vegetables/0197_01_helenor.jpg                      vegetables/rutabagas/helenor-rutabaga-seed-197.html
 daikon             dw1527bf7a/images/products/vegetables/02473_01_alpine.jpg                      vegetables/radishes/daikon-korean-radishes/alpine-f1-radish-seed-2473.html
 burdock            dwd3e2417b/images/products/vegetables/02256_01_chiko.jpg                       vegetables/burdock/chiko-burdock-seed-2256.html
