@@ -231,12 +231,12 @@
       parts.push(row(q, i));
     });
     return [head(null, `${/^\d/.test(String(bed.bed)) ? 'Bed ' : ''}${bed.bed}, ${when}`, note),
-      list.length ? h('div.np-tl-fits-list', parts) : h('p.np-mut', { dataset: { hook: 'tl-fit-none' } }, fits.done ? 'Nothing on your crop list fits here before the season ends.' : 'Working out what fits…'),
+      list.length ? h('div.np-tl-fits-list', parts) : h('p.np-mut', { dataset: { hook: 'tl-fit-none' } }, fits.done ? root.LRFAhead.hasCrops(eng) ? 'Nothing on your crop list fits here before the season ends.' : 'No crop on your list yet.' : 'Working out what fits…'),
       chosen && chosen.summer ? h('p.np-tl-watch', { dataset: { hook: 'tl-fit-watch' } }, UI.plainDays(chosen.summer)) : null,
       chosen ? h('div.np-tl-rest', list.length > shown.length ? h('button', { type: 'button', dataset: { hook: 'tl-fit-all' }, onclick: () => redrawn({ all: true }) }, `Show ${num(list.length - shown.length)} more`) : h('span'),
         K.readOnly() ? null : h('button', { type: 'button', dataset: { hook: 'tl-fit-change' }, title: 'Its variety, day and length', onclick: () => change(o, chosen) }, 'Change it first')) : null,
       h('footer', chosen ? h('p', h('b', chosen.nursery ? `Sow ${day(chosen.sow)}` : `Sow ${day(chosen.plant)}`), h('small', [partOf(o, chosen), chosen.nursery ? `in the bed ${day(chosen.plant)}` : 'straight in the bed'].filter(Boolean).join(', '))) : h('p'),
-        chosen ? K.readOnly() ? null : mark(P.key(`Plan ${low(chosen.crop)}`, () => plan(o, chosen), { look: 'go' }), { hook: 'tl-fit-plan' }) : fits.done ? mark(P.key('Everything about it', more), { hook: 'tl-card-more' }) : null)];
+        chosen ? K.readOnly() ? null : mark(P.key(`Plan ${low(chosen.crop)}`, () => plan(o, chosen), { look: 'go' }), { hook: 'tl-fit-plan' }) : fits.done && !root.LRFAhead.hasCrops(eng) && !K.readOnly() ? mark(P.key('Choose a crop', () => root.LRFAhead.chooseCrop(bed), { look: 'go' }), { hook: 'tl-choose' }) : fits.done ? mark(P.key('Everything about it', more), { hook: 'tl-card-more' }) : null)];
   }
   /** The crop as it stands in the bed on the chart, planted as it is: one step, and one Undo. What the plan's own rules turn down, they say themselves. */
   function plan(o, q) {

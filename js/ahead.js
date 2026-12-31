@@ -32,6 +32,13 @@
   }
   /** What fits an opening, as its panel lists it, each crop on the first day it can still be sown for. `extra` is handed to LRFSuccession.fits ({ cropId } for one crop: the Openings list's filter). */
   const fitsIn = (eng, o, extra) => S.fits(eng, o, { mine: O.mine, today: App.today(), covered: pickedShare(forecast(eng)), ...extra });
+  /** Has the grower a crop on the list yet? Without one nothing can fit, and that says nothing of the bed. */
+  const hasCrops = eng => S.candidates(eng, true).length > 0;
+  /** From an open bed to the Map's list of crops, for that bed: there a crop the grower has never grown is found by its name. */
+  function chooseCrop(bed) {
+    App.setView('map');
+    root.LRFMapPage.crops(bed.id);
+  }
   /** The crop picked in an opening (O.pick), tried there: on the day the grower typed, else on the first day it can still be sown for. */
   function tryPick(eng, o, crop, id) {
     const { varietyId, date, ft } = O.pick, more = { ft: ft || undefined, id };
@@ -384,7 +391,7 @@
         : h('p.note', o.rests ? 'Until the bed rests.' : 'Nothing else is planned here.')),
       h('section.insp-section', { id: 'ahFits' }, h('div.sec-head', h('h3', fits.length ? `What fits · ${num(fits.length)}` : 'What fits'), fits.length ? fitsHelp() : null),
         fits.length ? h('div.ah-fits', chips, fits.length > shown.length ? h('button.ah-more', { type: 'button', id: 'ahMore', onclick: () => { O.all = true; redraw(); } }, `+${num(fits.length - shown.length)} more`) : null)
-          : h('p.note', { id: 'ahNone' }, O.mine ? 'Too short for anything on your crop list.' : 'Too short for any crop in the library.'),
+          : h('p.note', { id: 'ahNone' }, !O.mine ? 'No crop in the library fits here.' : hasCrops(eng) ? 'Nothing on your crop list fits here.' : 'No crop on your list yet. Tick the box to see what fits.'),
         h('label.ah-check', h('input', { type: 'checkbox', id: 'ahMine', checked: !O.mine, onchange: e => { O.mine = !e.target.checked; O.pick = null; redraw(); } }), h('span', 'Offer crops I do not grow yet')),
         null),
       O.pick && O.pick.cropId ? review(o, redraw) : null);
@@ -396,5 +403,5 @@
   }
 
   function init() { /* nothing to wire: an opening is drawn by the details panel, when one is selected */ }
-  root.LRFAhead = { init, opening, review, pickIn, tryPick, seedGone, fitSaid, fitsIn, fitForPeriod, plant, labelFor, sizeChoices, state: { O } };
+  root.LRFAhead = { init, opening, review, pickIn, hasCrops, chooseCrop, tryPick, seedGone, fitSaid, fitsIn, fitForPeriod, plant, labelFor, sizeChoices, state: { O } };
 })(window);

@@ -682,7 +682,7 @@
     }
     if (room) {
       const ids = new Set(spaces.map(b => b.id)), here = [...room.fits.values()].filter(f => ids.has(f.o.bed.id));
-      for (const f of here) { const s0 = idx(clampDay(f.t.earliest)), s1 = idx(clampDay(f.t.latest || f.t.earliest)); band.append(h('b', { style: at(s0, s1 - s0 + 1), dataset: { hook: 'band-start' } })); }
+      for (const f of here) { const s0 = idx(clampDay(f.t.r.field)), s1 = idx(clampDay(f.t.latest || f.t.r.field)); band.append(h('b', { style: at(s0, s1 - s0 + 1), dataset: { hook: 'band-start' } })); }
       if (here.length) head.querySelector('small').append(' · ', h('b.np-tl-fits', { dataset: { hook: 'band-fits' } }, `${plainCrop(room.crop.name)} fits ${num(here.length)}`));
     }
     head.classList.add('banded');
@@ -1365,7 +1365,7 @@
     if (!bar) return;
     bar.classList.add('on');
     if (!hint) { hint = h('div.np.np-tl-room-hint', { id: 'tlRoomHint', role: 'tooltip', dataset: { hook: 'room-hint' } }); document.body.append(hint); }
-    const B = d => h('b', day(d)), later = t.latest && +t.latest > +t.earliest ? [', or any day to ', B(t.latest)] : [];
+    const B = d => h('b', day(d)), later = t.latest && +t.latest > +r.field ? [', or any day to ', B(t.latest)] : [];
     const goes = r.sow && r.sow < r.field ? ['Sow in trays ', B(r.sow), ' · Plant out ', B(r.field), ...later] : ['Sow ', B(r.field), ...later];
     const free = t.through === Infinity ? ' · Holds it to the season’s end' : [' · Free ', B(E.addDays(t.through, 1))], amount = roomAmount(eng, t), name = App.cropLabel(t.p);
     clear(hint);

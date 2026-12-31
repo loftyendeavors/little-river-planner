@@ -93,7 +93,7 @@
         G.beds = G.crates;
       } else G.beds = Parts.onPhone() ? inOrder(g).map(b => bedOf(b)) : g.beds.map(b => bedOf(b));
       function bedOf(b) {
-        return made(b.id, G, { b, level: b.level, plants: plantsOf(say, eng, b), number: b.number || '', name: b.number ? `${g.name} ${b.number}` : b.called || g.name });
+        return made(b.id, G, { b, level: b.level, plants: plantsOf(say, eng, b), number: b.number || '', name: b.number ? UI.bedSaid(`${g.name} · ${b.number}`) : b.called || g.name });
       }
       return G;
     });

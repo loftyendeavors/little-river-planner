@@ -2331,7 +2331,7 @@
     return root.LRFTellKitchens.waiting(App.state.plan).filter(k => !k.told || k.told === now).map(k => {
       const at = new Date(k.p.failed.at), since = +at ? root.LRFEngine.d2s(at) : k.p.failed.on, bed = App.state.engine.bedOf(k.p.bedId);
       return { id: `tell|${k.p.id}|${k.id}`, text: `Tell ${k.name}`, due: since, late: !k.told && since < now ? diff(now, since) : 0, kind: 'house', icon: 'fork', done: k.told || null, tells: { planting: k.p.id, kitchen: k.id },
-        opens: 'tell', place: `${App.cropLabel(k.p)} failed${bed ? `, ${App.bedLabel(bed).replace(' · ', ' ')}` : ''}` };
+        opens: 'tell', place: `${App.cropLabel(k.p)} failed${bed ? `, ${UI.bedSaid(App.bedLabel(bed))}` : ''}` };
     });
   }
   /**

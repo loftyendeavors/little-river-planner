@@ -1413,7 +1413,7 @@ window.LRFRiverActions = (() => {
     const onDay = d.date ? all.filter(x => x.date === d.date) : all, fits = d.entry || d.was == null ? onDay : onDay.filter(x => (x[key] || 0) === d.was);
     const newest = fits.map(x => x.date).sort().at(-1), list = fits.filter(x => x.date === newest);
     const amountOf = (x, n) => `${UI.num(n, 3)} ${LRFForecast.unitWord(n, x.unit) || (n === 1 ? 'piece' : 'pieces')}`;
-    const place = x => String(x.space || '').replace(' · ', ' ');
+    const place = x => UI.bedSaid(x.space);
     if (!list.length) return held(!all.length ? 'No harvest of that is recorded.' : !onDay.length ? `None of that is recorded for ${dateLabel(d.date)}.` : `None of them says ${d.was}. The last one is ${all.map(x => x).sort((a, b) => a.date.localeCompare(b.date)).map(x => `${amountOf(x, x[key] || 0)}, ${dateLabel(x.date)}`).at(-1)}.`);
     if (list.length > 1) return ask('Which harvest?', list.slice(-10).map(x => ({ field: 'entry', value: x.id, label: amountOf(x, x.marketable || 0) + (x.culls ? `, ${amountOf(x, x.culls)} culls` : ''), detail: `${x.name}, ${place(x)}` })), '', 'entry');
     const [x] = list, sameUnit = unit => !unit || unit === x.unit || (unit === 'each' && x.unit === 'head');

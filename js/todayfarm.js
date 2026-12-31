@@ -74,7 +74,7 @@
   /** The three crops that fit the opening a bed stands in, or its next one, best first, as its own panel offers them (LRFAhead.fitsIn). */
   function fitsBed(eng, openings, bed, now) {
     const today = E.s2d(now), o = openings.filter(x => x.bed.id === bed.id && x.to >= today).sort((a, b) => a.from - b.from)[0], fits = o ? root.LRFAhead.fitsIn(eng, o).slice(0, 3) : [];
-    return fits.length ? `Fits ${fits.map(f => UI.cropName(f.crop.name).toLowerCase()).join(', ')}` : 'Nothing on your crop list fits';
+    return fits.length ? `Fits ${fits.map(f => UI.cropName(f.crop.name).toLowerCase()).join(', ')}` : root.LRFAhead.hasCrops(eng) ? 'Nothing on your crop list fits' : 'No crop on your list yet';
   }
   /** Writes what fits into each line, one bed a turn, so the page is drawn and answers a press before the plan has been searched. */
   function saidFits(now, rows) {
