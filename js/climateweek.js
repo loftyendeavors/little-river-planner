@@ -1061,8 +1061,9 @@
           }
           record.status = 'ready';
           record.days = Array.isArray(answer && answer.days) ? answer.days : [];
-          if (active && active.host === host && active.house.id === house.id && host.isConnected) {
-            render(host, active.house);
+          // the page may have been drawn again meanwhile, with a new box in place of the one that asked
+          if (active && active.house.id === house.id && active.host.isConnected) {
+            render(active.host, active.house);
           }
         })
         .catch(error => {

@@ -128,8 +128,19 @@ with sync_playwright() as p:
         page.locator(".np-w-garden[data-show=pick] button:has(b)").locator("visible=true").first.click()
         page.locator("[data-hook=gw-save]").wait_for(); open_there = page.locator("#pageDrawer").is_visible()
         page.click("[data-hook=gw-save]"); page.locator(".np-w-garden[data-show=got]").wait_for()
-        clear = page.evaluate("() => { const say = document.getElementById('toast').getBoundingClientRect(), keys = document.querySelector('#waterWeek .np-w-foot .np-key').getBoundingClientRect(); return [document.getElementById('toast').classList.contains('show'), say.bottom, keys.top]; }")
-        check(at + "the drawer is shut while a watering is written down, and the message after it leaves the page's keys free", not open_there and page.locator("#pageDrawer").is_visible() and clear[0] and clear[1] <= clear[2], [open_there, clear])
+        # measured with nothing to say about the save and with its line over the bar, in one breath: the plan's own save goes on meanwhile and is given its words back
+        clear, said = page.evaluate("""async () => {
+          const state = document.getElementById('saveState'), own = [[...state.childNodes], state.dataset.state], seen = [];
+          for (const [words, quiet] of [['Saved', true], ['Saved · cloud waiting', false]]) {
+            state.replaceChildren(words); state.dataset.state = 'saved';
+            await new Promise(done => queueMicrotask(done));
+            const say = document.getElementById('toast'), key = document.querySelector('#waterWeek .np-w-foot .np-key');
+            seen.push([say.classList.contains('show') && state.hidden === quiet, say.getBoundingClientRect().bottom, key.getBoundingClientRect().top]);
+          }
+          state.replaceChildren(...own[0]); state.dataset.state = own[1];
+          return seen;
+        }""")
+        check(at + "the drawer is shut while a watering is written down, and the message after it leaves the page's keys free, also while the save has something to say", not open_there and page.locator("#pageDrawer").is_visible() and all(shown and foot <= key for shown, foot, key in (clear, said)), [open_there, clear, said])
 
         # the whole planner and back; and a farm without houses, water and orders
         # the change made above is saved in its own time, and what that save says would take the place of the words put in here
