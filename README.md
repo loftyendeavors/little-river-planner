@@ -1,4 +1,4 @@
-# Little River Farm Planner
+# Planner
 
 One app that runs a market farm's season: what to grow, where and when; what to sow, pot up and pick this week; what the restaurants can expect; and how each greenhouse and irrigation zone is doing.
 
@@ -157,4 +157,4 @@ Work reaches `main` only through a pull request whose checks have passed. The si
 
 Fault reports are welcome as issues; please leave out private farm data. Outside pull requests are not accepted. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-The Little River Farm Planner and its assistant, Scout, were created and are directed by Joshua Schiff, with the help of AI coding tools. Copyright (c) 2026. All rights reserved. The typefaces and the test tools keep their own licenses ([fonts](fonts/LICENSES.txt), [test tools](tests/vendor/LICENSES.txt)). The planner is independent: it is not made, endorsed or sponsored by the makers of the controllers, injectors, sensors, bookkeeping software or seed it names.
+Planner and its assistant, Scout, were created and are directed by Joshua Schiff, with the help of AI coding tools. Copyright (c) 2026. All rights reserved. The typefaces and the test tools keep their own licenses ([fonts](fonts/LICENSES.txt), [test tools](tests/vendor/LICENSES.txt)). The planner is independent: it is not made, endorsed or sponsored by the makers of the controllers, injectors, sensors, bookkeeping software or seed it names.

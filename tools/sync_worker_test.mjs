@@ -957,8 +957,8 @@ for (const wildcard of [true, false, 'throws']) {
     (await ask(site, 'chef/links/' + tokenOf(initial), { method: 'PUT', body: '{}' })).status === 401);
   site.env.SYNC_FARMS = JSON.stringify({ demo: 'fictional different farm' });
   check('the same chef link cannot be read from another farm', (await feed(initial, 'f/demo/')).status === 404);
-  const put = (value, rev) => ask(site, 'chef/links/' + tokenOf(initial),
-    { method: 'PUT', token: farm.token, body: JSON.stringify({ sheet: value }), headers: { 'x-lrf-base': rev } });
+  const put = (value, rev, promises) => ask(site, 'chef/links/' + tokenOf(initial),
+    { method: 'PUT', token: farm.token, body: JSON.stringify({ sheet: value, promises }), headers: { 'x-lrf-base': rev } });
   const bad = structuredClone(sheet);
   bad.farm.note = 'private';
   bad.crops[0].cost = 'private';
@@ -994,6 +994,112 @@ for (const wildcard of [true, false, 'throws']) {
   bad.crops[0].varieties[0].weeks = [200];
   check('an impossible week leaves the current sheet in place', (await put(bad, revision)).status === 400 &&
     (await getSheet(initial)).crops[0].weekly[week] === 4);
+  // A crop promised only so many weeks ahead (#1876). Its later weeks are likely: the kitchen is told no figure, and may ask for any.
+  {
+    const link = 'chef/links/' + tokenOf(initial) + '.json', before = site.store.get(link);
+    const usual = await feed(initial).then(r => r.json()), stored = () => JSON.parse(new TextDecoder().decode(site.store.get(link).bytes));
+    const was = clock, at = day => { clock = Date.parse(day); };
+    const w1 = sheet.mondays.indexOf('2027-08-02'), w2 = w1 + 1, w3 = w1 + 2;
+    const amounts = (a, b, c) => sheet.mondays.map((_, i) => i === w1 ? a : i === w2 ? b : i === w3 ? c : 0);
+    const promised = structuredClone(sheet);
+    Object.assign(promised.crops[0], { weekly: amounts(40, 77, 93) });
+    promised.crops[0].varieties = [{ ...sheet.crops[0].varieties[0], id: 'green', weeks: [w1, w2, w3], weekly: amounts(40, 71, 83) }, { ...sheet.crops[0].varieties[0], id: 'red', weeks: [w2], weekly: amounts(0, 58, 0) }];
+    promised.crops.push({ ...promised.crops[0], id: 'thyme', name: 'Thyme', varieties: [], weekly: amounts(5, 6, 7) });
+    promised.trays = { mixes: [{ id: 'm_pea', name: 'Pea', photo: '', price: 8, weekly: amounts(3, 59, 61) }] };
+    promised.kinds = ['veg', 'micro'];
+    const farms = { basil: 2, m_pea: 1 };
+    check('a sheet with a promise is published, and the service keeps its figures', (await put(promised, revision, farms)).ok && stored().crops[0].weekly[w3] === 93);
+    for (const wrong of [{ basil: 0 }, { basil: 1.5 }, { basil: 54 }, { basil: '2' }, { basil: null }, { 'a crop': 2 }, [2], true, null]) {
+      check('promises of ' + JSON.stringify(wrong) + ' are refused', (await put(promised, revision, wrong)).status === 400);
+    }
+    // The order service gets what the kitchen may see when the kitchen orders, and the farm's own figures when the farm reviews.
+    let handed;
+    site.env.ORDERS = { fetch: async (_, o) => { handed = JSON.parse(o.body).sheet; return Response.json({ ok: true }); } };
+    await worker.fetch(new Request('https://sync/chef/s/' + tokenOf(initial) + '/orders', { method: 'POST', body: JSON.stringify({ input: { action: 'menu' } }) }), site.env);
+    const kitchens = handed;
+    await ask(site, 'orders', { method: 'POST', token: farm.token, headers: { 'x-lrf-base': revision }, body: JSON.stringify({ input: { action: 'offers', buyer: 'a', year: '2027' } }) });
+    delete site.env.ORDERS;
+    check('a kitchen cannot order from a likely week, and the farm still reviews the real amount', kitchens.crops[0].weekly[w3] === 0 && kitchens.crops[0].likely.includes(w3) && handed.crops[0].weekly[w3] === 93);
+    at('2027-07-19T14:00:00Z');
+    const seen = async () => (await (await feed(initial)).json());
+    let got = await seen(), text = JSON.stringify(got.sheet), [crop, thyme] = got.sheet.crops, tray = got.sheet.trays.mixes[0];
+    check('two weeks ahead has its amount, and the weeks after it are likely with no figure anywhere', crop.weekly[w1] === 40 && crop.likely.join() === [w2, w3].join() &&
+      crop.weekly[w2] === 0 && crop.weekly[w3] === 0 && crop.ahead === 2 && !/\b(77|93|71|83|58)\b/.test(text), crop);
+    check('a likely week still says which varieties it may have', crop.varieties[0].weeks.join() === [w1, w2, w3].join() && crop.varieties[1].weeks.join() === String(w2) &&
+      crop.varieties[0].weekly[w1] === 40 && crop.varieties[1].weekly.every(q => q === 0));
+    check('trays are promised by their own number of weeks', tray.likely?.join() === [w1, w2, w3].join() && tray.weekly.every(q => q === 0) && !/\b(59|61)\b/.test(text), tray);
+    check('a crop with no promise shows every week beside one that has', thyme.weekly[w3] === 7 && !('likely' in thyme) && !('ahead' in thyme));
+    const august = (date, amount, more = {}) => ({ ...offer, variant: '', dates: [date], amount, ...more });
+    const sendNow = async items => request(initial, await versionOf(initial), items);
+    const refused = await Promise.all([august('2027-08-02', 41), august('2027-08-23', 5), august('2027-08-09', 0.7), august('2027-08-16', 5, { variant: 'red' })].map(x => sendNow([x])));
+    check('a promised week keeps its limit, and a likely one its step and its varieties; a week with no harvest is refused', refused.map(x => x.status).join() === '412,400,400,400', refused.map(x => x.status));
+    check('a likely week takes more than the farm expects', (await sendNow([august('2027-08-09', 90)])).ok);
+    const old = await seen();
+    at('2027-07-26T03:59:00Z');
+    check('the amount waits for midnight at the farm', (await seen()).sheet.crops[0].weekly[w2] === 0);
+    at('2027-07-26T04:01:00Z');
+    got = await seen();
+    check('the amount comes on its day with no planner open, beside what the kitchen asked', got.sheet.crops[0].weekly[w2] === 77 && got.sheet.crops[0].varieties[1].weekly[w2] === 58 &&
+      got.sheet.crops[0].likely.join() === String(w3) && got.batch.items[0].amount === 90 && got.version === old.version);
+    check('a plan for another week goes through while the higher ask waits for its answer', (await sendNow([august('2027-08-09', 90), august('2027-08-16', 200)])).ok);
+    const late = await sendNow([august('2027-08-09', 91), august('2027-08-16', 200)]);
+    check('a page still open from before is told to read the amount, and nothing is saved', late.status === 412 && (await late.json()).changed && (await seen()).batch.items[0].amount === 90);
+    check('the kitchen takes the promised amount and still asks for the rest', (await sendNow([august('2027-08-09', 77), august('2027-08-09', 13, { kind: 'more' })])).ok);
+    check('an amount once taken cannot go back over the promise', (await sendNow([august('2027-08-09', 90)])).status === 412);
+    at('2027-07-20T14:00:00Z');
+    const red = august('2027-08-09', 30, { variant: 'red' });
+    check('one week holds an ask for the crop and one for a variety', (await sendNow([august('2027-08-09', 60), red, august('2027-08-09', 6, { row: 'thyme' })])).ok);
+    clock = was;
+    const none = structuredClone(promised);
+    none.crops[0].weekly[w2] = 0;
+    none.crops[1].weekly[w2] = 2;
+    none.crops[0].varieties = [{ ...none.crops[0].varieties[0], weeks: [w1, w3], weekly: amounts(40, 0, 83) }];
+    check('the farm then has nothing that week', (await put(none, revision, farms)).ok && !(await seen()).sheet.crops[0].likely.includes(w2));
+    const higher = await sendNow([august('2027-08-09', 61), red]), other = await sendNow([august('2027-08-09', 5, { variant: 'green' })]);
+    check('a crop with no promise keeps its limit even for an ask made before', (await sendNow([august('2027-08-09', 6, { row: 'thyme' })])).status === 400);
+    check('an ask for a week that ends with nothing stands as it was, and cannot grow or move to another variety', higher.status === 400 && other.status === 400 &&
+      (await sendNow([august('2027-08-09', 60), red])).ok && (await seen()).batch.items[1].variantName === 'green', [higher.status, other.status]);
+    check('lowering one line of the week and leaving the other is accepted, and so is taking all of it off', (await sendNow([august('2027-08-09', 20), red])).ok && (await sendNow([])).ok);
+    check('once taken off it cannot be asked for again', (await sendNow([red])).status === 400);
+    // A crop with one week of harvest stays on the sheet at nothing, with no variety left. Both kinds of ask stand on it.
+    const gone = structuredClone(promised);
+    Object.assign(gone.crops[0], { weekly: amounts(0, 0, 0), varieties: [] });
+    const asks = [august('2027-08-09', 60), red, august('2027-08-09', 13, { kind: 'more' })];
+    check('asks and extra asks stand on a crop that ends with no harvest at all, beside a new ask for another', (await put(promised, revision, farms)).ok && (await sendNow(asks)).ok &&
+      (await put(gone, revision, farms)).ok && (await sendNow([...asks, august('2027-08-09', 5, { row: 'thyme' })])).ok && (await seen()).batch.items.length === 4);
+    const say = async (picks, hearts) => worker.fetch(new Request('https://sync/chef/s/' + tokenOf(initial) + '/batches', { method: 'POST', body: JSON.stringify({ version: await versionOf(initial), choices: { picks, hearts } }) }), site.env);
+    const told = async () => (await seen()).choices.map(x => [x.row, x.answer, x.varieties.map(v => v.id).join()].join(' ')).sort().join('; ');
+    await put(promised, revision, farms);
+    await say({ basil: 'yes' }, { basil: ['green'] });
+    await put(gone, revision, farms);
+    const kept = (await say({ basil: 'maybe', thyme: 'yes' }, {})).ok && await told(), silent = (await say({ thyme: 'no' }, {})).ok && await told();
+    check('the varieties a kitchen liked stay through a crop with no harvest left', kept === 'basil maybe green; thyme yes ' && silent === 'basil  green; thyme no ', [kept, silent]);
+    const grown = await Promise.all([[asks[0], { ...red, amount: 40 }], [asks[0], red, { ...asks[2], amount: 14 }]].map(sendNow));
+    check('with nothing offered, a variety and an extra ask cannot grow either', grown.every(x => x.status === 400), grown.map(x => x.status));
+    const each = structuredClone(promised);
+    each.crops.push({ ...structuredClone(promised.crops[0]), id: 'basil__each', unit: 'each', varieties: [] });
+    check('one promise covers a crop in every unit it is sold by', (await put(each, revision, farms)).ok && (await seen()).sheet.crops.find(c => c.id === 'basil__each').likely?.length === 3);
+    // A planner page from before promises, still open on another device, publishes with no word of them.
+    const without = structuredClone(promised);
+    without.crops.shift();
+    const hidden = async (link = initial) => { const { sheet: now } = await (await feed(link)).json(); return now.crops.find(c => c.id === 'basil').likely?.length === 3 && now.trays.mixes[0].likely?.length === 3 && !/\b(77|93|71|83|58|59|61)\b/.test(JSON.stringify(now)); };
+    check('an older planner page cannot show the amounts held back', (await put(promised, revision)).ok && await hidden());
+    check('nor a crop that was off this sheet when it was promised', (await put(without, revision, {})).ok && (await put(without, revision, farms)).ok && (await put(promised, revision)).ok && await hidden());
+    check('nor by opening a paused link again', (await ask(site, 'chef/links/' + tokenOf(initial), { method: 'PUT', token: farm.token, headers: { 'x-lrf-base': revision }, body: JSON.stringify({ pause: true, version: await versionOf(initial) }) })).ok &&
+      (await put(promised, revision)).ok && await hidden());
+    const fresh = { url: 'https://chef.example/r/' + 'n'.repeat(43) };
+    const made = await ask(site, 'chef/links/' + tokenOf(fresh), { method: 'PUT', token: farm.token, headers: { 'x-lrf-base': revision }, body: JSON.stringify({ create: true, sheet: { ...promised, restaurant: { id: 'n', name: 'New' } } }) });
+    check('nor by a new link', made.ok && await hidden(fresh));
+    site.store.delete('chef/links/' + tokenOf(fresh) + '.json');
+    const stale = structuredClone(promised);
+    stale.crops[0].ahead = 2;
+    check('a planner that knows of promises can end one, and an older page does not bring it back', (await put(stale, revision, {})).ok &&
+      (await seen()).sheet.crops[0].weekly[w3] === 93 && (await put(promised, revision)).ok &&
+      (await seen()).sheet.crops[0].weekly[w3] === 93);
+    check('with the promise gone the link reads as it did, to the letter', (await put(sheet, revision)).ok && JSON.stringify((await seen()).sheet) === JSON.stringify(usual.sheet));
+    site.store.set(link, before);
+    site.store.delete('chef/promises.json');
+  }
   const past = revision;
   plan.plantings[0].date = 9;
   plan.plantings.push({ ...plan.plantings[0], date: 23 });
