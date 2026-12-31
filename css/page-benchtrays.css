@@ -34,6 +34,8 @@
   .np-bt-run b { display: block; margin: 0; line-height: 16px; }
   .np-bt-run span { line-height: 14px; }
 }
+/* too short for two dates side by side: an opened crop has them */
+@container (max-width: 280px) { .np-bt-run em { display: none; } }
 .np-bt .np-step { justify-content: space-between; }
 .np-bt .np-step output { min-width: 40px; }
 .np-bt .np-step output b { font-size: var(--np-type-20); line-height: 24px; }
@@ -51,6 +53,9 @@
 @media (min-width: 861px) and (max-width: 1160px) {
   .np-bt-row { min-height: 68px; }
   .np-bt-line { height: 52px; }
+  .np-bt-foot .np-key { min-width: 0; }
+  .np-bt-foot p { min-width: 0; }
+  .np-bt-foot p b { white-space: normal; }
 }
 
 /* ── a phone ── */
@@ -71,3 +76,7 @@
 .phone .np-bt-foot .np-key { min-width: 0; height: var(--np-key-big); padding: 0 var(--np-space-16); }
 .phone .np-bt-foot p { font-size: var(--np-type-13); line-height: 16px; }
 .phone .np-bt-foot p b { font-size: var(--np-type-16); line-height: 20px; }
+@media (max-width: 359px) {
+  .phone .np-bt-who { grid-template-columns: minmax(0, 1fr); }
+  .phone .np-bt-who > :first-child { display: none; }
+}

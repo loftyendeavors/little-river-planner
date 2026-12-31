@@ -18,6 +18,8 @@
   let known = null, dragging = null;
 
   const kitchens = () => T.kitchensOf(App.state.plan, App.planYear());
+  /** A farm that leaves Restaurants out reads of no kitchen here: its trays are to sell. */
+  const forWhom = () => (App.feature('restaurants') ? 'for the kitchens' : 'to sell');
   const crops = () => (App.feature('nursery') ? T.wantedOf(kitchens()).filter(c => c.weeks.length) : []);
   /** The season without extras, worked out once for a plan and a day: a press then only lays trays on it. */
   function base() {
@@ -48,7 +50,7 @@
     const list = crops();
     if (!list.length) return null;
     return h('button.np-cs-crop', { type: 'button', 'aria-current': on ? 'true' : null, dataset: { hook: 'cs-bench', set: 'bench' }, onclick: press }, photo({ ...list[0], varietyId: list[0].weeks[0].varietyId }),
-      h('span', h('b', 'Bench Trays'), `${each(list.length, 'crop')} for the kitchens`), h('em'));
+      h('span', h('b', 'Bench Trays'), `${each(list.length, 'crop')} ${forWhom()}`), h('em'));
   }
 
   // ── words ──
@@ -56,7 +58,7 @@
   function words(got, top) {
     const some = got.crops.filter(c => ui.each[c.cropId] > 0), n = some.length ? ui.each[some[0].cropId] : 0, alike = some.length === got.crops.length && some.every(c => ui.each[c.cropId] === n), much = NUM[n] || num(n);
     const what = !some.length ? 'No tray to spare if one fails.' : alike ? `${much} extra of each` : some.length === 1 ? `${much} extra ${some[0].name}` : 'The extra trays', many = alike || some.length === 1 ? n > 1 : true;
-    const soon = got.first ? `The first extra is sown ${day(got.first).toLocaleDateString('en-US', { weekday: 'long' })}, ${said(got.first)}.` : some.length ? 'Every sowing day of the season is past, or its extra is sown.' : 'What is sown is exactly what the kitchens want.';
+    const soon = got.first ? `The first extra is sown ${day(got.first).toLocaleDateString('en-US', { weekday: 'long' })}, ${said(got.first)}.` : some.length ? 'Every sowing day of the season is past, or its extra is sown.' : App.feature('restaurants') ? 'What is sown is exactly what the kitchens want.' : 'What is sown is exactly what is to sell.';
     if (got.full.length) {
       const long = got.full.length > 1 ? `from ${said(got.full[0])} to ${said(got.full.at(-1))}` : `on ${said(got.full[0])}`, plenty = `${each(over(top.most, got.cap), 'tray')} too many on ${said(top.day)}.`;
       return [plenty, `The heated benches are over full ${long}${got.crowded ? '. Take some off to add the rest.' : ', without any extra.'}`];
@@ -142,7 +144,7 @@
         redraw();
       }, { least: 0, most: Math.max(MOST, n) })),
     open ? h('ul.np-bt-list', c.runs.map(r => h('li', h('b', r.from === r.last ? `${num(r.kitchens + r.extra)} once` : `${num(r.kitchens + r.extra)} every ${monday ? 'Monday' : 'week'}`), h('span', r.from === r.last ? brief(r.from) : `${brief(r.from)} to ${brief(r.last)}`),
-      h('span', r.extra ? `${num(r.kitchens)} for the kitchens, ${num(r.extra)} extra` : `all ${num(r.kitchens)} for the kitchens`)))) : null);
+      h('span', r.extra ? `${num(r.kitchens)} ${forWhom()}, ${num(r.extra)} extra` : `all ${num(r.kitchens)} ${forWhom()}`)))) : null);
   }
 
   // ── the page ──
@@ -171,7 +173,7 @@
     };
     sync(list);
     const got = T.weigh(base(), ui.each), top = got.weeks.reduce((a, w) => (w.most > a.most + 1e-9 ? w : a)), [title, note] = words(got, top), { box, weeks } = hillBox(got, top), much = got.full.length > 0, kept = !got.changed && got.extra > 0;
-    const amounts = P.key('Kitchens’ Amounts', () => {
+    const amounts = P.key(App.feature('restaurants') ? 'Kitchens’ Amounts' : 'Live Trays', () => {
       if (small) root.LRFSowView.openPage('trays');   // a phone has its pages in Tasks
       root.LRFTraysView.open('live');
     }, { look: 'pale', hook: 'bt-amounts' });
