@@ -74,6 +74,33 @@ const G = ['A', 'B', 'C', 'D', 'H'], wide = L.asked({ ...ctx('2027-04-10', G.map
 check('a sign names three gardens at most, and says that more are left', said(wide.list[0]) === 'A:all B:all C:all' && wide.more === 1, [said(wide.list[0]), wide.more]);
 check('a garden that is left out is not named', said(sign(L.asked({ ...ctx('2027-05-03', both), beds: g => (g === 'A' ? [] : BEDS[g]) }), 'leaf-mold')) === 'B:all');
 
+// ── a house whose nights suited a disease ──
+// 9 wet-leaf hours in the night of June 10, and the cut stems looked at the day before it: gray mold shows 3 to 5 days after such a night
+const wet = (night, value = 9, gardenId = 'A') => ({ gardenId, risk: 'tomato-gray-mold', night, value }), damp = (night, value = 10.2) => ({ ...wet(night, value), risk: 'tomato-leaf-mold' });
+const none = (day, code, g = 'A') => row(day, code, g, []), stems = (day, nights, rows = [none('2027-06-09', 'grayMold')], stands = TOMATOES, more = {}) => L.asked(ctx(day, stands, { nights, book: book(...rows), ...more }));
+const cut = (...a) => sign(stems(...a), 'gray-mold'), days_ = (from, n) => Array.from({ length: n }, (_, i) => plus(from, i)), JUNE = [none('2027-06-09', undefined)];
+const daysOf = (nights, rows, id = 'gray-mold', from = '2027-06-09') => days_(from, 9).filter(day => sign(stems(day, nights, rows), id)).join();
+check('a night wet enough for gray mold brings the cut stems forward on the third day after it, till the fifth', daysOf([wet('2027-06-10')], JUNE) === '2027-06-13,2027-06-14,2027-06-15' && daysOf([], JUNE) === '', [daysOf([wet('2027-06-10')], JUNE), daysOf([], JUNE)]);
+check('it stands first, with the night it comes from', (got => got.list[0].look.id === 'gray-mold' && got.list[0].nights.length === 1 && got.list[0].nights[0].value === 9)(stems('2027-06-13', [wet('2027-06-10')])), ids(stems('2027-06-13', [wet('2027-06-10')])));
+check('before the flights too, while the page keeps those after the houses', ids(L.asked(ctx('2027-05-11', [...TOMATOES, ...KALE], { lines: maggot, nights: [wet('2027-05-08')] }))) === 'gray-mold,thrips,leaf-mold,cabbage-maggot', ids(L.asked(ctx('2027-05-11', [...TOMATOES, ...KALE], { lines: maggot, nights: [wet('2027-05-08')] }))));
+check('looked at from that day on, the night is answered; a look before it could show leaves it open', !cut('2027-06-17', [wet('2027-06-12')], [none('2027-06-15', 'grayMold')]) && !!cut('2027-06-17', [wet('2027-06-12')], [none('2027-06-14', 'grayMold')]));
+let seen = [none('2027-06-09', undefined)], asks = [];
+for (const day of days_('2027-06-10', 14)) if (cut(day, days_('2027-06-08', 14).map(n => wet(n)), seen)) { asks.push(day); seen = [...seen, none(day, 'grayMold')]; }
+check('wet night after wet night, it is asked for every third day and not daily', asks.join() === '2027-06-12,2027-06-15,2027-06-18,2027-06-21', asks);
+check('only the house that was wet is brought forward, and it is named first', (got => said(got) === 'B:all' && got.nights[0].gardenId === 'B')(cut('2027-06-13', [wet('2027-06-10', 9, 'B')], [none('2027-06-09', 'grayMold'), none('2027-06-09', 'grayMold', 'B')], both)) && said(cut('2027-06-20', [wet('2027-06-16', 9, 'B')], [], both)) === 'B:all A:all');
+check('of two wet nights the worse one is said', cut('2027-06-14', [wet('2027-06-10', 8), wet('2027-06-11', 11)])?.nights[0].value === 11);
+check('not in the tomatoes’ first three weeks, nor outside, nor beside a find with a second look of its own', !cut('2027-04-20', [wet('2027-04-17')], []) && !cut('2027-06-13', [wet('2027-06-10', 9, 'F')], [], [stand('f1', 'Tomato', '2027-05-01')]) && !cut('2027-06-13', [wet('2027-06-10')], [row('2027-06-09', 'grayMold', 'A', ['a1'], { ...found, again: '2027-06-16' })]));
+check('gray mold’s nights say nothing of leaf mold', !stems('2027-06-13', [wet('2027-06-10')], JUNE).list.some(x => x.look.id !== 'gray-mold'));
+const spell = from => days_(from, 9).map(n => damp(n)), leaves = nights => daysOf(nights, [none('2027-06-08', undefined)], 'leaf-mold', '2027-06-11');
+check('the two weeks’ damp reaching High brings the lowest leaves forward two days later', leaves(spell('2027-06-11')) === '2027-06-13,2027-06-14,2027-06-15,2027-06-16,2027-06-17,2027-06-18,2027-06-19', leaves(spell('2027-06-11')));
+check('only its first night in a week does, so that a spell asks once and then weekly', !sign(stems('2027-06-17', spell('2027-06-08'), [none('2027-06-12', 'leafMold')]), 'leaf-mold') && !sign(stems('2027-06-17', [damp('2027-06-08'), damp('2027-06-14')], [none('2027-06-12', 'leafMold')]), 'leaf-mold') && !!sign(stems('2027-06-17', [damp('2027-06-14')], [none('2027-06-12', 'leafMold')]), 'leaf-mold'));
+const after = rows => days_('2027-06-16', 8).filter(day => sign(stems(day, [damp('2027-06-14')], rows), 'leaf-mold')).join();
+check('one look answers it until the week is up', after([none('2027-06-12', undefined), none('2027-06-16', 'leafMold')]) === '2027-06-16,2027-06-23', after([none('2027-06-12', undefined), none('2027-06-16', 'leafMold')]));
+check('answered, it stays in its place for the day', (got => got.list[0].look.id === 'gray-mold' && !got.list[0].left.length && got.list[0].nights.length === 1)(stems('2027-06-13', [wet('2027-06-10')], [none('2027-06-09', 'grayMold'), none('2027-06-13', 'grayMold')])));
+const ahead = L.next(ctx('2027-06-11', TOMATOES, { nights: [wet('2027-06-10')], book: book(none('2027-06-10', undefined)) }));
+check('with nothing else due, the next look is the one that night asks for', ahead?.day === '2027-06-13' && ahead.look.id === 'gray-mold', ahead && [ahead.day, ahead.look.id]);
+check('every sign with such nights names a disease of js/diseaserisk.js', (R => L.LOOKS.filter(x => x.risk).length === 2 && L.LOOKS.filter(x => x.risk).every(x => R.OWNER_ORDER[x.risk]))(at('diseaserisk.js')));
+
 // ── the next look ──
 const soon = L.next(ctx('2027-04-02', TOMATOES));
 check('with nothing due, the first day that asks for something is named', soon?.day === '2027-04-08' && soon.look.id === 'leaf-mold', soon && [soon.day, soon.look.id]);
