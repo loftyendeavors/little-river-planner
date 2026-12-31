@@ -108,10 +108,10 @@
   /** What an earlier week left, a line a job: its beds and trays are on Tasks, where it is recorded or put off. */
   function lateRow(late) {
     const VERBS = [['Sow', 'plugs', 'rockwool'], ['Live trays', 'live'], ['Pot up', 'potup'], ['Harden off', 'harden'], ['Sow', 'direct'], ['Plant', 'plant'], ['Move out', 'move'], ['Pull out', 'out']];
-    const held = late.filter(t => Tasks().desk.freeOn(t) > App.today());
-    const said = half => VERBS.map(([did, ...ids]) => [did, late.filter(t => t.half === half && ids.includes(t.id) && !held.includes(t))]).filter(([, of]) => of.length).map(([did, of]) => line(did, crops(of).join(', '), notesOf(of)));
+    const parts = late.flatMap(t => Tasks().desk.byBed(t, App.today())), now = parts.filter(x => !x.free).map(x => x.t), held = parts.filter(x => x.free);
+    const said = half => VERBS.map(([did, ...ids]) => [did, now.filter(t => t.half === half && ids.includes(t.id))]).filter(([, of]) => of.length).map(([did, of]) => line(did, crops(of).join(', '), notesOf(of)));
     const n = missed().length, them = n === 1 ? 'it' : 'them';
-    return row(null, 'to do', [said('nursery'), n ? h('p', { dataset: { hook: 'week-missed' } }, `${plural(n, 'sowing')} over two weeks late ${n === 1 ? 'is' : 'are'} not listed here. Drop or move ${them} on Today.`) : null], [said('field'), held.map(t => waits(`${t.sow ? 'sow' : 'plant'} ${crop(t)}, ${Tasks().desk.place(t)}. ${Tasks().freeWords(Tasks().desk.freeOn(t))}`, notesOf([t])))]);
+    return row(null, 'to do', [said('nursery'), n ? h('p', { dataset: { hook: 'week-missed' } }, `${plural(n, 'sowing')} over two weeks late ${n === 1 ? 'is' : 'are'} not listed here. Drop or move ${them} on Today.`) : null], [said('field'), held.map(({ t, free }) => waits(`${t.sow ? 'sow' : 'plant'} ${crop(t)}, ${Tasks().desk.handling(t)[0]} in ${Tasks().desk.place(t)}. ${Tasks().freeWords(free)}`, notesOf([t])))]);
   }
   const title = week => {
     const from = E.s2d(week), to = E.s2d(T.add(week, 6)), long = x => x.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });

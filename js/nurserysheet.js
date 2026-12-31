@@ -207,21 +207,11 @@
       for (const t of g.jobs) paper.add(row(t, t.line.name, t.line.variety ? T.short(t.line.crop.name) : '', Week().says.whereOf(g, t).join(', '), [lineSeeds(t.line), t.state === 'skipped' ? 'skipped' : ''].filter(Boolean).join(', '), d.isOpen(t)), { under: g.title });
     }
   }
-  /** A job to plant out in parts: what can go out on the sheet's day, and what waits for its bed, each with the day that is `free`. */
-  function byBed(t, iso) {
-    const now = App.today(), last = iso > now ? iso : now, parts = new Map();
-    for (const m of t.line.open) {
-      const until = root.LRFSowView.groundFree(m.p, m.r), free = until > last ? until : '';
-      parts.set(free, [...(parts.get(free) || []), m]);
-    }
-    if (!Week().says.isOpen(t) || parts.size < 2) return [{ t, free: Week().says.isOpen(t) ? [...parts.keys()][0] || '' : '' }];
-    return [...parts].sort().map(([free, open]) => ({ free, t: { ...t, items: () => open.map(m => ({ id: m.p.id, kind: t.line.kind })), line: { ...t.line, open, members: open, plants: open.reduce((n, m) => n + m.r.plants, 0), containers: root.LRFCrateJob.together(App.state.engine, open) } } }));
-  }
   /** What leaves the benches: potted up, hardened off, planted out. Several varieties for the towers are one line, as one walk with one stack of sheets. */
   function addLeaving(paper, d) {
     const rows = [], done = t => !d.isOpen(t), crop = t => (t.line.variety ? T.short(t.line.crop.name) : '');
     for (const g of d.leaves) for (const t of g.jobs) if (t.state !== 'skipped') rows.push(row(t, t.line.name, crop(t), g.kind === 'potup' ? 'pot up' : 'harden off', Desk().handling(t).filter(Boolean).join(', '), !done(t)));
-    const out = d.out.filter(t => t.state !== 'skipped').flatMap(t => byBed(t, d.day)), towers = new Map(), held = out.filter(x => x.free);
+    const out = d.out.filter(t => t.state !== 'skipped').flatMap(t => Desk().byBed(t, d.day)), towers = new Map(), held = out.filter(x => x.free);
     for (const { t } of out.filter(x => !x.free)) {
       const inTower = t.line.members.every(m => m.r.tw), key = inTower ? `${t.line.garden ? t.line.garden.id : ''}|${done(t)}` : t.key;
       towers.set(key, [...(towers.get(key) || []), t]);

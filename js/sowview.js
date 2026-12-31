@@ -507,7 +507,7 @@
     const key = root.LRFParts.toggle('Include on crew sheets', () => {
       const on = !shared();
       kept(() => {
-        App.noteWork(t.items(), typed());
+        if (typed() !== noteOf(byKey(t.key) || t)) App.noteWork(t.items(), typed());   // where nothing was typed, a note of its own on another of the job's plantings stays as it is
         App.noteWork(t.items(), typed(), on);
       });
       read();
@@ -703,6 +703,20 @@
   const bedFreeOn = t => (t.id === 'plant' || t.id === 'direct' ? t.line.open.map(m => groundFree(m.p, m.r)).sort().pop() || '' : '');   // 'never' comes after every day
   const freeWords = free => (free === 'never' ? 'Bed not free: what is in it stays all season' : free ? `Bed not free until ${shortDay(free)}` : '');
   const bedText = t => freeWords(bedFreeOn(t));
+  /**
+   * A planting or a sowing of several beds, a part for each day they are free: [{ t, free }], free '' for what can be done on that day (today,
+   * for a day gone by). One whose beds are all alike is whole.
+   */
+  function byBed(t, iso) {
+    const now = App.today(), last = iso > now ? iso : now, parts = new Map();
+    if (!isOpen(t) || !(t.id === 'plant' || t.id === 'direct')) return [{ t, free: '' }];
+    for (const m of t.line.open) {
+      const until = groundFree(m.p, m.r), free = until > last ? until : '';
+      parts.set(free, [...(parts.get(free) || []), m]);
+    }
+    if (parts.size < 2) return [{ t, free: [...parts.keys()][0] || '' }];
+    return [...parts].sort().map(([free, open]) => ({ free, t: { ...t, items: () => open.map(m => ({ id: m.p.id, kind: t.sow ? m.s.kind : t.line.kind })), line: { ...t.line, open, members: open, plants: open.reduce((n, m) => n + m.r.plants, 0), containers: root.LRFCrateJob.together(App.state.engine, open) } } }));
+  }
   /** Early/late planting-date flag for open sowing and planting tasks, kept brief so it stays on one line on a phone. */
   function seasonFlag(t) {
     if (t.id !== 'plant' && t.id !== 'direct' && t.id !== 'plugs' && t.id !== 'rockwool') return null;
@@ -2264,7 +2278,7 @@
   }
   const onTask = (key, run) => { const t = byKey(key); if (t && isOpen(t)) run(t); };
   const desk = { nursery, days: nurseryDays, says: saysOf, seed: seedOf, goesTo, outIfToday, record, putOff, setKey, takeBack: takeBackLast, lastPress: keys => [...new Set(lastRecorded(keys.map(byKey).filter(recorded)).map(r => r.t))], rowsToStop, seedsTo,
-    skip: key => onTask(key, skipTask), note: (key, text) => onTask(key, t => App.noteWork(t.items(), text)), shared: sharedOn, shareEl,
+    skip: key => onTask(key, skipTask), note: (key, text) => onTask(key, t => App.noteWork(t.items(), text)), shared: sharedOn, shareEl, byBed,
     /** The seed one sowing takes, as the record will read it: { planned, unit, stockUnit, says(typed) → { ok, value, why, words } }. */
     amount: key => { const t = byKey(key), rs = rowStock(t); return { planned: rs.estimate, unit: rs.unit, stockUnit: rs.stockUnit, can: !!(rs.key && rs.stockUnit), says: typed => { const r = SL.typedAmount(rs, typed); return { ...r, words: r.ok ? root.LRFPanels.onHandSays(rs, r.value) : r.why }; } }; },
     // what Today draws its jobs from (js/today.js)

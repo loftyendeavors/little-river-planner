@@ -7,6 +7,7 @@ import functools
 import http.server
 import json
 import os
+import re
 import sys
 import threading
 
@@ -241,6 +242,36 @@ with sync_playwright() as pw:
         kept = page.evaluate("LRFApp.state.plan.plantings.flatMap(p => Object.entries((p.tasks || {}).share || {}).map(([kind]) => LRFWeek.sharedOf(p, kind)))")
         check("Undo takes the sharing back by itself, and it is there again after the page is loaded anew", back == "Leave marker at bed end" and undone == "" and kept == ["Leave marker at bed end"], [back, undone, kept])
 
+        # one job of two beds, one free and one still taken, each with a note of its own
+        two = page.evaluate("""([day, bed]) => { const A = LRFApp, S = LRFSowView, { p, r } = LRFFieldSheet.held(day).find(l => l.beds[0].id === bed).jobs[0], e = A.state.engine;
+          for (const b of A.state.plan.beds.filter(b => b.gardenId === r.b.gardenId && b.id !== bed)) {
+            const grown = { ...p, done: { sow: LRFEngine.d2s(r.sow), harden: LRFEngine.d2s(LRFEngine.addDays(r.field, -5)) } }, q = { ...grown, id: 'staged-two', bedId: b.id };
+            if (S.groundFree(q, e.calc(q))) continue;
+            A.commit('Staged', [{ kind: 'planting', before: null, after: LRFWeek.withNote(q, 'field', 'Second bed') }, { kind: 'planting', before: p, after: LRFWeek.withNote(grown, 'field', 'First bed') }], { unchecked: true });
+            const t = S.tasks().find(t => t.id === 'plant' && t.items().some(i => i.id === q.id));
+            return { ids: [p.id, q.id], key: t.key, n: t.line.open.length, free: b.id };
+          } }""", [hold["day"], hold["bed"]])
+        OWN = "ids => ids.map(id => { const p = LRFApp.state.engine.planting(id); return [LRFWeek.noteOf(p, 'field'), LRFWeek.sharedOf(p, 'field')]; })"
+        page.clock.set_fixed_time(f"{hold['day']}T12:00:00Z")
+        page.evaluate("([day]) => { LRFApp.setView('sow'); LRFSowView.desk.show(day); }", [hold["day"]])
+        page.locator(f"[data-line=\"{two['key']}\"] [data-act=open]").first.click()
+        if not page.locator("[data-hook=tasks-note]").count() or not page.locator("[data-hook=tasks-note]").is_visible():
+            page.locator("[data-hook=tasks-card-more]").click()
+        shows, before = page.locator("[data-hook=tasks-note]").input_value(), page.evaluate(OWN, two["ids"])
+        page.locator("[data-hook=note-share] button").click()
+        on = page.evaluate(OWN, two["ids"])
+        page.locator("[data-hook=note-share] button").click()
+        off = page.evaluate(OWN, two["ids"])
+        want_on = [[note, note if note == shows else ""] for note, _ in before]
+        check("the switch shares the note that is read there and leaves another bed's own note as it is, on and off", two["n"] == 2 and on == want_on and on != before and off == before, [two, shows, before, on, off])
+        monday = page.evaluate("day => { const E = LRFEngine; return E.d2s(E.addDays(E.s2d(LRFWeek.monday(day)), 7)); }", hold["day"])
+        page.clock.set_fixed_time(f"{monday}T12:00:00Z")
+        late = page.evaluate("""([week, bed, free]) => { const A = LRFApp, name = id => A.bedLabel(A.state.engine.bedOf(id)).replace(' · ', ' '), s = LRFPaper.lay(h => LRFWeekSheet.draw(h, 'week', [week])).querySelector('[data-day=late]'), held = [...s.querySelectorAll('[data-hook=week-held]')].map(x => x.textContent);
+          return { bed: name(bed), free: name(free), held, boxes: [...s.querySelectorAll('[data-hook=week-held] .np-sheet-box')].length, plant: [...s.querySelectorAll('p')].map(x => x.textContent).filter(x => x.startsWith('Plant')) }; }""", [monday, hold["bed"], two["free"]])
+        check("late on the week's sheet, the bed that is still taken is on hold with its amount, and the free one is to plant",
+              any(late["bed"] in x and not re.search(re.escape(late["free"]) + r"(?!\d)", x) and re.search(r"\d+ plants", x) for x in late["held"]) and not late["boxes"] and bool(late["plant"]), late)
+        page.clock.set_fixed_time("2027-04-13T12:00:00Z")
+
         # the longest note a job takes, on every kind of job of a full day: nothing is cut or runs off a page
         long = page.evaluate("""day => {
           const A = LRFApp, words = 'Mind the hose at the end of the bed. '.repeat(12).trim().slice(0, 400), key0 = A.contentKey(), out = [];
@@ -250,7 +281,7 @@ with sync_playwright() as pw:
               out.push([form, notes.length, notes.every(n => n.textContent.includes(words)), [...h.children].every(p => { const b = p.querySelector('.np-sheet-body'), foot = p.querySelector('footer').getBoundingClientRect().top; return b.scrollHeight <= b.clientHeight + 1 && [...p.querySelectorAll('[data-hook=sheet-note]')].every(n => n.getBoundingClientRect().bottom <= foot + 1 && n.scrollWidth <= n.clientWidth + 1); })]); });
           }
           return out; }""", busy[0])
-        check("the longest note is whole on every sheet and stays on its page", all(n and whole and fits for _, n, whole, fits in long[:3]), long)
+        check("the longest note is whole on every sheet and stays on its page", all(n and whole and fits for _, n, whole, fits in long), long)
 
         page.evaluate("() => { window.printed = 0; window.print = () => { window.printed += 1; }; }")
         page.evaluate("day => LRFPrint.open('field', { day })", busy[0])
