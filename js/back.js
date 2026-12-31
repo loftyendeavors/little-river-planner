@@ -43,7 +43,9 @@
     trays: { at: () => root.LRFTraysView.tab(), go: tab => root.LRFTraysView.setTab(tab) },
     assume: {
       at: () => (root.LRFCropView.state.next ? 'next' : root.LRFCropView.state.table ? 'one' : 'assume'), go: tab => root.LRFCropView.goTo(tab),
-      over: () => root.LRFCropView.state.next && !!root.LRFNextYearPage.opened(), shut: () => root.LRFNextYearPage.close()   // on a phone a crop of next year lies over the list
+      // what lies over the page: a crop's varieties, and on a phone a crop of next year
+      over: () => root.LRFKindsPage.on() || (root.LRFCropView.state.next && !!root.LRFNextYearPage.opened()),
+      shut: () => (root.LRFKindsPage.on() ? root.LRFKindsPage.shut() : root.LRFNextYearPage.close())
     },
     water: { at: () => root.LRFWaterView.pageNow(), go: page => root.LRFWaterView.turnTo(page) }
   };

@@ -275,6 +275,12 @@
     sharpener = fn;
     sharp.clear();
   }
+  let finder = null;
+  /** fn(name, crop) resolves to the store's photo of a variety that is not in the plan, by its name, or '' where the store has none. */
+  function setFinder(fn) {
+    finder = fn;
+  }
+  const byName = async (name, crop) => (finder ? finder(name, crop) : '');
   function whenSeen(node, run) {
     if (!root.IntersectionObserver) return void run();
     watch = watch || new root.IntersectionObserver(list => {
@@ -399,6 +405,8 @@
     alike,
     cropIdOf,
     setSharpener,
+    setFinder,
+    byName,
     setRemote,
     remoteOf,
     on: fn => listeners.push(fn),

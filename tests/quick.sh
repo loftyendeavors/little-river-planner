@@ -53,6 +53,8 @@ node $T/shortweeks_test.cjs $APP $PLAN | named "short weeks, backup"   # #1305: 
 node $T/shortweeks_test.cjs $APP $SHIP | named "short weeks, compact"
 node $T/cropsowings_test.cjs $APP $PLAN | named "sowings of a crop, backup"   # #1305: the weeks a crop runs out, what fills them in beds, towers and crates, and a sowing moved or taken out
 node $T/cropsowings_test.cjs $APP $SHIP | named "sowings of a crop, compact"
+node $T/whichkinds_test.cjs $APP $PLAN | named "varieties by name, backup"   # #1383: names typed or pasted read, what is saved of them, and that the plan counts the days shown
+node $T/whichkinds_test.cjs $APP $SHIP | named "varieties by name, compact"
 node $T/cropcard_test.cjs $APP $PLAN | named "crop card: sentence and seed short, backup"
 node $T/cropcard_test.cjs $APP $SHIP | named "crop card: sentence and seed short, compact"
 node $T/step1_test.cjs $APP $PLAN | named "step1, backup"

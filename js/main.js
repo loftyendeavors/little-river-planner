@@ -66,6 +66,7 @@
   root.LRFCratesPage.init();
   root.LRFShortPage.init();
   root.LRFSowingsPage.init();
+  root.LRFKindsPage.init();
   root.LRFAhead.init();
   root.LRFSeries.init();
   root.LRFSuccessions.init();
