@@ -262,9 +262,9 @@
   let given = { parts: [], list: [] };
   /** Reads a house's nights up to the last one that is over, and keeps in `st` those at High by the weather alone: what was found there has a second look of its own. */
   async function lookBack({ r, g }, last, st, draw) {
-    const rec = await recordOf(r.id), place = { ...r, name: g.name }, from = shift(last, -SHOWN - WINDOW), history = [], high = [];
+    const farm = root.LRFService.signIn(), rec = await recordOf(r.id), place = { ...r, name: g.name }, from = shift(last, -SHOWN - WINDOW), history = [], high = [];
     for (let end = last; end >= from; end = shift(end, -AT_ONCE)) {
-      if (lately[r.id] !== st) return;   // another farm was signed in to: its nights are not this one's
+      if (lately[r.id] !== st || root.LRFService.signIn() !== farm) return;   // another farm was signed in to: its nights are not this one's
       const first = shift(end, 1 - AT_ONCE) < from ? from : shift(end, 1 - AT_ONCE);
       for (let d = first; d <= end; d = shift(d, 1)) if (!rec.kept.has(d)) [d, shift(d, 1)].forEach(rec.day);
       history.push(...(await R.loadHistory(place, first, end, rec.day, { cache: rec.cache, nowMs: Date.now() })).days);
