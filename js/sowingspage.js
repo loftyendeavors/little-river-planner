@@ -45,11 +45,13 @@
     shown = null;
     now = { eng, today, year, of: root.LRFCropSowings.read(eng, { year, today, shows: App.shows(eng) }) };
     // the plan was changed meanwhile, on the Map or on another device, and has something to pick in those weeks: the crop is looked at anew
-    if (filled && !bare(crop(), ui.ask)) Object.assign(ui, { ask: crop() && gap(crop()) ? fresh(crop(), gap(crop())) : null, row: null, pop: '' });
+    if (filled && !bare(crop(), ui.ask)) Object.assign(ui, { ask: begun(crop()), row: null, pop: '' });
     return now;
   }
   const crop = () => now.of.crop(ui.id), gap = c => c.gaps[0], main = c => Object.keys(c.kinds).filter(k => WHERE[k]).sort((a, b) => c.kinds[b].length - c.kinds[a].length)[0] || 'bed';
   const fresh = (c, g) => ({ kind: main(c), from: g.from, to: g.to, n: c.isNew ? 1 : 0, each: 0, ft: 0, want: 0, way: '', off: [], out: [], moved: {} });
+  /** What a crop opens on: its first empty weeks, or nothing where it has none, or where nobody has looked at a new crop's figures. */
+  const begun = c => (c && gap(c) && !(c.isNew && c.unsure) ? fresh(c, gap(c)) : null);
   /** Whether all the weeks asked for are weeks with none. */
   const bare = (c, { from, to }) => !!c && c.gaps.some(x => x.from <= from && to <= x.to);
   const keyOf = (id, ask) => `${id}|${JSON.stringify(ask)}`;
@@ -352,7 +354,8 @@
     Object.assign(ui, { id, row: null, pop: '', kept: '', more: false, done: null, shift: null, why: '', steps: [], crop: ui.crop || !!pressed });
     const c = crop();
     if (c) ui.other = !!c.isNew;
-    ui.ask = c && gap(c) && !(c.isNew && c.unsure) ? fresh(c, gap(c)) : null;
+    ui.ask = begun(c);
+    lens = null;
     if (!pressed) return;
     draw(0);
     const over = phone() ? $('sowingsWrap').parentElement : $('sowingsWrap').querySelector('.np-cs-one');
@@ -362,7 +365,7 @@
   /** The list turned to the crops that are not in the plan, on the first there is seed of; on a phone the list alone. */
   function toOthers() {
     const all = now.of.others(), first = all.find(c => c.seeds) || all[0];
-    Object.assign(ui, { other: true, all: false });
+    Object.assign(ui, { other: true, all: false, id: '', done: null });
     if (first) choose(first.id, !phone());
     if (phone() || !first) {
       ui.crop = false;
@@ -375,11 +378,11 @@
   }
   function toPlanned() {
     const first = lacks()[0] || rest()[0];
-    Object.assign(ui, { other: false, all: false, crop: false });
+    Object.assign(ui, { other: false, all: false, crop: false, id: '', done: null });
     if (first) choose(first.id);
     draw(0);
     $('sowingsWrap').parentElement.scrollTop = 0;
-    $('sowingsWrap').querySelector('[data-hook="cs-new"]')?.focus({ preventScroll: true });
+    $('sowingsWrap').querySelector('.np-cs-ends button')?.focus({ preventScroll: true });
   }
   function ask(more, also) {
     ui.ask = { ...ui.ask, ...more };
@@ -448,7 +451,7 @@
     else if (quietly(() => App.commit(`Take out a sowing of ${name}`, ops, { page: true }))) {
       Object.assign(ui, { kept: '', shift: null, why: '', ask: null });
       ui.steps.push(lastStep());
-      if (!crop()) toast(`The last sowing of ${name} is taken out`, { label: 'Undo', run: App.undo });   // the crop leaves the page, and its Undo with it
+      if (!crop() || crop().isNew) toast(`The last sowing of ${name} is taken out`, { label: 'Undo', run: App.undo });   // the crop leaves the page, and its Undo with it
     }
     draw();
   }
@@ -539,13 +542,17 @@
       add(clear(host), head, h('section.np-card.np-cs-first', h('h2.np-cs-ans', 'Sow a crop again before it runs out.'), h('p', 'A succession is one crop sown several times, so there is always some to pick. Choose a crop, and the weeks it would be picked show here, with the beds that are open for it.'), P.key('Choose A Crop', toOthers, { look: 'go', hook: 'cs-new' })));
       return;
     }
-    if (!crop()) {
+    // a crop whose last planting is gone leaves the list of those in the plan, and one planted meanwhile the other list
+    if (!crop() || (!ui.done && !!crop().isNew !== ui.other)) {
       const first = ui.other ? now.of.others()[0] : lacks()[0] || rest()[0];
+      ui.id = '';
       if (first) choose(first.id);
       ui.crop = false;
     }
+    // its figures were looked at meanwhile
+    if (crop() && crop().isNew && !ui.ask) ui.ask = begun(crop());
     // what was added is told of only while it stands: taken back anywhere in the planner, it is proposed again
-    if (crop() && ui.done && (ui.done.id !== ui.id || !App.state.undo.includes(ui.done.step))) Object.assign(ui, { done: null, ask: ui.ask || (gap(crop()) ? fresh(crop(), gap(crop())) : null) });
+    if (crop() && ui.done && (ui.done.id !== ui.id || !App.state.undo.includes(ui.done.step))) Object.assign(ui, { done: null, ask: ui.ask || begun(crop()) });
     const list = !small || !ui.crop ? h('section.np-cs-list', { 'aria-label': 'Crops' }, listParts()) : null, one = crop() && (!small || ui.crop) ? h('section.np-cs-one', { 'aria-label': crop().name }) : null;
     add(clear(host), one && small ? null : head, h('div.np-cs-two', list, one));
     if (one) drawCrop(one);

@@ -86,12 +86,12 @@ button.np-cs-tile { cursor: pointer; }
 .np-cs-pop > div { display: flex; align-items: center; justify-content: space-between; min-height: 56px; }
 .np-cs-pop b { font-weight: 600; white-space: nowrap; }
 .np-cs-pop output b { font-size: var(--np-type-15); }
-.np-cs-len { display: grid; gap: 6px; box-sizing: border-box; width: calc(100% + 16px); margin: 0 -8px; padding: var(--np-space-12) var(--np-space-8); border: 0; border-radius: var(--np-corner-8); background: none; color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
+.np-cs-len { display: grid; gap: var(--np-space-8); box-sizing: border-box; width: calc(100% + 16px); margin: 0 -8px; padding: var(--np-space-12) var(--np-space-8); border: 0; border-radius: var(--np-corner-8); background: none; color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
 .np-cs-len > span:not(.np-cs-strip) { display: flex; justify-content: space-between; gap: var(--np-space-12); }
 .np-cs-len b { color: var(--np-ink); }
 .np-cs-len[aria-pressed="true"] { background: var(--np-g1); }
-.np-cs-strip { display: block; height: 20px; overflow: hidden; border-radius: 10px; background: var(--np-white); box-shadow: inset 0 0 0 1px var(--np-line); }
-.np-cs-strip i { display: block; height: 100%; border-radius: 10px; background: var(--np-g4); }
+.np-cs-strip { display: block; height: 20px; overflow: hidden; border-radius: var(--np-corner-round); background: var(--np-white); box-shadow: inset 0 0 0 1px var(--np-line); }
+.np-cs-strip i { display: block; height: 100%; border-radius: var(--np-corner-round); background: var(--np-g4); }
 .np-cs-pop.np-cs-lens { max-height: none; }
 .np-cs-opt { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
 .np-cs-pop > * + * { border-top: 1px solid var(--np-line); }
@@ -104,7 +104,7 @@ button.np-cs-tile { cursor: pointer; }
 .np-cs-keys .np-key[data-look="go"] { flex: 1.35; }
 .np-cs-low:has(.np-cs-sow:nth-child(5)) .np-cs-keys { margin-top: 0; }   /* beside a long list the keys stay by the choices, not at its foot */
 /* the lengths stand beside the choices, over the rows: above them they would hide the hills they change */
-@media (min-width: 1101px) { body:not(.phone) .np-cs-pop.np-cs-lens { right: calc(100% + 24px); bottom: -130px; left: auto; width: 360px; } }
+@media (min-width: 1101px) { body:not(.phone) .np-cs-pop.np-cs-lens { right: calc(100% + 24px); bottom: -146px; left: auto; width: 360px; } }
 .np-cs-first { display: grid; justify-items: start; gap: var(--np-space-12); }
 .np-cs-first p { max-width: 68ch; }
 

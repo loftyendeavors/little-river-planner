@@ -118,18 +118,22 @@
     });
     const inFall = c => ['bulb', 'clove'].includes(c.plantingMaterial);
     const setInFall = () => unplanted().filter(inFall).map(c => c.name);
-    /** The bed a crop with none yet is judged by: the first of the usual length, in open ground where the farm has any for it. */
+    /** The gardens whose beds it may go in and be sold from: open ground where the farm has any for it, else under cover. */
+    function grounds(c) {
+      const all = S.runGardens(eng, c).filter(g => g.kind === 'bed' && seen(g) && bedsIn(c, g.garden.id).length), field = all.filter(g => g.garden.type === 'field');
+      return (field.length ? field : all).map(g => g.garden.id);
+    }
+    /** The bed a crop with none yet is judged by: the first of the usual length. */
     function usualBed(c) {
-      const all = S.runGardens(eng, c).filter(g => g.kind === 'bed'), field = all.filter(g => g.garden.type === 'field');
-      const beds = S.spaces(eng, c, (field.length ? field : all).map(g => g.garden.id)).filter(b => eng.spaceKind(b) === 'bed' && sells(b)), long = beds.map(b => eng.capOf(b)).sort((a, b) => a - b);
+      const beds = grounds(c).flatMap(id => bedsIn(c, id)), long = beds.map(b => eng.capOf(b)).sort((a, b) => a - b);
       return beds.find(b => eng.capOf(b) === long[(long.length - 1) >> 1]) || null;
     }
     /** The varieties of a crop there is seed of, the one that sows the most beds first. at: any planting of the crop. */
     function onHand(c, at) {
-      const shelf = Seeds.stock(eng.plan.seedInventory), sows = v => {
-        const r = eng.evaluate({ ...at, varietyId: v.id }), of = (unit, need) => (need > 0 && shelf[`v:${v.id}|${unit}`] ? shelf[`v:${v.id}|${unit}`].onHand / need : 0);
+      const shelf = Seeds.stock(eng.plan.seedInventory), held = (key, unit) => (shelf[`${key}|${unit}`] || {}).onHand || 0, sows = v => {
+        const s = Seeds.sowing(eng, { ...at, varietyId: v.id });
         // for a bed nothing says how many seeds a gram holds: seed by weight is seed on hand, and comes after what can be counted
-        return r ? of('seeds', r.seeds) + of('plants', r.plants) || ((shelf[`v:${v.id}|g`] || {}).onHand > 0 ? TINY : 0) : 0;
+        return !s ? 0 : s.amount > 0 && held(s.key, s.stockUnit) / s.amount || (held(s.key, 'g') > 0 ? TINY : 0);
       };
       return eng.varietiesOf(c.id).map(v => ({ v, beds: sows(v) })).filter(x => x.beds > 0).sort((a, b) => b.beds - a.beds).map(x => x.v);
     }
@@ -145,7 +149,7 @@
       const at = { id: 'other', cropId: c.id, bedId: bed.id, date: iso(weeks[weeks.length >> 1].start) }, seeds = onHand(c, at), loose = !seeds.length && anyOf(c), grown = seeds[0] || (loose ? undefined : eng.varietiesOf(c.id)[0]), end = weeks[weeks.length - 1].end;
       const sown = date => {
         const p = { ...at, date: iso(date), ...(grown ? { varietyId: grown.id } : {}) }, r = eng.evaluate(p);
-        return r && r.harvestDays > 0 && r.first <= end && start(r) >= begin && !S.seasonTrouble(eng, p, r) ? { p, r } : null;
+        return r && r.harvestDays > 0 && r.first >= weeks[0].start && r.first <= end && start(r) >= begin && !S.seasonTrouble(eng, p, r) ? { p, r } : null;
       };
       const tries = weeks.map(w => sown(w.start)).filter(Boolean);
       if (!tries.length) return null;
@@ -181,13 +185,12 @@
     const sells = bed => !F.useOfBed(eng, bed).personal;
     /** The beds of a garden it may go in and be sold from, in the order they are taken. */
     const bedsIn = (c, gardenId) => S.spaces(eng, eng.crop(c.id), [gardenId]).filter(b => eng.spaceKind(b) === 'bed' && sells(b));
+    const seen = g => !shows || (shows.garden(g.garden) && (g.kind !== 'tower' || shows.towers) && (g.kind !== 'containers' || shows.crates));
     const places = id => kept(`places|${id}`, () => {
-      const c = crop(id), field = S.runGardens(eng, eng.crop(id)).some(g => g.kind === 'bed' && g.garden.type === 'field');
-      // a crop with none yet begins where it was judged (usualBed); on a farm with no open ground for it, it goes under cover
+      const c = crop(id), judged = c.isNew ? grounds(eng.crop(id)) : [];   // a crop with none yet begins where it was judged; on a farm with no open ground for it, it goes under cover
       const own = new Set(c.list.map(x => `${kindOf(x.p)}|${gardenOf(x.p.bedId)}`));
-      const seen = g => !shows || (shows.garden(g.garden) && (g.kind !== 'tower' || shows.towers) && (g.kind !== 'containers' || shows.crates));
       return S.runGardens(eng, eng.crop(id)).filter(seen).map(g => ({ id: g.garden.id, name: g.garden.name, kind: g.kind, own: own.has(`${g.kind}|${g.garden.id}`), n: g.kind === 'bed' ? bedsIn(c, g.garden.id).length : g.spaces, field: g.garden.type === 'field' }))
-        .filter(g => g.n > 0 && (g.own || (g.kind === 'bed' && (g.field || (c.isNew && !field))))).sort((a, b) => b.own - a.own);
+        .filter(g => g.n > 0 && (g.own || (g.kind === 'bed' && (g.field || judged.includes(g.id))))).sort((a, b) => b.own - a.own);
     });
     const taken = (id, ask) => places(id).filter(g => g.kind === ask.kind && !ask.off.includes(g.id));
 
@@ -345,7 +348,7 @@
         const held = unit => (shelf[`${s.key}|${unit}`] || {}).onHand || 0, had = out.get(s.key) || { key: s.key, varietyId: s.variety ? s.variety.id : '', unit: s.stockUnit, need: 0, have: held(s.stockUnit), grams: held('g') };
         out.set(s.key, { ...had, need: had.need + s.estimate });
       }
-      const lots = key => ((book && book.lots) || []).filter(l => l && l.key === key && l.deleted !== true && Seeds.lifeOf(l) === 'usable' && +l.quantity > 0);
+      const lots = key => (book && Array.isArray(book.lots) ? book.lots : []).filter(l => l && l.key === key && l.deleted !== true && Seeds.lifeOf(l) === 'usable' && +l.quantity > 0);
       return [...out.values()].map(x => ({ ...x, need: Math.ceil(x.need - TINY), counted: lots(x.key).length > 0 && lots(x.key).every(l => !!marks[l.id]) }));
     }
 

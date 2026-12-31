@@ -14,7 +14,9 @@ const is = (name, got, want) => {
 const tell = () => console.log(JSON.stringify({ passed: results.length - fail.length, of: results.length, check: `sowings of a crop, ${path.basename(path.dirname(planFile))}`, failed: fail }));
 // what failed before a line that throws is still told
 process.on('uncaughtException', error => {
-  is('the test ran to its end', String(error && error.stack || error).slice(0, 300), '');
+  console.error(error);
+  results.push('the test ran to its end');
+  fail.push('the test ran to its end');   // by its name alone: a planted fault that only stops the test is not caught by it
   tell();
   process.exitCode = 1;
 });
@@ -148,6 +150,20 @@ is('late in the year a crop that can no more be picked is not offered', [open(en
   const weighed = open(book([lot('l1', `v:${v.id}`, 30, { unit: 'g' })])), w = weighed.crop('arugula');
   is('seed kept by weight is seed on hand, and is told as grams, not as none', [w.seeds, w.grown.id, (t => [t.unit, t.need, t.have, t.grams])(weighed.seedFor(x.sowings)[0])], [true, v.id, ['seeds', need, 0, 30]]);
   is('seed that names no variety is counted for a sowing that names none', (t => [t.length, t[0].key, t[0].have])(on.seedFor(on.propose('turnip', span1(on.crop('turnip'))).sowings)), [1, 'c:turnip', 900]);
+}
+{
+  // the farm sells from under cover, and has one garden of open ground for its own table
+  const fields = core.gardens.filter(g => g.type === 'field').map(g => g.id), home = open(make({ ...core, gardens: core.gardens.map(g => (fields.indexOf(g.id) > 0 ? { ...g, type: 'highTunnel' } : g)), beds: core.beds.map(b => (b.gardenId === fields[0] ? { ...b, use: 'personal' } : b)) }));
+  is('a field kept for the farm itself does not hide what can be sold from under cover', [fields.length > 1, !!home.crop('arugula'), home.crop('arugula') && home.places('arugula').length > 1, home.crop('arugula') && home.places('arugula').some(g => g.id === fields[0])], [true, true, true, false]);
+  const tunnels = make({ ...core, gardens: core.gardens.map(g => (g.type === 'field' ? { ...g, type: 'greenhouse' } : g)) }), fall = open(tunnels, '2026-10-15'), c = fall.crop('arugula');
+  is('under cover, looked at the fall before, a crop is judged by what is picked in the year of the plan', [!!c, !!c && c.first >= fall.weeks[0].start, !!c && Math.round(c.one * 100) === Math.round(open(tunnels).crop('arugula').one * 100)], [true, true, true]);
+}
+{
+  // planted from pieces, which the seed list keeps under seeds
+  const kinds = [{ id: 'p-a', cropId: 'c_tuber', name: 'Adirondack' }, { id: 'p-b', cropId: 'c_tuber', name: 'Kennebec' }], tuber = { id: 'c_tuber', name: 'Blue potato', method: 'DS', plantingMaterial: 'piece', inRow: 12, rowSp: 30, spc: 1, dtm: 90, hw: 14, yBasis: 'plant', yield: 3, baseUnit: 'lb', mk: 0.9, price: 3 };
+  const on = open(make({ ...core, crops: [...core.crops, tuber], varieties: [...core.varieties, ...kinds], seedInventory: { v: 1, lots: [{ id: 'l1', key: 'v:p-b', unit: 'seeds', quantity: 200, usable: true, status: 'usable' }], events: [] } })), c = on.crop('c_tuber'), x = on.propose('c_tuber', span1(c));
+  is('pieces on hand are seed on hand, and theirs is the variety planned', [c.seeds, x.sowings[0].list[0].p.varietyId, (t => [t.have, t.need > 0])(on.seedFor(x.sowings)[0])], [true, 'p-b', [200, true]]);
+  is('a seed list with no list of lots is read as an empty one', open(make({ ...core, seedInventory: { v: 1, lots: 'x' } })).seedFor(page.propose('arugula', span1(arugula)).sowings).map(x => [x.have, x.counted]), [[0, false]]);
 }
 {
   // a crop somebody added by its name alone: one to a foot at 2 dollars is where every new crop starts

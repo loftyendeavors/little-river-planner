@@ -103,6 +103,19 @@ def run(page):
     else:
         hook("cs-planned").click(); check("and the key over the list leads back to the crops of the plan", js("LRFSowingsPage.list()") == "" and hook("cs-planned").count() == 0)
 
+    # a crop sown once: its only sowing taken out, and brought back from what is said of it
+    once = js("""() => { const A = LRFApp, c = LRFCropSowings.read(A.state.engine, { year: A.planYear(), today: A.today() }).crops().find(c => !c.gaps.length && c.kinds.bed && c.list.length > 1 && !c.list.some(x => x.p.done)), keep = c.list[0].p.id;
+      A.commit('one sowing left', A.state.plan.plantings.filter(p => p.cropId === c.id && p.id !== keep).map(before => ({ before, after: null })), { unchecked: true }); return c.id; }"""); left = key(); to(once)
+    check("a crop sown once opens on its one sowing", hook("cs-row").count() == 1, once); hook("cs-row").first.click(); hook("cs-out").click(); changed(left)
+    check("its last sowing taken out, the crop leaves the list and nothing is said of its figures", js("LRFSowingsPage.now().crop?.id") != once and "checked yet" not in page.locator("#sowingsWrap").inner_text() and js("LRFSowingsPage.list()") == "")
+    page.locator(".toast button, .np-toast button, [data-hook='toast'] button").first.click(); back_at(left); check("and Undo is there to bring it back", js("id => LRFApp.state.plan.plantings.some(p => p.cropId === id)", once)); js("LRFApp.undo()"); back_at(start)
+
+    # a crop somebody added by its name alone, whose figures are then looked at
+    js("""() => { const A = LRFApp, was = A.seenEngine, mint = { id: 'c_mint', name: 'Mint', method: 'TP', plantingMaterial: 'seed', inRow: 12, rowSp: 12, gh: 4, tray: 72, spc: 1, dtm: 60, hw: 21, yBasis: 'plant', yield: 1, baseUnit: 'each', mk: 0.9, price: 2 };
+      const of = y => LRFEngine.create({ ...A.state.plan, crops: [...A.state.plan.crops, { ...mint, yield: y }] }, A.state.engine.lib), seen = { 1: of(1), 3: of(3) }; let y = 1; A.seenEngine = () => seen[y]; window.looked = () => { y = 3; LRFSowingsPage.draw(); }; window.asBefore = () => { A.seenEngine = was; LRFSowingsPage.draw(); }; }""")
+    js("LRFSowingsPage.open({ cropId: 'c_mint' })"); page.wait_for_selector('#sowingsWrap [data-hook="cs-anyway"]'); check("a crop nobody has looked at shows no day and no amount", hook("cs-add").count() == 0 and "Sow " not in said(), said())
+    js("looked()"); ready(); check("once its figures are looked at it has both", hook("cs-add").count() == 1 and hook("cs-anyway").count() == 0, said()); js("asBefore()"); hook("cs-planned").click()
+
     # towers: the day's towers planted once more, where their crop is made to run out
     js("""() => { const A = LRFApp, e = A.state.engine, tower = p => e.spaceKind(e.bedOf(p.bedId)) === 'tower', id = A.state.plan.plantings.find(p => tower(p) && e.crop(p.cropId).id === 'lettuce_head').cropId;
       A.commit('no lettuce for some weeks', A.state.plan.plantings.filter(p => p.cropId === id && (!tower(p) || (p.date >= '2027-05-20' && p.date <= '2027-07-01'))).map(before => ({ before, after: null })), { unchecked: true }); }""")
