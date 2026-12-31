@@ -204,7 +204,7 @@
         const weekly = periods.map(col => {
           const supply = restricted ? row.varieties.reduce((total, v) =>
             total + (hidden.has(v.id) ? 0 : quantity(v.days, col)), 0) : quantity(row.days, col);
-          const share = F.buyerAmount(supply, row.cropId, row.key, col.key, options);
+          const share = F.buyerAmount(supply, row.cropId, options);
           const n = roundDown(share, unit);
           return n >= min ? n : 0;
         });
@@ -232,7 +232,7 @@
             const supply = quantity(v.days, col);
             if (!(supply > 1e-9)) return 0;
             weeks.push(i);
-            const share = F.buyerAmount(supply, row.cropId, row.key, col.key, options);
+            const share = F.buyerAmount(supply, row.cropId, options);
             return Math.max(0, Math.min(weekly[i], roundDown(share, unit)));
           });
           if (!weeks.length) continue;

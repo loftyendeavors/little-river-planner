@@ -1138,7 +1138,7 @@
      * open are a sowing of their own, in whole rows on fresh trays (#1358). `passed(plan, members, day)` says whether the day is over.
      */
     function apartOnceSown([key, members, whole], passed) {
-      const sown = p => trayDay(p) || DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));   // planted out with its sowing never ticked: it was sown all the same
+      const sown = p => trayDay(p) || DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k)) || !!harvestedOn(p);   // planted out or picked with its sowing never ticked: it was sown all the same
       const done = members.filter(x => sown(x.p)), open = members.filter(x => !sown(x.p)), day = done.map(x => trayDay(x.p)).find(Boolean);
       if (!day || !open.length || whole.error || !whole.plan || !whole.plan.tray || !passed(whole.plan, members, day)) return [[key, members, whole]];
       const sow = list => Sow.sowingBatch({ members: list.map(x => x.opts) }), parts = [sow(open), sow(done)];
@@ -1153,13 +1153,23 @@
       const skip = p && p.tasks && p.tasks.skip;
       if (!skip || typeof skip !== 'object' || p.established === true) return false;
       r = r || calc(p);
-      return !!r && !firstPart(p) && isIsoDay(skip[r.rack || r.plannedSow ? 'sow' : 'field']) && !DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k));
+      return !!r && !firstPart(p) && isIsoDay(skip[r.rack || r.plannedSow ? 'sow' : 'field']) && !DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k)) && !harvestedOn(p);
     }
-    let picked = null;   // the plantings with a pick recorded
+    let picks = null;   // the first day of each planting with a harvest on record
+    /**
+     * The first day a harvest is on record for a planting, or null. It is kept in the harvest log, not among the planting's own jobs, and what
+     * was picked was sown and planted: whatever asks if that work is still to do asks this too. The day it was done stays unknown.
+     */
+    function harvestedOn(p) {
+      if (!picks) {
+        picks = new Map();
+        for (const x of (S.lrfNext || {}).harvestEntries || []) if (x && isIsoDay(x.date) && !(picks.get(x.plantingId) <= x.date)) picks.set(x.plantingId, x.date);
+      }
+      return picks.get(p.id) || null;
+    }
     /** Is it sown or planted, by the grower's own record? Whatever can only follow a sowing says so where the sowing itself was never ticked. A stand from before the plan is too. */
     function begun(p) {
-      if (!picked) picked = new Set(((S.lrfNext || {}).harvestEntries || []).map(x => x && x.plantingId));
-      return p.established === true || DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k)) || !!firstPart(p) || picked.has(p.id);
+      return p.established === true || DONE_KINDS.some(k => k !== 'amend' && doneOf(p, k)) || !!firstPart(p) || !!harvestedOn(p);
     }
     /** Is nothing planned here any more? What was sown in a bed before it was taken off the ground was sown, so it still counts. */
     const offGround = (p, r) => r.g.active === false || (r.b.active === false && !begun(p));
@@ -3382,7 +3392,7 @@
       heatedTraySpaces, benchRoom, coolRules, benchList, benchItems, benchDay, traysOn, liveSow, hardenDays: nsHarden, hardenOverride, raisedOutside, cratesOnBenches, carrierSize, potsPerCarrier, propOf, potUpDate, pottedFrom, hardenStart, potUpPlanned, hardenPlanned, outPlanned: plannedOutDate,
       yieldOf, setOut, statedFor, perSaid, unitOf, priceOf, pickedOn, sellRule, sellVRule, harvestFor, thingsOf, soldOf, grownFor, givenOf, WEIGHED, COUNTED, PATTERNS, nominalDays, fieldPlantingWindow, gWindow, fieldSeasonFor, blackoutOverlapDays, isStandingCrop,
       aheadOf, standAge, standYear, youngFor, pickedFrom, pickingOn, pickWindows,
-      sowingBatches, sowingOn, partsSown, trayDay, skippedStart, begun, offGround, shareTrays, sowingAsOf, engineForSowingOn, traySlotFor, keepTraySlots, base: baseOf,
+      sowingBatches, sowingOn, partsSown, trayDay, skippedStart, harvestedOn, begun, offGround, shareTrays, sowingAsOf, engineForSowingOn, traySlotFor, keepTraySlots, base: baseOf,
       plantingsIn, planting: id => plantingById.get(id),
       effective, ENVS, envOf, timingFor, pinned, startRule, startFixed, startHint, STARTS, START_LESS, calc, evaluate, warnings, dateWarnings, cropsAt, bedStatus, nextPlanting, roomFor, overlap, fit,
       footprint, overflow, unbounded, holders, conflicts, portsOf, standApart, sharedCrates, lengthTogether, cratesInUse,

@@ -74,13 +74,13 @@
       const twice = new Set(all.filter(c => c.listed).map(c => c.name).filter((n, i, list) => list.indexOf(n) !== i));   // two crops of one name are told apart by the planner's own
       for (const c of all) if (twice.has(c.name)) c.name = c.crop.name;
       const hits = all.filter(c => (q ? plain(c.name).includes(q) || plain(c.crop.name).includes(q) || c.kinds.some(k => plain(k.name).includes(q)) : c.listed)).sort((a, z) => z.listed - a.listed || a.name.localeCompare(z.name));
-      const groups = [[], [], []];
+      const groups = [[], [], [], []];
       for (const c of hits) {
         const kinds = q && !plain(c.name).includes(q) ? c.kinds.filter(k => plain(k.name).includes(q)) : null;   // a variety the grower typed
-        const rows = kinds && kinds.length ? kinds.map(k => row(c, day, k)) : [row(c, day), ...(unfolded === c.crop.id ? c.kinds.map(k => row(c, day, k)) : [])], here = (kinds && kinds.length ? kinds : c.kinds.length ? c.kinds : [undefined]).some(k => ask().answer(load(c, k), day, want).whole);
-        groups[!here ? 2 : c.crop.method === 'TP' ? 1 : 0].push(...rows);
+        const rows = kinds && kinds.length ? kinds.map(k => row(c, day, k)) : [row(c, day), ...(unfolded === c.crop.id ? c.kinds.map(k => row(c, day, k)) : [])], told = (kinds && kinds.length ? kinds : c.kinds.length ? c.kinds : [undefined]).map(k => ask().answer(load(c, k), day, want));
+        groups[told.some(a => a.whole) ? (c.crop.method === 'TP' ? 1 : 0) : told.some(a => a.gone) ? 2 : 3].push(...rows);
       }
-      const none = !groups[0].length && !groups[1].length, heads = [['Sow in the bed ', h('b', today ? 'today' : said(say().dateOf[day]))], 'Set out plants you have started', none ? `Nothing goes in on ${said(say().dateOf[day])}. Press a crop for its first day` : want ? 'Not in this bed' : 'Not on this day'];
+      const none = !groups[0].length && !groups[1].length, heads = [['Sow in the bed ', h('b', today ? 'today' : said(say().dateOf[day]))], 'Set out plants you have started', 'Too late to sow for this day. Press one for its first day', none && !groups[2].length ? `Nothing goes in on ${said(say().dateOf[day])}. Press a crop for its first day` : want ? 'Not in this bed' : 'Not on this day'];
       const waits = waiting(q), parts = [...(waits.length ? [h('h4', 'Waiting for a bed'), ...waits] : []), ...groups.flatMap((g, i) => (g.length ? [h('h4', heads[i]), ...g] : []))];
       finder.fill(parts.length ? parts : [h('p', q ? `No crop matches “${words.trim()}”.` : 'No crop on your list yet. Type one to find it in the library.')]);
       finder.list.scrollTop = at;
@@ -98,7 +98,8 @@
         UI.toast(`${name.short} waits for ${said(E.s2d(w.date))}, ${E.s2d(w.date).getFullYear()}: change its day on the Timeline first.`);
         return;
       }
-      if (!w && !(bed ? ask().bed(payload, bed, day).how === 'whole' : ask().offered(payload, day).beds.length)) {
+      const now = w ? [] : bed ? [ask().bed(payload, bed, day)].filter(a => a.how === 'whole') : ask().offered(payload, day).beds;
+      if (!w && !now.some(a => !a.gone)) {
         const first = ask().firstDay(payload, day);
         if (first == null) {
           UI.toast(`No bed takes ${name.crop.toLowerCase()} this year.${byCrate(' ')}`);
@@ -164,11 +165,14 @@
 
     // ── the line at the foot ──
     const picks = r => (!E.validDate(r.first) || eng().isCoverCrop(r.c) ? '' : +r.first === +r.last ? `Pick ${said(r.first)}` : `Pick ${said(r.first)} to ${said(r.last)}`);
+    /** What is said of a bed on a day the crop can no longer be sown for. */
+    const lateSeed = a => (a && a.gone ? `Seed was due ${said(a.gone)}. For plants you have` : '');
     /** [what, and its picking dates]: of the bed chosen, else of all that are offered. */
     function line() {
       const c = hand.chosen, { whole, beds: offers } = hand.offers;
-      if (c) return [say().where(c.id), c.a && c.a.how === 'late' ? `${picks(c.r)}, after the ground closes` : picks(c.r)];
+      if (c) return [say().where(c.id), lateSeed(c.a) || (c.a && c.a.how === 'late' ? `${picks(c.r)}, after the ground closes` : picks(c.r))];
       if (!offers.length) return ['No bed takes it on this day', `Try another day, or press a bed to share it.${byCrate(' ')}`];
+      if (offers.every(a => a.gone)) return [`${beds(offers.length)} open`, lateSeed(offers[0])];
       const all = whole.length ? whole : offers, one = !all[0].first || all.every(a => +a.first === +all[0].first && +a.last === +all[0].last), first = all.reduce((a, z) => (z.first < a.first ? z : a));
       return [whole.length ? `${beds(whole.length)} ${whole.length === 1 ? 'has' : 'have'} room` : `${beds(offers.length)} ${offers.length === 1 ? 'has' : 'have'} room in part`,
         `${all.length > 1 && whole.length ? `${say().where(all[0].id)} is best. ` : ''}${one ? picks(all[0].res.r) : `Pick from ${said(first.first)}`}`];
@@ -211,7 +215,7 @@
     }
     function freshSmall() {
       const { name, chosen: c, offers } = hand, [lead, note] = line();
-      const goes = c && (c.r.sow && c.r.sow < c.r.field ? `Sow ${said(c.r.sow)}, goes in ${said(c.r.field)}` : `Goes in ${said(c.r.field)}`);
+      const goes = c && (c.r.sow && c.r.sow < c.r.field && !(c.a && c.a.gone) ? `Sow ${said(c.r.sow)}, goes in ${said(c.r.field)}` : `Goes in ${said(c.r.field)}`);
       foot.bar.set([name.crop, name.variety].filter(Boolean).join(', '), c ? [lead, goes, note].filter(Boolean).map((t, i) => (i ? t[0].toLowerCase() + t.slice(1) : t)).join(', ') : offers.beds.length ? lead : `${lead}. ${note}`);
     }
     function strip() {
