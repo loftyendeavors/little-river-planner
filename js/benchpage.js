@@ -279,7 +279,7 @@
       }, onchange: () => land(dateAt()) });
     // a finger put on the chart to scroll the page picks a day before the scroll begins: the day it was is put back
     let was = range.value;
-    range.addEventListener('pointerdown', () => { was = range.value; });
+    range.addEventListener('pointerdown', () => (was = range.value));
     range.addEventListener('pointercancel', () => {
       range.value = was;
       put(dateAt());
