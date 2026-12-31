@@ -461,11 +461,7 @@
     Object.assign(find, { named: true, sized: where.much });
     if (name || much || place) tell(T.foundWord(name, much, place));
   }
-  const groupOf = (ctx, code) => {
-    if (WATER.includes(code)) return 'water';
-    const { groups } = Finds.catalogOf(ctx);
-    return Object.keys(groups).find(id => [...groups[id].pics, ...groups[id].more].some(x => x.code === code));
-  };
+  const groupOf = (ctx, code) => (WATER.includes(code) ? 'water' : Finds.groupOf(code, Finds.catalogOf(ctx)));
   const problemKey = code => find(`[data-problem="${code}"]`);
   /** Where a problem named on this page is put down: among this walk's, or as the name of one that was photographed without one. */
   function homeOf(p) {

@@ -57,6 +57,7 @@
 .np-rk-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 200px)); gap: var(--np-space-12); }
 .np-rk-pair img { display: block; width: 100%; aspect-ratio: 1; border-radius: var(--np-corner-12); object-fit: cover; }
 .np-rk-pair :is(b, small) { display: block; }
+.np-rk-made { display: block; }
 .np-rk-pair figcaption { margin-top: var(--np-space-8); }
 
 /* what to do */
