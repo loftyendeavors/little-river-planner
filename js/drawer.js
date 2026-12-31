@@ -10,7 +10,7 @@
   const App = root.LRFApp, Parts = root.LRFParts, { $, h } = root.LRFUI;
   const FOLLOWS = ['towers', 'crates', 'short', 'succession'];   // opened from the Map or from Successions: part of the plan, with no page of their own in the row
   const PLACES = ['houses', 'field', 'harvest'];   // on a phone. What stands under More has its own way back there
-  const owns = {}, seen = { view: '', counts: {} };
+  const owns = {}, steps = {}, seen = { view: '', counts: {} };
   const el = h('nav.np-subs', { id: 'pageDrawer', dataset: { hook: 'page-drawer' } }, h('div.np-subs-row'));
   const row = el.firstChild;
   let word = '', shape = '';
@@ -44,7 +44,7 @@
   }
   /** The pages that stand in it now, or null where it is shut. Its height is given to the bar here. */
   function room() {
-    const name = wordOf(App.state.view), now = name && (!Parts.onPhone() || (PLACES.includes(name) && $('morePage').hidden)) ? pagesOf(name) : null, open = !!now && now.tabs.length > 1;
+    const name = wordOf(App.state.view), now = name && (!Parts.onPhone() || (PLACES.includes(name) && $('morePage').hidden && !steps[App.state.view]?.())) ? pagesOf(name) : null, open = !!now && now.tabs.length > 1;
     document.body.toggleAttribute('data-drawer', open);
     return open ? { name, ...now } : null;
   }
@@ -99,6 +99,8 @@
     Object.assign(seen, { view, counts });
     soon();
   }
+  /** On a phone a page's job, done step by step with its keys at the foot, has the drawer shut while it lasts: Back is the way out of it. */
+  const during = (view, on) => (steps[view] = on);
   /** On a phone it stands in the bar at the foot, everywhere else in the bar over the page. */
   function home() {
     if (Parts.onPhone()) $('phoneBar').prepend(el);
@@ -114,5 +116,5 @@
   }
   // heard before any page hears it: a page that is drawn to fit its room, as the Map is, finds the bar at its new height and is drawn once
   App.on('view', room);
-  root.LRFDrawer = { init, own: (name, pages) => (owns[name] = pages), draw: soon, place, count, onPress: act => el.addEventListener('click', e => e.target.closest('button') && act()) };
+  root.LRFDrawer = { init, own: (name, pages) => (owns[name] = pages), draw: soon, place, count, during, onPress: act => el.addEventListener('click', e => e.target.closest('button') && act()) };
 })(window);

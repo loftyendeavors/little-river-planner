@@ -166,7 +166,7 @@ def run(page):
     was = sign(); js("LRFApp.setFeature('greenhouses', false)"); page.wait_for_timeout(300); off = sign()
     check("with Greenhouses left out Pests stands under Field and names a house only while it keeps people out", was == ["houses", True, True, True] and off == ["field", False, True, False], [was, off])
     js("LRFSowView.openPage('pests')"); page.wait_for_selector("#pestsWrap .np-pest-row, #pestsWrap .np-pest-table")
-    if PHONE: check("and a phone's page is headed Field", words("#pestsWrap h1") == "Field", words("#pestsWrap h1"))
+    if PHONE: check("and a phone has it among the pages of Field", js("[LRFParts.wordOf('pests'), !!document.querySelector('#pageDrawer [data-page=pests][aria-current]')]") == ["field", True], words("#pageDrawer"))
     else:
         js("window.sheet = undefined"); hook("pest-print").click(); page.wait_for_function("window.sheet !== undefined")
         check("the printed record still has the sprays of the house", "House A" in js("window.sheet").replace("\u00a0", " "), js("window.sheet"))
@@ -224,7 +224,7 @@ def run(page):
     texts = held.all_inner_texts(); shot("harvest")
     check("a sprayed bed keeps its line, and says from which day it is picked", len(texts) > 0 and all("Pick from tomorrow" in " ".join(x.split()) for x in texts), texts)
     check("the beds nobody sprayed say nothing of it", others.count() > 0 and not any("Pick from" in x for x in others.all_inner_texts()), others.all_inner_texts())
-    if PHONE: check("and it isn't counted among what there is to pick", words('#pageDrawer [data-page="pick"]') == f"Pick {others.count()}", words('#pageDrawer [data-page="pick"]'))
+    if PHONE: check("and it isn't counted among what there is to pick", page.get_attribute('#pageDrawer [data-page="pick"]', "data-count") == str(others.count()), page.get_attribute('#pageDrawer [data-page="pick"]', "data-count"))
     paper = js("LRFHarvestPage.sheetOf('2027-06-28').lines.filter(x => x.waits).map(x => x.waits.paper)")
     paper = [x.replace("\u00a0", " ") for x in paper]
     check("the printed sheet gives the date, and the hour of a house to be picked later that day", paper.count("Don’t pick before Jun 29") == len(texts) and "Keep out until 1:25 pm on Jun 28" in paper, paper)

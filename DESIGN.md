@@ -117,7 +117,7 @@ What is pressed is at least 48 by 48; keys side by side at 56 for the last step.
   crop (`houseOf`).
 - **The bar stands at the foot**, 64 high, the same under every page: Today, Map, Houses, Field, Harvest, More; a sign over a word, the place you are in on pale green. A place leads only to pages that fit a phone, and one whose part of the farm is off leaves no gap. What waits is counted on its place: orders to
   review on Harvest, Loose ends on More.
-- **The drawer** stands over the places, 48 high, in the same white bar: the pages of Houses, Field and Harvest. Today and the Map are one page and have none, and what is under More goes back to More. The foot holds
+- **The drawer** stands over the places, 48 high, in the same white bar: the pages of Houses, Field and Harvest. Today and the Map are one page and have none, and what is under More goes back to More. While a crop is picked the drawer is shut: its keys stand at the foot, and Back is the way out. The foot holds
   these two rows and no third: a page's own keys (Needs a yes, Tonight, Walk; Tanks, Clocks, Meters; the answers on Fields; a house's Air, Water, Crops) stand under its head.
 - **More** holds Undo and Redo with what they would change, the Nursery, the Timeline, Crops, Find, Loose ends, Seed library, the farm's page and the full planner, one line each with what it
   says now. Scout is the key at its top, as on every page. In the full planner "Phone", at the left of the bar over the page, comes back.
