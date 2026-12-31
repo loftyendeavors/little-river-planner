@@ -61,7 +61,7 @@
     const k = source();
     if (!k.any.has(o.id)) {
       if (!k.cands) k.cands = S.candidates(k.eng, k.mine);
-      k.any.set(o.id, k.fits.has(o.id) ? k.fits.get(o.id).length > 0 : k.cands.some(c => S.tryCrop(k.eng, o, c).ok));
+      k.any.set(o.id, k.fits.has(o.id) ? k.fits.get(o.id).length > 0 : k.cands.some(c => S.offerDay(k.eng, o, c, undefined, k.today).ok));
     }
     return k.any.get(o.id);
   }
@@ -425,7 +425,7 @@
   function noFit(o) {
     const k = source();
     if (!k.lib) k.lib = new Map();
-    if (k.mine && !k.lib.has(o.id)) k.lib.set(o.id, S.candidates(k.eng, false).some(c => S.tryCrop(k.eng, o, c).ok));
+    if (k.mine && !k.lib.has(o.id)) k.lib.set(o.id, S.candidates(k.eng, false).some(c => S.offerDay(k.eng, o, c, undefined, k.today).ok));
     if (k.mine && k.lib.get(o.id)) return 'Nothing on your crop list fits here.';
     return k.mine ? 'No crop fits here, on your crop list or in the library.' : 'No crop in the library fits here.';
   }

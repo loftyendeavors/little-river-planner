@@ -147,6 +147,7 @@ Kept as drawn December 29, 2026 (`docs/design/rescue-plan/round-2/`). What can s
 - **Each choice stands on the months as the Timeline draws a planting** (kept December 31, 2026, `docs/design/rescue-plan/house-2/`): its photo at the head of one bar in the crop's own color, pale while it grows and deeper while it is picked. The lost crop's picking stands once above them, in gray. The same in a field and in a house.
 - **The failure is saved when its day is chosen.** Leaving halfway keeps it and nothing else. Seed that is short is said beside a choice and never bars it.
 - **A bed in a greenhouse or a tunnel is asked the same two questions** (kept December 30, 2026, `docs/design/rescue-plan/house-1/`, #1824), with these differences:
+  - The strip of picking weeks on a choice is to be drawn again with something the planner already uses (`docs/decisions/2026-12-30-house-fails-without-the-strip.md`).
   - Only crops the plan already grows in that kind of house are offered, and a choice needs two weeks of picking, or all it ever has.
   - "Plants Bought In" stands beside the same crop sown again. The grower sets the day the plants arrive, a week at a time; a week from today stands at first.
   - Where a crop's yield is a season's total, every choice is measured in weeks of picking, and a line says why. Pounds would show no loss, since the total is the same however short the season.
