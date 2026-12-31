@@ -563,6 +563,14 @@ tryCase('#750: multiple requested weeks report remaining gaps individually', () 
   return [ok, { meet }];
 });
 
+tryCase('with no day typed the planting day is worked back from the week asked, and never to one before the first the crop can go in', () => {
+  const ng = (core.gardens || []).find(g => /new ground/i.test(g.name)), cil = eng.crop('cilantro'), bed1 = ng ? S.spaces(eng, cil, [ng.id]).find(b => eng.isSoilBed(b)) : null;
+  if (!bed1) return [false, 'fixture lacks New Ground bed'];
+  const dayFrom = notBefore => { const res = S.sizeBedOptions(eng, { bedId: bed1.id, cropId: cil.id, notBefore, from: `${year}-09-20`, to: `${year}-09-26`, want: 10 }); return res.options && res.options[0].feasible ? res.options[0].date : res.error || 'not feasible'; };
+  const days = [dayFrom(undefined), dayFrom(`${year}-04-12`), dayFrom(`${year}-08-10`)];
+  return [days.join() === [`${year}-08-06`, `${year}-08-06`, `${year}-08-10`].join(), days];
+});
+
 tryCase('#750: no feasible fit, unsupported spaces, row splits, turnover, and partial openings are enforced', () => {
   const ng = (core.gardens || []).find(g => /new ground/i.test(g.name));
   const cil = eng.crop('cilantro');

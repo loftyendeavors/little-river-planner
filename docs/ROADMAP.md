@@ -56,7 +56,6 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Walk | **#1013** | The whole walk is in (#1047, #1111, #1196, #1205, #1442). **Left:** tried on a phone inside House A | T2 | House A planted | week of Mar 15 |
 | Water | #695, step 0 | Prove a clock change on clock 205 zone 4, which is empty. The service side is live (#1020, #1027); the test is the owner's: test sheet of Dec 22 on the issue, no sign-in needed | T3 | the owner at the clock, switched on, its water shut off; station 4 resumed first (the clocks are suspended to Mar 15) | Jan 8 |
 | Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0 | Mar 12 |
-| Water | #984 | After a drip repair, whether the soil meter keeps the usual response it learned before the break. A question to settle first; nothing to build yet | T3 | the owner's choice | none set |
 | Water | #1688 | The service that keeps the soil meters' and canopy sensors' readings is put up. It is written and tested (#1189) | T3 | the owner's keys, typed into Cloudflare | Mar 1 |
 | Forecast | #1701 | What the Forecast says is kept once a week, so the farm can see how good it was. **Done** December 29, and Look Back shows it. **Left:** promising a crop to kitchens only so far ahead, with a "likely" week on their page, drawn first | T3 | a drawing | none set |
 | Forecast | #1761 | What kitchens asked for is kept each week beside what there was to sell. **Done** December 30. **Left:** the page that reads it, #1762 | T3 | a season's weeks | none set |
