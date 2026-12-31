@@ -98,6 +98,19 @@ button.np-ov-who::after { content: ""; position: absolute; inset: -14px 0; }
 .np-ov-none .np-house-pic { width: 88px; height: 72px; opacity: 0.7; }
 
 /* air */
+/* the house itself, over its dial: gold and green mean one thing here, that something runs or stands open */
+.np-hp { display: block; width: 100%; aspect-ratio: 2; }
+.np-hp path { stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+/* the ground's round corners are a stroke in feet, as wide in every size of the picture */
+.np-hp .np-hp-pad { vector-effect: none; }
+.np-hp[data-look="old"] { filter: grayscale(1); opacity: 0.45; }
+.np-ov-house { margin: 0 0 var(--np-space-8); }
+.np-ov-house figcaption { min-height: 60px; padding-top: var(--np-space-8); }
+.np-ov-house :is(b, small) { display: block; }
+.np-ov-house b { font: 600 var(--np-type-16)/20px var(--np-face); }
+:is(.np-ov-house, .np-ov-strip) b[data-look="heat"] { color: var(--np-amb-ink); }
+:is(.np-ov-house, .np-ov-strip) b[data-look="air"] { color: var(--np-g4); }
+.np-ov-read-from { display: block; margin-top: var(--np-space-16); }
 .np-ov-place .np-dial { flex: none; max-width: 232px; margin: 0 auto; }
 .np-ov-place .np-dial svg { min-height: 0; }
 .np-ov-place .np-dial circle[data-look="end"] { fill: var(--np-white); stroke: var(--np-ink); }
@@ -233,8 +246,9 @@ button.np-ov-door { cursor: pointer; }
 /* ── a phone: the houses' temperatures, a key a question with its places under it, and the keys at the thumb ── */
 .np-ov[data-phone] .np-ov-read { min-height: 0; padding: 0; color: inherit; font: inherit; }
 .np-ov-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); margin-top: var(--np-space-12); }
-.np-ov-strip > button { display: grid; grid-template-rows: 32px 56px; justify-items: center; align-items: center; gap: var(--np-space-4); min-width: 0; padding: 0; border: 0; background: none; color: var(--np-ink); font: inherit; cursor: pointer; }
+.np-ov-strip > button { display: grid; grid-template-rows: 32px auto auto; justify-items: center; align-items: center; gap: var(--np-space-4); min-width: 0; padding: 0; border: 0; background: none; color: var(--np-ink); font: inherit; cursor: pointer; }
 .np-ov-strip strong { font: 600 var(--np-type-30)/32px var(--np-face); letter-spacing: -0.025em; }
+.np-ov-strip > button > b { min-height: 32px; color: var(--np-mut); font: 600 var(--np-type-13)/16px var(--np-face); text-align: center; }
 .np-ov-strip .np-house-pic { width: 72px; height: 56px; }
 .np-ov-tile { border-radius: var(--np-corner-18); background: var(--np-ov-plate); box-shadow: var(--np-ov-lift); }
 .np-ov-fold { display: flex; align-items: center; gap: var(--np-space-12); width: 100%; min-height: 64px; padding: var(--np-space-8) var(--np-space-16); border: 0; background: none; color: var(--np-ink); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }

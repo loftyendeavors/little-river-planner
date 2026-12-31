@@ -291,6 +291,7 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A filter pill | `.chip` | A pill; the chosen one a tint, its count at 4.5:1 |
 | A box to type in or choose from | `.field`, `.fld` | As high as a button beside it |
 | A menu | `.menu-pop` | Floating, corner 12 |
+| The "?" of a page | `LRFPageHelp.key(title, rows)` | The bar card, opened by a round key beside the page's name: what a grower comes to do there, a row each, and "Show me", which rings the key on the page. A single word or figure keeps its own hint, below |
 | A hint and its "?" | `.hint`, `.help-btn`; in a script, `LRFUI.help(lead, from, more)` | Floating, corner 12; "?" is a round button of 26 (square, 30, among the Timeline's tools). The hint says what the page's standing paragraph said, then what each of the page's controls does (the words a control shows only under a pointer) |
 | A sheet and its foot | `.dialog`; `.sheet-foot` (or `.dialog-actions`) | Corner 20, 24 of padding. The foot: the way back at the left (`.back`), then Cancel and the one main button at the right |
 | A page's line of figures | `.frame-figs` | 13 px, the words in grey and each value in ink and bold. In a narrow panel the figures stand one to a line |
@@ -361,6 +362,7 @@ The bar is described above. On a phone, and on a window 860 high or less, the pl
 - **One line at the top of every page of Houses,** in the same place: All houses, then each house with its temperature, and beside them Now, Season and Set up (`bar` in `js/housepage.js`). A press on a house keeps the page it is on.
 - **A section a question** (`js/housesections.js`): Air, Doors, Water, Feed and Health. Each opens with one sentence on how the farm stands in it and the key that opens more, over every house in one order, with the fields or the outside last.
 - **Each shows the thing itself:** the dial, the day's curve and the week's one move; the doors as they stand; a zone's week in seven pillars; the injectors and their tanks; the disease a house is most open to, with its photo and what to do. A house's name opens its page.
+- **Each house stands over its dial with what runs in it** (`js/housepicture.js`), drawn from its own record with its cover see-through. Gold is heat that is on, green is a vent, louver or fan that is open or running, and neither color means anything else in it. What is not read is faint, and an old reading turns the whole house gray. The words under it say the same.
 - **Doors are marked here.** The scale marks both, or the one whose picture is pressed. It writes the mark down and moves nothing.
 - **What needs a yes or a hand stays at the left while the sections scroll,** three at most and the rest behind a count, with tonight under it. Below 1400 wide it stands across the top; from 2400 two sections stand beside each other.
 - **With nothing in a bed** Water, Feed and Health are one card that names the first planting.
