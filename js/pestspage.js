@@ -1,12 +1,13 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Pests (#1551, docs/design/pests-and-diseases/record-1): what was looked at, sprayed and released, what that asks of today, and the season place by
- * place. js/pestlog.js keeps the record and works out every hour and day; this file reads it and draws it, js/pestform.js writes it down, and js/pestsay.js says it on Today, the harvest sheet and a bed's card.
+ * place. js/pestlog.js keeps the record and works out every hour and day; this file reads it and draws it, js/pestform.js writes it down, js/pestlookview.js
+ * draws what to look for today, and js/pestsay.js says it on Today, the harvest sheet and a bed's card.
  *
  * Orange stands only for a rule that holds now: keep out, or do not pick yet.
  */
 (function (root) {
   'use strict';
-  const App = root.LRFApp, E = root.LRFEngine, P = root.LRFParts, F = root.LRFCore, FC = root.LRFForecast, Log = root.LRFPestLog, Walk = root.LRFWalkLog, Finds = root.LRFWalkFinds;
+  const App = root.LRFApp, E = root.LRFEngine, P = root.LRFParts, F = root.LRFCore, FC = root.LRFForecast, Log = root.LRFPestLog, Walk = root.LRFWalkLog, Finds = root.LRFWalkFinds, Looks = root.LRFPestLooks;
   const { $, h, s, num, day: said, toast } = root.LRFUI;
   const BEHIND = 75, AHEAD = 53;   // days of the season's chart before and after today: two past rounds of sachets and the next one
   const SIGN = {
@@ -44,7 +45,9 @@
 
   // ── places ──
   const gardenOf = id => App.state.engine.plan.gardens.find(g => g.id === id);
-  const bedsOf = id => App.state.engine.plan.beds.filter(b => b.gardenId === id && b.active !== false).map(b => b.id);
+  const number = new Intl.Collator('en', { numeric: true }).compare;
+  /** A garden's beds as they are numbered: the plan keeps them in the order they were drawn. */
+  const bedsOf = id => App.state.engine.plan.beds.filter(b => b.gardenId === id && b.active !== false).sort((a, b) => number(a.bed, b.bed)).map(b => b.id);
   const bedName = id => App.state.engine.bedOf(id)?.bed || '';
   function placeWords(place) {
     const name = gardenOf(place.gardenId)?.name || 'A garden no longer on the plan', all = bedsOf(place.gardenId), beds = place.bedIds.filter(bedName), runs = [];
@@ -84,7 +87,7 @@
     const rows = ['pests', 'leaves', 'fruit', 'stems'].flatMap(id => [...got.groups[id].pics, ...got.groups[id].more]);
     return rows.map(x => ({ code: x.code, name: Finds.nameOf(x.code, got), words: x.words, pic: picOf(x.code, x.pic), say: Finds.sayOf(x.code, got) }));
   }
-  const picOf = (code, pic) => (pic || Finds.PICS[code] ? Finds.findPic(pic || Finds.PICS[code]) : '');
+  const picOf = (code, pic) => (name => (name ? Finds.findPic(name) : ''))(pic || Finds.PICS[code] || Looks.PICS[code]);
   const problemName = code => (F.PROBLEMS[code] ? Finds.nameOf(code) : code);
 
   // ── the record ──
@@ -133,7 +136,7 @@
   function linesOf(row) {
     if (row.kind === 'spray') return { name: row.name, note: [whereWords(row), row.why && `for ${low(problemName(row.why))}`].filter(Boolean).join(', '), more: [amount(row.mixed), row.start && span(row.start, row.end)].filter(Boolean).join(', ') };
     if (row.kind === 'release') return { name: row.name, note: [whereWords(row), row.count ? plural(row.count, row.form === 'sachets' ? 'sachet' : 'loose', row.form) : row.form].join(', '), more: row.came ? (row.came === 'alive' ? 'Alive when they came' : 'Weak when they came') : '' };
-    if (row.none) return { name: 'Nothing there', note: whereWords(row), more: '' };
+    if (row.none) return { name: row.code ? `No ${low(problemName(row.code))}` : 'Nothing there', note: whereWords(row), more: '' };
     const n = (row.photos || []).length;
     return { name: [problemName(row.code), LEVEL[row.level]].filter(Boolean).join(', '), note: [whereWords(row), row.end && `${row.end === 'middle' ? 'in the middle' : `${row.end} end`}`].filter(Boolean).join(', '), more: [row.walk && 'On the farm walk', n && plural(n, 'photo')].filter(Boolean).join(', ') };
   }
@@ -188,8 +191,9 @@
     return !outs.length ? '' : outs.some(o => o.until === null) ? '. After its label is read' : `. After ${until(Math.max(...outs.map(o => o.until)))}`;
   }
   function dueLines(m) {
-    const due = dueNow(m), held = places => heldWords(m, places);
+    const due = dueNow(m), held = places => heldWords(m, places), key = P.key('Set', () => root.LRFFarmPlace.open(key), { hook: 'pest-place' });
     return [
+      root.LRFPestLookView.needsPlace() ? line(pic('none'), 'Say where the farm is', 'The dates of insects need it', key) : [],
       due.hang.map(x => line(pic('release'), `${x.form === 'sachets' ? 'Hang' : 'Release'} ${beneficial(x)}`, `${placeWords(x)}${many(x)}${x.due < m.today ? `. Due ${dayWord(x.due)}` : ''}${held([x])}`, P.key(x.form === 'sachets' ? 'Hung' : 'Released', () => hung(x), { hook: 'pest-hung' }))),
       due.order.map(rows => line(pic('release'), `Order for ${shortDay(rows[0].due)}`, list(rows.map((x, i) => `${i ? beneficial(x) : x.name} for ${placeWords(x)}`)), P.key('Ordered', () => orderedAll(rows), { hook: 'pest-ordered' }))),
       due.look.map(row => line(picFor(row), 'Look again', `${problemName(row.code)}, ${whereWords(row)}${held(row.places)}`, P.key('Look', () => root.LRFPestForm.look(row), { hook: 'pest-again' })))
@@ -198,17 +202,19 @@
   const writeKey = () => P.key('Write Down', () => root.LRFPestForm.open(), { icon: 'plus', look: 'go', hook: 'pest-write' });
   const open = row => (row.walk ? null : () => root.LRFPestForm.edit(row.id));
   const empty = () => h('div.np-pest-empty', { dataset: { hook: 'pest-empty' } }, h('p', 'Nothing is written down yet. Look at a bed, and write down what you saw, or that nothing was there.'), P.key('Write Down', () => root.LRFPestForm.open(), { icon: 'plus' }));
+  /** Nothing written down yet: a photo to answer is the way to begin, and without one the page says how. */
+  const begin = looks => (looks.querySelector('.np-pest-sign') ? null : empty());
 
   // ── a phone ──
   function phonePage(m, rows) {
-    const due = dueLines(m), days = new Map();
+    const looks = root.LRFPestLookView.looks(m), due = dueLines(m), days = new Map();
     for (const row of rows) days.set(row.day, [...(days.get(row.day) || []), row]);
     const name = iso => (iso === m.today ? 'Today' : iso === Log.plus(m.today, -1) ? 'Yesterday' : E.s2d(iso).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }));
-    return [P.phoneHead('Pests', { keys: writeKey() }), keepOut(m), due.length ? card('Do Today', due) : null,
+    return [P.phoneHead('Pests', { keys: writeKey() }), keepOut(m), due.length ? card('Do Today', due) : null, looks, root.LRFPestLookView.alone(),
       rows.length ? card('What Was Done', [...days].map(([iso, all]) => [h('h4.np-pest-day', name(iso)), all.map(row => {
         const said = linesOf(row), press = open(row), body = line(picFor(row), said.name, said.note, state(stateOf(row, m)));
         return press ? h('button.np-pest-press', { type: 'button', dataset: { hook: 'pest-entry', id: row.id }, onclick: press }, body) : body;
-      })])) : empty()];
+      })])) : begin(looks)];
   }
 
   // ── a computer ──
@@ -274,9 +280,9 @@
     return rows.length ? card('Wait To Pick', rows) : null;
   }
   function widePage(m, rows) {
-    const due = dueLines(m), side = [keepOut(m), due.length ? card('Do Today', due) : null, waits(m)].flat().filter(Boolean);
+    const looks = root.LRFPestLookView.looks(m), due = dueLines(m), side = [keepOut(m), due.length ? card('Do Today', due) : null, waits(m), root.LRFPestLookView.alone()].flat().filter(Boolean);
     return [P.head('Pests', { keys: [everything().length ? P.key('Print The Record', () => print(), { look: 'white', icon: 'print', hook: 'pest-print' }) : null, writeKey()] }),
-      h('div.np-pest-cols12', { 'data-one': !side.length }, h('div.np-pest-side', rows.length ? [season(m, rows), table(m, rows)] : empty()), side.length ? h('div.np-pest-side', side) : null)];
+      h('div.np-pest-cols12', { 'data-one': !side.length }, h('div.np-pest-side', looks, rows.length ? [season(m, rows), table(m, rows)] : begin(looks)), side.length ? h('div.np-pest-side', side) : null)];
   }
 
   // ── on paper ──
@@ -301,6 +307,7 @@
   // ── the page ──
   function draw() {
     if (!here()) return;
+    root.LRFPestLookView.askHeat();
     const host = $('pestsWrap'), keys = () => [...host.querySelectorAll('button')], at = keys().indexOf(document.activeElement), words = at < 0 ? '' : keys()[at].textContent;
     const top = host.scrollTop, m = read(), rows = record();
     host.replaceChildren(...(phone() ? phonePage(m, rows) : widePage(m, rows)).flat(3).filter(Boolean));
