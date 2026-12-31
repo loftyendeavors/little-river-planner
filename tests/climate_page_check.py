@@ -53,6 +53,8 @@ service = {
     "hourly": None,
     "no_hours": False,   # the service gives no hours at all
     "damp": False,   # every hour of every day since spring at 64 degrees and 97% humidity; "late": only from 2 this morning
+    "damp_from": None,   # the evening the damp nights begin, "2027-08-17"; before it every hour is dry
+    "refuse_day": "",   # a date whose hours are not answered
     "guard_by_house": {},
     "now_at": None,
     "settings_fail": False,
@@ -262,7 +264,7 @@ def reply(route, path, query=""):
             keys = ("h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h", "hc_delay", "on2auto")
             for h in body:
                 body[h]["set"] = {k: v for k, v in settings(h)["set"].items() if k in keys}
-    elif path == "/houses/hours" and service["no_hours"]:
+    elif path == "/houses/hours" and (service["no_hours"] or ask["date"] == service["refuse_day"]):
         return route.fulfill(status=503, content_type="application/json", body="{}")
     elif path == "/houses/hours":
         ref_day = service["now_at"] or NOW
@@ -273,6 +275,8 @@ def reply(route, path, query=""):
         body = [{"date": ask["date"], "hour": i, "n": 30, "t": TEMPS[ask["house"]] - 2, "tmin": 40, "tmax": 60, "rh": 80, "setF": sp, "heatPct": 50 if i < 4 else 0, "heat2Pct": 0, "vent": 0, "coolPct": 0, "outF": 30} for i in range(n)]
         if service["damp"]:
             body = [{"date": ask["date"], "hour": i, "n": 30, "t": 64, "rh": 97 if service["damp"] != "late" or (ask["date"] == today_d and i >= 2) else 60} for i in range(24 if ask["date"] < today_d else min(n, ref_day.hour))]
+        if service["damp_from"]:
+            body = [{**r, "rh": 97 if (r["date"], r["hour"]) >= (service["damp_from"], 18) else 60} for r in body]
     elif path == "/houses/night":
         body = {"date": ask["date"], "complete": True, "lowF": 44, "outLowF": 25, "heaterHours": 2}
     elif path == "/houses/settings":
@@ -395,6 +399,19 @@ with sync_playwright() as pw:
 
     count = lambda path: sum(1 for c in service["calls"] if c[1] == path)
 
+    def arrives(page, holds, step=100, times=100):
+        """What the page asks reaches the service a moment after its words change, so what is counted there is waited for there."""
+        for _ in range(times):
+            if holds():
+                return True
+            page.clock.run_for(step)
+            page.wait_for_timeout(20)
+        return False
+
+    def read_through(page):
+        """The reading under way has come to its end: all it asks for has been asked, answered and drawn."""
+        page.evaluate("async () => { await LRFClimateReads.readNow(); }")
+
     # off: nothing of it
     context, page = opened(on=False)
     page.evaluate("() => LRFApp.setView('climate')")
@@ -407,6 +424,7 @@ with sync_playwright() as pw:
     key = page.evaluate("() => LRFApp.contentKey()")
     page.evaluate("() => document.querySelector('[data-view-btn=\"climate\"]').click()")
     read = wait(page, "51°")
+    read_through(page)
     text = page.evaluate(TEXT)
     check("each house is shown with what was read and when", read and all(w in text for w in ("House A", "House B", "Glass GH", "48°", "51°", "57°", "damp air", "Every house is at or above its set point", "All read at 9:25 am")), text[:900])
     page.evaluate("() => document.querySelector('.np-ov [data-at=\"sec.air\"]').click()")
@@ -541,11 +559,12 @@ with sync_playwright() as pw:
     context2.close()
 
     # asking again: every five minutes while watched, never while not. Counted from here: the phone page just closed may have asked once for Today's card and once for Houses
+    read_through(page)   # the five minutes run from the end of a reading
     now = count("/houses/now")
     page.clock.run_for(4 * 60000)
     early = count("/houses/now")
-    page.clock.run_for(70000)
-    wait(page, "All read at")
+    arrives(page, lambda: count("/houses/now") > now, step=500, times=140)   # in small steps: a clock that runs on past the asking takes it for a service that does not answer
+    read_through(page)
     check("the houses are asked for again after five minutes, not before", early == now and count("/houses/now") == now + 1, [now, early, count("/houses/now")])
     page.evaluate("() => LRFApp.setView('map')")
     was = len(service["calls"])
@@ -553,17 +572,19 @@ with sync_playwright() as pw:
     check("nothing is asked while another view is shown", len(service["calls"]) == was, service["calls"][was:])
     show(page, "All read at")
     page.clock.run_for(2000)
-    page.wait_for_timeout(500)   # what was asked before the window is hidden has reached the service, and is not counted after it
+    read_through(page)   # what was asked before the window is hidden has reached the service, and is not counted after it
     page.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); }")
     was = len(service["calls"])
     page.clock.run_for(20 * 60000)
     check("nothing is asked while the window is hidden", len(service["calls"]) == was, service["calls"][was:])
     # hidden while a reading is under way: its answer comes, and nothing more is asked
+    asked_status = count("/houses/status")
     for state in ("visible", "hidden"):
         if state == "visible":
             service["hold_at"] = "/houses/now"
         page.evaluate("s => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => s === 'hidden' }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => s }); document.dispatchEvent(new Event('visibilitychange')); }", state)
-        page.wait_for_timeout(300)
+        if state == "visible":
+            arrives(page, lambda: service["held"] and count("/houses/status") > asked_status)
     service["hold_at"] = ""
     under_way, was = len(service["held"]), len(service["calls"])
     for route in service["held"]:
@@ -607,12 +628,14 @@ with sync_playwright() as pw:
         reads = wait(page, "Reading the greenhouses")
         stands = page.evaluate("() => { const v = document.querySelector('#climateView'), seen = e => !!e && e.getClientRects().length > 0, said = v.querySelector('[data-hook=climate-note]'); return { pages: seen(v.querySelector('#clPages')), down: said && said.getBoundingClientRect().top - v.getBoundingClientRect().top }; }")
         check(f"a page that is still reading says so at its top, with nothing afloat under it ({width})", reads and not stands["pages"] and stands["down"] is not None and stands["down"] < 160, stands)
+        arrives(page, lambda: count("/houses/status") == count("/houses/now") > 0)   # neither is answered yet
         check(f"the readings are asked for beside the status, not after it ({width})", count("/houses/status") == count("/houses/now") > 0, service["calls"])   # a phone opens on Today, which may have begun a reading of its own
         service["slow"] = "/houses/settings"
         held, service["waiting"] = service["waiting"], []
         for route in held:
             answer(route)
         drawn = until(page, "() => /high today\\s*60°|60°\\s*high today/i.test(document.querySelector('#climateView').innerText)") if width > 1000 else wait(page, "48°")
+        arrives(page, lambda: len(service["waiting"]) >= 3)
         check(f"the houses' days are drawn before the settings have come ({width})", drawn and len(service["waiting"]) == 3, [len(service["waiting"]), page.evaluate(TEXT)[:600]])
         service["slow"] = ""
         held, service["waiting"] = service["waiting"], []
@@ -1134,7 +1157,7 @@ with sync_playwright() as pw:
             break
         page.clock.run_for(100)
         page.wait_for_timeout(20)
-    page.wait_for_timeout(200)
+    read_through(page)
     newer = page.evaluate("() => [...document.querySelectorAll('.np-hs-set output')].map(o => o.textContent).join()")
     check("a newer reading's set points are not overwritten by older settings when reading settings fails", newer == "45°,50°", newer)
     service.update({"now_at": None, "prog": {}, "settings_fail": False, "prog1": {}})
@@ -1370,9 +1393,10 @@ with sync_playwright() as pw:
     tap("mail.all")
     until(page, "() => document.querySelector('[data-hook=climate-mail] p').innerText.includes('cold warnings')")
     moved = page.evaluate(chosen)
+    arrives(page, lambda: service["sent"])
     service["mail_fail"] = True
-    tap("mail.emergencies")
-    until(page, "() => !!document.querySelector('[data-hook=climate-mail] [role=status]')")
+    arrives(page, lambda: len(service["sent"]) > 1 or tap("mail.emergencies"))   # a press takes nothing while the one before it is on its way
+    until(page, "() => /Not saved/.test(document.querySelector('[data-hook=climate-mail]').innerText)")
     check("Setup: which emails go out is asked of the greenhouse service, and a choice it did not take is not shown as taken",
           first == ["mail.emergencies"] and moved == ["mail.all"] and page.evaluate(chosen) == ["mail.all"] and service["sent"][0] == ["/houses/approve", {"id": "mail", "confirm": "all"}], [first, moved, page.evaluate(chosen), service["sent"]])
     service["mail_fail"] = None
@@ -1385,6 +1409,7 @@ with sync_playwright() as pw:
     on_page("setup")
     tap("daily.off")
     until(page, "() => document.querySelector('[data-at=\"daily.off\"]').getAttribute('aria-pressed') === 'true'")
+    arrives(page, lambda: service["sent"])
     check("Setup: the daily email is turned off by itself, and is not offered by a service that has none",
           alone == 1 and page.evaluate(chosen) == ["mail.all", "daily.off"] and service["sent"] == [["/houses/approve", {"id": "daily", "confirm": "off"}]], [alone, page.evaluate(chosen), service["sent"]])
     page.wait_for_timeout(300)
@@ -1660,7 +1685,7 @@ with sync_playwright() as pw:
         page.wait_for_timeout(50)
         if sum(path == "/houses/settings" for _, path in service["calls"][asked:]) >= 3:
             break
-    page.wait_for_timeout(300)
+    read_through(page)
     meanwhile = sum(path == "/houses/settings" for _, path in service["calls"][asked:])
     service["modes"] = {}
     service["hold_at"] = "/houses/settings"   # the house is read again after a send: here that takes a while
@@ -1769,6 +1794,7 @@ with sync_playwright() as pw:
         parts[at] = [page.evaluate("() => [...document.querySelectorAll('.np-hs .np-card')].map(c => c.getAttribute('aria-label'))"), page.evaluate(fits)]
     check("on a phone a house is three pages, its air with the week’s move and the doors, its water and its crops, and each fits", parts == {"part.water": [["Water"], True], "part.crops": [["Crop health"], True], "part.air": [["Air", "This week", "Doors"], True]}, parts)
     press(page, "heat")
+    until(page, "() => !!document.querySelector('.np-hs [data-stage=nite]')")
     page.evaluate("() => { document.querySelector('.np-hs').scrollTop = 60; }")
     AT = "() => Math.round(document.querySelector('.np-hs [data-stage=nite]').getBoundingClientRect().top)"
     was = page.evaluate(AT)
@@ -1877,9 +1903,10 @@ with sync_playwright() as pw:
     ctx, pg, key0, on_main = open_week("2026-06-30T09:30:00-04:00", "House A", 1280, 900, {"a": {"daysp": 74, "nitsp": 65, "difsp": 65}}, season_extra=bad_jun)
     hot1280 = pg.evaluate(WEEK_INFO)
     pg.locator("[data-hook=climate-week]").screenshot(path=str(shots / "week-hot-1280.png"))
+    read_through(pg)
     season_calls_1 = count("/houses/season")
     pg.clock.run_for(6 * 60000)
-    pg.wait_for_timeout(150)
+    read_through(pg)
     season_calls_2 = count("/houses/season")
     # check 860 and 1707 widths too
     widths_ok = {}
@@ -2046,6 +2073,33 @@ with sync_playwright() as pw:
     press(page, "risk.go")
     check("a look put on To do is one job of that house for Monday, and the same key takes it off", booked == [["g-house-a", "2027-08-23"]] and page.evaluate(JOBS) == [], booked)
     context.close()
+    # the leaf mold line on Today (#1018): the morning after the fifth damp night, not the fourth, nor the sixth; again a week on; and nothing where a day of the record was not answered
+    ROWS = "() => [...document.querySelectorAll('#swWrap [data-line^=damp-]')].map(e => [e.dataset.state, e.querySelector('.np-do-name').innerText])"
+    line = {}
+    for name, day, more in (("four", "21", {}), ("five", "22", {}), ("six", "23", {}), ("twelve", "29", {}), ("a day not answered", "22", {"refuse_day": "2027-08-19"})):
+        service.update({"damp": True, "damp_from": "2027-08-17", "refuse_day": "", "now_at": datetime.fromisoformat(f"2027-08-{day}T10:00:00-04:00"), **more})
+        context, page = opened(now=datetime.fromisoformat(f"2027-08-{day}T10:05:00-04:00"))
+        page.evaluate("() => LRFApp.setView('sow')")
+        page.clock.run_for(3000)
+        until(page, "() => !!document.querySelector('#swWrap [data-line^=damp-]')")
+        line[name] = page.evaluate(ROWS)
+        if name == "five":
+            page.screenshot(path=str(shots / "leaf-mold-line.png"))
+            count = "() => document.querySelectorAll('#tkRows [data-line^=damp-]').length"
+            page.click("#swWrap [data-line^=damp-] .np-ring")
+            kept = page.evaluate("() => LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed).filter(t => t.id.startsWith('damp-')).map(t => [t.id, t.text, t.gardenId, t.done])")
+            gone = page.evaluate(ROWS)
+            page.evaluate("() => LRFApp.undo()")
+            back = page.evaluate(ROWS)
+            page.click("#swWrap [data-line^=damp-] .np-do-open")
+            opened_at = until(page, "() => LRFClimateView.houseAt() === 'a' && document.querySelector('[data-risk=tomato-leaf-mold]')?.getAttribute('aria-pressed') === 'true'")
+        context.close()
+    check("five damp nights running in the tomato house are one line on Today that morning, said again a week on and on no morning between",
+          [len(line[k]) for k in ("four", "five", "six", "twelve")] == [0, 1, 0, 1] and "House A: 5 damp nights running" in line["five"][0][1] and "12 damp nights" in line["twelve"][0][1], line)
+    check("where a day of its record is not answered the count is not known, and nothing is said", line["a day not answered"] == [], line)
+    check("ticked, it is kept as a job done on that house, Undo brings it back, and its name opens the house's disease risk on leaf mold",
+          kept == [["damp-g-house-a-2027-08-21", "Take out old lower leaves", "g-house-a", "2027-08-22"]] and gone == [] and len(back) == 1 and opened_at, [kept, gone, back])
+    service.update({"damp_from": None, "refuse_day": ""})
     # leaves wet only since 2 am are still wet at 5:30: the night has hours to run and could yet reach a line
     ran = {}
     for hour in ("05:30", "10:05"):

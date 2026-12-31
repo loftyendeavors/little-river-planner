@@ -290,7 +290,7 @@
       const r = engine.calc(p);
       if (!r || engine.offGround(p, r)) continue;
       const done = p.done || {};
-      const sown = SOWN_KINDS.some(k => typeof done[k] === 'string' && done[k]);
+      const sown = SOWN_KINDS.some(k => typeof done[k] === 'string' && done[k]) || !!engine.harvestedOn(p);
       const failed = !!(engine.failedOn && engine.failedOn(p)) || !!(p.workflow && p.workflow.outcome === 'failed');
       const begun = !sown && seedUses(p).some(isPart);
       if (p.established !== true && !sown && !begun && failed) continue;   // a planting marked failed and never sown needs no seed
@@ -1047,7 +1047,7 @@
     const prior = part + uses.reduce((n, u) => n + (u && !isAgain(u) && !isPart(u) && u.unit === stock && Number(u.quantity) > 0 ? Number(u.quantity) : 0), 0);
     const failed = !!(engine.failedOn && engine.failedOn(p));   // marked failed: nothing more is sown for it
     return { kind, unit, stockUnit: stock, key: v ? 'v:' + v.id : 'c:' + p.cropId, variety: v, crop: c, amount, prior, part, begun: parts.length ? parts[0].date : null, failed, estimate: failed ? 0 : Math.max(0, stock === 'g' ? trim6(amount - prior) : Math.ceil(amount - prior - 1e-9)),
-      planned: kind === 'sow' && !r.rack ? r.plannedSow : r.planned, done: doneDate(p, kind), sown: SOWN_KINDS.some(k => doneDate(p, k)), uses, r };
+      planned: kind === 'sow' && !r.rack ? r.plannedSow : r.planned, done: doneDate(p, kind), sown: SOWN_KINDS.some(k => doneDate(p, k)) || !!engine.harvestedOn(p), uses, r };
   }
   /** How many days ahead a sowing's short seed is said on its card. */
   const SHORT_WITHIN = 28;

@@ -64,6 +64,19 @@ const H14 = [18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5, 6, 7];
     deep(hA.filter(d => tA(d.date).leafMoldAlert.streakNights === 5).map(d => d.date), ['2026-05-22', '2026-06-29', '2026-07-10', '2026-07-25', '2026-08-21', '2026-11-06']);
   });
 
+  await run('the leaf mold line: once at five damp nights, then once a week, counted from the day the tomatoes went in', () => {
+    const night = (i, leafMoldNightQualifies = true) => [DW._util.addIsoDays('2027-06-01', i), { nightStatus: 'ok', noHumiditySensor: false, halfMissing: false, rh85Hours: leafMoldNightQualifies ? 9 : 5, leafMoldNightQualifies }];
+    const said = (nights, planted) => [...nights.keys()].filter(d => DR.leafMoldFiveNightAlert(nights, d, planted).alertDue);
+    const long = new Map(Array.from({ length: 200 }, (_, i) => night(i))), told = said(long, '2027-06-01');
+    deep(told.slice(0, 3), ['2027-06-05', '2027-06-12', '2027-06-19']);
+    ok(told.every((d, i) => d === DW._util.addIsoDays('2027-06-05', 7 * i)) && told.length === 28, told.length);
+    eq(said(long, '2027-06-04')[0], '2027-06-08');   // three damp nights before it was planted are none of the crop's
+    eq(DR.leafMoldFiveNightAlert(long, '2027-06-05', '2027-06-04').stoppedAtUnread, null);
+    deep(said(new Map([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => night(i, i !== 4))), '2027-06-01'), ['2027-06-10']);   // a drier night starts the count over
+    eq(byId(tA('2026-08-21', { planted: '2026-08-19' }))['tomato-leaf-mold'].leafMoldAlert.streakNights, 3);
+    eq(DR.SETTINGS.leafMold.alertConsecutiveNights.value, DW.DISEASES['tomato-leaf-mold'].thresholds.consecutiveNightsForAlert.value);
+  });
+
   await run('House B 2026 May 24 and Apr 1-Jul 5 cucumber downy replay', () => {
     const rd = [...(csv.B.get('2026-05-24') || []), ...(csv.B.get('2026-05-25') || [])];
     const dp = Object.fromEntries(Array.from({ length: 24 }, (_, h) => [h, 52]));
