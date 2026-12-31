@@ -53,6 +53,8 @@ service = {
     "hourly": None,
     "no_hours": False,   # the service gives no hours at all
     "damp": False,   # every hour of every day since spring at 64 degrees and 97% humidity; "late": only from 2 this morning
+    "damp_from": None,   # the evening the damp nights begin, "2027-08-17"; before it every hour is dry
+    "refuse_day": "",   # a date whose hours are not answered
     "guard_by_house": {},
     "now_at": None,
     "settings_fail": False,
@@ -66,6 +68,8 @@ service = {
     "weather": None,
     "season_before": None,
     "season_extra": {},
+    "vents": {"vent": 0, "ventC": 0, "ventD": 0},   # how far each is open in a reading; None: between two copies of the log
+    "log_to": 24,   # today's hours stop here, as the last copy of the log does
     "season_hot": False,   # the season's days also carry their hours over 90 °F, as the greenhouse service counts them (#1117)
 }
 PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
@@ -251,7 +255,7 @@ def reply(route, path, query=""):
             if h == service["leave"]:
                 continue
             p = house_prog(h)
-            body[h] = {"name": h, "at": at, "readAt": at, "t": t, "rh": 0 if h == "glass" else 80, "setF": p["daysp"], "heat1": False, "heat2": False, "vent": 0, "cool": [False], "alarm": "NONE", "prog": p, "writes": True, "hold": service["hold"]}
+            body[h] = {"name": h, "at": at, "readAt": at, "t": t, "rh": 0 if h == "glass" else 80, "setF": p["daysp"], "heat1": False, "heat2": False, **service["vents"], "cool": [False], "alarm": "NONE", "prog": p, "writes": True, "hold": service["hold"]}
         if service.get("backup"):   # a greenhouse service that counts the backup says so with each reading of A and B (#1133)
             for h in ("a", "b"):
                 if h in body:
@@ -260,17 +264,19 @@ def reply(route, path, query=""):
             keys = ("h1", "h2", "c1", "c2", "c3", "c4", "vent3", "vent4", "alarm1l", "alarm1h", "hc_delay", "on2auto")
             for h in body:
                 body[h]["set"] = {k: v for k, v in settings(h)["set"].items() if k in keys}
-    elif path == "/houses/hours" and service["no_hours"]:
+    elif path == "/houses/hours" and (service["no_hours"] or ask["date"] == service["refuse_day"]):
         return route.fulfill(status=503, content_type="application/json", body="{}")
     elif path == "/houses/hours":
         ref_day = service["now_at"] or NOW
         today_d = ref_day.strftime("%Y-%m-%d")
         past2_d = (ref_day - timedelta(days=2)).strftime("%Y-%m-%d")
-        n = 10 if ask["date"] == today_d else 24 if ask["date"] >= past2_d else 0
+        n = min(10, service["log_to"]) if ask["date"] == today_d else 24 if ask["date"] >= past2_d else 0
         sp = house_prog(ask["house"])["daysp"]
         body = [{"date": ask["date"], "hour": i, "n": 30, "t": TEMPS[ask["house"]] - 2, "tmin": 40, "tmax": 60, "rh": 80, "setF": sp, "heatPct": 50 if i < 4 else 0, "heat2Pct": 0, "vent": 0, "coolPct": 0, "outF": 30} for i in range(n)]
         if service["damp"]:
             body = [{"date": ask["date"], "hour": i, "n": 30, "t": 64, "rh": 97 if service["damp"] != "late" or (ask["date"] == today_d and i >= 2) else 60} for i in range(24 if ask["date"] < today_d else min(n, ref_day.hour))]
+        if service["damp_from"]:
+            body = [{**r, "rh": 97 if (r["date"], r["hour"]) >= (service["damp_from"], 18) else 60} for r in body]
     elif path == "/houses/night":
         body = {"date": ask["date"], "complete": True, "lowF": 44, "outLowF": 25, "heaterHours": 2}
     elif path == "/houses/settings":
@@ -1176,6 +1182,36 @@ with sync_playwright() as pw:
     check("the two vents are switched together, each with its own changed field, in the controller's terms", service["sent"] and service["sent"][0][1]["changes"] == [{"key": "vent3", "value": {"mode": "5-STEP"}}, {"key": "vent4", "value": {"mode": "5-STEP"}}] and service["sent"][1][0] == "/houses/approve", service["sent"])
     context.close()
 
+    # vents on Auto, and a reading that came between two copies of the log, without their position
+    service.update({"open": True, "vents": {"vent": None, "ventC": None, "ventD": None}, "log_to": 4})
+    context, page = opened()
+    show(page, "51°")
+    open_house(page)
+    row = page.evaluate("() => document.querySelector('.np-hs [data-thing=vent]').innerText")
+    lanes = page.evaluate("() => [...document.querySelectorAll('.np-hs [data-lane]')].map(g => [g.dataset.lane, [...g.querySelectorAll('[data-unread]')].length])")
+    press(page, "controls")
+    press(page, "controls")
+    until(page, "() => !!document.querySelector('.np-hs-board .cl-units')")
+    page.screenshot(path=str(shots / "vents-not-read-1280.png"))
+    unit = page.evaluate("() => { const u = document.querySelector('.np-hs .cl-unit[data-id=vent]'); return [u.querySelector('.cl-unit-s').textContent, u.querySelector('small').textContent.replace(/\\s/g, ' ')]; }")
+    check("a vent on Auto whose position was not read is never called closed, and it is said when it was last read", "Not known" in row and unit[0] == "Not known" and "last read 3 am" in unit[1] and "Closed" not in row, [row, unit])
+    check("the hours a vent was not read in are left open in the day's chart, not drawn as shut", ["Vents", 1] in lanes, lanes)
+    page.evaluate("() => { const f = [...document.querySelectorAll('.cl-fold-h')].find(b => b.textContent.includes('Vent steps')); f.click(); }")
+    page.locator("[data-at=faderp4]").scroll_into_view_if_needed()
+    at = page.locator("[data-at=faderp4]").bounding_box()
+    x, y = at["x"] + at["width"] / 2, at["y"]
+    page.mouse.move(x, y + at["height"] * 0.7)
+    page.mouse.down()
+    page.mouse.move(x, y + at["height"] * 0.4, steps=4)
+    page.clock.run_for(61000)   # the page draws itself again each minute
+    page.mouse.move(x, y + at["height"] * 0.3, steps=4)
+    page.mouse.up()
+    page.clock.run_for(1000)
+    slid = page.evaluate("() => [+document.querySelector('[data-at=faderp4]').value, document.querySelectorAll('.np-hs [data-held]').length, !!document.querySelector('.cl-foot .cl-move')]")
+    check("a vent slider in hand while the page draws itself again keeps its drag, and the change waits to be sent", slid[0] > 64 and slid[1:] == [0, True], slid)
+    context.close()
+    service.update({"open": False, "vents": {"vent": 0, "ventC": 0, "ventD": 0}, "log_to": 24})
+
     # a summer house: the louvers and the roof vent open at 78 by day and 75 at night, the heat comes on under 68 and 65
     vent = {"mode": "5-STEP", "man": 0, "st": 4, "p1": 7, "p2": 15, "p3": 25, "p4": 50, "p5": 99, "threshold": 1, "openTime": 90, "rainOR": 1, "wind1OR": 1, "wind2OR": 0}
     summer = {"h1": {"mode": "AUTO", "offset": 6}, "h2": {"mode": "OFF", "offset": 4}, "c1": {"mode": "AUTO", "offset": 4}, "vent3": vent, "vent4": {**vent, "mode": "OFF"}, "alarm1l": 55, "alarm1h": 98}
@@ -2014,6 +2050,33 @@ with sync_playwright() as pw:
     press(page, "risk.go")
     check("a look put on To do is one job of that house for Monday, and the same key takes it off", booked == [["g-house-a", "2027-08-23"]] and page.evaluate(JOBS) == [], booked)
     context.close()
+    # the leaf mold line on Today (#1018): the morning after the fifth damp night, not the fourth, nor the sixth; again a week on; and nothing where a day of the record was not answered
+    ROWS = "() => [...document.querySelectorAll('#swWrap [data-line^=damp-]')].map(e => [e.dataset.state, e.querySelector('.np-do-name').innerText])"
+    line = {}
+    for name, day, more in (("four", "21", {}), ("five", "22", {}), ("six", "23", {}), ("twelve", "29", {}), ("a day not answered", "22", {"refuse_day": "2027-08-19"})):
+        service.update({"damp": True, "damp_from": "2027-08-17", "refuse_day": "", "now_at": datetime.fromisoformat(f"2027-08-{day}T10:00:00-04:00"), **more})
+        context, page = opened(now=datetime.fromisoformat(f"2027-08-{day}T10:05:00-04:00"))
+        page.evaluate("() => LRFApp.setView('sow')")
+        page.clock.run_for(3000)
+        until(page, "() => !!document.querySelector('#swWrap [data-line^=damp-]')")
+        line[name] = page.evaluate(ROWS)
+        if name == "five":
+            page.screenshot(path=str(shots / "leaf-mold-line.png"))
+            count = "() => document.querySelectorAll('#tkRows [data-line^=damp-]').length"
+            page.click("#swWrap [data-line^=damp-] .np-ring")
+            kept = page.evaluate("() => LRFWalkLog.tasks(LRFApp.state.plan.lrfNext.waterFeed).filter(t => t.id.startsWith('damp-')).map(t => [t.id, t.text, t.gardenId, t.done])")
+            gone = page.evaluate(ROWS)
+            page.evaluate("() => LRFApp.undo()")
+            back = page.evaluate(ROWS)
+            page.click("#swWrap [data-line^=damp-] .np-do-open")
+            opened_at = until(page, "() => LRFClimateView.houseAt() === 'a' && document.querySelector('[data-risk=tomato-leaf-mold]')?.getAttribute('aria-pressed') === 'true'")
+        context.close()
+    check("five damp nights running in the tomato house are one line on Today that morning, said again a week on and on no morning between",
+          [len(line[k]) for k in ("four", "five", "six", "twelve")] == [0, 1, 0, 1] and "House A: 5 damp nights running" in line["five"][0][1] and "12 damp nights" in line["twelve"][0][1], line)
+    check("where a day of its record is not answered the count is not known, and nothing is said", line["a day not answered"] == [], line)
+    check("ticked, it is kept as a job done on that house, Undo brings it back, and its name opens the house's disease risk on leaf mold",
+          kept == [["damp-g-house-a-2027-08-21", "Take out old lower leaves", "g-house-a", "2027-08-22"]] and gone == [] and len(back) == 1 and opened_at, [kept, gone, back])
+    service.update({"damp_from": None, "refuse_day": ""})
     # leaves wet only since 2 am are still wet at 5:30: the night has hours to run and could yet reach a line
     ran = {}
     for hour in ("05:30", "10:05"):

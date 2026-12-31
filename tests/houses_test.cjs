@@ -251,6 +251,11 @@ t('#1016 the hours nothing was read in are given as stretches, across midnight a
   const morning = H.unread(days, now, d => (d === '2027-03-16' ? gone('2027-03-16T05:10') : now));
   assert.deepStrictEqual([morning.gaps.some(g => g.to > gone('2027-03-16T00:00')), morning.unasked], [false, ['2027-03-16']], 'nor are the hours since today was last fetched');
 });
+t('a house’s vents are open by the widest of those it has, and not known while one of them is not read', () => {
+  const open = (id, vents) => H.shape(global.LRFHousesData, { now: { [id]: read(vents) } }, NOW).houses[id].now.ventPct;
+  assert.deepEqual([open('glass', { vent: 0, ventC: 0, ventD: 70 }), open('glass', { vent: 0, ventC: 0, ventD: 0 }), open('glass', { vent: 0, ventC: 0, ventD: null }), open('glass', { vent: 20, ventC: 20, ventD: null })], [70, 0, null, 20]);
+  assert.deepEqual([open('a', { vent: 0, ventC: 0, ventD: 70 }), open('a', { vent: 0, ventC: null, ventD: 0 })], [0, null], 'Vent D works nothing in House A');
+});
 require(path.resolve(app, 'js/housecontrols.js'));
 global.LRFUI = { s: () => null };
 require(path.resolve(app, 'js/housepicture.js'));

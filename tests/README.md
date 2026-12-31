@@ -182,8 +182,12 @@ changes a check or the part of the planner a check covers.
 
 `.github/workflows/weekly-look.yml` runs once a week and by hand ("Weekly look", "Run workflow"), never on a pull request and
 never gating a merge (#265). It runs the accessibility sweep (`tests/a11y_check.py`, using vendored `tests/vendor/axe.min.js`)
-and a Safari-engine look (Playwright's WebKit over `today-first`, `map` and `forecast` at 1024 wide plus a 1024 and 390 page look)
-on the made-up farm, and writes the findings to the run's summary.
+and a Safari-engine walk (`tests/weekly_webkit.py`, Playwright's WebKit: every page at 1024 wide, every place of the phone's bar
+and its other pages at 390, then `today-first`, `map` and `forecast` at 1024) on the made-up farm, and writes the results to the
+run's summary. It goes from page to page with `tests/pages.py`. A run fails when a page is not reached, is empty, is wider than
+the screen or throws, or a check fails; accessibility findings alone don't fail it. A failed run opens the issue "The weekly look
+failed", or comments on the one still open. `ENGINE=chromium python3 -I tests/weekly_webkit.py <app folder>` walks the same way in
+Chrome.
 
 ## Tests by feature
 

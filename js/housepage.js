@@ -6,7 +6,7 @@
  *
  * On a phone it is three pages, Air, Water and Crops, with the heat and the last days a press further in.
  *
- * start(view) gives back { open(id, part), close(), draw(), at(), of }. part 'starts' opens What comes on when (js/housestarts.js), 'controls' the page
+ * start(view) gives back { open(id, part), close(), draw(), at(), of }. part 'leaf-mold' opens its disease risk on that one, 'starts' What comes on when (js/housestarts.js), 'controls' the page
  * behind it with every other setting (js/climateboard.js). of: what the page of every house (js/housesview.js) says of one in the same words. view: host, SET, BOARD, HAND, WEEK, houses(),
  * houseOf(id), stands(h) (where its heat and its vents start), needs(h) and settle(item, how), weather(), tonight(h) and gas(h) (in words),
  * read() (ask the houses again), season(id), setup(id, thing), opened(id), closed(id).
@@ -473,11 +473,16 @@
       if (!same) Object.assign(at, { id, sub: '', starts: '', thing: '', cloth: false, why: false });
       if (!same || part) at.board = ['starts', 'controls'].includes(part) && (view.houseOf(id) || {}).settings ? part : '';
       boardHost.replaceChildren();
+      if (part === 'leaf-mold') {
+        Object.assign(at, { part: 'crops', sub: '' });
+        RISK.pick(id, 'tomato-leaf-mold');
+      }
       page.hidden = false;
       view.opened(id);
       draw();
+      if (part === 'leaf-mold') page.querySelector('.np-rk')?.scrollIntoView({ block: 'start' });
       if (same) return;
-      page.scrollTop = 0;
+      if (part !== 'leaf-mold') page.scrollTop = 0;
       page.focus({ preventScroll: true });
     }
     function close(quiet) {
