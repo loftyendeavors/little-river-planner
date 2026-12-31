@@ -192,8 +192,8 @@
   const nameField = () => (now.product.id && !now.editing ? null : ask('Name', field('name', { type: 'text', 'aria-label': 'Name', placeholder: 'As its label says', dataset: { hook: 'pest-name' } })));
   /** What it was for: the finds of this garden first, then what its crops can have. */
   function why() {
-    const finds = findsHere(), codes = new Set(finds.map(x => x.code)), rest = Page.problemsAt(now.gardenId, now.day).filter(x => !codes.has(x.code));
-    const face = h('span.np-pest-face'), draw = () => face.replaceChildren(...(Page.picOf(now.why) ? [h('img', { src: Page.picOf(now.why), alt: '' })] : []));
+    const finds = findsHere(), codes = new Set(finds.map(x => x.code)), all = Page.problemsAt(now.gardenId, now.day), rest = all.filter(x => !codes.has(x.code)), pic = () => (x => (x ? x.pic : Page.picOf(now.why)))(all.find(x => x.code === now.why));
+    const face = h('span.np-pest-face'), draw = () => face.replaceChildren(...(pic() ? [h('img', { src: pic(), alt: '' })] : []));
     const pick = h('select', { 'aria-label': 'What for', dataset: { hook: 'pest-why' }, onchange: () => {
       set('why', pick.value);
       draw();
@@ -317,11 +317,11 @@
       e.preventDefault();
       add();
     };
-    stage('What Did You See?', placeNote(), h('section.np-card', all.map(x => h('button.np-pest-prod.np-pest-seen', { type: 'button', dataset: { hook: 'pest-other', code: x.code }, onclick: () => choose(x.code) }, Page.pic('look', x.pic), h('p', h('b', x.name), x.say ? h('small', x.say) : null), P.icon('right')))),
+    stage('What Did You See?', placeNote(), [h('p.np-pest-tell', 'The pictures are illustrations.'), h('section.np-card', all.map(x => h('button.np-pest-prod.np-pest-seen', { type: 'button', dataset: { hook: 'pest-other', code: x.code }, onclick: () => choose(x.code) }, Page.pic('look', x.pic), h('p', h('b', x.name), x.say ? h('small', x.say) : null), P.icon('right'))))],
       h('div', h('label.np-pest-val', typed), P.key('Next', add, { look: 'go', big: true })));
   }
   function found() {
-    const known = Page.problemsAt(now.gardenId, now.day).find(x => x.code === now.code), name = Page.problemName(now.code), own = now.photos.at(-1)?.uri, src = own || (now.sign && !now.sign.pic ? '' : Page.picOf(now.code, now.sign?.pic));   // a sign with no true picture has words, not another crop's picture
+    const known = Page.problemsAt(now.gardenId, now.day).find(x => x.code === now.code), name = Page.problemName(now.code), own = now.photos.at(-1)?.uri, src = own || (now.sign ? now.sign.pic && Page.picOf(now.code, now.sign.pic) : known ? known.pic : Page.picOf(now.code)) || '';   // a sign with no true picture has words, not another crop's picture
     const pick = key => value => {
       now[key] = value;
       show();

@@ -1,10 +1,10 @@
 # The farm walk says that its pictures of problems are illustrations, and one wrong picture is out
 
-**Every picture of a sign on the walk is labeled an illustration, and a picture that shows a sign wrongly is taken out.** December 31, 2026. The owner has not been asked: it is Claude's mend of a fault, after a wrong beetle was found among the pictures for the Pests page. The look of the pages the owner kept is as it was, but for the small label.
+**Every picture of a sign on the walk is labeled an illustration, and a picture that shows a sign wrongly is taken out.** December 31, 2026. The owner has not been asked: it is Claude's mend of a fault, after a wrong beetle was found among the pictures for the Pests page. The look of the pages the owner kept is as it was, but for the small label. It stands wherever a picture is there to know a sign by: the walk's pages, the lab's, Write Down, the disease risk's Why, and where, and a find opened on the Map. A small picture beside a name, on a job, a card or a row, has none.
 
 They were generated, and were live since December 26 without saying so. A grower holds them beside a leaf, so all 48 were looked at beside published words.
 
-**Out: bacterial spot on a pepper leaf** (`find-p-bact`). It showed a yellow ring round each spot. The University of Minnesota says a pepper's spots have none, and UMass that the spots have no prominent halo. The sign stays, by its name, under Something Else, and in the disease risk without a picture.
+**Out: bacterial spot on a pepper leaf** (`find-p-bact`). It showed a yellow ring round each spot. The University of Minnesota says a pepper's spots have none, and UMass that the spots have no prominent halo. The sign stays, by its name, under Something Else wherever peppers stand, and in the disease risk without a picture. In a house with tomatoes and peppers it stands beside the tomato's Raised Scabs, which is the same disease and is kept as the same.
 
 | Picture | Held against |
 |---|---|

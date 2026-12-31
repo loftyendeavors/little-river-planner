@@ -205,8 +205,8 @@
         return first && stands(id, f.since) && !clean.some(c => (!c.code || c.code === f.code) && later(c, f) && Log.covers(c, p.gardenId, id));
       });
       if (!ids.length) return null;
-      const bad = f.worse || (!f.better && HOT.includes(f.level)), pic = f.photos.map(id => root.LRFThumbs.get(id)).find(Boolean) || Page.picOf(f.code);
-      return { ...f, id: `${f.id}|${p.gardenId}`, gardenId: p.gardenId, garden: nameOf(p.gardenId), ids, beds: bedsOf(ids), bad, look: bad ? 'hot' : 'watch', pic, name: f.code === 'unknown' ? 'Not Named Yet' : cap(Page.problemName(f.code)), out: out.get(p.gardenId) };
+      const bad = f.worse || (!f.better && HOT.includes(f.level)), own = f.photos.map(id => root.LRFThumbs.get(id)).find(Boolean), pic = own || Page.picOf(f.code);
+      return { ...f, id: `${f.id}|${p.gardenId}`, gardenId: p.gardenId, garden: nameOf(p.gardenId), ids, beds: bedsOf(ids), bad, look: bad ? 'hot' : 'watch', pic, own: !!own, name: f.code === 'unknown' ? 'Not Named Yet' : cap(Page.problemName(f.code)), out: out.get(p.gardenId) };
     })).filter(Boolean).sort((a, b) => Number(b.bad) - Number(a.bad) || (a.again || '9').localeCompare(b.again || '9') || b.day.localeCompare(a.day));
     for (const m of marks) for (const b of m.beds) of.set(b.id, [...(of.get(b.id) || []), m]);
     const looks = new Map(), unseen = id => !last.has(id) || E.dayDiff(E.s2d(today), E.s2d(last.get(id))) >= UNSEEN;
@@ -305,7 +305,7 @@
   }
   function openedFind(m) {
     const Page = pests(), today = App.today(), days = E.dayDiff(E.s2d(today), E.s2d(m.since)), when = days < 7 && days > 1 ? weekday(m.since) : Page.dayWord(m.since), crop = Page.cropWords(m.ids, today, 1), until = m.out && m.out.until;
-    return h('section.np-care-open', { 'aria-label': `${m.name}, ${place(m)}`, dataset: { ask: 'health' } }, m.pic ? h('img', { src: m.pic, alt: '' }) : null,
+    return h('section.np-care-open', { 'aria-label': `${m.name}, ${place(m)}`, dataset: { ask: 'health' } }, m.pic ? h('img', { src: m.pic, alt: '' }) : null, m.pic && !m.own ? h('small.np-care-made', 'Illustration') : null,
       h('header', h('p', h('b', m.name), h('small', [place(m), crop.toLowerCase()].filter(Boolean).join(', ')))),
       h('ul', h('li', [`Found ${when}`, MUCH[m.level]].filter(Boolean).join(', ')), m.worse || m.better ? h('li', `${m.worse ? 'Worse' : 'Better'} ${Page.dayWord(m.day)}`) : null,
         m.out ? h('li', { 'data-hot': '' }, `Sprayed ${Page.dayWord(m.out.row.day)}. ${until ? `Keep out to ${hourOf(until, today)}` : 'Keep out until its label is entered'}`) : null, m.again ? h('li', h('b', `Look Again ${cap(again(m))}`)) : null),

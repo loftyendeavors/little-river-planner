@@ -53,7 +53,7 @@
       },
       leaves: {
         pics: [['powderyMildew', 'Powdery mildew', 'c-pm', 'Powdery'], ['downyMildew', 'Downy mildew', 'c-dm', 'Downy']],
-        more: [['bactSpot', 'Pepper leaf spot'], ['angularLeafSpot', 'Angular leaf spot'], ['tswv', 'Spotted wilt, bronze spots'], ['edema', 'Blisters underneath']]
+        more: [['bactSpot', 'Pepper leaf spot', null, '', 'pepper'], ['angularLeafSpot', 'Angular leaf spot'], ['tswv', 'Spotted wilt, bronze spots'], ['edema', 'Blisters underneath']]
       },
       feed: {
         pics: [['nDef', 'Pale all over', 'c-ndef'], ['kDef', 'Scorched edges', 'c-kdef'], ['yellowLower', 'Between veins, cucumbers', 'c-ylow', '', 'cucumber'], ['yellowLower', 'Between veins, peppers', 'p-mg', '', 'pepper'],
@@ -170,16 +170,17 @@
           if (!grows(code, only) || (seen.has(code) && !(only && seen.get(code) === kind))) continue;
           seen.set(code, kind);
           const both = present.has('cucumber') && present.has('pepper');
-          groups[id].pics.push({ code, pic, words: only && !both ? 'Between veins' : words, short: short || words });
+          groups[id].pics.push({ code, kind, pic, words: only && !both ? 'Between veins' : words, short: short || words });
         }
       }
     }
     for (const { id } of GROUPS) {
       for (const kind of kinds) {
-        for (const [code, words, pic] of LISTS[kind][id].more) {
-          if (!grows(code) || seen.has(code)) continue;
+        for (const [code, words, pic, , only] of LISTS[kind][id].more) {
+          // A sign one crop alone shows stays by its name beside the other crop's picture of the same problem.
+          if (!grows(code, only) || (seen.has(code) && !only)) continue;
           seen.set(code, kind);
-          groups[id].more.push({ code, words, pic: pic || '' });
+          groups[id].more.push({ code, kind, words, pic: pic === null ? null : pic || '' });   // null: no true picture, so none is borrowed
         }
       }
     }
@@ -188,7 +189,7 @@
 
   const entriesOf = catalog => Object.values(catalog.groups).flatMap(g => [...g.pics, ...g.more]);
   const nameOf = (code, catalog) => NAMES[code] || entriesOf(catalog).find(x => x.code === code)?.words || F.PROBLEMS[code]?.label || code;
-  const sayOf = (code, catalog) => (typeof SAY[code] === 'object' ? SAY[code][catalog.kind] : SAY[code]) || '';
+  const sayOf = (code, catalog, kind = catalog.kind) => (typeof SAY[code] === 'object' ? SAY[code][kind] : SAY[code]) || '';
   const groupOf = (code, catalog) => (isWet(code) ? 'water' : GROUPS.find(({ id }) => [...catalog.groups[id].pics, ...catalog.groups[id].more].some(x => x.code === code))?.id);
   const findsOf = ctx => Object.entries(ctx.walk?.problems || {}).filter(([, row]) => row?.code).map(([key, row]) => ({ key, ...row }));
   const leaksOf = ctx => Object.values(ctx.walk?.leaks || {}).filter(row => row?.result === 'found');
@@ -206,7 +207,7 @@
   }
 
   /** Says that a picture of a sign was made, not taken, so nobody holds a real leaf to it line for line. Never on the grower's own photo. */
-  const made = many => h('p.np-walk-tag', { dataset: { made: '' } }, many ? 'Illustrations' : 'Illustration');
+  const made = many => h('p.np-walk-made', many ? 'Illustrations' : 'Illustration');
 
   /** Opens a find: the one already added today, the one being placed, or a new one. A leak has its own pages. */
   function openFind(ctx, { code, pic = '', group = '' }, to) {
@@ -507,7 +508,7 @@
       const out = at < 0 ? null : takeOut(ctx, ctx.session.find, nameOf(more[at].code, catalog));
       left.replaceChildren(...(out ? [out] : naming ? [] : [photoKey(ctx)]));
       rows.forEach((row, i) => row.setAttribute('aria-pressed', String(i === at)));
-      page.say(at < 0 ? { word: 'Something else', line: 'Press its name.' } : { word: nameOf(more[at].code, catalog), line: sayOf(more[at].code, catalog) });
+      page.say(at < 0 ? { word: 'Something else', line: 'Press its name.' } : { word: nameOf(more[at].code, catalog), line: sayOf(more[at].code, catalog, more[at].kind) });
       ctx.key(at < 0 ? 'Press a name above' : naming ? ASK.names.key : 'Next', at < 0);
     }
     show();
@@ -534,7 +535,7 @@
       if (bar) bar.set(pics[at].pic);
       left.replaceChildren(...(out ? [out] : []));
       reel.style.transform = `translateX(${-100 * at}%)`;
-      page.say({ word: name, line: sayOf(code, catalog) });
+      page.say({ word: name, line: sayOf(code, catalog, pics[at].kind) });
     }
     show();
     ctx.onNext(() => (naming ? giveName(ctx, pics[at].code) : ctx.go('much')));

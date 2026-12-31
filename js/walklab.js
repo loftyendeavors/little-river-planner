@@ -264,12 +264,13 @@
     const { card } = ASK.lab;
     const place = row => [ctx.house.name, low(whereOf(ctx, row.places))].filter(Boolean).join(', ');
     const nameOf = row => (row.kind === 'disease' ? shortOf(ctx, row.code) : 'Low ' + low(elementName(ctx, row.code)));
+    const sign = row => !!findPicture(ctx, row.code);
     const src = row => findPicture(ctx, row.code) || pictureSrc('pictures/walk-house-' + (ctx.house.crops[0]?.tomato ? 'tomato' : 'cucumber') + '.webp');
-    const at = waitingIn(ctx).map(row => ({ key: keyOf(row), src: src(row), name: nameOf(row) + '?', done: false, lines: [card[row.kind](place(row)), ASK.open.lab(row.days) + '.'] }));
+    const at = waitingIn(ctx).map(row => ({ key: keyOf(row), src: src(row), sign: sign(row), name: nameOf(row) + '?', done: false, lines: [card[row.kind](place(row)), ASK.open.lab(row.days) + '.'] }));
     const back = answeredIn(ctx).filter(row => row.on >= lastWalk).map(row => {
       const said = resultOf(ctx, row);
       const name = said === 'low' || said === 'named' ? nameOf(row) : ['in-range', 'high'].includes(said) ? card.not(low(nameOf(row))) : nameOf(row) + '?';
-      return { key: keyOf(row), src: src(row), name, done: true, on: row.on, lines: [card.back(place(row)), row.kind === 'disease' ? ASK.open.said[said || 'none'] + '.' : ASK.lab.say[0]()] };
+      return { key: keyOf(row), src: src(row), sign: sign(row), name, done: true, on: row.on, lines: [card.back(place(row)), row.kind === 'disease' ? ASK.open.said[said || 'none'] + '.' : ASK.lab.say[0]()] };
     });
     return [...back, ...at];
   }
