@@ -6,6 +6,10 @@ A grower creates a link for one restaurant and season in Forecast. Treat the com
 
 The saved commercial forecast determines which products, varieties, dates, amounts, units and prices the restaurant can see. The chef page reads the published sheet through its own Worker and the plan sync service. It checks on open, on return to the page, when the connection comes back and every 30 seconds while visible. It applies updates between edits. If the sheet is temporarily unavailable, the page shows a waiting message or labels the last successful harvest. A missing or withdrawn link closes the calendar.
 
+### Likely weeks
+
+The farm can promise a crop some weeks ahead (`ahead` on the crop). The sheet then lists the later harvest weeks in `likely` and gives them no amount: the true figure is never in the page. The service adds a week's amount when its date comes, so the page reads `likely` and never works it out from the device's date. A kitchen may ask for any amount in a likely week. If the amount comes in lower than it asked, its ask stands until it answers: take what there is, ask for the rest as extra, or take the week off. An ask that was typed but never sent has to be answered before the plan can go.
+
 The public preview and its snapshot are retired. Only the private route can load a calendar. Historical fixtures are for local tests only. The production build removes old sample files. A sample response is rejected even if the server returns it to a private link.
 
 ## Photos

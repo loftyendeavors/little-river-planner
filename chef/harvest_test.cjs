@@ -28,6 +28,60 @@ const sheet = {
 }
 mount(readPublished({sheet}),[])
 {
+  // A crop promised two weeks ahead: later weeks are likely, hold no amount and take any ask.
+  const {answerLower,lowerWeeks,unsendable,nudge,everyWeek,coverage,deliveryOpen}=mod.exports
+  const year=new Date().getFullYear()+1
+  const mondays=Array.from({length:6},(_,i)=>new Date(Date.UTC(year,6,5)+i*604800000).toISOString().slice(0,10))
+  const cukes=(weekly,likely,varieties=[])=>({id:'cukes',name:'Cucumbers',kind:'veg',price:2,min:1,unit:'lb',photo:'',ahead:2,weekly,likely,varieties})
+  const at=(weekly,likely,varieties)=>{const s=readPublished({sheet:{...sheet,mondays,crops:[cukes(weekly,likely,varieties)]}});assert.ok(s);mount(s,[]);return rowById('cukes')}
+  const kinds=[{id:'long',name:'Long',photo:'',weeks:[0,5]},{id:'mini',name:'Mini',photo:'',weeks:[4,5]}]
+  const q=(id,weeks,amount,variant='')=>({id,row:'cukes',variant,product:'Cucumbers',unit:'lb',weeks,amount,state:'draft'})
+  const sent=(...lines)=>({id:'r',at:'2027-07-06',items:lines.map(x=>({kind:'amount',row:'cukes',variant:x.variant,unit:'lb',dates:x.weeks.map(i=>mondays[i]),amount:x.amount}))})
+  let r=at([80,60,50,0,0,0],[3,4,5],kinds)
+  assert.ok(fits({row:'cukes',variant:'',weeks:[5],amount:90},[]))
+  assert.ok(fits({row:'cukes',variant:'mini',weeks:[5],amount:90},[]))
+  assert.ok(!fits({row:'cukes',variant:'long',weeks:[4],amount:9},[]),'a variety is likely only in its own weeks')
+  assert.ok(!fits({row:'cukes',variant:'',weeks:[0],amount:90},[]),'a week with an amount keeps its cap')
+  assert.deepEqual(mixFor(r).weeks,[5])
+  assert.deepEqual(everyWeek(r,undefined,5,55,[]),{weeks:[0,1,3,4,5],short:1})
+  assert.equal(nudge(r,150,Infinity,1),155)
+  assert.equal(deliveryOpen(new Date(year,5,20)),false)
+  // The highest amount so far is a peak only once a lower week follows it.
+  assert.deepEqual(coverage(r,[]).map(w=>w.high),[true,false,false,false,false,false])
+  r=at([40,60,80,0,0,0],[3,4,5])
+  assert.ok(coverage(r,[]).every(w=>!w.high))
+  // The amount comes in at 77 under an ask of 90. The ask stands, and the kitchen answers.
+  r=at([80,60,50,77,0,0],[4,5])
+  const asked=[q('a',[2,3],50),q('b',[3],40)],one=[q('a',[2],50),q('b',[3],90)]
+  assert.deepEqual(reconcile({requests:one,receipt:sent(...one)}),{requests:one,receipt:sent(...one),changes:[]})
+  assert.deepEqual(lowerWeeks(r,one,[0,1,2,3,4,5]),[3])
+  const taken=answerLower(r,3,one,false),still=answerLower(r,3,one,true)
+  assert.deepEqual(taken.map(x=>[x.weeks,x.amount]),[[[2],50],[[3],77]])
+  assert.deepEqual([still[1].amount,still[2].more.desired,still[2].more.weeks],[77,90,[3]])
+  assert.deepEqual(lowerWeeks(r,taken,[3]),[])
+  // One answer leaves the same amount in the other weeks alone.
+  const run=[q('run',[3,4,5],90)]
+  assert.deepEqual(answerLower(r,3,run,false).map(x=>[x.weeks,x.amount]),[[[4,5],90],[[3],77]])
+  // Two lines share the week. The farm takes what it already holds, and nothing above it.
+  assert.deepEqual(lowerWeeks(r,asked,[3]),[3])
+  assert.equal(unsendable({requests:asked,receipt:sent(...asked)}).length,0)
+  assert.equal(unsendable({requests:asked}).length,1)
+  assert.equal(unsendable({requests:asked,receipt:sent(q('b',[3],40))}).length,1)
+  // The week ends with nothing: the ask stands until it is taken off.
+  r=at([80,60,50,0,0,0],[4,5])
+  assert.equal(reconcile({requests:one}).requests.length,2)
+  assert.deepEqual(answerLower(r,3,one,false),[one[0]])
+  // Without a promise an ask above the amount leaves the plan, as ever.
+  mount(readPublished({sheet:{...sheet,mondays,crops:[{...cukes([80,60,50,77,0,0]),ahead:undefined,likely:undefined}]}}),[])
+  assert.equal(reconcile({requests:one}).changes.length,1)
+  // A sheet that gives a figure for a likely week, or a week that does not exist, is refused.
+  for(const [weekly,likely] of [[[80,60,50,7,0,0],[3]],[[80,60,50,0,0,0],[9]],[[80,60,50,0,0,0],[4,3]]])
+    assert.equal(readPublished({sheet:{...sheet,mondays,crops:[cukes(weekly,likely)]}}),undefined)
+  assert.equal(readPublished({sheet:{...sheet,mondays,crops:[{...cukes([80,0,0,0,0,0],[3]),ahead:0}]}}),undefined)
+  console.log('Likely weeks, lower amounts and their answers passed.')
+}
+mount(readPublished({sheet}),[])
+{
   // Plus and minus: small steps for a little, larger for a lot, never past the most or under the least.
   const {nudge,everyWeek}=mod.exports
   const basil={unit:'lb',min:.5}, head={unit:'head',min:2}
