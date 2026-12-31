@@ -149,6 +149,11 @@ def walk(browser, width):
     check(f"{at}: saved, it is in the plan: 8 beds, 1,600 sq ft, in one step", plan["gardens"] == [["Field 1", "field"]] and plan["beds"] == 8 and plan["sqft"] == 1600 and "Field 1" in plan["undo"][-1], plan)
     check(f"{at}: every key of the page of gardens is on it and tall enough", fits(page) == [], fits(page))
     shot(page, f"{width}-4-laid-out")
+    if not phone:
+        lies = page.evaluate("""() => { const g = document.getElementById('layoutGround').getBoundingClientRect(), b = LRFApp.state.plan.beds.map(x => LRFMap.element(x.id).getBoundingClientRect());
+          const top = Math.min(...b.map(r => r.top)), foot = Math.max(...b.map(r => r.bottom)), left = Math.min(...b.map(r => r.left)), right = Math.max(...b.map(r => r.right));
+          return { high: (foot - top) / g.height, off: [((left + right) / 2 - g.left) / g.width, ((top + foot) / 2 - g.top) / g.height] }; }""")
+        check(f"{at}: the garden saved stands large in the middle of its ground", lies["high"] > 0.35 and all(0.4 < x < 0.6 for x in lies["off"]), lies)
     if phone:
         page.click('#toast button:has-text("Undo"), .toast button:has-text("Undo")')
     else:
@@ -162,6 +167,8 @@ def walk(browser, width):
     # a tunnel beside it
     page.click(hook("setup-another"))
     page.wait_for_selector("#gmKeep")
+    page.wait_for_timeout(350)
+    check(f"{at}: no message about the last garden lies over the next one's keys", not page.evaluate("() => /is saved/.test(document.getElementById('toast').textContent)"))
     page.click('#gmKind button:has-text("Tunnel")')
     beds_to(page, {"gmBeds": 4, "gmWidth": 48, "gmLength": 48, "gmPath": 24})
     shot(page, f"{width}-5-tunnel")

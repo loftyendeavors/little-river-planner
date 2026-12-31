@@ -84,12 +84,14 @@ with sync_playwright() as pw:
         check("with the frosts in order it can be started, and the three field dates are worked from them, each as far from its frost as the built-in date stands from the built-in frost", ready["go"] is False and ready["why"] == "" and worked["cool"] and worked["warm"] and worked["end"], [ready, worked])
         page.click(hook("setup-yes"))
         page.wait_for_function("!LRFApp.isSample()", timeout=20000)
+        held = page.evaluate(STATE)["n"]
+        check("it holds no ground, no planting and no variety of the sample's", held == [0, 0, 0, 0], held)
         page.wait_for_selector("#gmKeep")
         try: page.wait_for_function("document.getElementById('saveState').dataset.state === 'saved'", timeout=6000)   # a new plan is stored a second time a moment after it opens
         except Exception: pass   # the line below says what the header shows instead
         now = page.evaluate(STATE)
         check("Start the plan: the plan is the grower's own, with the name and year typed, the two frosts typed and the three dates worked from them, all five its own", not now["sample"] and now["farm"] == FARM and now["year"] == 2028 and now["dates"] == worked["dates"] and now["own"], now)
-        check("it holds no ground, no planting and no variety of the sample's", now["n"] == [0, 0, 0, 0], now["n"])
+        check("it is known for a plan started here and not one loaded from a file: Scout's tour waits for that", page.evaluate("LRFApp.state.plan.lrfNext.source") == "new")
         check("the first screen's strip is gone, the map is open for its first garden, and the header says the plan is saved", not now["strip"] and now["edit"] and now["view"] == "map" and now["save"] == "saved", now)
         page.click(hook("setup-later")); page.wait_for_selector("#farmSetup", state="detached")
         # a new plan carries no farm's own figures, opens on Jan 1 of its year (it is empty and not that year), and its name and year can be changed

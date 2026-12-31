@@ -23,7 +23,7 @@ body[data-setup]:not(.phone) > :is(header.np-bar, .first-run, .copy-band), body[
 .np-setup-line > .np-lay-why { flex: 0 1 auto; color: var(--np-hot-ink); font-weight: 600; }
 
 /* the page: the question at the left on the first, beside the ground on the others */
-.np-setup-main { display: grid; grid-template-columns: minmax(0, 1fr) 408px; gap: var(--np-space-12); min-height: 0; }
+.np-setup-main { display: grid; grid-template-columns: minmax(0, 1fr) 432px; gap: var(--np-space-12); min-height: 0; }
 .np-setup[data-step="where"] .np-setup-main { grid-template-columns: clamp(420px, 40%, 680px) minmax(0, 1fr); }
 .np-setup-card { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-radius: var(--np-corner-18); background: var(--np-sheet); overflow: hidden; }
 .np-setup h1 { margin: 0; font: 600 var(--np-type-30)/36px var(--np-face); letter-spacing: -0.03em; overflow-wrap: anywhere; }
@@ -80,9 +80,9 @@ body[data-setup] .np-lay-title b { letter-spacing: -0.035em; }
 /* the garden: this page's top stands over Edit layout, whose own head is not needed; its gardens stand in the panel's place */
 body[data-setup^="garden"]:not(.phone) .np-setup { inset: 0 0 auto; background: none; }
 body[data-setup^="garden"]:not(.phone):has(> .np-setup) { grid-template-rows: var(--np-setup-top) 0 0 minmax(0, 1fr); }
-body[data-setup="gardens"]:not(.phone) .np-setup-main { position: fixed; top: var(--np-setup-top); right: var(--np-space-24); bottom: var(--np-space-24); width: 408px; padding-top: var(--np-space-12); grid-template-columns: minmax(0, 1fr); }
+body[data-setup="gardens"]:not(.phone) .np-setup-main { position: fixed; top: var(--np-setup-top); right: var(--np-space-24); bottom: var(--np-space-24); width: 432px; padding-top: var(--np-space-12); grid-template-columns: minmax(0, 1fr); }
 body[data-setup="garden"]:not(.phone) .np-setup-main { display: none; }
-body[data-setup="gardens"][data-view="map"][data-layout] .np-layout { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 408px; }
+body[data-setup^="garden"][data-view="map"][data-layout] .np-layout { grid-template: minmax(0, 1fr) / minmax(0, 1fr) 432px; }
 body[data-setup="gardens"] .np-layout > :is(.np-head, .np-lay-strip, .np-lay-panel) { display: none; }
 body[data-setup="gardens"] .np-layout > .np-lay-ground { grid-area: 1 / 1; }
 body[data-setup="gardens"] .np-lay-ground #map { pointer-events: none; }

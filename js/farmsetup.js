@@ -367,11 +367,11 @@
       if (ok && (input.frostLast !== settings().frostLast || input.frostFirst !== settings().frostFirst)) ok = !!App.setFarmDates(frosts(input));
     }
     busy = false;
-    asking = false;
     if (!ok) {
       tell();
       return;
     }
+    asking = false;
     if (told.place) App.setPlace({ ...told.place, name: told.town });
     if (new_) base = App.state.undo.length;
     toGarden();
@@ -451,17 +451,16 @@
     if (ground && !phone) {
       if (!Edit.on()) Edit.open({ make: next === 'garden' });
       else if ((Edit.tool() === 'make') !== (next === 'garden')) Edit.setTool('make');
-      if (next === 'gardens') {
-        Edit.pick([]);
-        root.LRFMap.fitSpaces(App.state.plan.beds.map(b => b.id), true, 0.28);
-      }
+      if (next === 'gardens') Edit.pick([]);
     }
     if (phone && next === 'garden') Maker.phone(() => {
       const after = then || (() => go(gardens().length ? 'gardens' : 'is'));
       then = null;
       after();
     });
+    if (next === 'garden') UI.hideToast(true);   // "Field 1 is saved" would lie over the next garden's keys
     draw();
+    if (next === 'gardens' && !phone) root.LRFMap.fitSpaces(App.state.plan.beds.map(b => b.id), true, 0.28);   // in the page as it is drawn now
     if (next === 'is') {
       if (ready) ready();
       else photo.go(told.place || { lat: 39.5, lon: -96 }, told.place ? FARM : 4);
