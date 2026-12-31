@@ -291,6 +291,7 @@ had a name of its own for the same part is listed beside it there, so the two ca
 | A filter pill | `.chip` | A pill; the chosen one a tint, its count at 4.5:1 |
 | A box to type in or choose from | `.field`, `.fld` | As high as a button beside it |
 | A menu | `.menu-pop` | Floating, corner 12 |
+| The "?" of a page | `LRFPageHelp.key(title, rows)` | The bar card, opened by a round key beside the page's name: what a grower comes to do there, a row each, and "Show me", which rings the key on the page. A single word or figure keeps its own hint, below |
 | A hint and its "?" | `.hint`, `.help-btn`; in a script, `LRFUI.help(lead, from, more)` | Floating, corner 12; "?" is a round button of 26 (square, 30, among the Timeline's tools). The hint says what the page's standing paragraph said, then what each of the page's controls does (the words a control shows only under a pointer) |
 | A sheet and its foot | `.dialog`; `.sheet-foot` (or `.dialog-actions`) | Corner 20, 24 of padding. The foot: the way back at the left (`.back`), then Cancel and the one main button at the right |
 | A page's line of figures | `.frame-figs` | 13 px, the words in grey and each value in ink and bold. In a narrow panel the figures stand one to a line |

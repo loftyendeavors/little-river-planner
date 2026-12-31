@@ -12,7 +12,7 @@ The one page of what the planner is building next and in what order. The owner's
 - **Water:** the clocks and their pages, Feed with its new recipe at the fill (#856), meters on their own scale (#801), leaks, the season chart, the bed balance (#799), the week's sizing (#800) and the week's one approval (#702, #858) are built. Sending an approved week to the clocks (#695) is not.
 - **Walk:** whole, in the new look (#1442), and a helper can walk the houses on their own phone (#482). It has not been tried on a phone inside House A.
 - **Engine:** one move a house a week, from every reading the farm has (#1011, #1012).
-- **Climate:** the page, its controls (switched off), the 2026 archive, and each house's week from the engine (#1014).
+- **Climate:** the page, its controls (on for all three houses since December 22: a change the grower presses goes to the controller, and Autopilot only suggests), the 2026 archive, and each house's week from the engine (#1014).
 - **Scout:** finds a page, records a harvest, answers from the farm's own records (#1006, #1612), moves a planting by words (#1159), follows "why?" and "and bed 5?" (#1160) and shows a new grower around (#1296). On Crops it offers the nursery days, season or drip lines a crop is missing, and asks about spacing and days that look wrong; on a bed's card it offers the drip lines (#1293). The seed count, Edit layout, voice and the off switch of that drawing are not built. It does not yet explain a house's week (#1016).
 - **The crew:** a helper's own phone has Today, the Map, what to pick and the walk (#482), and says what a spray holds (#1551).
 

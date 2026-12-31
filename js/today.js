@@ -129,12 +129,19 @@
     key.id = 'tkArrange';
     return key;
   };
+  const HELP = [
+    ['tick', 'Finish a job', 'Press its circle', '[data-act="tick"]'],
+    ['day', 'Put a job off', 'Press the three dots', '[data-act="open"] [data-icon="more"]'],
+    ['harvest', 'Write down a harvest', 'Press Record Harvest', '[data-act="harvest"]'],
+    ['clock', 'See another day', 'Press the day', '[data-act="day"]:not([aria-current]):not([aria-pressed="true"])'],
+    ['arrange', 'Choose your widgets', 'Press Arrange', '#tkArrange']
+  ];
   function headOf(m) {
     if (phone()) {
       const scout = App.crew ? (m.day === m.now ? Crew().addKey() : null) : m.day === m.now ? root.LRFScoutGuide.phoneKey(!!m.open) : root.LRFScoutGuide.markKey();
       return P.phoneHead(titleKey(m), { note: noteOf(m), scout, keys: act('Week', { act: 'mode', mode: m.day ? 'week' : 'day', hook: 'tasks-mode' }, { look: 'white', on: !m.day }) });
     }
-    return P.head(titleKey(m), { name: 'Today', view: m.farm ? 'farm' : m.day ? 'day' : 'week', tabs: [['day', 'The day'], large() ? null : ['farm', ['Rest of the farm', needOf(m)]], ['week', 'Whole week']].filter(Boolean), open: view => Desk().mode(view),
+    return P.head([titleKey(m), root.LRFPageHelp.key('On Today', HELP)], { name: 'Today', view: m.farm ? 'farm' : m.day ? 'day' : 'week', tabs: [['day', 'The day'], large() ? null : ['farm', ['Rest of the farm', needOf(m)]], ['week', 'Whole week']].filter(Boolean), open: view => Desk().mode(view),
       keys: m.farm ? (tablet() ? null : arrangeKey(m)) : [harvestKey(), m.framed ? null : withId(act('Print', { act: 'print' }, { look: 'white' }), 'wkPrint'), m.live && m.day && !tablet() ? arrangeKey(m) : null, moreKey(),
         h('div.np-trio', stepKey(m, -1), withId(act('Today', { act: 'today' }, { look: 'white' }), 'wkToday'), stepKey(m, 1))] });
   }
