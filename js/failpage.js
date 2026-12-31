@@ -123,7 +123,7 @@
     const v = App.state.engine.variety(st.p.varietyId);
     return v && v.name || title(cropWords(st.crop));
   };
-  const placeOf = () => [App.bedLabel(st.out.bed).replace(' · ', ' '), st.out.ft ? `${num(st.out.ft)} ft` : ''].filter(Boolean).join(', ');
+  const placeOf = () => [UI.bedSaid(App.bedLabel(st.out.bed)), st.out.ft ? `${num(st.out.ft)} ft` : ''].filter(Boolean).join(', ');
   function head() {
     const phone = P.onPhone(), n = st.steps.length;
     return h('header', phone || st.at > 0 ? P.key('', back, { icon: 'left', look: 'white', label: 'Back' }) : null, h('h1', UI.own(nameOf(), '', ' Failed'), h('small', placeOf())),

@@ -885,7 +885,7 @@
     return true;
   }
   /** Loose ends, for the plantings that wait: the crops, with those first. */
-  const crops = () => whenReady().then(ok => ok && acts.crops());
+  const crops = bed => whenReady().then(ok => ok && acts.crops(bed));
   const garden = id => started(() => acts.goGarden(id));
   /** A garden's own settings, open on the Map. */
   const settings = id => started(() => {

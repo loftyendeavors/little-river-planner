@@ -531,7 +531,7 @@
     /** A bed by its whole name: "Front Field North 10". */
     const where = id => {
       const b = lay.bed(id);
-      return b.garden.kind === 'towers' ? `${b.garden.name}, tower ${b.bed.bed}` : b.number ? `${b.garden.name} ${b.number}` : b.called && b.called !== b.garden.name ? `${b.garden.name}, ${b.called}` : b.garden.name;
+      return b.garden.kind === 'towers' ? `${b.garden.name}, tower ${b.bed.bed}` : b.number ? UI.bedSaid(`${b.garden.name} · ${b.number}`) : b.called && b.called !== b.garden.name ? `${b.garden.name}, ${b.called}` : b.garden.name;
     };
     const byNumber = new Intl.Collator('en', { numeric: true }).compare;
     function rows(g) {
