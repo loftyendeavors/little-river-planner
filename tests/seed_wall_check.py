@@ -215,12 +215,18 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as folder:
             if last.count(): last.evaluate("b => b.scrollIntoView()"); page.wait_for_timeout(100)
             at = last.bounding_box() if last.count() else None; shot(page, "first-1-last")
             check("the last bin can be scrolled to on a phone", at and at["y"] >= 0 and at["y"] + at["height"] <= 844, at)
-            if empty.count(): empty.click()
+            other = page.locator(f'#wallPage button[data-bin]:not([data-bin="{crop}"])').first; other.click(); page.wait_for_selector('#wallPage .np-key:has-text("Add 1")')
+            check("a packet of another crop than the bin's says which bin it goes to", f"for the {name} bin" in page.locator("#wallPage .np-sw-scout").inner_text(), page.locator("#wallPage .np-sw-scout").inner_text()); shot(page, "first-1-other")
+            page.click('#wallPage [aria-label="Pause"]'); photos(page, ["first.png"], '#wallPage .np-key:text-is("Add photos")'); empty.click()
         try: page.wait_for_selector('#wallPage .np-key:has-text("Add")', timeout=8000)
         except Exception: pass
         add = page.locator('#wallPage .np-sw-scout .np-key:has-text("Add")'); shot(page, f"first-2-{'loud' if loud else 'pressed'}")
         if add.count(): add.first.click()
         got = page.evaluate("LRFApp.inventoryNow().lots.filter(l => l.productCode && l.productCode.startsWith('5576')).map(l => [l.productCode, l.lotNumber, l.quantity, l.status])")
+        if not loud:
+            page.click('#wallPage header .np-key:text-is("Undo")'); page.evaluate("LRFApp.editStock('the order goes too', (lib, ctx) => lib.lots.filter(l => l.status === 'ordered' && l.productCode === '5576.50').reduce((now, l) => LRFSeedLib.deleteLot(now, l.id, ctx), lib))")
+            bare = page.locator("#wallPage").inner_text(); shot(page, "first-3-undone")
+            check("a bin with nothing in it is not said to be counted", "is empty" in bare and "counted" not in bare.lower() and page.locator("#wallPage .np-sw-back u").count() == 0, bare)
         check("out loud: a bin with nothing in it can be named" if loud else "the first packet of an empty bin is taken in from its photo", got == [["5576.50", "116529", 250, "usable"]], [got, page.locator("#wallPage").inner_text()[:300]])
         page.context.close()
 
