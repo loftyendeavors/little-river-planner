@@ -48,7 +48,7 @@
       <footer><b>Total</b><strong>${cash(r.total)}</strong></footer></section>`;
     const to = list => `<p class="np-bi-to">${list.map(e=>`<b>${esc(e)}</b>`).join('')}`;
     const pdf = r.pdf && connected ? nkey('pdf','View PDF','','aria-label="View the invoice PDF"') : '';
-    const change = button('bc-show','Change where it goes','class="np-or-link"');
+    const change = (b.want?'<p>The kitchen asked to change this.</p>':'')+button('bc-show',b.want?'See what it asks':'Change where it goes','class="np-or-link"');
     const words = {
       send:()=>`${to(b.emails)}<small>You checked it ${day(b.checked)}</small></p>${nkey('bill-yes','Send, '+cash(r.total),'go')}${pdf}${change}`,
       again:()=>`${to(b.emails)}</p><p class="late" role="status">${esc(r.reason)}</p>${nkey('bill-yes','Send again, '+cash(r.total),'go')}${pdf}${change}`,

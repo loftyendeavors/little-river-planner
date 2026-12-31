@@ -447,6 +447,14 @@
       return Thumbs.make(blob, 640, { trimBands: true, square: true });
     }
     Thumbs.setSharpener(sharpPhoto);
+    Thumbs.setFinder(async (name, crop) => {
+      const origin = photoStoreOrigin();
+      if (!origin || isSample()) return '';
+      const catalog = await loadStoreIndex(origin);
+      if (!catalog) throw new Error('The photo store was not reached');
+      const file = Thumbs.storeFileFor(catalog, Thumbs.storeIdFor(name, crop, catalog), origin);
+      return file ? Thumbs.make(await fetchStorePhoto(file.url), 640, { trimBands: true, square: true }) : '';
+    });
     /** Who took the crop photos this plan shows, where the license asks for the name: [{ crops, by, license, terms, page }], a photo once. */
     function photoCredits() {
       const shown = new Set([...state.plan.varieties.filter(v => liveVariety(v) && !Thumbs.get(v.id)), ...state.plan.plantings.filter(p => !p.varietyId)].map(x => x.cropId));

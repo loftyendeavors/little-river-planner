@@ -206,7 +206,7 @@ if (html === before || /fonts\.g(oogleapis|static)/.test(html) || !html.includes
 files.push(put('index.html', html));
 
 files.push(put('manifest.webmanifest', JSON.stringify({
-  name: 'Little River Farm Planner', short_name: 'Farm Planner', description: 'Crop planning on a map of the farm. The plan stays in this browser.',
+  name: 'Planner', short_name: 'Planner', description: 'Crop planning on a map of the farm. The plan stays in this browser.',
   start_url: './', scope: './', display: 'standalone', background_color: '#d9e6dd', theme_color: '#13241c',
   icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: 'icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }]
 }, null, 2) + '\n'));

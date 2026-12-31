@@ -3397,6 +3397,14 @@ body.phone .dv .btn, body.phone .dv-tank .btn, body.phone .dv-sheet .btn:not(.dv
 .bc-r .no{box-shadow:inset 0 0 0 2px var(--line)}
 .fo .bc-r .ok svg{width:18px;height:18px;stroke-width:3}
 .fo .bc-r>svg{flex:none;width:20px;height:20px;color:var(--ink-2)}
+/* What a kitchen asked for: the new one large, what it replaces quiet below it. */
+.bc-ask h3+p{margin:calc(-1*var(--space-8)) 0 var(--space-12);font-size:var(--type-15);color:var(--ink-2)}
+.bc-ask .bc-l{grid-template-columns:minmax(0,1fr);padding:0 0 var(--space-12);border-top:0}
+.bc-ask .bc-l>small{min-height:24px}
+.bc-ask .bc-l>b{grid-column:1}
+.bc-ask .bc-new>b{font-size:var(--type-24);line-height:1.2;letter-spacing:-.025em}
+.fo .bc-ask .bc-two>button{flex:1;min-height:52px}
+.fo .bc-ask .bc-two>.main{flex:1.6}
 @media (min-width:900px){
  .bc{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
  .bc-h{grid-column:1/-1}

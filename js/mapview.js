@@ -231,8 +231,10 @@
       this.gds = h('div.np-gardens');
       this.world = h('div.np-world', this.gds);
       this.labels = h('div.np-map-names', { 'aria-hidden': 'true' });
-      host.append(this.world, this.labels);
-      this.sight = new Spring({ o: 1 }, [[this.gds, v => ({ opacity: String(round3(clamp(1 - (1 - v.o) * 1.15))) })], [this.labels, v => ({ opacity: String(round3(clamp(v.o))) })]]);
+      this.leaks = h('div.np-map-leaks');
+      this.signs = new Map();
+      host.append(this.world, this.labels, this.leaks);
+      this.sight = new Spring({ o: 1 }, [[this.gds, v => ({ opacity: String(round3(clamp(1 - (1 - v.o) * 1.15))) })], [this.labels, v => ({ opacity: String(round3(clamp(v.o))) })], [this.leaks, v => ({ opacity: String(round3(clamp(v.o))), visibility: v.o < 0.5 ? 'hidden' : '' })]]);
       this.film = null;
       this.size();
       this.hands();
@@ -635,7 +637,28 @@
         else if (n.seen !== false) n.el.style.transform = 'translate3d(-999px,0,0)';
         n.seen = seen;
       }
+      for (const { el, mid } of this.signs.values()) el.style.transform = `translate3d(${(mid[0] * s + x).toFixed(2)}px,${(mid[1] * s + y).toFixed(2)}px,0)`;
       if (this.film) this.film.draw();
+    }
+    /** A leak's sign over the middle of its beds, while the Map says how the water stands. */
+    leaking() {
+      const Care = root.LRFMapCare, now = this.arena || this.front ? [] : Care.signs(this.ask);
+      for (const [id, { el }] of this.signs) if (!now.some(m => m.id === id)) {
+        el.remove();
+        this.signs.delete(id);
+      }
+      for (const m of now) {
+        const q = m.beds.map(b => this.lay.bed(b.id).q), x = Math.min(...q.map(a => a[0])), y = Math.min(...q.map(a => a[1])), mid = [(x + Math.max(...q.map(a => a[0] + a[2]))) / 2, (y + Math.max(...q.map(a => a[1] + a[3]))) / 2], was = this.signs.get(m.id);
+        if (was && was.verdict === m.verdict) was.mid = mid;
+        else {
+          const el = h('div', m.marker(() => Care.pressed(m.id)));
+          el.addEventListener('pointerdown', p => p.stopPropagation());   // or the hand would take hold of the farm under it
+          if (was) was.el.replaceWith(el);
+          else this.leaks.append(el);
+          this.signs.set(m.id, { el, mid, verdict: m.verdict });
+        }
+      }
+      this.put(!this.mode);
     }
 
     // ── hands: wheel, mouse, one finger, two. The ground stays under the hand; let go, it glides out ──
@@ -802,6 +825,7 @@
       if (!this.lay || !this.lay.gardens.length) return;
       this.front = this.frontOf ? this.frontOf(this.day) : null;
       if (this.asleep) return;
+      this.leaking();
       if (this.film) {
         this.before = null;
         this.name(this.goal.s);
@@ -956,11 +980,11 @@
         while (text.length > 2 && aside + size(text) > edge) text = `${text.replace(/…$/, '').slice(0, -1).trim()}…`;
         if (far && /^.{1,6}…$/.test(text)) way = true;
         const next = named.length ? Math.min(edge, upTo(named)) : edge;   // the count never takes a neighbor's room, as a name may
-        const count = this.arena || way ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => aside + size(text) + 7 + Draw.width(t, thin, 400) <= next) || '', hot = !!count && !this.front && root.LRFMapCare.is(this.ask) && root.LRFMapCare.hot(n.g, this.ask), key = `${text}|${count}|${bold}|${way}|${aside}|${up}|${hot}`;
+        const count = this.arena || way ? '' : this.say.name(n.g, this.day, this.front ? 'name' : this.ask).find(t => aside + size(text) + 7 + Draw.width(t, thin, 400) <= next) || '', hot = !!count && !this.front && root.LRFMapCare.is(this.ask) && root.LRFMapCare.hot(n.g, this.ask), leak = hot && root.LRFMapCare.leaking(n.g, this.ask), key = `${text}|${count}|${bold}|${way}|${aside}|${up}|${hot}|${leak}`;
         if (n.key === key) continue;
         any = true;
         Object.assign(n, { key, text, aside, up, w: way ? 0 : size(text) + (count ? 7 + Draw.width(count, thin, 400) : 0) });
-        n.el.replaceChildren(h('b', text), ...(count ? [h('span', hot ? { 'data-hot': '' } : null, count)] : []));
+        n.el.replaceChildren(h('b', text), ...(count ? [h('span', hot ? { [leak ? 'data-leak' : 'data-hot']: '' } : null, count)] : []));
         n.el.toggleAttribute('data-gave-way', way);
       }
       if (any) this.put(!this.mode);

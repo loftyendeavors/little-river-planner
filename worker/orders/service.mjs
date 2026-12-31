@@ -3,7 +3,7 @@ import { newBook, kitchen, offers, monday, submit, decide, reserveWeek, workSumm
 import { invoiceBody, createInvoice, target, invoicePdf, invoicesPaid, mailInvoice } from './quickbooks.mjs';
 import { connected, setup, callback, kitchensOf, matchBooks, findStandin } from './connection.mjs';
 import { itemNames, freshItems } from './items.mjs';
-import { saveContact, contactOf, contactView } from './billing.mjs';
+import { saveContact, contactOf, contactView, kitchenBills, answerKitchen, wantsWaiting } from './billing.mjs';
 
 import { queueNotice, queueDecision, noticeStatus, flushNotices, mailRelay } from './notifications.mjs';
 const key = 'orders/v1';
@@ -121,6 +121,8 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
   const { input, sheet, harvest } = payload;
   const today = day(now);
   const raw = env;
+  // Where a kitchen's invoices go, on its own page or on that of whoever pays. It needs neither the orders nor QuickBooks.
+  if (path === '/payer' || path === '/kitchen' && /^bills/.test(input.action)) return kitchenBills(env,payload,today,now);
   // If Intuit does not answer, the order goes on and its invoice is held; Retry looks again.
   if (path === '/farm' && ['approve','pack','retry'].includes(input.action)) {
     await findStandin(raw,send).catch(()=>{});
@@ -131,7 +133,7 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
   const view = (book,more={}) => {
     const ids = new Set([...kitchensOf(book,input).map(b=>b.id),...Object.keys(env.contacts.kitchens)]);
     const bills = [...ids].map(buyer=>[buyer,contactView(contactOf(env.contacts,buyer),env.where)]);
-    return { ...farmView(book,harvest), mail:noticeStatus(env,book), groupReservations:true, summary:workSummary(book),
+    return { ...farmView(book,harvest), mail:noticeStatus(env,book), groupReservations:true, summary:{...workSummary(book),bills:wantsWaiting(env.contacts)},
       mode:target(env).split('/')[0] || 'off', quickbooks:true,
       billTo:Object.fromEntries(bills.map(([buyer,b])=>[buyer,b.emails.join(', ')])),
       billing:Object.fromEntries(bills), ...(raw.QBO_MAP ? {} : {itemsMade:Object.keys(env.made || {})}), billingRevision:env.contacts.revision, ...more };
@@ -148,6 +150,12 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
     if (input.action === 'invoice-send') {
       await sendInvoice(env,input,now,send);
       return view((await read(env)).book);
+    }
+    if (input.action === 'bill-answer') {
+      const kitchen = await answerKitchen(raw,input,kitchensOf(book,input),today);
+      if (kitchen) await matchBooks(raw,[kitchen],send);
+      env = await connected(raw);
+      return view(book);
     }
     if (input.action === 'bill-contact') {
       const {customer,replace} = input;
@@ -181,7 +189,7 @@ export async function handle(env, path, payload, now = Date.now(), send = fetch)
       return kitchen(book,sheet,today,now);
     }
     if (path !== '/farm' || !Array.isArray(harvest)) throw new OrderError('Refresh the order book.');
-    if (input.action === 'summary') return workSummary(book);
+    if (input.action === 'summary') return {...workSummary(book),bills:wantsWaiting(env.contacts)};
     const current = () => book.orders.find(o => o.key === input.key);
     let dirty = false;
     if (input.action === 'reserve-group') {

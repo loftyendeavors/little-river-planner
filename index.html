@@ -8,7 +8,7 @@
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Little River Farm Planner</title>
+<title>Planner</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23e4521b'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#13241c">
 <link rel="manifest" href="manifest.webmanifest">
@@ -54,6 +54,7 @@
 <link rel="stylesheet" href="css/page-crates.css">
 <link rel="stylesheet" href="css/page-short.css">
 <link rel="stylesheet" href="css/page-sowings.css">
+<link rel="stylesheet" href="css/page-kinds.css">
 <link rel="stylesheet" href="css/page-starts.css">
 <link rel="stylesheet" href="css/page-successions.css">
 <link rel="stylesheet" href="css/page-crew.css">
@@ -280,6 +281,7 @@
     <div class="view view-pests np" id="pestsView"><div class="np-pests" id="pestsWrap"></div></div>
     <div class="view view-farm np np-farm-page" id="farmView"></div>
     <div class="view view-assume" id="assumeView">
+      <div class="np np-kinds" id="kindsWrap" hidden></div>
       <div class="np np-crops" id="cdWrap"><div id="cdHead"></div><section class="np-cr-list" id="cdList" aria-label="Crops"></section><section class="np-cr-sheet" id="cdSheet" aria-label="The crop opened" hidden></section><section class="np-cr-ask" id="cdAsk" aria-label="Prices to confirm" hidden></section><div id="cdNext" hidden></div></div>
       <div id="cdKeep" hidden><button type="button" class="link" id="asLoose" data-hook="loose-link" aria-haspopup="true" aria-expanded="false" title="What can wait, on every page" hidden></button></div>
     </div>
@@ -531,6 +533,8 @@
 <script src="js/failpage.js"></script>
 <script src="js/shortpage.js"></script>
 <script src="js/sowingspage.js"></script>
+<script src="js/whichkinds.js"></script>
+<script src="js/kindspage.js"></script>
 <script src="js/ahead.js"></script>
 <script src="js/openings.js"></script>
 <script src="js/series.js"></script>
@@ -564,6 +568,7 @@
 <script src="js/cropfeed.js"></script>
 <script src="js/zonesetup.js"></script>
 <script src="js/soilmeter.js"></script>
+<script src="js/lastwatering.js"></script>
 <script src="js/fertshelf.js"></script>
 <script src="js/gardentests.js"></script>
 <script src="js/walklog.js"></script>
@@ -591,6 +596,7 @@
 <script src="js/fertshelfview.js"></script>
 <script src="js/testsview.js"></script>
 <script src="js/cropfeedview.js"></script>
+<script src="js/lastwateringview.js"></script>
 <script src="js/waterweekpage.js"></script>
 <script src="js/waterview.js"></script>
 <script src="js/housesdata.js"></script>

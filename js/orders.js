@@ -312,7 +312,7 @@
     let lastRead = 0;
     function counters(told) {
       work = told || null;
-      const count = told?.pending || 0;
+      const count = (told?.pending || 0)+(told?.bills || 0);
       if (count) tab.dataset.pending = String(count);
       else delete tab.dataset.pending;
       tab.setAttribute('aria-label',count ? 'Orders, '+count+' to review' : 'Orders');
@@ -913,7 +913,7 @@
       const asks = confirm==='bill' && b.checked;
       return `<p>${j?.number?'Invoice '+esc(j.number)+'<br>':'Invoice<br>'}${word}</p>
         ${asks?`<div class="fo"><div class="ig-to"><b>Send this invoice to</b>${line1('mail',to.map(esc).join('<br>'))}
-          ${line1('pin',[b.business,...b.address].map(esc).join('<br>'))}</div></div>${nkey('bill-yes','Send','go')}${nkey('bc-show','Change where it goes')}${nkey('back','Not yet','quiet')}`:''}
+          ${line1('pin',[b.business,...b.address].map(esc).join('<br>'))}</div></div>${nkey('bill-yes','Send','go')}${b.want?'<p>The kitchen asked to change this.</p>':''}${nkey('bc-show',b.want?'See what it asks':'Change where it goes')}${nkey('back','Not yet','quiet')}`:''}
         ${m?.state==='sent'?`<div class="fo"><div class="ig-to">${line1('mail',m.to.split(', ').map(esc).join('<br>'))}</div></div>`:''}
         ${j?.state==='check' && !j.id && data.mode!=='off'?nkey('retry','Retry same invoice'):''}
         ${j?.id && data.quickbooks?nkey('pdf','View PDF','','aria-label="View the invoice PDF"'):''}
@@ -1251,18 +1251,39 @@
         ${books}${check.error?.id===k.id?`<p class="late" role="alert">${esc(check.error.text)}</p>`:''}
         ${editing(k)?'':`<button type="submit" class="main bc-yes" data-yes="${esc(k.id)}" ${waits(k)?'disabled':''}>${icon('check')}${open.emails || open.place?'Save, both are right':'Yes, both are right'}</button>${open.emails || open.place?button('bc-later','Save, not checked yet',`${id} class="txt bc-later" ${canKeep(k)?'':'hidden'}`):''}`}</form>`;
     }
+    // What a kitchen asked for on its own page, over what is used until the grower answers. Only what would change is named.
+    // A kitchen no longer on the plan can still have asked, and goes by the business name it gave.
+    const asking = () => {
+      const on = kitchens();
+      return Object.entries(data.billing || {}).filter(([,c])=>c.want).map(([id,c])=>on.find(k=>k.id===id) || {id,name:c.want.business});
+    };
+    const shortDay = t => new Date(t).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+    function askCard(k) {
+      const c = billing(k.id), w = c.want, at = new Date(w.at), id = `data-id="${esc(k.id)}"`;
+      const lines = (b,address) => [b,...address].map(esc).join('<br>');
+      const mail = String(w.emails)!==String(c.emails), place = lines(w.business,w.address)!==lines(c.business,c.address), all = !mail && !place;
+      const pair = (label,fresh,old) => `<div class="bc-l bc-new"><small>${label}</small><b>${fresh}</b></div>${old && !all?`<div class="bc-l"><small>Instead of</small><b class="bc-say">${old}</b></div>`:''}`;
+      const when = (at.toDateString()===new Date().toDateString()?'':shortDay(at)+', ')+at.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}).toLowerCase();
+      return `<div class="bc-c bc-ask" data-ask="${esc(k.id)}"><h3 data-own>${esc(k.name)}</h3><p>${w.by==='payer'?'Asked by whoever pays':'Asked on its own page'}, ${when}</p>
+        ${mail || all?pair('Send invoices to',w.emails.map(esc).join('<br>'),c.emails.map(esc).join('<br>')):''}
+        ${place || all?pair('Mailing address on the invoice',lines(w.business,w.address),c.place?lines(c.business,c.address):''):''}
+        ${check.error?.id===k.id?`<p class="late" role="alert">${esc(check.error.text)}</p>`:''}
+        <div class="bc-two">${button('bc-no',c.emails.length && c.place?'Keep old':'No, thanks',id)}${button('bc-take',all?'Yes, use these':'Use the new one',`${id} class="main"`)}</div></div>`;
+    }
     function checkRow(k) {
-      const c = billing(k.id), day = c.checked && new Date(c.checked+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric'});
+      const c = billing(k.id), day = c.checked && shortDay(c.checked+'T12:00:00');
+      const said = c.said && `${c.said.by==='payer'?'Whoever pays':'The kitchen'} said yes <span class="day">${shortDay(c.said.on+'T12:00:00')}</span>`;
       const note = {differs:'QuickBooks has something else',later:'QuickBooks has not answered',ask:'Which customer in QuickBooks?'}[c.books?.state];
       return `<button type="button" class="bc-r" data-go="bc-open" data-id="${esc(k.id)}"><span class="${day?'ok':'no'}">${day?icon('check'):''}</span><span class="t"><b>${esc(k.name)}</b>
-        <small>${day?`${c.emails.map(esc).join('<br>')}<br>${esc(c.place.street)}, ${esc(c.place.town)} · <span class="day">checked ${day}</span>${note?`<br><span class="late">${note}</span>`:''}`:'Not checked yet'}</small></span>${icon('right')}</button>`;
+        <small>${day?`${c.emails.map(esc).join('<br>')}<br>${said || `${esc(c.place.street)}, ${esc(c.place.town)} · <span class="day">checked ${day}</span>`}${note?`<br><span class="late">${note}</span>`:''}`:'Not checked yet'}</small></span>${icon('right')}</button>`;
     }
     function billingCheck() {
       const all = data.billing && data.billingRevision!==undefined ? kitchens() : [], done = all.filter(k=>billing(k.id).checked).length;
-      if (!all.length) return '';
-      const open = openCards(all);
+      const asked = data.billingRevision!==undefined ? asking() : [];
+      if (!all.length && !asked.length) return '';
+      const rest = all.filter(k=>!billing(k.id).want), open = openCards(rest);
       return `<section class="bc" aria-label="Where invoices go">${done<all.length?`<div class="bc-h"><h2>Do invoices go here?</h2><small>${done} of ${all.length} checked</small></div>`:''}
-        ${all.map(k=>open.has(k.id)?checkCard(k):checkRow(k)).join('')}</section>`;
+        ${asked.map(askCard).join('')}${rest.map(k=>open.has(k.id)?checkCard(k):checkRow(k)).join('')}</section>`;
     }
     // Yes saves both lines and puts the day on them. Save changes one line, which takes the day off until the next Yes.
     // Later keeps the empty lines that are filled in, and leaves the kitchen unchecked.
@@ -1320,6 +1341,15 @@
         if (!check.error) $('.bc-yes')?.focus({preventScroll:true});
       }
     }
+    // The grower's answer names the ask it was read from, so a later one is never answered unseen.
+    function answerAsk(id,take) {
+      const {want} = billing(id);
+      if (busy || !want) return;
+      return sendCheck(id,{action:'bill-answer',at:want.at,take},()=>{
+        check.error = null;
+        if (take) check.typed[id] = {};
+      });
+    }
     // From an invoice: that kitchen's card, in view.
     function showCheck(id) {
       Object.assign(check,{open:id,line:'',error:null});
@@ -1327,7 +1357,7 @@
       opened = false;
       tab = 'orders';
       paint();
-      $(`[data-check="${root.CSS.escape(id)}"]`)?.scrollIntoView?.({block:'start'});
+      $(`[data-${billing(id).want?'ask':'check'}="${root.CSS.escape(id)}"]`)?.scrollIntoView?.({block:'start'});
     }
 
     // ---- QuickBooks: connecting, the company and what crops bill under ----
@@ -1799,6 +1829,7 @@
         if (k==='bc-later') return saveCheck(id,false,true);
         if (k==='bc-replace') return tellBooks(id,{replace:true});
         if (k==='bc-again') return tellBooks(id);
+        if (k==='bc-take' || k==='bc-no') return answerAsk(id,k==='bc-take');
         if (k==='bc-who') return tellBooks(id,{customer:who});
         if (k==='bc-people') return books('qb').then(q=>{ check.people = q?.people || null; check.open = id; if (q) modal = null; paint(); });
         if (k==='bc-more') (check.typed[id] ||= {}).emails = [...formOf(kitchens().find(x=>x.id===id)).emails,''];

@@ -53,6 +53,8 @@ node $T/shortweeks_test.cjs $APP $PLAN | named "short weeks, backup"   # #1305: 
 node $T/shortweeks_test.cjs $APP $SHIP | named "short weeks, compact"
 node $T/cropsowings_test.cjs $APP $PLAN | named "sowings of a crop, backup"   # #1305: the weeks a crop runs out, what fills them in beds, towers and crates, and a sowing moved or taken out
 node $T/cropsowings_test.cjs $APP $SHIP | named "sowings of a crop, compact"
+node $T/whichkinds_test.cjs $APP $PLAN | named "varieties by name, backup"   # #1383: names typed or pasted read, what is saved of them, and that the plan counts the days shown
+node $T/whichkinds_test.cjs $APP $SHIP | named "varieties by name, compact"
 node $T/cropcard_test.cjs $APP $PLAN | named "crop card: sentence and seed short, backup"
 node $T/cropcard_test.cjs $APP $SHIP | named "crop card: sentence and seed short, compact"
 node $T/step1_test.cjs $APP $PLAN | named "step1, backup"
@@ -198,6 +200,7 @@ node $T/crewphone_test.mjs $APP $PLAN $FARM/inventory.json | named "crew phone" 
 node $T/sales_test.cjs $APP $PLAN | named "sales"   # #347: invoice lines read as sale records: one set read twice, a voided invoice gone, an edited line corrected, an unplaced line held once; joined from two devices; no figure of the plan moved
 node $T/hydrawise_test.cjs | named "controller rules"   # a station as a planner zone, a controller's run as a report of a watering, which runs are offered
 node $T/soilmeter_test.cjs $APP $PLAN | named "soil meters"   # when a bed is watered next from its meter, and what stays of a history when a meter is placed, moved, replaced or taken out
+node $T/lastwatering_test.cjs $APP $PLAN | named "last watering"   # what a zone's last run did at its meter: when a rise may be claimed, when it may not, and the forecast beside it
 node $T/practicefarm_test.cjs $APP $PLAN | named "practice week"   # a made-up July week: what is filled in, what the grower entered that stays, no leak made up with it, and clocks that answer out of memory
 node $T/fertshelf_test.cjs $APP $PLAN | named "fertilizer shelf"   # the bags a weight makes, how many fills it holds, what to buy by which day, and what is written down
 node $T/gardentests_test.cjs $APP $PLAN | named "garden tests"   # low, good or high by the lab's own range, what it was before, and the pounds to feed
