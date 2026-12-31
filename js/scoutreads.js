@@ -370,7 +370,7 @@ window.LRFScoutReads = (() => {
     const { gaps, unasked: lost } = x ? H.unread(read.days[x.id], now, date => LRFClimateView.askedAt(x.id, date)) : { gaps: [], unasked: [] };
     const it = ask ? HW.whatIf(eng, g.id, day, opts, ask) : { eng, farm: LRFFarmWeek.farmWeek(eng, day, opts) };
     if (!it) return { place: g.name, gap: 'Those are not growing in that house now.' };
-    if (it.other) return { place: g.name, gap: 'That look can’t be tried: something else on this week’s walk, or your past stem checks, reads those plants another way.' };
+    if (it.other) return { place: g.name, gap: 'The walk or past stem checks read those plants another way.' };
     const silent = !read ? 'The greenhouse readings can’t be read right now' : !x || !H.isOld(x, now) ? '' : x.now ? 'This house has not been read since ' + hourOf(Date.parse(x.now.at)) : 'This house is not read';
     const told = HW.told(it.eng, it.farm, g.id, day, { steer: settings, silent, asked: it.asked });
     if (lost.length) told.mind = [...(told.mind || []), 'The readings of ' + (lost.length > 2 ? lost.length + ' of the last seven days' : lost.map(date => named(E.s2d(date))).join(' and ')) + ' could not all be fetched, so some hours are not known'];

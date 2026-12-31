@@ -217,6 +217,14 @@ with sync_playwright() as pw:
     hand = read("zone", "North Field west", on=later)
     check("a zone on hold that is run by hand says both, and waits for no approval", "on hold" in hand.get("approval", "") and "by hand" in hand.get("clock", ""), hand)
 
+    later.evaluate("() => { const A = LRFApp; A.saveWaterFeed(LRFWalkLog.problem(A.state.plan.lrfNext.waterFeed, 'g-house-a', '2027-06-25', { code: 'bullish', at: '2027-06-25T14:00:00.000Z' }), 'A walk for a check'); }")
+    other = read("steering", "House A if tomatoes balanced", on=later)
+    check("a look the walk speaks against is a gap, not an answer", "another way" in other.get("gap", "") and "decision" not in other, other)
+    bed = later.evaluate("LRFCore.units(LRFApp.state.engine, 'g-house-a', '2027-06-27').climate.occupants.find(o => LRFCore.moveCropOf(LRFApp.state.engine, o) === 'tomato' && o.bedId === 'house-a-2').bedId")
+    later.evaluate("bedId => { const A = LRFApp; A.saveWaterFeed(LRFWalkLog.turgor(A.state.plan.lrfNext.waterFeed, 'g-house-a', '2027-06-27', { crop: 'tomato', answer: 'limp', meter: { zoneId: 'za', bedId, band: 'Too dry' }, at: '2027-06-27T15:30:00.000Z' }), 'A midday look'); }", bed)
+    limp = read("steering", "House A", on=later)
+    check("limp plants on dry soil bring the call to water now beside the week's move", limp.get("midday") == "Water today", limp)
+
     # ── the next morning, with one request that fails, and with the window hidden ──
     later.clock.set_fixed_time(datetime.datetime(2027, 6, 28, 12, tzinfo=datetime.timezone.utc))
     later.evaluate("() => { const own = window.fetch; window.fetch = (...ask) => (/hours.*2027-06-27/.test(String(ask[0]?.url || ask[0])) ? Promise.reject(new TypeError('no answer')) : own(...ask)); }")
@@ -229,6 +237,7 @@ with sync_playwright() as pw:
     later.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); }")
     hidden = read("house", "House A", on=later)
     check("readings two hours old are not given as now's while the window is hidden", "now" in now and "gap" in hidden and "now" not in hidden, [now, hidden])
+    later.evaluate("() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); }")
     later.evaluate("() => { const own = window.fetch; window.fetch = (...ask) => (/houses/.test(String(ask[0]?.url || ask[0])) ? Promise.reject(new TypeError('no signal')) : own(...ask)); }")
     later.clock.set_fixed_time(datetime.datetime(2027, 6, 28, 21, tzinfo=datetime.timezone.utc))
     away = read("steering", "House A", on=later)
