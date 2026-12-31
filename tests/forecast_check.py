@@ -495,7 +495,7 @@ with sync_playwright() as pw:
       if (!cov || !sh) return null;
       const covMin = Math.min(...cov.map(c => F.sendShown(F.sum(row.days, c.i0, c.i1), row.unit)));
       const shMax = Math.max(...sh.map(c => F.sendShown(F.sum(row.days, c.i0, c.i1), row.unit)));
-      const covAmt = Math.max(1, Math.floor(covMin / 2));
+      const covAmt = Math.max(1, Math.floor(covMin / 4));   // inside the first kitchen's 40%
       const shAmt = shMax + 5;
       const cust = (S.plan.customers || [])[0];
       if (!cust) return null;
@@ -578,7 +578,7 @@ with sync_playwright() as pw:
           const m = HV.model('commercial'), buyer = F.buyers(S.plan).find(b => b.name === arg.cust);
           const sheet = F.seasonSheet(m, { farm: S.plan.settings.farm || 'Farm', buyer, varieties: false, prices: true, demand: S.plan.lrfNext?.buyerDemand || [], customers: S.plan.customers || [], engine: S.engine });
           const item = sheet.sections.flatMap(s => s.items).find(i => i.key === arg.blended.key);
-          const fullSheet = F.seasonSheet(m, { farm: S.plan.settings.farm || 'Farm', buyer: { id: 'name/harbor kitchen', name: 'Harbor Kitchen' }, varieties: false, prices: true, demand: S.plan.lrfNext?.buyerDemand || [], customers: S.plan.customers || [], engine: S.engine });
+          const fullSheet = F.seasonSheet(m, { farm: S.plan.settings.farm || 'Farm', buyer, varieties: false, prices: true, demand: [], customers: [{ ...S.plan.customers.find(c => c.name === arg.cust), share: 100 }], engine: S.engine });
           const fullItem = fullSheet.sections.flatMap(s => s.items).find(i => i.key === arg.blended.key);
           const line = [...$('hvSheet').querySelectorAll('.hv-sheet-line')].map(el => el.textContent).find(t => t.startsWith('  ' + arg.blended.name + ', '));
           return { line, itemWeekly: item?.weekly, fullWeekly: fullItem?.weekly, listPrice: arg.blended.listPrice, blendPrice: arg.blended.blendPrice };""", chef_sub)
@@ -769,6 +769,10 @@ with sync_playwright() as pw:
                 buyer_results[opt["label"]] = {"state": st, "want": want}
             check("#740: every named buyer offers only The whole season and matches preview, Copy, Print and CSV for that buyer without personal crops",
                   len(buyer_options) >= 3 and all_buyers_ok, buyer_bad[:3])
+            unshared = buyer_results.get("Harbor Kitchen")
+            check("#741: a buyer known only by an order is shown no amount to count on, is told why, and its order stays in sight",
+                  bool(unshared and "No share of the harvest is set" in unshared["state"]["preview"] and "about " not in unshared["state"]["preview"]
+                       and "What you have asked for" in unshared["state"]["preview"]), unshared and unshared["state"]["preview"][:400])
 
             resA = buyer_results.get(scope_sub["custA"])
             resB = buyer_results.get(scope_sub["custB"])
@@ -1300,7 +1304,7 @@ with sync_playwright() as pw:
       const dec = F.sum(r0.days, m0.index(nyMon), m0.index(new Date(y0, 11, 31)));
       const jan = F.sum(r1.days, m1.index(new Date(y1, 0, 1)), m1.index(nySun));
       return {
-        y0, y1, nyKey, fullWhole: F.sendShown(dec + jan, 'bunch'),
+        y0, y1, nyKey, fullWhole: F.sendShown(dec + jan, 'bunch'), ask: F.sendShown((dec + jan) * cust.share / 100, 'bunch'),
         custId: cust.id, custName: cust.name, farm: S.plan.settings.farm || '',
         origYear: y0, origDemand: S.plan.lrfNext?.buyerDemand ? JSON.parse(JSON.stringify(S.plan.lrfNext.buyerDemand)) : null,
         monLabel: F.MONTHS[nyMon.getMonth()] + ' ' + nyMon.getDate(),
@@ -1308,7 +1312,7 @@ with sync_playwright() as pw:
     if ny743:
         try:
             res743 = js("""const before = S.plan.lrfNext?.buyerDemand || null;
-              const entry = { id: JSON.stringify([arg.nyKey, 'kale|bunch', arg.custId]), buyerId: arg.custId, buyer: arg.custName, week: arg.nyKey, product: 'kale|bunch', cropId: 'kale', name: 'Kale', unit: 'bunch', amount: 40 };
+              const entry = { id: JSON.stringify([arg.nyKey, 'kale|bunch', arg.custId]), buyerId: arg.custId, buyer: arg.custName, week: arg.nyKey, product: 'kale|bunch', cropId: 'kale', name: 'Kale', unit: 'bunch', amount: arg.ask };
               A.commit('Stage #743 New Year buyer request', [{ kind: 'own', key: 'buyerDemand', before, after: [...(before || []).filter(x => !(x.product === 'kale|bunch' && x.week === arg.nyKey)), entry] }]);
               const readYear = yr => {
                 A.setFarmInfo({ farm: arg.farm, year: yr });
@@ -1333,11 +1337,11 @@ with sync_playwright() as pw:
               };
               return { yr0: readYear(arg.y0), yr1: readYear(arg.y1) };""", ny743)
             want_avail = f"{ny743['fullWhole']} forecast available"
-            want_sheet = f"Kale: 40 bunches, week of {ny743['monLabel']}. The forecast covers it."
-            check("#743: Weekly buyer demand and Chef season sheet both show the 40-bunch New Year request covered by the full 7-day week from both year views",
+            want_sheet = f"Kale: {ny743['ask']} bunches, week of {ny743['monLabel']}. The forecast covers it."
+            check("#743: Weekly buyer demand and Chef season sheet both show a New Year request of the kitchen's whole share covered by the full 7-day week from both year views",
                   bool(res743)
-                  and want_avail in str(res743["yr0"]["bdStatus"]) and "40 ordered" in str(res743["yr0"]["bdStatus"])
-                  and want_avail in str(res743["yr1"]["bdStatus"]) and "40 ordered" in str(res743["yr1"]["bdStatus"])
+                  and want_avail in str(res743["yr0"]["bdStatus"]) and f"{ny743['ask']} ordered" in str(res743["yr0"]["bdStatus"])
+                  and want_avail in str(res743["yr1"]["bdStatus"]) and f"{ny743['ask']} ordered" in str(res743["yr1"]["bdStatus"])
                   and res743["yr0"]["sheetLine"] == want_sheet and res743["yr1"]["sheetLine"] == want_sheet,
                   {"want_avail": want_avail, "want_sheet": want_sheet, "got": res743})
         finally:

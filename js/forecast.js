@@ -576,16 +576,20 @@
       key: normBuyer(rawBuyer && rawBuyer.name),
     };
   }
-  /** A customer's share (0..100+) for one crop: per-crop exception, else usual share, else 100. */
+  /** A customer's share (0..100+) for one crop: per-crop exception, else usual share. One the grower never set is none. */
   function customerShare(cust, cropId) {
-    if (!cust) return 100;
+    if (!cust) return 0;
     const shares = cust.shares;
     if (shares && typeof shares === 'object' && Object.prototype.hasOwnProperty.call(shares, cropId)) {
       const exc = validShare(shares[cropId]);
       if (exc !== null) return exc;
     }
     const base = validShare(cust.share);
-    return base !== null ? base : 100;
+    return base !== null ? base : 0;
+  }
+  /** Has this buyer a share of anything? One with none is offered no amounts. */
+  function hasShare(cust) {
+    return !!cust && (validShare(cust.share) > 0 || Object.values(cust.shares || {}).some(n => validShare(n) > 0));
   }
   function normalizeCustomers(list) {
     const out = [];
@@ -614,64 +618,21 @@
     }
     return -1;
   }
-  function indexDemand(demand, customers, buyer, custRIndex) {
-    const byKey = new Map();
-    for (const x of Array.isArray(demand) ? demand : []) {
-      if (!x || !(Number(x.amount) > 0) || !x.product || !x.week) continue;
-      const amt = Number(x.amount);
-      const k = `${x.product}\0${x.week}`;
-      let slot = byKey.get(k);
-      if (!slot) {
-        slot = { total: 0, buyerAmt: 0, askedCusts: new Set() };
-        byKey.set(k, slot);
-      }
-      slot.total += amt;
-      const ci = findCustomerIndex(customers, x.buyerId || '', normBuyer(x.buyer));
-      if (ci >= 0) slot.askedCusts.add(ci);
-      const isR = custRIndex >= 0
-        ? ci === custRIndex
-        : ((buyer.id && x.buyerId === buyer.id) || (buyer.key && normBuyer(x.buyer) === buyer.key));
-      if (isR) slot.buyerAmt += amt;
-    }
-    return byKey;
-  }
   /**
-   * Share-aware weekly amount for restaurant R on a crop row in one week:
-   * - If R asked for the product that week, R gets asked_R,w (the request replaces the share).
-   * - Otherwise R gets free_w * share_R(c) / D_w, with free_w = max(0, supply_w - sum asked_b,w)
-   *   and D_w = max(sum shares of customers that did not ask, 100 - sum shares of customers that did).
-   * - A buyer named only in buyerDemand (not in plan.customers) gets free_w (default share 100).
+   * What one restaurant may count on of a crop's supply in a week: its share, and no more. Shares over 100 in all are scaled down;
+   * under 100, the rest stays with the farm. No request moves it, its own or another's: what one kitchen leaves unasked is the
+   * grower's to give, and what one asks for above its share would come out of what the others were told. No share, no amount.
    */
-  function buyerWeekAmount(supply, cropId, slot, customers, custRIndex) {
-    const buyerAsked = slot ? slot.buyerAmt : 0;
-    if (buyerAsked > 0) return buyerAsked;
-    const totalAsked = slot ? slot.total : 0;
-    const free = Math.max(0, supply - totalAsked);
-    if (!(free > 0)) return 0;
-    if (custRIndex < 0) return free;
-    const shareR = customerShare(customers[custRIndex].rec, cropId);
-    if (!(shareR > 0)) return 0;
-    let notAsked = 0;
-    let asked = 0;
-    for (let i = 0; i < customers.length; i++) {
-      const s = customerShare(customers[i].rec, cropId);
-      if (slot && slot.askedCusts.has(i)) asked += s;
-      else notAsked += s;
-    }
-    const denom = Math.max(notAsked, 100 - asked);
-    return denom > 0 ? (free * shareR) / denom : 0;
+  function shareOfSupply(supply, cropId, customers, custRIndex) {
+    if (custRIndex < 0 || !(supply > 0)) return 0;
+    const all = customers.reduce((n, c) => n + customerShare(c.rec, cropId), 0);
+    return (supply * customerShare(customers[custRIndex].rec, cropId)) / Math.max(100, all);
   }
-  /**
-   * One restaurant's share-aware amount for a crop row in one week, given weekly supply,
-   * plan.customers and lrfNext.buyerDemand. Pure read; writes nothing.
-   */
-  function buyerAmount(supply, cropId, product, weekKey, options = {}) {
+  /** The same for a buyer and the plan's customers as they are saved. Pure read; writes nothing. */
+  function buyerAmount(supply, cropId, options = {}) {
     const buyer = normalizeBuyer(options.buyer);
     const customers = normalizeCustomers(options.customers);
-    const custRIndex = findCustomerIndex(customers, buyer.id, buyer.key);
-    const byKey = indexDemand(options.demand, customers, buyer, custRIndex);
-    const slot = byKey.get(`${product}\0${weekKey}`) || null;
-    return buyerWeekAmount(supply, cropId, slot, customers, custRIndex);
+    return shareOfSupply(supply, cropId, customers, findCustomerIndex(customers, buyer.id, buyer.key));
   }
   function customerCropPrice(customer, cropId, unit) {
     if (!customer || !customer.prices || typeof customer.prices !== 'object') return null;
@@ -789,9 +750,10 @@
   }
   /**
    * A whole-season planning sheet for one restaurant: one line per crop (and per variety when options.varieties is on),
-   * with that restaurant's share-aware availability window and median weekly amount (rounded down via sendShown),
+   * with the window and median weekly amount of that restaurant's share (rounded down via sendShown),
    * list or matching account unit price (never blended worth/qty), and that restaurant's buyerDemand lines grouped into
-   * runs of weeks with forecast verdicts against supply minus other buyers' demand. Pure read; writes nothing.
+   * runs of weeks, each held against its own share, so that no sheet promises what another one offers.
+   * `none` is what stands in place of an empty list. Pure read; writes nothing.
    */
   function seasonSheet(model, options = {}) {
     const farm = options.farm || 'Farm';
@@ -802,7 +764,7 @@
     const eng = options.engine || null;
     const canBuild = fullEngine(eng);
     const supplyUse = model.use === 'personal' ? 'personal' : 'commercial';
-    const demandByKey = indexDemand(options.demand, customers, buyer, custRIndex);
+    const sharing = hasShare(custR);
     const dateText = typeof options.date === 'string'
       ? options.date
       : fmtDateLong(options.date instanceof Date ? options.date : new Date());
@@ -821,14 +783,13 @@
         for (let i = 0; i < weeks.length; i++) {
           const c = weeks[i];
           const slice = sum(row.days, c.i0, c.i1);
-          const slot = demandByKey.get(`${row.key}\0${c.key}`) || null;
-          const cross = canBuild && c.i1 - c.i0 < 6 && (slice > 1e-9 || (slot && slot.total > 0));
+          const cross = canBuild && c.i1 - c.i0 < 6 && slice > 1e-9;
           rowCross[i] = cross;
           const supply = cross
             ? weekSupply(model, eng, row.key, c.key, { use: supplyUse }).available
             : slice;
           rowSupply[i] = supply;
-          rowAmounts[i] = buyerWeekAmount(supply, row.cropId, slot, customers, custRIndex);
+          rowAmounts[i] = shareOfSupply(supply, row.cropId, customers, custRIndex);
         }
         const summary = summarizeWeekly(rowAmounts, row.unit, weeks);
         if (!summary) continue;
@@ -892,6 +853,7 @@
         if (!bucket) {
           bucket = {
             product: x.product,
+            cropId: (row && row.cropId) || x.cropId,
             row,
             name: (row && row.name) || x.name || x.product,
             unit: (row && row.unit) || x.unit || 'each',
@@ -924,13 +886,12 @@
             const rawSupply = canBuild && e.col.i1 - e.col.i0 < 6
               ? weekSupply(model, eng, bucket.product, e.week, { use: supplyUse }).available
               : (bucket.row ? sum(bucket.row.days, e.col.i0, e.col.i1) : 0);
-            const slot = demandByKey.get(`${bucket.product}\0${e.week}`);
-            const otherAsked = slot ? Math.max(0, slot.total - e.amount) : 0;
-            const avail = sendShown(Math.max(0, rawSupply - otherAsked), bucket.unit);
+            const avail = sendShown(shareOfSupply(rawSupply, bucket.cropId, customers, custRIndex), bucket.unit);
             const gap = e.amount - avail;
             if (gap > 1e-9) shortWeeks.push({ week: e.week, col: e.col, gap });
           }
-          const v = formatShortVerdict(entries, shortWeeks, bucket.unit, bucket.group);
+          // with no share there is no amount to hold it against: the ask stands as it is, for the grower to answer
+          const v = sharing ? formatShortVerdict(entries, shortWeeks, bucket.unit, bucket.group) : { status: 'open', shortBy: 0, text: '' };
           const first = entries[0].col;
           const last = entries[entries.length - 1].col;
           const amtText = formatReqAmount(entries[0].amount, bucket.unit, bucket.group);
@@ -950,7 +911,7 @@
             status: v.status,
             shortBy: v.shortBy,
             verdict: v.text,
-            line: `${bucket.name}: ${spanText}. ${v.text}`,
+            line: `${bucket.name}: ${spanText}. ${v.text}`.trim(),
           });
         }
       }
@@ -979,7 +940,8 @@
     }
     const head = `${farm}, ${model.year} season${buyer.name ? `, for ${buyer.name}` : ''}`;
     const subhead = `Forecast from the crop plan, ${dateText}. Quantities are estimates and move with the weather.`;
-    return { farm, year: model.year, buyer, dateText, head, subhead, padTo, sections, requests };
+    const none = sharing ? 'Nothing forecast.' : 'No share of the harvest is set, so no amounts are given.';
+    return { farm, year: model.year, buyer, dateText, head, subhead, padTo, sections, requests, none };
   }
   function formatSheetPrice(price) {
     if (!price) return '';
@@ -997,7 +959,7 @@
     const data = seasonSheet(model, options);
     const lines = [data.head, data.subhead];
     if (!data.sections.length) {
-      lines.push('', 'Nothing forecast.');
+      lines.push('', data.none);
     }
     for (const sec of data.sections) {
       lines.push('', sec.title);
