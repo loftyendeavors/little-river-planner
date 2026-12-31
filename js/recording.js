@@ -10,6 +10,7 @@
  *   LRFRecording.pickRefusal(eng, planting, date, say)       why it can't have been picked that day, in words; '' when it can
  *   LRFRecording.pick(eng, input, { today, say })            -> { record } or { no: why }
  *   LRFRecording.correct(was, amounts, now)     the record `was` with its amounts put right -> { record } or { no: why }
+ *   LRFRecording.settleTwice(own, step), askedTwice(own), answerTwice(own, id, answer, at)      a picking two devices recorded alike (below)
  *
  * items: [{ id, kind, date?, quantity?, plants?, part? }], part: a sowing stopped part-way, `quantity` seeds of it in; plants: how many were set out, where that isn't what the spacing plans. say: { crop(planting), bed(bed), day(date) }, how the page names them.
  */
@@ -162,5 +163,93 @@
     return amountsFit({ marketable, culls }, was.unit) ? { record: { ...was, marketable, culls, updatedAt: now } } : { no: NO_AMOUNT };
   }
 
-  return { jobs, jobWork, jobStays, movesPicked, products, rows, pickRefusal, pick, correct };
+  // ── a picking two devices recorded alike ──
+  /**
+   * Two devices that had not yet met each recorded a picking of one planting, day, product and unit, with the same amounts. It may be one picking
+   * written down twice or two pickings, and only the grower knows. Until they say, one counts: it stands in the plan's list of harvests, and the
+   * other is kept whole beside it, in `pickedTwice` by its id: { kept, pick, gave?, answer?, at? }. `kept`: the id of the one that counts; `gave`:
+   * what that one took over from the other (its rows, that it was left short); `answer`: 'one' or 'both', given at `at`. Every figure reads the
+   * list alone, so none has to know of this.
+   */
+  const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const alike = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const listIn = own => (isObj(own) && Array.isArray(own.harvestEntries) ? own.harvestEntries : []);
+  const twiceIn = own => (isObj(own) && isObj(own.pickedTwice) ? own.pickedTwice : {});
+  /**
+   * The pickings kept beside the list and not kept as harvests of their own, by the record they all stand behind: Map(id → their ids, sorted).
+   * Two plans joined can leave one standing behind another that is itself kept beside: they are one harvest written down three times. Or two
+   * devices can each have put their own behind the other's; then the smaller id leads.
+   */
+  function sameHarvest(twice) {
+    const open = id => isObj(twice[id]) && twice[id].answer !== 'both', sets = new Map();
+    for (const id of Object.keys(twice).filter(open).sort()) {
+      const met = [id];
+      let at = twice[id].kept;
+      while (open(at) && !met.includes(at)) {
+        met.push(at);
+        at = twice[at].kept;
+      }
+      const lead = open(at) ? met.slice(met.indexOf(at)).sort()[0] : at;
+      sets.set(lead, [...(sets.get(lead) || []), id]);
+    }
+    return sets;
+  }
+  /** One kept beside the list, now behind another record: what the first took over from it says nothing of this one. */
+  function behind(x, kept) {
+    const { gave, ...rest } = x;
+    return { ...rest, kept };
+  }
+  /**
+   * The planner's own records (lrfNext) with each such harvest settled: one record of it in the list, and every other out of it and standing
+   * behind that very one. Where the one that counted has gone, another takes its place and is an ordinary harvest from then on, answered or
+   * not: a grower who said "one harvest" on one device, while the other took back one of the two, still has one harvest.
+   * `step`, where a change made this: { from, to, undo }, the list of harvests before and after it, and whether it is an Undo. A picking that
+   * change took out is taken back, and is not kept beside the list. Taking back a harvest already said to be one takes back every record of it;
+   * an Undo of one device's recording takes back that record alone.
+   * The very same record where nothing moves.
+   */
+  function settleTwice(own, step) {
+    const was = twiceIn(own), wasList = listIn(own);
+    let twice = was, list = wasList;
+    const has = id => list.some(x => x.id === id), without = (map, ids) => Object.fromEntries(Object.entries(map).filter(([id]) => !ids.includes(id)));
+    if (step) {
+      const from = new Set((step.from || []).map(x => x.id)), to = new Set((step.to || []).map(x => x.id)), out = id => from.has(id) && !to.has(id);
+      const gone = Object.keys(twice).filter(id => twice[id].answer !== 'both' && (out(id) || (!step.undo && twice[id].answer === 'one' && out(twice[id].kept))));
+      if (gone.length) twice = without(twice, gone);
+    }
+    for (const [lead, ids] of sameHarvest(twice)) {
+      const counts = has(lead) && !ids.includes(lead) ? lead : ids.find(has) || ids[0];
+      for (const id of ids) {
+        const { kept, pick } = twice[id], now = list.find(x => x.id === id);
+        if (id === counts) {
+          if (!now) list = [...list, pick];
+          twice = without(twice, [id]);
+          continue;
+        }
+        if (now) list = list.filter(x => x.id !== id);
+        if (kept !== counts || (now && !alike(now, pick))) twice = { ...twice, [id]: { ...(kept === counts ? twice[id] : behind(twice[id], counts)), pick: now || pick } };   // it may have been put right while it counted
+      }
+    }
+    if (twice === was && list === wasList) return own;
+    return { ...own, ...(list === wasList ? {} : { harvestEntries: list }), ...(twice === was ? {} : { pickedTwice: twice }) };
+  }
+  /** What waits for the grower's answer, the latest day first: [{ id, counted, pick }], the record that counts and the one kept beside it. */
+  function askedTwice(own) {
+    const list = new Map(listIn(own).map(x => [x.id, x]));
+    return Object.entries(twiceIn(own)).filter(([id, x]) => !x.answer && list.has(x.kept) && !list.has(id)).map(([id, x]) => ({ id, counted: list.get(x.kept), pick: x.pick }))
+      .sort((a, b) => String(b.pick.date).localeCompare(String(a.pick.date)) || (a.id < b.id ? -1 : 1));
+  }
+  /** The planner's own records once the grower said it was 'one' picking, or 'both' are pickings; null where that is no longer asked. */
+  function answerTwice(own, id, answer, at) {
+    const asked = askedTwice(own).find(x => x.id === id);
+    if (!asked) return null;
+    const was = twiceIn(own)[id], twice = { ...twiceIn(own), [id]: { ...was, answer, at } };
+    if (answer !== 'both') return { ...own, pickedTwice: twice };
+    const { counted } = asked, back = { ...counted };
+    for (const key of was.gave || []) if (alike(back[key], was.pick[key])) delete back[key];   // each is again as it was recorded
+    const pick = was.pick.use === undefined && counted.use !== undefined ? { ...was.pick, use: counted.use } : was.pick;
+    return { ...own, pickedTwice: twice, harvestEntries: [...listIn(own).map(x => (x === counted ? back : x)), pick] };
+  }
+
+  return { settleTwice, behind, askedTwice, answerTwice, jobs, jobWork, jobStays, movesPicked, products, rows, pickRefusal, pick, correct };
 });

@@ -23,7 +23,8 @@
   /** The things to name: the first of every kind, then the second of each, so that a long kind never hides a short one. */
   function named(rows) {
     const lists = rows.map(r => ({ r, items: r.items ? r.items(MOST) : [r] })), out = [];
-    for (let i = 0; i < MOST; i++) for (const { r, items } of lists) if (items[i] && out.length < MOST) out.push({ r, x: items[i] });
+    // what is answered nowhere but here is always named, or its question could not be reached
+    for (let i = 0; i < MOST; i++) for (const { r, items } of lists) if (items[i] && (out.length < MOST || (r.here && !i))) out.push({ r, x: items[i] });
     return out.sort((a, b) => rows.indexOf(a.r) - rows.indexOf(b.r));
   }
   const top = () => App.state.undo[App.state.undo.length - 1];
@@ -67,7 +68,7 @@
     const words = [h('b', x.name), h('small', keys ? x.detail : AWAY)];
     // where the key is the answer, the words open the place, for another answer than the one offered
     return h('div.np-end', h('span.np-end-pic', crop ? P.tile({ varietyId: x.variety, cropId: crop.id, color: App.state.engine.cropColor(crop), label: crop.name }) : h('span.np-tile.np-sign', P.icon(r.sign || 'ends'))),
-      x.answer ? h('button.np-end-words', { type: 'button', dataset: { show: r.key }, onclick: () => go(x.open) }, words) : h('span.np-end-words', words), keys);
+      x.answer || x.answers ? h('button.np-end-words', { type: 'button', dataset: { show: r.key }, onclick: () => go(x.open) }, words) : h('span.np-end-words', words), keys);
   }
   function keyOf(words, r, press, main) {
     const el = P.key(words, press, { look: main ? 'go' : null });
@@ -76,6 +77,8 @@
   }
   /** The key that is the answer. The second press of a double click is not one: the next question may already stand in this one's place. */
   const giveKey = (r, x, main) => keyOf(phone() ? x.answer.phone : x.answer.words, r, e => e.detail > 1 || give(r, x), main);
+  /** The two answers of a question only the grower can settle, side by side: neither is the one the planner would give. */
+  const twoKeys = (r, x) => h('span.np-end-two', x.answers.map(answer => giveKey(r, { ...x, answer, answers: null }, false)));
   /** An answer that asks for its day in a window of its own, over the page the card was opened on. */
   function answerKey(words, ask, name) {
     const el = P.key(words, () => {
@@ -94,7 +97,7 @@
     if (last && !can) out.push(givenEl(last));
     if (needs.length) {
       const main = first.find(({ r }) => !away(r));
-      for (const f of first) out.push(rowEl(f.r, f.x, away(f.r) ? null : f.x.answer ? giveKey(f.r, f.x, f === main) : keyOf(f.r.go, f.r, () => go(f.x.open), f === main)));
+      for (const f of first) out.push(rowEl(f.r, f.x, away(f.r) ? null : f.x.answers ? twoKeys(f.r, f.x) : f.x.answer ? giveKey(f.r, f.x, f === main) : keyOf(f.r.go, f.r, () => go(f.x.open), f === main)));
       const left = r => {
         const told = first.filter(f => f.r === r).length;
         return r.items ? r.n > told : !told;   // a kind with no things of its own is told by its one row

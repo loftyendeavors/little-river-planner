@@ -121,6 +121,10 @@
     ['lrfNext.harvestEntries', plan => (isObj(plan.lrfNext) ? plan.lrfNext.harvestEntries : undefined)],
     ['lrfNextKeep.keep.harvestEntries', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.harvestEntries : undefined)],
   ];
+  const PICKED_TWICE = [
+    ['lrfNext.pickedTwice', plan => (isObj(plan.lrfNext) ? plan.lrfNext.pickedTwice : undefined)],
+    ['lrfNextKeep.keep.pickedTwice', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.pickedTwice : undefined)],
+  ];
   const WATER_FEED = [
     ['lrfNext.waterFeed', plan => (isObj(plan.lrfNext) ? plan.lrfNext.waterFeed : undefined)],
     ['lrfNextKeep.keep.waterFeed', plan => (isObj(plan.lrfNextKeep) && isObj(plan.lrfNextKeep.keep) ? plan.lrfNextKeep.keep.waterFeed : undefined)],
@@ -432,6 +436,12 @@
       if (bad) {
         out.push({ level: 'hold', where: `${where}.${usable(bad.id) ? bad.id : list.indexOf(bad)}.${badKeyIn(bad, harvestKeys)}`, what: 'has harvest records with a field that is not text' });
       }
+    }
+    // a picking kept until the grower says whether it was one of its own: put back in the list as it is, so it is held to what the list is
+    const keptPick = ([id, x]) => isObj(x) && usable(x.kept) && isObj(x.pick) && String(x.pick.id) === id && !badKeyIn(x.pick, harvestKeys);
+    for (const [where, of] of PICKED_TWICE) {
+      const map = of(plan);
+      if (map != null && !(isObj(map) && Object.entries(map).every(keptPick))) out.push({ level: 'hold', where, what: 'has harvests recorded twice that can’t be read' });
     }
     return out;
   }
