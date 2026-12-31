@@ -133,7 +133,7 @@
     const S = root.LRFSuccession;
     for (let i = 0; i < order.length; i++) {
       if (!S.suits(eng, order[i], o.bed)) continue;
-      const t = S.tryCrop(eng, o, order[i], { today });
+      const t = S.firstDay(eng, o, order[i], undefined, today);
       if (!t.ok || t.frost || !(t.r.harvestDays > 0)) continue;
       if (i) order.unshift(...order.splice(i, 1));
       return true;
@@ -206,7 +206,7 @@
     for (const list of openingsBy(eng).values()) {
       for (const o of list) {
         if (!S.suits(eng, crop, o.bed)) continue;
-        const t = S.tryCrop(eng, o, crop, armed.varietyId ? { varietyId: armed.varietyId } : {});
+        const t = S.firstDay(eng, o, crop, armed.varietyId || undefined, App.today());
         if (t.ok) fits.set(o.id, { o, t });
       }
     }
@@ -1341,7 +1341,7 @@
     if (box && (box.right < v.left + labelW + 20 || box.left > v.right - 20)) bringIntoView(null, bar);   // the narrower chart has cut the picked bar off
   }
 
-  /** Plant the carried crop in an opening it fits, on the first day it can go in. The same step as a drop: App.place. */
+  /** Plant the carried crop in an opening it fits, on the first day it can go in and still be sown for. The same step as a drop: App.place. */
   function plantRoom(openingId) {
     const fit = room && room.fits.get(openingId);
     if (!fit || !App.state.armed) return;

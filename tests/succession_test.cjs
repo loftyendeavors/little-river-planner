@@ -87,6 +87,19 @@ const some = open.map(o => ({ o, list: S.fits(eng, o, { covered }) })).find(x =>
 check('crops the plan is not already picking then come first, and one that follows its own family comes last', some && some.list.every((t, i, all) => i === 0 || (all[i - 1].rotation ? 1 : 0) <= (t.rotation ? 1 : 0)), some && some.list.map(t => [t.crop.name, t.rotation, t.covered]));
 const cand = S.candidates(eng, true), allCand = S.candidates(eng, false);
 check('microgreens, perennials, cover crops and bulbs are not offered for an opening', allCand.length >= cand.length && allCand.every(c => !c.micro && !eng.isPerennial(c) && !eng.isCoverCrop(c) && c.material !== 'bulb'));
+// what fits, asked with today: nothing whose trays were to be sown before today. The days asked are those on which the plan's own openings held some
+const dated = [`${year}-04-15`, `${year}-08-15`].map(day => {
+  const was = [], now = [], on = E.s2d(day);
+  for (const o of open) { if (o.from < on) continue; for (const t of S.fits(eng, o)) was.push([o, t]); for (const t of S.fits(eng, o, { today: day })) now.push([o, t]); }
+  const at = new Map(was.map(([o, t]) => [o.id + t.crop.id, t])), start = t => t.r.sow || t.r.field;
+  return { day, on, was, now, at, late: was.filter(([, t]) => start(t) < on), past: now.filter(([, t]) => start(t) < on), moved: now.filter(([o, t]) => t.p.date !== at.get(o.id + t.crop.id)?.p.date) };
+});
+check('asked with today, no crop is offered for a day its trays were to be sown before today', dated.some(d => d.late.length > 5) && dated.every(d => !d.past.length), dated.map(d => [d.day, d.was.length, d.late.length, d.past.length]));
+check('one that can still be sown keeps its day; one that can’t goes to the first day it can, sown today, in season and picked, or is left out', dated.some(d => d.moved.length) && dated.every(d => d.was.length - d.now.length <= d.late.length
+  && d.moved.every(([o, t]) => iso(t.r.sow) === d.day && t.r.harvestDays > 0 && d.at.has(o.id + t.crop.id) && E.s2d(d.at.get(o.id + t.crop.id).p.date) < t.r.field && t.r.field <= o.to && verdict(eng, [{ ...t.p, id: 'sown-now' }]).ok)), dated.map(d => [d.day, d.moved.length, d.was.length - d.now.length]));
+const [raisedIn, raised] = dated.flatMap(d => d.late)[0] || [], dueOn = raised && raised.r.sow, byHand = raised && S.tryCrop(eng, raisedIn, raised.crop, { date: raised.p.date });
+check('seed due before today is said until the plants are out; a day asked for by hand is still taken', !!raised && byHand.ok && byHand.p.date === raised.p.date && iso(S.seedGone(raised.r, iso(E.addDays(dueOn, 1)))) === iso(dueOn) && iso(S.seedGone(raised.r, iso(raised.r.field))) === iso(dueOn)
+  && S.seedGone(raised.r, iso(dueOn)) === null && S.seedGone(raised.r, iso(E.addDays(raised.r.field, 1))) === null && S.seedGone({ sow: null, field: raised.r.field }, iso(raised.r.field)) === null, raised && [raised.crop.name, iso(dueOn), iso(raised.r.field)]);
 // a crop too long for the opening is refused, in words
 const short = open.find(o => o.before && o.days < 45), long = allCand.slice().sort((x, y) => y.dtm - x.dtm)[0];
 const refusal = short && S.tryCrop(eng, short, long);
