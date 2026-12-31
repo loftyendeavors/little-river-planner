@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* The Nursery's Benches (#1301): the benches first, as they stand on a day, then the season as hills under them. A tray pressed says its
+/* The Nursery's Benches (#1301): the season as hills first, then the benches under them as they stand on a day. A tray pressed says its
  * crop, the day it was sown and the day it moves out; the day is slid along the season and the benches fill and empty with it.
  * The counts are the engine's (benchDay) and the season's (LRFBench.figures). Which bench a tray stands on is not recorded: the benches of
  * a kind are filled in the order of the list (LRFNursery.floor), and the page says so.
@@ -240,7 +240,7 @@
     if (pool.over.length) return { title: `The ${where} are ${plural(Math.ceil(t.used - t.cap - 1e-9), 'tray')} short on ${long(t.date)}`, note, over: true };
     return { title: t.cap - t.used < 0.05 ? `The ${where} are full on ${long(t.date)}` : `The ${where} have room all season`, note };
   }
-  function seasonEl(m, fig, slide, land, room) {
+  function seasonEl(m, fig, slide, land) {
     const kinds = fig.shown.filter(k => fig.pools[k].used);
     if (!kinds.length) return null;
     if (!kinds.includes(kind)) kind = kinds[0];
@@ -253,7 +253,7 @@
       if (!months.length || months.at(-1).m !== at.getMonth()) months.push({ m: at.getMonth(), from: i, to: i + 1 });
       else months.at(-1).to = i + 1;
     });
-    const chart = P.land({ label: said.title, from: 0, to: weeks.length, tall: phone() ? 148 : Math.round(Math.min(280, Math.max(148, room - 96))), sheets, shade: months.filter((_, i) => i % 2).map(x => [x.from, x.to]),
+    const chart = P.land({ label: said.title, from: 0, to: weeks.length, tall: 148, sheets, shade: months.filter((_, i) => i % 2).map(x => [x.from, x.to]),
       scale: Array.from({ length: 5 }, (_, i) => i * step).filter(v => v <= top && (!cap || v === 0 || cap - v > step * 0.3)).map(v => [v, num(v)]).concat(cap ? [[cap, num(cap)]] : []),
       line: cap ? { at: cap, words: 'Full' } : undefined, pins: [{ x: Math.max(0, weeks.findIndex(w => w.pools && w.pools[k].date && +w.pools[k].date === +t.date)) + 0.5, figure: num(t.used, 0), name: 'Fullest', look: said.over ? 'needs' : undefined }],
       places: months.filter(x => x.to - x.from > 1).map(x => [(x.from + x.to) / 2, UI.MONTHS[x.m]]) });
@@ -268,7 +268,7 @@
       // near the fullest day the two labels would lie over each other: the day's own stays, and the heading names the fullest
       chart.toggleAttribute('data-near', Math.abs(between(t.date, date)) < (phone() ? 100 : 40));
       const used = App.seenEngine().benchDay(date).pools[k].used;
-      clear(flag).append(h('b', words(date)), ` ${num(used, 0)}${cap ? ` of ${num(cap)}` : ''}`);
+      clear(flag).append(h('b', phone() ? day(date) : words(date)), ` ${num(used, 0)}${cap ? ` of ${num(cap)}` : ''}`);
       range.setAttribute('aria-valuetext', `${words(date)}: ${num(used, 0)}${cap ? ` of ${num(cap)}` : ''} trays`);
     };
     const dateAt = () => E.addDays(first, Number(range.value));
@@ -376,9 +376,9 @@
     page.append(floors, side);
     at.append(page);
     fit(floors);
-    // the season takes what the window leaves under the benches
-    const season = seasonEl(m, fig, slide, to => root.LRFTraysView.benchesOn(iso(to)), innerHeight - floors.getBoundingClientRect().bottom - 36);
-    if (season) (phone() ? floors : side).after(season);
+    // over the benches, so the day is slid with the benches in sight, and the hills keep their place while the benches change height
+    const season = seasonEl(m, fig, slide, to => root.LRFTraysView.benchesOn(iso(to)));
+    if (season) floors.before(season);
   }
   /** The head's words for the day on the benches: its title, which opens the calendar, and the room. */
   const head = () => {

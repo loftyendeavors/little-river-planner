@@ -98,7 +98,7 @@
 .np-lt-full { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-8); width: 100%; min-height: var(--np-key); margin-top: var(--np-space-8); padding: var(--np-space-8) 0 0; border: 0; border-top: 1px solid var(--np-line); background: none; color: var(--np-mut); font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; }
 .np-lt-full b { color: var(--np-ink); }
 .np-lt-full[data-over] :is(span, b) { color: var(--np-hot-ink); }
-/* ── The Nursery's Benches (js/benchpage.js, #1301) ── the benches as they stand on a day, what stands there beside them, and the season as hills under them. */
+/* ── The Nursery's Benches (js/benchpage.js, #1301) ── the season as hills, and under them the benches as they stand on a day with what stands there beside them. */
 .np-bp { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--np-space-12); padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); }
 .np-bp .np-card { grid-column: auto; padding: var(--np-space-16); }
 .np-bp :is(h3, h4, figure, dl, dd) { margin: 0; }
