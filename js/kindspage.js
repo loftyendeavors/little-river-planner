@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Which varieties of a crop are grown (#1383; drawing: docs/design/round-4/crop-library, "Later"): the crops at the left, and beside them each
+/* Which varieties of a crop are grown (#1383; drawing beside the page: docs/design/varieties-of-a-crop/built): the crops at the left, and beside them each
  * variety named, with its photo and the days to its first picking against the crop's. Names are typed or pasted, and nothing is in the plan until
  * Add, which is one step that Undo takes back. It lies over the Crops page, and Crops brings that back.
  *
