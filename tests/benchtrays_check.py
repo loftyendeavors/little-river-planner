@@ -71,7 +71,7 @@ def run(page):
       base = copy(A.state.plan);
       if (mine === 'extras') await A.saveExtraTrays('Extras', each(A.state.plan)); else await A.saveTrays('Some', row(A.state.plan, some));
       const r = LRFMerge.merge(base, copy(A.state.plan), copy(made[theirs](base)), { order: LRFSeedLib.DONE_ORDER });
-      A.state.plan = T.settle(r.plan, how); A.state.engine = LRFEngine.create(A.state.plan, LRFLibrary);
+      A.state.plan = T.settle(r.plan, how); A.state.undo.forEach(s => { s.joined = true; }); A.state.engine = LRFEngine.create(A.state.plan, LRFLibrary);
       const read = p => { const taken = new Set(T.wantedOf(T.kitchensOf(p, y)).flatMap(c => c.weeks.map(w => c.cropId + w.week))), x = p.plantings.filter(q => T.isSpare(q)); return [x.length, x.filter(q => !taken.has(q.cropId + q.liveTray.week)).length, !!T.extraOf(p, y)]; }, joined = read(A.state.plan);
       A.undo(); return [joined, read(A.state.plan)]; }'''
     keep = js("JSON.stringify(LRFApp.state.plan)")
@@ -82,6 +82,17 @@ def run(page):
     got_b = js(JOIN, ["some", "extras"]); back(); js("() => { LRFApp.state.undo.splice(0, Infinity, ...window.kept); LRFApp.state.redo.length = 0; }")
     check("extras added here and a longer season joined from another device: Undo leaves no extra behind", got_a[0][0] > 0 and got_a[0][1] == 0 and got_a[1] == [0, 0, False], got_a)
     check("a crop added to a kitchen here and extras joined from another device: Undo leaves no extra in a week no kitchen takes", got_b[0][0] > got_b[1][0] > 0 and got_b[1][1] == 0 and got_b[1][2], got_b)
+    # on one device alone: a week whose sowing day was past got no extra, and its tray is put off to a day still ahead
+    alone = js("""async () => {
+      const T = LRFTrays, A = LRFApp, y = A.planYear(), swap = p => { A.state.plan = p; A.state.engine = LRFEngine.create(p, LRFLibrary); }, whole = A.state.plan, undos = [...A.state.undo], kitchen = T.kitchensOf(whole, y)[0].id;
+      const bare = T.setExtras(whole, y, {}, { records: {} }), b = bare.plantings.find(p => p.liveTray && p.liveTray.planId === kitchen);
+      swap(T.setExtras(bare, y, { [b.cropId]: 1 }, { today: T.add(b.date, 1), records: {} }));
+      const mine = () => A.state.plan.plantings.filter(p => T.isSpare(p)).map(p => [p.id, p.date, p.trays]), start = A.contentKey(), had = JSON.stringify(mine());
+      A.commit('Put off', [{ before: b, after: LRFWeek.delay(A.state.engine, b, 'sow', T.add(b.date, 3)).planting }], { unchecked: true });
+      const put = A.contentKey(); A.undo(); const back = A.contentKey() === start; A.redo(); const again = A.contentKey() === put; A.undo();
+      const out = [back, again, A.contentKey() === start, JSON.stringify(mine()) === had, mine().length > 0];
+      swap(whole); A.state.undo.splice(0, Infinity, ...undos); A.state.redo.length = 0; return out; }""")
+    check("with no other device, Undo and Redo change what the step holds and no extra", alone == [True] * 5, alone)
     js("LRFSowingsPage.open({ bench: true })"); page.wait_for_selector(".np-bt-foot")
     step(0, -1); check("one crop's extra less: the key says how many trays go", got()["more"] < 0 and hook("bt-go").is_enabled(), got())
     step(0, 1)

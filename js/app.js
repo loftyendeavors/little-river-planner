@@ -329,9 +329,12 @@
     const kept = state.attic ? state.attic.rest || {} : ((plan.lrfNext || {}).attic || 'none') === 'none' ? {} : null;
     return kept && { harvests: kept.harvests, fieldRecords: kept.fieldRecords };
   }
-  /** A step holds the extra trays of its own day. Taken out or put on again after another device's changes came in, it leaves the others to be worked out again. */
-  function extrasSettled(plan) {
-    const records = keptBeside(plan);
+  /**
+   * A step holds the extra trays of its own day. One made before another device's changes came in (step.joined) leaves the others to be
+   * worked out again when it is taken out or put on again. Any other step changes what it holds and nothing else.
+   */
+  function extrasSettled(plan, step) {
+    const records = step.joined ? keptBeside(plan) : null;
     return records ? root.LRFTrays.settle(plan, { today: todayText(), records }) : plan;
   }
   function clearGoneSelection() {
@@ -350,7 +353,7 @@
     const step = state.undo.pop();
     if (!step) return false;
     if (step.back) {
-      const plan = carriedOn(step.back.after, step.back.before);
+      const plan = carriedOn(step.back.after, step.back.before, step);
       if (!plan) { state.undo.push(step); return refuse(`“${step.label}” cannot be undone by itself: another device has changed the same records since. The plan from before is under Earlier versions.`); }
       state.last = null;
       state.redo.push(step);
@@ -372,7 +375,7 @@
     if (way.ops === step.ops) state.redo.push(step); else state.redo.length = 0;   // a step taken out part by part is not one to do again whole
     UI.syncToast();
     const twiceWas = state.joined ? save.bookedTwice(state.engine) : 0;   // counted only once another device's changes are in: before that a step cannot undo into taken ground
-    if (way.ops.length) adopt(keepPicks(extrasSettled(withOps(state.plan, way.ops, 'undo'))));
+    if (way.ops.length) adopt(keepPicks(extrasSettled(withOps(state.plan, way.ops, 'undo'), step)));
     clearGoneSelection();
     const more = state.joined ? Math.max(0, save.bookedTwice(state.engine) - twiceWas) : 0;
     if (more) { toast(`Undid: ${step.label}. Another device has planted that ground since: ${UI.num(more)} more to settle.`); return true; }
@@ -401,17 +404,17 @@
     return step;
   }
   /** The plan now, with what changed from one plan to another put on it; null when that can't be done. */
-  function carriedOn(from, to) {
+  function carriedOn(from, to, step) {
     const now = JSON.parse(JSON.stringify(state.plan));   // as a file holds it, as the two are: an edit can leave a field that is there and says nothing, which the merge takes for a fault
     const r = root.LRFMerge.merge(from, to, now, { order: SL.DONE_ORDER });
-    return r.ok ? extrasSettled(r.plan) : null;
+    return r.ok ? extrasSettled(r.plan, step) : null;
   }
   function redo() {
     if (elsewhere()) { refuse(elsewhere()); return; }
     const step = state.redo.pop();
     if (!step) return;
     state.last = null;
-    const again = step.back ? carriedOn(step.back.before, step.back.after) : null;
+    const again = step.back ? carriedOn(step.back.before, step.back.after, step) : null;
     if (step.back && !again) { state.redo.push(step); return refuse(`“${step.label}” cannot be redone: the plan has changed since. The version is under Earlier versions.`); }
     if (placeMod.movesHarvestedPlanting(step.ops)) {
       state.redo.push(step);
@@ -419,7 +422,7 @@
     }
     state.undo.push(step);
     UI.syncToast();
-    adopt(again || extrasSettled(withOps(state.plan, step.ops, 'do')));
+    adopt(again || extrasSettled(withOps(state.plan, step.ops, 'do'), step));
     clearGoneSelection();
     toast(`Redid: ${step.label}`);
   }

@@ -1034,6 +1034,7 @@
         const twiceBefore = bookedTwice(state.engine);
         state.plan = core; if (newAttic) { state.attic = attic; state.extras = since || emptyExtras(); }
         state.redo.length = 0; state.last = null;
+        for (const step of state.undo) step.joined = true;   // made before these changes came in: its Undo has the extra trays worked out again (js/app.js, extrasSettled)
         rebuild(); Thumbs.index(state.plan);
         const selGone = selectionGone();
         if (selGone) {
