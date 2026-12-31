@@ -10,7 +10,7 @@
 (function (root) {
   'use strict';
   const App = root.LRFApp, E = root.LRFEngine, P = root.LRFParts, Log = root.LRFPestLog, Looks = root.LRFPestLooks, Heat = root.LRFInsectHeat, Finds = root.LRFWalkFinds, Page = root.LRFPestsPage;
-  const { h, toast } = root.LRFUI;
+  const { h, num, toast } = root.LRFUI;
   const ZONE = 'America/New_York';      // the past seasons are Hyannis airport's, so a farm that has them is in its zone
   const HOUSE = 'a';                    // the outside readings are one station's, the same with every house
   const FEWEST = 20;                    // station readings in a day under which its high or its low may have been missed
@@ -60,7 +60,8 @@
 
   /** The next look, searched for again only when what it stands on has changed: the page is drawn every minute. */
   function nextOf(ctx) {
-    if (coming.today !== ctx.today || coming.stands !== ctx.stands || coming.lines !== ctx.lines || coming.book !== ctx.book) coming = { today: ctx.today, stands: ctx.stands, lines: ctx.lines, book: ctx.book, got: Looks.next(ctx) };
+    const { today, stands, lines, book, nights } = ctx;
+    if (Object.entries({ today, stands, lines, book, nights }).some(([k, v]) => coming[k] !== v)) coming = { today, stands, lines, book, nights, got: Looks.next(ctx) };
     return coming.got;
   }
 
@@ -77,6 +78,12 @@
     const said = runs.map(x => (x.tails.length < 2 ? x.name : `${x.head}${/(s|x|ch|sh)$/.test(x.head) ? 'es' : 's'} ${Page.list(x.tails)}`));
     return (runs.some(x => x.tails.length > 1) ? said.join(', ') : Page.list(said)).replace(/ (?=#?\w{1,2}(?!\w))/g, '\u00a0');   // a house's letter never stands alone on a line
   }
+  /** Why a sign is asked for before its week is up: the nights that brought it forward, by js/diseaserisk.js. */
+  const NIGHTS = {
+    'gray-mold': { night: (where, hours, day) => `In ${where} the leaves were wet ${hours} hours in the night of ${day}.`, then: 'Gray mold shows 3 to 5 days later.' },
+    'leaf-mold': { night: (where, hours, day) => `In ${where} it was damp ${hours} hours a day in the two weeks to ${day}.`, then: 'Leaf mold likes that.' }
+  };
+  const nightsSaid = x => (x.nights.length ? ['', ...x.nights.map(n => NIGHTS[x.look.id].night(gardensSaid([n]), num(n.value, 1), long(n.night))), NIGHTS[x.look.id].then].join(' ') : '');
   const pestOf = look => Page.problemName(look.code);
   const src = look => (look.pic ? Finds.findPic(look.pic) : '');
   const photo = look => (src(look) ? h('img', { src: src(look), alt: '', dataset: { look: look.id } }) : Page.pic('look'));
@@ -105,7 +112,7 @@
       clean(x);
     }, { look: 'go', big: true, hook: 'pest-sign-none' });
     box.append(phone() ? P.phoneHead(root.LRFUI.own(x.look.title), { note: where, back: shut, scout: cross }) : h('header', h('div', h('h2', x.look.title), h('small', where)), cross),
-      h('figure.np-pest-big', { 'data-none': !src(x.look) }, src(x.look) ? photo(x.look) : null, h('figcaption', pestOf(x.look), src(x.look) ? h('small', 'Illustration') : null)), h('p.np-pest-tell', `${x.look.say}${x.line ? ` ${x.look.told} ${long(x.line.likely)}.` : ''}`), ...(x.left.length ? [h('div.np-pest-foot', h('div.np-pest-two', seen, none))] : []));
+      h('figure.np-pest-big', { 'data-none': !src(x.look) }, src(x.look) ? photo(x.look) : null, h('figcaption', pestOf(x.look), src(x.look) ? h('small', 'Illustration') : null)), h('p.np-pest-tell', `${x.look.say}${x.line ? ` ${x.look.told} ${long(x.line.likely)}.` : ''}${nightsSaid(x)}`), ...(x.left.length ? [h('div.np-pest-foot', h('div.np-pest-two', seen, none))] : []));
     box.addEventListener('close', () => box.remove(), { once: true });
     document.body.append(box);
     box.showModal();
@@ -118,7 +125,7 @@
       h('span', photo(x.look), done ? h('i', P.icon('tick')) : null), h('b', x.look.title), h('small', said), h('small', done ? gardensSaid(x.places) : gardensSaid(x.left) + Page.heldWords(m, x.left)));
   }
   function looks(m) {
-    const ctx = farm(), { list, more } = Looks.asked(ctx), then = list.length ? null : nextOf(ctx);
+    const ctx = { ...farm(), nights: root.LRFHouseRisk.suited(Page.draw) }, { list, more } = Looks.asked(ctx), then = list.length ? null : nextOf(ctx);
     const body = list.length ? [h('div.np-pest-signs', list.map(x => tile(x, m))), list.some(x => src(x.look)) ? h('p.np-pest-made', 'Illustrations, not photos. A real plant can look different.') : null]
       : h('p.np-pest-quiet', h('b', 'Nothing to look for today.'), then ? h('small', `The next look is on ${long(then.day)}: ${Page.low(then.look.title)}, for ${Page.low(pestOf(then.look))}.`) : null);
     return h('section.np-card.np-pest-looks', { 'aria-label': 'Look On Your Walk', dataset: { hook: 'pest-looks' } }, h('header', h('h3', 'Look On Your Walk'), more ? h('small', `${more} more soon`) : null), body);

@@ -10,6 +10,7 @@
  * painted once the page has its widths) and draw() (draws the page again).
  *
  * spells() is the leaf mold line for Today: one row for each house of tomatoes whose damp nights running call for it this morning.
+ * suited(draw) are the last nights of those houses that stand at High, for the signs to look for on Pests (js/pestlooks.js).
  */
 (function (root) {
   'use strict';
@@ -213,12 +214,18 @@
   document.addEventListener('pointerdown', () => {
     pressed = Date.now();
   }, { capture: true, passive: true });
-  /** Draws Today again with what was read, once nothing on it is being pressed, typed in or answered: a line more in the list moves what is under it. */
-  function sayOnToday() {
-    if (App.state.view !== 'sow') return;   // it is drawn when it is next opened
-    if (Date.now() - pressed < STILL || document.querySelector('dialog[open], #swWrap .np-job-card') || document.activeElement?.matches('input, textarea, select')) setTimeout(sayOnToday, STILL);
-    else root.LRFSowView.render();
+  /** Draws a page again with what was read, once nothing on it is being pressed, typed in or answered: a line more in a list moves what is under it. */
+  function whenStill(view, draw) {
+    if (App.state.view !== view) return;   // it is drawn when it is next opened
+    if (Date.now() - pressed < STILL || document.querySelector('dialog[open], #swWrap .np-job-card') || document.activeElement?.matches('input, textarea, select')) setTimeout(() => whenStill(view, draw), STILL);
+    else draw();
   }
+  const sayOnToday = () => whenStill('sow', () => root.LRFSowView.render());
+  /** The houses with a controller where tomatoes stand today: { r, g, planted }, planted: the day the first of them went in. */
+  const withTomatoes = () => root.LRFHousesData.filter(r => !r.offController).flatMap(r => {
+    const g = root.LRFWaterSeason.resolveGarden(App.state.engine, r), planted = g && App.shows().garden(g) && standingIn(g).filter(o => o.kind === 'tomato').map(o => o.planted).filter(Boolean).sort()[0];
+    return planted ? [{ r, g, planted }] : [];
+  });
   /** Reads a house's nights back from the last one, as far as they were damp or to the day its tomatoes went in, and keeps in `st` what the rule says of them. */
   async function watch(place, st) {
     const rec = await recordOf(place.id), nights = new Map(), was = st.due;
@@ -238,9 +245,7 @@
   function spells() {
     if (App.crew || !App.feature('pests') || !App.feature('water') || !root.LRFClimateView.on() || !root.LRFService.signIn()) return [];
     const night = lastNight(), over = R.isDayFinished(night, Date.now());
-    return root.LRFHousesData.filter(r => !r.offController).flatMap(r => {
-      const g = root.LRFWaterSeason.resolveGarden(App.state.engine, r), planted = g && App.shows().garden(g) && standingIn(g).filter(o => o.kind === 'tomato').map(o => o.planted).filter(Boolean).sort()[0];
-      if (!planted) return [];
+    return withTomatoes().flatMap(({ r, g, planted }) => {
       const key = [night, over ? '' : new Date(Date.now()).getHours(), planted, root.LRFService.signIn()].join('|'), was = watched[r.id];
       if (!was || was.key !== key || (!was.read && Date.now() - was.at > LATER)) {
         const st = watched[r.id] = { key, night, planted, at: Date.now(), read: false, due: was?.night === night ? was.due : 0 };
@@ -249,6 +254,45 @@
       const { due } = watched[r.id];
       return due ? [{ id: `damp-${g.id}-${night}`, house: r.id, garden: g, text: `${g.name}: ${num(due)} damp nights running, good for leaf mold`, act: WORDS['tomato-leaf-mold'].act[0], pic: `pictures/${WORDS['tomato-leaf-mold'].pic}.webp` }] : [];
     });
+  }
+
+  // ── the nights at High, for the signs on Pests ──
+  const SHOWN = 14, WINDOW = 13;   // nights before the last that a sign can rest on (leaf mold's of eight days ago, and the week before it), and the further ones its two-week average reads
+  const lately = {};
+  let given = { parts: [], list: [] };
+  /** Reads a house's nights up to the last one that is over, and keeps in `st` those at High by the weather alone: what was found there has a second look of its own. */
+  async function lookBack({ r, g }, last, st, draw) {
+    const rec = await recordOf(r.id), place = { ...r, name: g.name }, from = shift(last, -SHOWN - WINDOW), history = [], high = [];
+    for (let end = last; end >= from; end = shift(end, -AT_ONCE)) {
+      const first = shift(end, 1 - AT_ONCE) < from ? from : shift(end, 1 - AT_ONCE);
+      for (let d = first; d <= end; d = shift(d, 1)) if (!rec.kept.has(d)) [d, shift(d, 1)].forEach(rec.day);
+      history.push(...(await R.loadHistory(place, first, end, rec.day, { cache: rec.cache, nowMs: Date.now() })).days);
+    }
+    for (let night = shift(last, -SHOWN); night <= last; night = shift(night, 1)) {
+      const { threats } = R.threatsFor(place, night, { engine: App.state.engine, gardenId: g.id, planDate: today(), history, nowMs: Date.now() });
+      high.push(...threats.filter(t => t.level === 'High').map(t => ({ gardenId: g.id, risk: t.id, night, value: t.figure.value })));
+    }
+    st.read = !rec.unanswered;
+    if (lately[r.id] !== st || JSON.stringify(high) === JSON.stringify(st.high)) return;
+    st.high = high;
+    whenStill('pests', draw);
+  }
+  /**
+   * The last nights at High of the houses where tomatoes stand: { gardenId, risk, night, value }, night: the day it began. The list is the same one until a night in it changes.
+   * What is not read yet is read, and draw() called once it says something new. A house whose humidity is not read has none.
+   */
+  function suited(draw) {
+    const on = !App.crew && App.feature('pests') && root.LRFClimateView.on() && root.LRFService.signIn(), night = lastNight(), last = R.isDayFinished(night, Date.now()) ? night : shift(night, -1);
+    const parts = !on ? [] : withTomatoes().map(x => {
+      const who = [x.g.id, x.planted, root.LRFService.signIn()].join('|'), key = `${last}|${who}`, was = lately[x.r.id];
+      if (!was || was.key !== key || (!was.read && Date.now() - was.at > LATER)) {
+        const st = lately[x.r.id] = { key, who, at: Date.now(), read: false, high: was?.who === who ? was.high : [] };
+        lookBack(x, last, st, draw).catch(() => {});   // read again after a while
+      }
+      return lately[x.r.id].high;
+    });
+    if (parts.length !== given.parts.length || parts.some((p, i) => p !== given.parts[i])) given = { parts, list: parts.flat() };
+    return given.list;
   }
 
   function start(view) {
@@ -477,5 +521,5 @@
     }
     return { card, brief, pick };
   }
-  root.LRFHouseRisk = { start, picture, spells };
+  root.LRFHouseRisk = { start, picture, spells, suited };
 })(window);

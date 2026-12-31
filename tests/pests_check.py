@@ -3,7 +3,7 @@ a look are written down as a grower presses them, and each says at once what fol
 with nothing there; an entry is put right, taken out and undone; the hours run down while the page is open; the record prints.
 usage: python3 -I pests_check.py <app-dir> <shots-dir>     env: WIDTH=1440
 """
-import base64, functools, http.server, json, os, sys, threading
+import base64, functools, http.server, json, os, re, sys, threading
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -74,7 +74,7 @@ def run(page):
     broken = "[...document.querySelectorAll('#pestsWrap img')].filter(x => x.complete && !x.naturalWidth).length"
     page.clock.set_system_time("2027-05-28T14:00:00Z")
     js("""() => { const A = LRFApp, C = A.state.plan; window.pickedWas = LRFPestLooks.asked; const look = LRFPestLooks.LOOKS.find(x => !x.pic);
-        LRFPestLooks.asked = () => ({ list: [{ look, places: [{ gardenId: 'g-house-a', bedIds: [] }], left: [{ gardenId: 'g-house-a', bedIds: [] }], found: [], clean: [] }], more: 0 }); LRFPestsPage.draw(); }""")
+        LRFPestLooks.asked = () => ({ list: [{ look, places: [{ gardenId: 'g-house-a', bedIds: [] }], left: [{ gardenId: 'g-house-a', bedIds: [] }], found: [], clean: [], nights: [] }], more: 0 }); LRFPestsPage.draw(); }""")
     page.wait_for_timeout(300); check("a sign with no true picture shows its mark and its words, and no broken picture", js(broken) == 0 and hook("pest-sign").locator("svg").count() == 1 and "Illustrations" not in words("#pestsWrap"), js(broken))
     hook("pest-sign").first.click(); page.wait_for_timeout(300); told = words('[data-hook="pest-sign-open"]')
     check("and opened, it says how to look without calling itself an illustration", "yellow collar" in told and "Illustration" not in told and page.locator('[data-hook="pest-sign-open"] figure img').count() == 0, told); shot("sign-words")
@@ -344,6 +344,24 @@ def run(page):
     page.clock.run_for(4 * 3600 * 1000)
     check("left open, Today lets go of the house by itself", page.locator("#swWrap .np-pest-out").count() == 0, words("#swWrap .np-pest-in"))
 
+def wet_house(browser, day):
+    """Pests on a day, with House A's leaves wet through the night of June 25 and every other hour of both houses dry; the first photo, and what it says opened."""
+    context = browser.new_context(viewport={"width": WIDTH, "height": 844 if PHONE else 900}, has_touch=PHONE, timezone_id="America/New_York", reduced_motion="reduce")
+    page = context.new_page(); page.set_default_timeout(8000); page.on("pageerror", lambda e: errors.append(str(e)))
+    def hours(route):
+        ask = dict(x.split("=") for x in route.request.url.split("?")[1].split("&"))
+        wet = lambda h: ask["house"] == "a" and (ask["date"] == "2027-06-25" and h >= 22 or ask["date"] == "2027-06-26" and h < 6)
+        route.fulfill(json=[{"date": ask["date"], "hour": h, "n": 30, "t": 62, "rh": 97 if wet(h) else 60} for h in range(24)])
+    page.route("**/sync/houses/**", lambda r: hours(r) if "/houses/hours" in r.request.url else r.fulfill(status=503, json={}))
+    page.clock.install(time=f"{day}T14:05:00Z"); page.goto(f"http://127.0.0.1:{server.server_address[1]}/index.html"); page.wait_for_function("window.LRFApp && LRFApp.state.engine")
+    page.evaluate("LRFApp.linkService = () => ({ base: location.origin + '/sync', key: 'made-up', v: 1 }); LRFSowView.openPage('pests')")
+    first = page.locator('[data-hook="pest-sign"]').first
+    try: page.wait_for_function("document.querySelector('[data-hook=\"pest-sign\"]').dataset.look === 'gray-mold'", timeout=4000)
+    except Exception: pass
+    page.screenshot(path=str(shots / f"wet-{day}-{WIDTH}.png")); look = first.get_attribute("data-look"); first.click()
+    said = " ".join(page.locator('[data-hook="pest-sign-open"]').inner_text().replace("\u00a0", " ").split()); page.screenshot(path=str(shots / f"wet-{day}-open-{WIDTH}.png")); context.close()
+    return look, said
+
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
     page = b.new_context(viewport={"width": WIDTH, "height": 844 if PHONE else 900}, has_touch=PHONE, timezone_id="America/New_York").new_page()
@@ -352,6 +370,8 @@ with sync_playwright() as p:
     page.goto(f"http://127.0.0.1:{server.server_address[1]}/index.html"); page.wait_for_function("window.LRFApp && LRFApp.state.engine")
     try: run(page)
     except Exception as e: failed.append(f"the check ran to its end: {str(e)[:900]}"); page.screenshot(path=str(shots / f"stopped-{WIDTH}.png"))
+    shut, there = [wet_house(b, day) for day in ("2027-06-27", "2027-06-28")]
+    check("a house whose leaves were wet through a night has its cut stems first on the third day, with the night it rests on, and not the day before", shut[0] != "gray-mold" and there[0] == "gray-mold" and re.search(r"House A.* In House A the leaves were wet [\d.]+ hours in the night of June 25\. Gray mold shows 3 to 5 days later\.", there[1]), [shut, there])
     check("the page made no error", not errors, errors)
     b.close()
 print(json.dumps({"passed": passed, "of": passed + len(failed), "failed": failed, "details": [], "errors": errors}))
