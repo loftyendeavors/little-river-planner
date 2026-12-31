@@ -34,6 +34,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Timeline | `library/rating-board-3/round-3/tl4.webp` | **Kept** (9:54 pm) | #1303 |
 | The Map through the year: play or slide the date | `map-year/round-2/` | **Kept** (December 29, 2026, 3:59 pm), with a polish that is in round 2 | #1750 |
 | Successions, from a crop: beds, towers and crates | `successions/from-a-crop/`; earlier rounds on branch `design/successions-refresh` | Kept (December 29, 2026), and polished once more. Planning from a bed is in, on the Map (#1740) | To be built: #1305 |
+| Start next year's plan from this year's beds | `next-years-plan/round-2/` | One question at a time, picked from three rough forms and drawn in full (December 31, 2026) | "Keep it"; #1763 |
 | Forecast: use your own yields next year? | `forecast-own-yields/round-1` | **Kept** | #1605 |
 | How good was the forecast? What it said each week beside what was picked and sold | `forecast-look-back/round-2/` | Round 1, as hills, sent back (December 29, 2026): "Shouldn't this be with a bar graph?"; round 2 is drawn as bars (book page 268) | An answer in the book; #1701 |
 | What got done each day, on Today: picked, watered, done and still waiting | `day-record/round-1/` | **Kept**, the day in photos (December 30, 2026, 7:04 pm) | Built: #1299 |

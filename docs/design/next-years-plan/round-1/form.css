@@ -1,0 +1,89 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+.ny { position: fixed; inset: 80px 0 0; z-index: 5; padding: 0 16px 16px; overflow: hidden; }
+.ny[data-phone] { inset: 0; z-index: 40; display: flex; flex-direction: column; padding: 0; }
+.ny button { font-family: inherit; -webkit-tap-highlight-color: transparent; user-select: none; }
+.ny b, .ny strong { font-weight: 600; }
+.ny small { font-size: 13px; line-height: 18px; color: var(--np-mut); }
+.ny em { font-style: normal; font-weight: 600; color: var(--np-amb-ink); }
+.ny-top { display: flex; align-items: baseline; gap: 12px; height: 56px; padding: 8px 8px 0; }
+.ny-top h1 { margin: 0; font: 600 30px/36px var(--np-face); letter-spacing: -0.02em; }
+.ny-top span { font-size: 16px; color: var(--np-mut-land); }
+[data-phone] .ny-top { flex: none; align-items: center; height: 72px; padding: 12px 16px; }
+.ny .ny-top .np-key, .ny-ask header .np-key { width: 48px; padding: 0; }
+.ny-two { display: grid; grid-template-columns: 1030px minmax(0, 1fr); gap: 24px; padding: 8px 8px 0; }
+.ny-map { position: relative; height: 730px; }
+.ny-garden { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.ny-map .ny-garden { position: absolute; }
+.ny-name { display: flex; gap: 8px; height: 20px; font: 600 15px/20px var(--np-face); white-space: nowrap; }
+.ny .ny-name em { font-weight: 600; }
+.ny-beds { flex: 1; display: grid; gap: 4px; min-height: 0; padding: 6px; border-radius: 8px; background: linear-gradient(#3f7a5c, #2b5f46); }
+.ny-garden[data-house] .ny-beds { padding: 14px 8px 12px; border-radius: 26px 26px 8px 8px; background: linear-gradient(#245a48, #17453a); box-shadow: inset 0 0 0 2px #f8f9f4; }
+.ny-garden[aria-pressed="true"] .ny-beds { box-shadow: 0 0 0 3px var(--np-sage), 0 0 0 6px var(--np-g4); }
+.ny-bed { display: flex; align-items: center; justify-content: flex-start; gap: 2px; min-width: 0; min-height: 0; padding: 2px; overflow: hidden; border-radius: 4px; background: #cfe6d3; }
+[data-way="v"] .ny-bed { flex-direction: column-reverse; }
+.ny-bed[data-is="again"] { background: #e6c679; }
+.ny-bed[data-is="stays"] { background: #7fb592; }
+.ny-bed[data-is="open"] { background: #fcfdfa; }
+.ny-pic { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--np-g1) center/cover; color: var(--np-g4); font: 600 16px/1 var(--np-face); }
+.ny-bed .ny-pic { width: auto; height: auto; aspect-ratio: 1; border-radius: 3px; font-size: 13px; }
+[data-way="v"] .ny-bed .ny-pic { width: 100%; max-width: 28px; }
+[data-way="h"] .ny-bed .ny-pic { height: 100%; max-height: 28px; }
+.ny-more { position: absolute; left: 0; top: 486px; display: grid; gap: 8px; width: 282px; }
+.ny-counted { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0; border-bottom: 1px solid #b9cdbf; }
+.ny-side { grid-column: auto; align-self: start; display: grid; gap: 20px; padding: 24px; }
+.ny-answer b { display: block; font: 600 30px/36px var(--np-face); letter-spacing: -0.02em; }
+.ny-answer span { font-size: 16px; line-height: 22px; }
+.ny-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--np-line); }
+.ny-row b, .ny-row small { display: block; }
+.ny-row b { font-size: 15px; line-height: 20px; }
+.ny-row strong { font-size: 20px; line-height: 24px; }
+.ny-side .np-key { width: 100%; }
+.ny-kept { margin: -8px 0 0; font-size: 13px; line-height: 18px; color: var(--np-mut); text-align: center; }
+.ny-head h2 { margin: 0; font: 600 20px/24px var(--np-face); }
+.ny .ny-head { display: block; margin: 0; }
+.ny-choices { display: grid; gap: 8px; }
+.ny-choice { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 72px; padding: 12px 16px; border: 0; border-radius: 12px; background: var(--np-field); color: var(--np-ink); text-align: left; cursor: pointer; }
+.ny-choice b, .ny-choice small { display: block; }
+.ny-choice b { font-size: 16px; line-height: 20px; }
+.ny-choice strong { flex: none; font-size: 15px; white-space: nowrap; }
+.ny-choice[aria-pressed="true"] { background: var(--np-g4); color: #fff; }
+.ny-choice[aria-pressed="true"] small { color: #dbead9; }
+.ny-choice:active, .ny-garden:active { opacity: 0.86; }
+.ny[data-form="2"] .ny-two { grid-template-columns: minmax(0, 1fr) 354px; }
+.ny-crops { grid-column: auto; padding: 8px 24px; }
+.ny:not([data-phone]) .ny-crops { columns: 3; column-gap: 40px; max-height: 730px; }
+.ny-crop { display: flex; align-items: center; gap: 12px; min-height: 45px; break-inside: avoid; }
+.ny:not([data-phone]) .ny-crop { height: 44.5px; min-height: 0; }
+.ny:not([data-phone]) .ny-crop .ny-pic { width: 36px; height: 36px; }
+.ny-crop > div { flex: 1; min-width: 0; }
+.ny-crop b { display: block; overflow: hidden; font-size: 15px; line-height: 19px; text-overflow: ellipsis; white-space: nowrap; }
+.ny-crop small { white-space: nowrap; }
+.ny-body { flex: 1; display: grid; align-content: start; gap: 16px; min-height: 0; padding: 0 16px 104px; overflow-y: auto; overscroll-behavior: contain; }
+[data-phone] .ny-side { gap: 12px; padding: 16px; }
+[data-phone] .ny-body .ny-garden { height: auto; }
+[data-phone] .ny-body .ny-beds { flex: none; height: 104px; }
+[data-phone] .ny-body [data-way="h"] .ny-beds { height: 124px; }
+[data-phone] .ny-body [data-way="v"] .ny-beds[style*="(4,"] { height: 132px; }
+[data-phone] .ny-body [data-way="v"] .ny-bed { align-items: flex-start; }
+[data-phone] .ny-crops { padding: 4px 16px; }
+[data-phone] .ny-crop { min-height: 64px; border-bottom: 1px solid var(--np-line); }
+[data-phone] .ny-crop:last-child { border: 0; }
+.ny > footer { position: absolute; inset: auto 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--np-sage) 30%); }
+.ny > footer .np-key, .ny-ask > .np-key { width: 100%; }
+.ny-veil { position: absolute; inset: 0; background: color-mix(in srgb, var(--np-sage) 78%, transparent); }
+.ny-ask { display: flex; flex-direction: column; }
+.ny:not([data-phone]) .ny-ask { position: absolute; left: 50%; top: 40px; width: 560px; min-height: 600px; padding: 24px; box-sizing: border-box; transform: translateX(-50%); border-radius: 18px; background: var(--np-sage); box-shadow: 0 2px 4px rgb(19 36 28 / 0.08), 0 24px 64px rgb(19 36 28 / 0.24); }
+[data-phone] .ny-ask { flex: 1; padding: 12px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+.ny-ask header { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+.ny-ask header b { flex: 1; font-size: 16px; }
+.ny-steps { display: flex; gap: 4px; }
+.ny-steps i { width: 24px; height: 4px; border-radius: 99px; background: #a9c9b3; }
+.ny-steps i[data-on] { background: var(--np-g4); }
+.ny-ask h2 { margin: 0; font: 600 30px/36px var(--np-face); letter-spacing: -0.02em; text-wrap: balance; }
+.ny-ask > p { margin: 8px 0 24px; font-size: 16px; line-height: 22px; color: var(--np-mut-land); }
+.ny-ask .ny-choice { min-height: 96px; padding: 16px; border-radius: 18px; background: var(--np-sheet); }
+.ny-ask .ny-choice[aria-pressed="true"] { background: var(--np-g4); }
+.ny-ask .ny-choice small { font-size: 15px; line-height: 20px; margin-top: 4px; }
+.ny-ask .np-card { padding: 4px 16px; }
+.ny-ask .ny-row:first-child { border-top: 0; }
+.ny-ask > .np-key { margin-top: auto; }
