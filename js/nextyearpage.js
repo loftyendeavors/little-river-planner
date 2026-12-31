@@ -124,7 +124,7 @@
   }
   /** The saved answers go, and with them the presses that made them: they would stand again as answers waiting to be saved. */
   function takeBack(led) {
-    for (const x of led.list) if (pressed.get(pressKey(led, x))?.done) pressed.delete(pressKey(led, x));
+    for (const [key, x] of pressed) if (x.done && key.startsWith(led.year + '|')) pressed.delete(key);
     App.setNextBeds(null);
   }
   /** What the answers come to, and the key that saves them. Saved, they can be taken back until next year's plan is made. */

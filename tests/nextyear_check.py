@@ -158,6 +158,7 @@ with sync_playwright() as pw:
         hook(page, "ny-back").wait_for()
         hook(page, "ny-back").click()
         page.wait_for_function("!LRFApp.state.plan.settings.nextBeds")
+        hook(page, "ny-back").wait_for(state="detached")
         check("taken back where they were given, they ask again and none waits to be saved", dict(page.evaluate(ROWS)) == rows and hook(page, "ny-save").count() == 0, page.evaluate(ROWS))
         page.evaluate("LRFApp.undo()")
         hook(page, "ny-back").wait_for()
@@ -170,6 +171,7 @@ with sync_playwright() as pw:
         check("read again, every crop stands as settled", hook(page, "ny-crop").locator('[data-done="true"]').count() == 3, page.evaluate(ROWS))
         hook(page, "ny-back").click()
         page.wait_for_function("!LRFApp.state.plan.settings.nextBeds")
+        hook(page, "ny-back").wait_for(state="detached")
         check("taken back, they ask again", dict(page.evaluate(ROWS)) == rows, page.evaluate(ROWS))
 
         page = opened(browser, "2027-08-01T08:00:00-04:00", 1440, 900)
