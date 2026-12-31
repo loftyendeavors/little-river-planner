@@ -392,7 +392,7 @@ with sync_playwright() as p:
     check("what the kitchen asked for is over what is used now, and nothing has changed", all(x in asked.inner_text() for x in ("pat@dune.example", "Instead of", before[0], "10:00")) and kept_in()["dune"]["emails"] == before, text(".bc"))
     check("only what would change is named", "Mailing address" not in asked.inner_text(), asked.inner_text())
     page.wait_for_timeout(300); shot("12e_asked"); fits("a kitchen's ask")
-    asks("dune", 5, emails=["sam@dune.example"]); asked.locator('[data-go="bc-take"]').click(); settle()
+    asks("dune", 5, emails=["sam@dune.example"], at=NOW); asked.locator('[data-go="bc-take"]').click(); settle()
     check("an ask that changed meanwhile is shown and not taken unseen", "sam@dune.example" in asked.inner_text() and "Look again" in asked.inner_text() and kept_in()["dune"]["emails"] == before, asked.inner_text())
     asked.locator('[data-go="bc-no"]').click(); settle()
     check("Keep old leaves the kitchen as it was", asked.count() == 0 and kept_in()["dune"]["emails"] == before and "ap@dune.example" in row("dune").inner_text(), text(".bc"))
