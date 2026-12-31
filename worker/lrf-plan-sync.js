@@ -1220,7 +1220,7 @@ async function irrigation(request, env, origin, path, url, now, seen) {
   return json(404, { error: 'Nothing is served at that address.' }, origin);
 }
 
-// ── watering history (Cloudflare D1, binding HISTORY, #601 step 1) ──
+// ── watering history (Cloudflare D1, binding HISTORY) ──
 // Every closed watering run is written here beside its monthly R2 file (hw/log/YYYY-MM).
 // A missing, full, slow or failing database never blocks the plan, the clocks or the monthly files;
 // history_months tracks each synced month's R2 etag so a later run puts any missed rows in.

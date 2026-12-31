@@ -40,13 +40,12 @@
   ],
   // each minute: the runs the irrigation controllers make by their own schedule
   "triggers": { "crons": ["* * * * *"] },
-  // every watering kept season after season in D1 (#601 step 1)
-  // BEFORE MERGE: create D1 database `lrf-history`, replace PLACEHOLDER_LRF_HISTORY_DATABASE_ID with its real id, and apply worker/migrations/
+  // the clocks' runs, kept season after season. Its tables are in worker/migrations/ and have to be there before a deploy that writes to a new one.
   "d1_databases": [
     {
       "binding": "HISTORY",
       "database_name": "lrf-history",
-      "database_id": "PLACEHOLDER_LRF_HISTORY_DATABASE_ID",
+      "database_id": "7658db89-3a99-42a9-90c5-ce302467965d",
       "migrations_dir": "migrations"
     }
   ],

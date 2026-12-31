@@ -124,7 +124,7 @@ FAULTS = [
     ("history: duplicate runs fail instead of staying one row", W, "'INSERT OR IGNORE INTO waterings '", "'INSERT INTO waterings '"),
     ("history: a failing or full database breaks the clocks", W, "  } catch (_) {\n    // a missing, full, slow or failing database changes nothing for the plan, the clocks or the monthly file\n    return false;\n  }", "  } catch (error) {\n    throw error;\n  }"),
     ("history: a slow database is waited for forever", W, "    return await Promise.race([guarded, late]);", "    return await (late.catch(() => {}), guarded);"),
-    ("history: missed rows are not caught up on the minute's read", W, "      await historyCatchUp(env, '', env.PLAN, now);", "      /* skipped */"),
+    ("history: missed rows are not caught up on the minute's read", W, "try { await historyCatchUp(env, '', env.PLAN, Math.floor(Date.now() / 1000)); }", "try { /* skipped */ }"),
     ("history: closing a later run in the same month skips catching up missed runs", W, "        if (!advanced) {\n          await historyInsertRuns(env.HISTORY, farm, item.allRuns, now, ctl);", "        if (false) {\n          await historyInsertRuns(env.HISTORY, farm, item.allRuns, now, ctl);"),
     ("history: steady-state catch-up re-reads every monthly file", W, "const stale = files.filter(f => !f.etag || synced.get(f.month) !== f.etag);", "const stale = files;"),
     ("history: a D1 failure flag is treated as empty history", W, "if (!got || got.success === false || !Array.isArray(got.results))", "if (!got || !Array.isArray(got.results))"),
