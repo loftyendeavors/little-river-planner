@@ -595,6 +595,23 @@
           action.button.disabled ||= gap <= 1e-9;
         }
       }
+      // Two rows are one buyer when they come to the same account, or to none and the same name
+      const accountFor = f => F.accountOf(customers, f.saved && F.buyerKey(f.saved.buyer) === F.buyerKey(f.buyer.value) ? f.saved.buyerId : '', f.buyer.value);
+      const buyerOf = f => accountFor(f)?.id || 'name/' + F.buyerKey(f.buyer.value);
+      const twice = () => {
+        const met = new Map();
+        for (const f of fields) {
+          if (f.removed || !f.buyer.value.trim() || !(f.amount.valueAsNumber > 0)) continue;
+          if (met.has(buyerOf(f))) return { f, first: met.get(buyerOf(f)) };
+          met.set(buyerOf(f), f);
+        }
+        return null;
+      };
+      const askTwice = () => {
+        const hit = twice();
+        for (const f of fields) f.offer(hit && hit.f === f ? hit.first : null);
+        return hit;
+      };
       let rowSeq = 0;
       function line(entry) {
         const saved = entry ? { ...entry } : null;
@@ -610,6 +627,7 @@
           maxLength: 120,
           oninput: () => {
             buyer.setAttribute('aria-invalid', 'false');
+            for (const f of fields) f.offer(null);
           },
         });
         const amount = h('input', {
@@ -622,7 +640,22 @@
           'aria-invalid': 'false',
         });
         const pair = h('div.su-pair', h('label.fld', 'Buyer', buyer), h('label.fld', 'Quantity (' + row.unit + ')', amount));
-        const field = { buyer, amount, saved, removed: false, sync: () => {} };
+        const twiceSays = h('span'), combine = h('button.btn.small', { type: 'button', dataset: { hook: 'fc-demand-combine' }, onclick: () => {
+            const { amount: into } = field.first;
+            into.value = String(Math.round((into.valueAsNumber + amount.valueAsNumber) * 1e6) / 1e6);
+            field.removed = true;
+            item.remove();
+            into.dispatchEvent(new Event('input', { bubbles: true }));
+            askTwice();
+            into.focus();
+          } }, 'Combine quantities');
+        const twiceNote = h('div.hv-demand-note', { hidden: true, dataset: { hook: 'fc-demand-twice' } }, twiceSays, combine,
+          h('button.btn.small', { type: 'button', dataset: { hook: 'fc-demand-edit' }, onclick: () => { field.offer(null); amount.focus(); amount.select(); } }, 'Edit'));
+        const field = { buyer, amount, combine, saved, removed: false, sync: () => {}, first: null, offer: first => {
+          field.first = first;
+          twiceNote.hidden = !first;
+          if (first) twiceSays.textContent = `${first.buyer.value.trim()} is already here with ${savedUnit(first.amount.valueAsNumber)}.`;
+        } };
         let blankNote = null;
         let removedNote = null;
         if (saved) {
@@ -696,14 +729,16 @@
         };
         field.sync = sync;
         amount.addEventListener('input', () => {
+          for (const f of fields) f.offer(null);
           sync();
           update();
         });
-        const item = h('div.hv-demand-row', { dataset: { hook: 'fc-demand-row' } }, pair, blankNote, removedNote);
+        const item = h('div.hv-demand-row', { dataset: { hook: 'fc-demand-row' } }, pair, twiceNote, blankNote, removedNote);
         fields.push(field);
         lines.append(item);
       }
       if (rows.length) rows.forEach(line); else line();
+      askTwice();
       function storeDemand() {
         const list = [], seen = new Set();
         for (const f of fields) {
@@ -740,18 +775,17 @@
             summary.textContent = 'Enter a buyer and a positive quantity for each order.';
             return false;
           }
-          const normalized = buyer.toLowerCase(), customer = customers.find(c => c.name?.trim().toLowerCase() === normalized);
-          const sameSaved = f.saved && String(f.saved.buyer || '').trim().toLowerCase() === normalized;
-          const buyerId = customer?.id || (sameSaved && f.saved.buyerId) || ('name/' + normalized);
-          const id = JSON.stringify([col.key,row.key,buyerId]);
-          if (seen.has(id)) {
-            f.buyer.setAttribute('aria-invalid', 'true');
-            f.buyer.focus();
-            summary.textContent = 'Combine the two quantities for ' + buyer + '.';
+          const who = buyerOf(f), account = accountFor(f), sameSaved = f.saved && F.buyerKey(f.saved.buyer) === F.buyerKey(buyer);
+          if (seen.has(who)) {
+            const { f: again, first } = askTwice();
+            again.buyer.setAttribute('aria-invalid', 'true');
+            again.combine.focus();
+            summary.textContent = first.buyer.value.trim() + ' is here twice. Combine the quantities, or edit one.';
             return false;
           }
-          seen.add(id);
-          list.push({id, buyerId, buyer, week:col.key, product:row.key, cropId:row.cropId, name:row.name, unit:row.unit, ...(row.thing ? {thing:row.thing} : {}), amount});
+          seen.add(who);
+          const buyerId = account?.id || (sameSaved && f.saved.buyerId) || who, id = JSON.stringify([col.key,row.key,buyerId]);
+          list.push({id, buyerId, buyer: account?.name?.trim() || buyer, week:col.key, product:row.key, cropId:row.cropId, name:row.name, unit:row.unit, ...(row.thing ? {thing:row.thing} : {}), amount});
         }
         if (App.state.engine !== engine) { summary.textContent = 'The plan changed. Reopen buyer demand to see the current week.'; return false; }
         const before = App.state.plan.lrfNext?.buyerDemand || null;
