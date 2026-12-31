@@ -30,7 +30,14 @@
  *   GET    /code             ->  { open }: whether a code can be mailed
  *   POST   /code             { email }  ->  { ticket, until }: a code is mailed if a farm has named that address; the answer is the same if none has
  *   POST   /code/check       { ticket, code, name }  ->  { farms: [{ farm, token, exp }] }: a token for each farm the address opens
- *   GET    /signin           the addresses that may sign in to this farm by a mailed code; POST { add } or { remove } changes them. The owner's only
+ *   POST   /google           ->  { ticket, state, url }: where Google asks who it is; POST /google/check { ticket, code, name }  ->  { farms }
+ *   POST   /passkey          ->  { challenge, host }: for Face ID and its like; POST /passkey/check { id, client, auth, signature, name }  ->  { farms }
+ *   GET    /passkeys         the passkeys of whoever asks; POST { start }, { add } or { remove }
+ *   POST   /farm             { start, name, agreed, device }  ->  { farms }: a farm of one's own, with the pass that signing in gave a grower who was asked
+ *   POST   /join             { id, key, name }  ->  { farms } or { crew }: uses an invitation, once; { id, key, look } says whose it is
+ *   GET    /signin           who is on this farm, and the invitations that wait; POST { invite }, { cancel }, { add } or { remove }. The owner's only
+ *   GET    /me               whose device this is; POST { name }, or { email } and then the code mailed to it
+ *   GET    /growers          who may start a farm of their own; POST { add } or { remove }. The owner's of the farm at the root only
  *   GET    /devices          the devices of whoever asks; POST { out: id } signs one out, POST { name } renames this one
  *   GET    /state            what the bucket holds: the plan's stamp, the photo files' stamps
  *   GET    /plan             the plan
@@ -160,6 +167,8 @@ const json = (status, body, origin, extra) => new Response(JSON.stringify(body),
 
 const enc = new TextEncoder();
 const b64url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/** What can't be read is no bytes at all, which no check passes. */
+const unb64url = text => { try { return Uint8Array.from(atob(String(text).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)); } catch (_) { return new Uint8Array(0); } };
 const sha = async text => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(text)));
 /** Two strings compared by their digests, so the time taken says nothing about where they differ. */
 async function same(a, b) {
@@ -198,6 +207,15 @@ function resolveScope(pathname, env, farms) {
     return { slug, prefix: `farms/${slug}/`, key: farms.map[slug], path };
   }
   return { slug: null, prefix: '', key: env && typeof env.SYNC_KEY === 'string' ? env.SYNC_KEY : '', path: pathname.replace(/\/+$/, '') || '/' };
+}
+/** The same, for a farm a grower started as well: those are kept in the bucket. */
+async function findScope(pathname, env, farms) {
+  const scope = resolveScope(pathname, env, farms), made = scope.unset && env.PLAN ? await madeFarm(env, scope.slug) : null;
+  return made ? { ...made, path: scope.path } : scope;
+}
+async function farmAt(env, farms, slug) {
+  const scope = await findScope(slug ? '/f/' + slug : '/', env, farms);
+  return scope.unset || scope.error ? null : { slug: scope.slug, prefix: scope.prefix, key: scope.key };
 }
 /** Where an unknown name's wrong passphrases are counted: one of UNSET.records shared records, picked by a hash of the name. */
 async function unsetPrefix(env, slug) {
@@ -3113,13 +3131,15 @@ async function crewChange(bucket, key, none, change) {
 }
 const crewPeople = () => ({ people: [] }), crewLog = () => ({ seq: 0, records: [] });
 const letIn = people => people.filter(p => !p.off);
+/** Is a copy to be made for the crew? For whoever is let in, and while an invitation waits: whoever takes it up finds the day's jobs there. */
+const crewReads = (kept, now) => !!kept && (metaOf(kept).n > 0 || metaOf(kept).asked > now);
 async function changePeople(bucket, change) {
   return crewChange(bucket, CREW.people, crewPeople, all => {
-    if (change(all.people) === false) return false;
+    if (change(all.people, all) === false) return false;
     // someone taken off is remembered for a while, so that their phone is told so and clears itself
     const gone = all.people.filter(p => p.off).sort((a, b) => (a.off < b.off ? 1 : -1)).slice(CREW.gone);
     all.people = all.people.filter(p => !gone.includes(p));
-    return { n: letIn(all.people).length };
+    return { n: letIn(all.people).length, ...(all.asked ? { asked: all.asked } : {}) };
   });
 }
 const since = url => Math.max(0, Math.floor(+url.searchParams.get('since')) || 0);
@@ -3128,6 +3148,14 @@ const since = url => Math.max(0, Math.floor(+url.searchParams.get('since')) || 0
 async function crewTaken(bucket) {
   const copies = (await Promise.all(CREW_KINDS.map(kind => bucket.head(CREW.copy(kind))))).filter(Boolean);
   return copies.length ? Math.min(...copies.map(c => metaOf(c).n || 0)) : 0;
+}
+
+/** One more person let in. @returns { id, key }, the key told this once, or null where no more fit */
+async function crewAdd(bucket, name, kind, now) {
+  const id = newId(8), key = b64url(crypto.getRandomValues(new Uint8Array(32))), person = { id, name, kind, made: new Date(now * 1000).toISOString(), hash: await crewHash(id, key) };
+  let full = false;
+  await changePeople(bucket, people => { full = letIn(people).length >= CREW.most; return full ? false : void people.push(person); });
+  return full ? null : { id, key };
 }
 
 /** The owner's side: who is let in, the copies made for them, and what they recorded. Reached with the owner's sign-in only. */
@@ -3152,7 +3180,7 @@ async function crewOwner(request, bucket, origin, path, url, now) {
     const bytes = await body(request, LIMITS.plan);
     if (!bytes) return fail(413, 'The crew’s copy is empty or larger than this service stores.');
     const [plan, there, people, log] = await Promise.all(['plan', CREW.copy(m[1]), CREW.people, CREW.log].map(key => bucket.head(key)));
-    if (!people || !metaOf(people).n) return fail(409, 'Nobody on the crew is let in.');
+    if (!crewReads(people, now)) return fail(409, 'Nobody on the crew is let in.');
     // a copy that claims records which never came in would hide the next ones from every phone
     if (meta.n > ((log && metaOf(log).n) || 0)) return fail(400, 'The crew’s copy names records this service does not have.');
     // a copy is only ever of the plan stored here, so an older one can't take the place of a newer one
@@ -3167,11 +3195,8 @@ async function crewOwner(request, bucket, origin, path, url, now) {
   if (path === '/crew' && method === 'POST') {
     const sent = await asked(), name = crewName(sent && sent.name);
     if (!name || !CREW_KINDS.includes(sent.kind)) return fail(400, 'Send a name, and what they may do.');
-    const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => (b % 36).toString(36)).join(''), key = b64url(crypto.getRandomValues(new Uint8Array(32)));
-    const person = { id, name, kind: sent.kind, made: at, hash: await crewHash(id, key) };
-    let full = false;
-    await changePeople(bucket, people => { full = letIn(people).length >= CREW.most; return full ? false : void people.push(person); });
-    return full ? fail(409, `This service lets in ${CREW.most} people at a time. Take someone off first.`) : json(200, { id, key }, origin);
+    const person = await crewAdd(bucket, name, sent.kind, now);
+    return person ? json(200, person, origin) : fail(409, `This service lets in ${CREW.most} people at a time. Take someone off first.`);
   }
   m = /^\/crew\/([a-z0-9]{8})$/.exec(path);
   if (m && (method === 'PUT' || method === 'DELETE')) {
@@ -3426,24 +3451,32 @@ const mailAddress = value => {
 const signinOpen = env => String(env.SIGNIN_OPEN || '').trim() === '1' && typeof env.RESEND_KEY === 'string' && !!env.RESEND_KEY && !!mailAddress(env.SIGNIN_FROM);
 /** What stands for an address in the count and in a code's record, so that neither names who is signing in. */
 const signinWho = (env, email) => sign(env.SYNC_KEY, 'signin who\n' + email);
-/** The same in a device's record, made with the farm's own passphrase as its tokens are, so that a new passphrase ends both together. No address: the passphrase itself. */
-const deviceWho = (scope, email) => sign(scope.key, 'signin device\n' + email);
+/** The same in a device's record, made with the farm's own passphrase as its tokens are, so that a new passphrase ends both together. A person is known by an id, which stays when their address changes; none is the passphrase itself. */
+const deviceWho = (scope, person) => sign(scope.key, 'signin device\n' + person);
 const signinCode = (env, ticket, code) => sign(env.SYNC_KEY, `signin code\n${ticket}\n${code}`);
 async function signinRead(bucket, key, none) {
   const obj = await bucket.get(key);
   if (!obj) return { state: none, etag: null };
-  return { state: JSON.parse(await obj.text()), etag: obj.etag };   // one that can't be read stops the sign-in: it is never taken for an empty one and written over
+  // one that can't be read stops the sign-in, and says nothing of what is in it: it is never taken for an empty one and written over
+  try { return { state: JSON.parse(await obj.text()), etag: obj.etag }; } catch (_) { throw new Error('The sign-in record could not be read.'); }
 }
 const signinPut = (bucket, key, state, etag) => putIf(bucket, key, JSON.stringify(state), etag, { httpMetadata: { contentType: 'application/json' } });
 /** The farms an address opens, by its mark. */
 async function signinFarms(env, farms, who) {
-  const all = [{ slug: null, prefix: '', key: env.SYNC_KEY }, ...Object.keys(farms.map).map(slug => ({ slug, prefix: `farms/${slug}/`, key: farms.map[slug] }))];
+  const all = [{ slug: null, prefix: '', key: env.SYNC_KEY }, ...Object.keys(farms.map).map(slug => ({ slug, prefix: `farms/${slug}/`, key: farms.map[slug] })), ...(await madeFarms(env))];
   const found = await Promise.all(all.map(async farm => {
     const { state } = await signinRead(scopeBucket(env.PLAN, farm.prefix), SIGNIN.people, { people: [] });
-    const marks = await Promise.all(state.people.map(p => signinWho(env, p.email))), at = marks.indexOf(who);
-    return at < 0 ? null : { ...farm, email: state.people[at].email };
+    const marks = await Promise.all(state.people.map(p => (p.email ? signinWho(env, p.email) : ''))), at = marks.indexOf(who);
+    return at < 0 ? null : { ...farm, person: state.people[at] };
   }));
   return found.filter(Boolean);
+}
+/** One place: an IPv4 address, or the first half of an IPv6 one, since a single machine there has the whole second half to ask from. */
+function onePlace(ip) {
+  if (!ip.includes(':')) return ip;
+  const [head, tail] = ip.toLowerCase().split('::'), front = head ? head.split(':') : [], back = tail ? tail.split(':') : [];
+  const parts = tail === undefined ? front : [...front, ...Array(Math.max(0, 8 - front.length - back.length)).fill('0'), ...back];
+  return parts.slice(0, 4).map(p => p.replace(/^0+(?=.)/, '')).join(':');
 }
 /** One more code asked for: null, or until when no more are sent: to this address, to whoever asks from one place, or to anybody. */
 async function signinCount(bucket, who, visitor, now) {
@@ -3472,64 +3505,88 @@ async function signinMail(env, to, subject, text, html) {
   });
   if (!response.ok) throw Object.assign(new Error('mail'), { status: response.status });
 }
+/** A code and the ticket it goes with, written down. `more.for` says what it is for where that isn't signing in. */
+async function signinAsk(env, who, now, more) {
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0'), ticket = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  await signinPut(env.PLAN, SIGNIN.ask + b64url(await sha(ticket)), { who, code: await signinCode(env, ticket, code), until: now + SIGNIN.life, n: 0, ...more }, null);
+  return { code, ticket };
+}
+/** One try at a code, for what it was asked for: '' is signing in. @returns { state } of a right one, or the { status, say } to answer with. */
+async function signinTry(env, sent, now, purpose = '', who = null) {
+  const old = { status: 401, say: { error: 'old' } };
+  if (!sent || typeof sent.ticket !== 'string' || typeof sent.code !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(sent.ticket) || !/^\d{6}$/.test(sent.code)) return { status: 400, say: { error: 'code' } };
+  const key = SIGNIN.ask + b64url(await sha(sent.ticket));
+  for (let turn = 0; turn < 8; turn++) {
+    const { state, etag } = await signinRead(env.PLAN, key, null);
+    if (!state || (state.for || '') !== purpose || (who && state.who !== who) || state.until <= now || state.n >= SIGNIN.tries) return old;
+    const right = await same(state.code, await signinCode(env, sent.ticket, sent.code));
+    // the try is written down before it is answered, and a right one ends the code: of two at once, one is let in
+    if (!(await signinPut(env.PLAN, key, { ...state, n: right ? SIGNIN.tries : state.n + 1 }, etag))) continue;
+    return right ? { state } : { status: 401, say: { error: 'code', left: SIGNIN.tries - state.n - 1 } };
+  }
+  return { status: 503, say: { error: 'Try again.' } };
+}
+const signinPage = inside => `<!doctype html><html lang="en"><body style="margin:0;padding:32px 20px;background:#d9e6dd;color:#13241c;font:16px/24px system-ui,-apple-system,'Segoe UI',sans-serif"><div style="max-width:420px;margin:auto;padding:28px;border-radius:20px;background:#f8f9f4">${inside}</div></body></html>`;
+const mailFailed = error => console.log(`signin: a code could not be sent (${Number(error.status) || 'no answer'})`);
 async function signinSend(env, farms, email, who, ticket, code, now) {
   const old = (await listAll(env.PLAN, SIGNIN.ask)).filter(o => o.uploaded instanceof Date && now - o.uploaded / 1000 > SIGNIN.life * 2).map(o => o.key);
   if (old.length) await env.PLAN.delete(old.slice(0, 1000));
-  if (!(await signinFarms(env, farms, who)).length) return;
+  if (!(await signinFarms(env, farms, who)).length && !(await growerWaiting(env, who))) return;
   const shown = `${code.slice(0, 3)} ${code.slice(3)}`;
   // the button signs in the device it is pressed on. What it carries stands after the #, which a browser never sends, so no server's log keeps it;
   // and the page asks for a press of its own, because a mail scanner opens every link it finds
   const link = `${PLANNERS[1]}/#in=${ticket}.${code}`, foot = 'If you didn’t ask for this, do nothing: nobody gets in without it.';
   await signinMail(env, email, `${shown} is your sign-in code`,
     `Open your farm: ${link}\n\nOr type ${shown} where you were asked for it.\n\nEither works once, within 10 minutes.\n\n${foot}\n`,
-    `<!doctype html><html lang="en"><body style="margin:0;padding:32px 20px;background:#d9e6dd;color:#13241c;font:16px/24px system-ui,-apple-system,'Segoe UI',sans-serif"><div style="max-width:420px;margin:auto;padding:28px;border-radius:20px;background:#f8f9f4"><p style="margin:0 0 20px;font-size:24px;line-height:30px;font-weight:600">Your way into ${APP_NAME}</p><a href="${link}" style="display:block;padding:16px;border-radius:14px;background:#1f6b41;color:#ffffff;font-weight:600;text-align:center;text-decoration:none">Open My Farm</a><p style="margin:24px 0 4px">Or type these numbers where you were asked for them:</p><p style="margin:0 0 24px;font-size:32px;line-height:40px;font-weight:600">${shown}</p><p style="margin:0;color:#4d5f55;font-size:14px;line-height:20px">Either works once, within 10 minutes. ${foot}</p></div></body></html>`);
+    signinPage(`<p style="margin:0 0 20px;font-size:24px;line-height:30px;font-weight:600">Your way into ${APP_NAME}</p><a href="${link}" style="display:block;padding:16px;border-radius:14px;background:#1f6b41;color:#ffffff;font-weight:600;text-align:center;text-decoration:none">Open My Farm</a><p style="margin:24px 0 4px">Or type these numbers where you were asked for them:</p><p style="margin:0 0 24px;font-size:32px;line-height:40px;font-weight:600">${shown}</p><p style="margin:0;color:#4d5f55;font-size:14px;line-height:20px">Either works once, within 10 minutes. ${foot}</p>`));
+}
+/** A person has shown who they are: a device is written down for them on each of `mine`, each with its `person`. @returns [{ farm, token, exp }] */
+async function signInto(env, mine, name, now, key) {
+  return (await Promise.all(mine.map(async farm => {
+    const bucket = scopeBucket(env.PLAN, farm.prefix), id = await deviceKeep(bucket, await deviceWho(farm, farm.person.id), name, now, key);
+    // the list is read once more now that the device is written down: one taken off in between had no device yet to be signed out
+    const { state } = await signinRead(bucket, SIGNIN.people, { people: [] });
+    if (state.people.some(p => p.id === farm.person.id && p.email === farm.person.email)) return { farm: farm.slug || '', ...(await newToken(farm, now, id)) };
+    await bucket.delete(DEVICE.dir + id);
+    return null;
+  }))).filter(Boolean);
+}
+/** What an address opens: a token for each of `mine`, and for a grower who was asked to try the planner and has no farm yet, a pass to start one. */
+async function signinAnswer(env, mine, who, name, now) {
+  const opened = await signInto(env, mine, name, now), start = await growerWaiting(env, who) ? await growerPass(env, who, now) : '';
+  return opened.length || start ? { farms: opened, ...(start ? { start } : {}) } : null;
 }
 /** POST /code { email } sends a code and answers with a ticket; POST /code/check { ticket, code } gives a token for each farm the address opens. */
 async function signin(request, env, farms, origin, path, now, later) {
   const open = signinOpen(env);
-  if (path === '/code' && request.method === 'GET') return json(200, { open }, origin);
+  if (path === '/code' && request.method === 'GET') return json(200, { open, google: open && googleOpen(env), passkey: open && origin === PASSKEY.origin }, origin);
   if (!open) return json(404, { error: 'Nothing is served at that address.' }, origin);
   if (request.method !== 'POST') return json(405, { error: 'Use POST.' }, origin);
-  const raw = await body(request, 2000);
+  const raw = await body(request, 8000);
   let sent = null;
   try { sent = raw && JSON.parse(new TextDecoder().decode(raw)); } catch (_) { sent = null; }
+  if (path.startsWith('/google')) return googleIn(env, farms, origin, path, sent, now);
+  if (path === '/farm') return growerStart(env, origin, sent, now);
+  if (path.startsWith('/passkey')) return passkeyIn(env, farms, origin, path, sent, now);
   const wait = until => json(429, { error: 'asks', until: new Date(until * 1000).toISOString(), wait: Math.max(1, until - now) }, origin, { 'retry-after': String(Math.max(1, until - now)) });
   if (path === '/code') {
     const email = mailAddress(sent && sent.email);
     if (!email) return json(400, { error: 'address' }, origin);
     const who = await signinWho(env, email), ip = request.headers.get('cf-connecting-ip');
-    const full = await signinCount(env.PLAN, who, ip ? await sign(env.SYNC_KEY, 'signin from\n' + ip) : '', now);
+    const full = await signinCount(env.PLAN, who, ip ? await sign(env.SYNC_KEY, 'signin from\n' + onePlace(ip)) : '', now);
     if (full) return wait(full);
-    const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1e6).padStart(6, '0'), ticket = b64url(crypto.getRandomValues(new Uint8Array(32)));
-    await signinPut(env.PLAN, SIGNIN.ask + b64url(await sha(ticket)), { who, code: await signinCode(env, ticket, code), until: now + SIGNIN.life, n: 0 }, null);
+    const { code, ticket } = await signinAsk(env, who, now);
     // whether the address is a farm's is looked up after the answer has gone, so the time it takes tells nothing either
-    const mail = signinSend(env, farms, email, who, ticket, code, now).catch(error => console.log(`signin: a code could not be sent (${Number(error.status) || 'no answer'})`));
+    const mail = signinSend(env, farms, email, who, ticket, code, now).catch(error => mailFailed(error));
     if (later) later(mail);
     else await mail;
     return json(200, { ticket, until: new Date((now + SIGNIN.life) * 1000).toISOString() }, origin);
   }
-  if (!sent || typeof sent.ticket !== 'string' || typeof sent.code !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(sent.ticket) || !/^\d{6}$/.test(sent.code)) return json(400, { error: 'code' }, origin);
-  const key = SIGNIN.ask + b64url(await sha(sent.ticket));
-  for (let turn = 0; turn < 8; turn++) {
-    const { state, etag } = await signinRead(env.PLAN, key, null);
-    if (!state || state.until <= now || state.n >= SIGNIN.tries) return json(401, { error: 'old' }, origin);
-    const right = await same(state.code, await signinCode(env, sent.ticket, sent.code));
-    // the try is written down before it is answered, and a right one ends the code: of two at once, one is let in
-    if (!(await signinPut(env.PLAN, key, { ...state, n: right ? SIGNIN.tries : state.n + 1 }, etag))) continue;
-    if (!right) return json(401, { error: 'code', left: SIGNIN.tries - state.n - 1 }, origin);
-    // looked up again: an address taken off the list in those ten minutes opens nothing
-    const mine = await signinFarms(env, farms, state.who);
-    if (!mine.length) return json(401, { error: 'old' }, origin);
-    const ids = await Promise.all(mine.map(async farm => deviceKeep(scopeBucket(env.PLAN, farm.prefix), await deviceWho(farm, farm.email), sent.name, now)));
-    // and once more now that the devices are written down: one taken off in between had no device yet to be signed out
-    const still = await signinFarms(env, farms, state.who), farm = await Promise.all(mine.map(async (f, i) => {
-      if (still.some(s => s.slug === f.slug)) return { farm: f.slug || '', ...(await newToken(f, now, ids[i])) };
-      await scopeBucket(env.PLAN, f.prefix).delete(DEVICE.dir + ids[i]);
-      return null;
-    }));
-    return still.length ? json(200, { farms: farm.filter(Boolean) }, origin) : json(401, { error: 'old' }, origin);
-  }
-  return wait(now + 30);
+  const { state, ...no } = await signinTry(env, sent, now);
+  if (!state) return json(no.status, no.say, origin);
+  // looked up again: an address taken off the list in those ten minutes opens nothing
+  const answer = await signinAnswer(env, await signinFarms(env, farms, state.who), state.who, sent.name, now);
+  return answer ? json(200, answer, origin) : json(401, { error: 'old' }, origin);
 }
 // ── the devices that are signed in ──
 // Each has a small record of its own, and its token is good only while that record is there: to sign one out is to delete its record.
@@ -3539,24 +3596,24 @@ const deviceOf = o => {
   const m = o.customMetadata || {};
   let name = '';
   try { name = decodeURIComponent(m.name || ''); } catch (_) { name = ''; }
-  return { id: o.key.slice(DEVICE.dir.length), etag: o.etag, who: m.who || '', name, at: +m.at || 0, seen: +m.seen || 0 };
+  return { id: o.key.slice(DEVICE.dir.length), etag: o.etag, who: m.who || '', name, at: +m.at || 0, seen: +m.seen || 0, key: m.key || '' };
 };
 // what is stored says when and under what name, so that no two states of a record share a stamp
-const devicePut = (bucket, d, etag) => putIf(bucket, DEVICE.dir + d.id, JSON.stringify([d.name, d.at, d.seen]), etag, { customMetadata: { who: d.who, name: encodeURIComponent(d.name), at: String(d.at), seen: String(d.seen) } });
-async function deviceKeep(bucket, who, name, now) {
+const devicePut = (bucket, d, etag) => putIf(bucket, DEVICE.dir + d.id, JSON.stringify([d.name, d.at, d.seen, d.key, d.who]), etag, { customMetadata: { who: d.who, name: encodeURIComponent(d.name), at: String(d.at), seen: String(d.seen), key: d.key } });
+async function deviceKeep(bucket, who, name, now, key = '') {
   const id = b64url(crypto.getRandomValues(new Uint8Array(16)));
-  await devicePut(bucket, { id, who, name: deviceName(name), at: now, seen: now }, null);
+  await devicePut(bucket, { id, who, name: deviceName(name), at: now, seen: now, key }, null);
   return id;
 }
 const deviceName = value => [...(typeof value === 'string' ? value : '').replace(/\p{C}/gu, '').trim()].slice(0, 40).join('');
 /** The farm's own: the passphrase, a token from before there were records, and the first address the farm named. Only they say who may sign in. */
 async function signinOwner(scope, bucket, device) {
   const first = (await signinRead(bucket, SIGNIN.people, { people: [] })).state.people[0];
-  const marks = await Promise.all([deviceWho(scope, ''), ...(first ? [deviceWho(scope, first.email)] : [])]), owner = !device || marks.includes(device.who);
+  const marks = await Promise.all([deviceWho(scope, ''), ...(first ? [deviceWho(scope, first.id)] : [])]), owner = !device || marks.includes(device.who);
   return { owner, whose: owner ? marks : [device.who] };
 }
 /** GET: the devices of whoever asks; the owner's are those of the passphrase and of the owner's address together. POST { out: id } signs one of them out; POST { name } renames the one that asks. */
-async function signinDevices(request, scope, bucket, origin, now, device) {
+async function signinDevices(request, env, scope, bucket, origin, now, device) {
   if (request.method !== 'GET' && request.method !== 'POST') return json(405, { error: 'Use POST.' }, origin);
   const { whose } = await signinOwner(scope, bucket, device);
   const look = async () => {
@@ -3570,7 +3627,10 @@ async function signinDevices(request, scope, bucket, origin, now, device) {
   try { sent = await request.json(); } catch (_) { sent = null; }
   if (sent && typeof sent.out === 'string') {
     const mine = await look();
-    if (mine.some(d => d.id === sent.out)) await bucket.delete(DEVICE.dir + sent.out);
+    const lost = mine.find(d => d.id === sent.out);
+    // the passkey it came in with goes first: with it, whoever knows a lost phone's own code would be back in with one press
+    if (lost && lost.key) await env.PLAN.delete(PASSKEY.dir + lost.key);
+    if (lost) await bucket.delete(DEVICE.dir + lost.id);
     return say(mine.filter(d => d.id !== sent.out));
   }
   if (sent && typeof sent.name === 'string' && device) {
@@ -3583,34 +3643,396 @@ async function signinDevices(request, scope, bucket, origin, now, device) {
   }
   return json(400, { error: 'Say which device.' }, origin);
 }
-/** The addresses that open this farm, the first of them its owner's. Taking one off also signs out every device it was used on. */
+const newId = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => (b % 36).toString(36)).join('');
+/** Rewrites the list of people, on condition that nobody else has in between. `change(people)` gives the new list, or null to leave it. @returns the list, or null where it stayed busy */
+async function peopleChange(bucket, change) {
+  for (let turn = 0; turn < 8; turn++) {
+    const { state, etag } = await signinRead(bucket, SIGNIN.people, { people: [] }), people = change(state.people);
+    if (!people) return state.people;
+    if (await signinPut(bucket, SIGNIN.people, { people }, etag)) return people;
+  }
+  return null;
+}
+/**
+ * The people who open this farm, the first of them its owner, and the invitations that wait. Only the owner's.
+ * POST { add: email, name } names an address; { invite: { name, kind, farm } } makes an invitation; { cancel: id } ends one;
+ * { remove: id or email } takes a person off, and signs out every device of theirs.
+ */
 async function signinPeople(request, env, scope, bucket, origin, now, device) {
-  const { owner } = await signinOwner(scope, bucket, device);
-  if (request.method !== 'GET' && request.method !== 'POST') return json(405, { error: 'Use POST.' }, origin);
-  if (!owner) return json(403, { error: 'Only the farm’s owner can say who signs in.' }, origin);
-  const say = people => json(200, { open: signinOpen(env), people }, origin);
-  if (request.method === 'GET') return say((await signinRead(bucket, SIGNIN.people, { people: [] })).state.people);
+  const { owner } = await signinOwner(scope, bucket, device), fail = (status, error) => json(status, { error }, origin);
+  if (request.method !== 'GET' && request.method !== 'POST') return fail(405, 'Use POST.');
+  if (!owner) return fail(403, 'Only the farm’s owner can say who signs in.');
+  const say = async (people, more) => {
+    const [devices, invites] = await Promise.all([listAll(bucket, DEVICE.dir), invitesOpen(bucket, now)]), seen = {};
+    for (const d of devices.map(deviceOf)) seen[d.who] = Math.max(seen[d.who] || 0, d.seen);
+    return json(200, { open: signinOpen(env), people: await Promise.all(people.map(async (p, i) => ({ id: p.id, name: p.name || '', email: p.email || '', at: p.at, owner: !i, seen: seen[await deviceWho(scope, p.id)] || 0 }))), invites, ...more }, origin);
+  };
+  const read = async () => (await signinRead(bucket, SIGNIN.people, { people: [] })).state.people;
+  if (request.method === 'GET') return say(await read());
+  let sent = null;
+  try { sent = await request.json(); } catch (_) { sent = null; }
+  if (sent && isPlain(sent.invite)) {
+    const made = signinOpen(env) ? await inviteMake(bucket, sent.invite, now) : { status: 409, error: 'Signing in is not open yet.' };
+    return made.error ? fail(made.status, made.error) : say(await read(), { invite: made });
+  }
+  if (sent && typeof sent.cancel === 'string') {
+    if (/^[a-z0-9]{12}$/.test(sent.cancel)) await bucket.delete(INVITE.dir + sent.cancel);
+    return say(await read());
+  }
+  const add = mailAddress(sent && sent.add), gone = sent && typeof sent.remove === 'string' ? sent.remove.trim().toLowerCase() : '';
+  if (!add === !gone) return fail(400, 'That is not an email address.');
+  let why = '', off = null;
+  const people = await peopleChange(bucket, all => {
+    why = ''; off = null;
+    if (add) {
+      if (all.some(p => p.email === add)) return null;
+      if (all.length >= SIGNIN.most) { why = `A farm lets in ${SIGNIN.most} people. Take one off first.`; return null; }
+      return [...all, { id: newId(12), name: crewName(sent.name), email: add, at: new Date(now * 1000).toISOString() }];
+    }
+    off = all.find(p => p.id === gone || p.email === gone) || null;
+    if (!off) return null;
+    // with others still on the list, taking the first off would hand the farm to whoever came second
+    if (all.length > 1 && all[0] === off) { why = 'The farm’s owner can’t be taken off while others are on it.'; return null; }
+    return all.filter(p => p !== off);
+  });
+  if (!people) return fail(503, 'Someone else is changing the list. Try again.');
+  if (why) return fail(409, why);
+  // the devices of anyone no longer on the list go: also what was left by a taking-off that failed half way
+  if (gone) {
+    const marks = await Promise.all(['', ...people.map(p => p.id)].map(id => deviceWho(scope, id)));
+    const theirs = (await listAll(bucket, DEVICE.dir)).filter(o => !marks.includes(deviceOf(o).who)).map(o => o.key);
+    for (let i = 0; i < theirs.length; i += 1000) await bucket.delete(theirs.slice(i, i + 1000));
+  }
+  return say(people);
+}
+/** Whoever is behind a device: null for one that came in by the passphrase. */
+async function personOf(scope, bucket, device) {
+  if (device) for (const p of (await signinRead(bucket, SIGNIN.people, { people: [] })).state.people) if (await deviceWho(scope, p.id) === device.who) return p;
+  return null;
+}
+/**
+ * GET /me: who this device belongs to. POST { name } changes their name. POST { email } mails a code to a new address, and POST { email, ticket, code } makes
+ * it theirs: so an address is always one its owner can read. Done with the passphrase, it makes that person the owner of a farm that has named nobody, and
+ * on one that has, shows that whoever asks is that owner. The device is theirs from then on; one whose token names no device is given another, `token`.
+ */
+async function signinMe(request, env, scope, bucket, origin, now, device, later) {
+  const fail = (status, error, more) => json(status, { error, ...more }, origin), { owner } = await signinOwner(scope, bucket, device);
+  let me = await personOf(scope, bucket, device);
+  const say = made => json(200, { owner, id: me ? me.id : '', name: me ? me.name || '' : '', email: me ? me.email || '' : '', ...(made ? { token: made.token } : {}) }, origin);
+  if (request.method === 'GET') return say();
+  if (request.method !== 'POST') return fail(405, 'Use POST.');
+  if (!signinOpen(env)) return fail(409, 'Signing in is not open yet.');
+  let sent = null;
+  try { sent = JSON.parse(new TextDecoder().decode(await body(request, 2000))); } catch (_) { sent = null; }
+  if (sent && typeof sent.name === 'string' && !sent.email) {
+    if (!me) return fail(409, 'Sign in with your email or Google first.');
+    const name = crewName(sent.name), id = me.id;
+    if (!name) return fail(400, 'Type a name.');
+    const people = await peopleChange(bucket, all => all.map(p => (p.id === id ? { ...p, name } : p)));
+    if (!people) return fail(503, 'Try again.');
+    me = people.find(p => p.id === id) || me;
+    return say();
+  }
+  const email = mailAddress(sent && sent.email), purpose = `${scope.slug || '-'} ${me ? me.id : ''}`;
+  if (!email) return fail(400, 'address');
+  const who = await signinWho(env, email), taken = all => all.some(p => p.email === email && !(me && p.id === me.id));
+  if (!sent.ticket) {
+    const ip = request.headers.get('cf-connecting-ip'), full = await signinCount(env.PLAN, who, ip ? await sign(env.SYNC_KEY, 'signin from\n' + onePlace(ip)) : '', now);
+    if (full) return json(429, { error: 'asks', until: new Date(full * 1000).toISOString(), wait: Math.max(1, full - now) }, origin, { 'retry-after': String(Math.max(1, full - now)) });
+    const { code, ticket } = await signinAsk(env, who, now, { for: purpose }), shown = `${code.slice(0, 3)} ${code.slice(3)}`;
+    const mail = signinMail(env, email, `${shown} is your code`, `Type ${shown} in the planner to use this address.\n\nIt works once, within 10 minutes.\n\nIf you didn’t ask for this, do nothing.\n`,
+      signinPage(`<p style="margin:0 0 4px">Type these numbers in the planner to use this address:</p><p style="margin:0 0 24px;font-size:32px;line-height:40px;font-weight:600">${shown}</p><p style="margin:0;color:#4d5f55;font-size:14px;line-height:20px">They work once, within 10 minutes. If you didn’t ask for this, do nothing.</p>`))
+      .catch(error => mailFailed(error));
+    if (later) later(mail);
+    else await mail;
+    return json(200, { ticket, until: new Date((now + SIGNIN.life) * 1000).toISOString() }, origin);
+  }
+  const { state, ...no } = await signinTry(env, sent, now, purpose, who);
+  if (!state) return fail(no.status, no.say.error, no.say);
+  const known = !!me, [first] = (await signinRead(bucket, SIGNIN.people, { people: [] })).state.people;
+  if (!me && first && first.email === email) me = first;
+  const id = me ? me.id : newId(12);
+  let why = '';
+  const people = await peopleChange(bucket, all => {
+    why = me ? (all.some(p => p.id === id) ? '' : 'Sign in again.') : (all.length ? 'This farm already has an owner. Sign in with your email or Google.' : '');
+    if (!why && taken(all)) why = 'Someone else on the farm uses that address.';
+    if (why) return null;
+    // the Google account belonged to the address before
+    return me ? all.map(p => { if (p.id !== id) return p; const { google, ...rest } = p; return { ...rest, email, ...(p.email === email && google ? { google } : {}) }; }) : [{ id, name: crewName(sent.name), email, at: new Date(now * 1000).toISOString() }];
+  });
+  if (!people) return fail(503, 'Try again.');
+  if (why) return fail(409, why);
+  me = people.find(p => p.id === id);
+  if (known) return say();
+  if (!device) return say((await signInto(env, [{ ...scope, person: me }], sent.device, now))[0]);
+  const mark = await deviceWho(scope, id);
+  for (let turn = 0; turn < 4; turn++) {
+    const kept = await bucket.head(DEVICE.dir + device.id);
+    if (!kept) return fail(401, 'signin', { out: true });
+    if (await devicePut(bucket, { ...deviceOf(kept), who: mark }, kept.etag)) return say();
+  }
+  return fail(503, 'Try again.');
+}
+
+// ── an invitation that works once ──
+// The owner makes it for one person by name. Its link stands after the #, so no server's log keeps it, and what is stored is a digest. The first press uses it up.
+const INVITE = { dir: 'signin/invite/', life: 7 * 86400, most: 20 };
+const inviteHash = async (id, key) => b64url(await sha(`lrf-plan-sync invite v1\n${id}\n${key}`));
+async function invitesOpen(bucket, now) {
+  const all = (await listAll(bucket, INVITE.dir)).map(o => ({ ...metaOf(o), id: o.key.slice(INVITE.dir.length), key: o.key })), old = all.filter(i => !(i.until > now)).map(i => i.key);
+  if (old.length) await bucket.delete(old.slice(0, 1000));
+  return all.filter(i => i.until > now && !i.used).map(i => ({ id: i.id, name: i.name, kind: i.kind, until: new Date(i.until * 1000).toISOString() }));
+}
+const inviteSay = i => ({ customMetadata: { m: JSON.stringify({ name: i.name, kind: i.kind, until: i.until, ...(i.used ? { used: true } : {}) }) } });
+async function inviteMake(bucket, sent, now) {
+  const name = crewName(sent.name), farm = crewName(sent.farm);
+  if (!name || !['farm', ...CREW_KINDS].includes(sent.kind)) return { status: 400, error: 'Send a name, and what they may see.' };
+  // the first person on the list is the farm's owner, and that is never whoever was invited
+  if (sent.kind === 'farm' && !(await signinRead(bucket, SIGNIN.people, { people: [] })).state.people.length) return { status: 409, error: 'Add your own email first.' };
+  if ((await invitesOpen(bucket, now)).length >= INVITE.most) return { status: 409, error: `${INVITE.most} invitations are waiting. Cancel one first.` };
+  const id = newId(12), key = b64url(crypto.getRandomValues(new Uint8Array(32))), invite = { hash: await inviteHash(id, key), name, kind: sent.kind, farm, by: crewName(sent.by), until: now + INVITE.life };
+  await putIf(bucket, INVITE.dir + id, JSON.stringify(invite), null, inviteSay(invite));
+  if (sent.kind !== 'farm') await changePeople(bucket, (_, all) => { all.asked = invite.until; });
+  return { id, key, name, kind: sent.kind, until: new Date(invite.until * 1000).toISOString() };
+}
+/** POST /join { id, key, look: true } says who an invitation is for; { id, key, name } uses it: a token for the whole farm, or a helper's own key for the day's jobs. */
+async function inviteJoin(request, env, scope, bucket, origin, now) {
+  const fail = (status, error) => json(status, { error }, origin);
+  if (request.method !== 'POST') return fail(405, 'Use POST.');
+  let sent = null;
+  try { sent = JSON.parse(new TextDecoder().decode(await body(request, 2000))); } catch (_) { sent = null; }
+  if (!signinOpen(env) || scope.unset || !sent || !/^[a-z0-9]{12}$/.test(sent.id) || typeof sent.key !== 'string' || sent.key.length > 60) return fail(401, 'invite');
+  const at = INVITE.dir + sent.id, { state: invite, etag } = await signinRead(bucket, at, null);
+  if (!invite || invite.used || invite.until <= now || !(await same(invite.hash, await inviteHash(sent.id, sent.key)))) return fail(401, 'invite');
+  if (sent.look === true) return json(200, { name: invite.name, kind: invite.kind, farm: invite.farm, by: invite.by || '' }, origin);
+  const used = { ...invite, used: true };
+  if (!(await putIf(bucket, at, JSON.stringify(used), etag, inviteSay(used)))) return fail(401, 'invite');
+  const back = async () => { await putIf(bucket, at, JSON.stringify(invite), (await bucket.head(at))?.etag || null, inviteSay(invite)); };
+  if (invite.kind !== 'farm') {
+    const person = await crewAdd(bucket, invite.name, invite.kind, now);
+    if (!person) { await back(); return fail(409, `The farm lets in ${CREW.most} helpers at a time. Ask whoever sent this to take one off.`); }
+    return json(200, { crew: person }, origin);
+  }
+  const person = { id: newId(12), name: invite.name, email: '', at: new Date(now * 1000).toISOString() };
+  let full = false, none = false;
+  const people = await peopleChange(bucket, all => { full = all.length >= SIGNIN.most; none = !all.length; return full || none ? null : [...all, person]; });
+  if (none) return fail(401, 'invite');
+  if (full || !people) { await back(); return fail(full ? 409 : 503, full ? 'The farm is full. Ask whoever sent this to take someone off.' : 'Try again.'); }
+  const opened = await signInto(env, [{ ...scope, person }], sent.name, now);
+  return opened.length ? json(200, { farms: opened }, origin) : fail(401, 'invite');
+}
+
+// ── a farm of its own for a grower who was asked to try the planner ──
+// The owner of the farm at the root names the growers. One of them who signs in with that address and has not started a farm yet is given a pass,
+// good for half an hour and for one farm. A farm made so has no passphrase anybody knows: its key only signs its tokens.
+const GROWER = { list: 'signin/growers', dir: 'signin/farm/', slug: /^f-[a-z0-9]{12}$/, most: 40, life: 1800 };
+async function madeFarm(env, slug) {
+  if (!GROWER.slug.test(slug)) return null;
+  const { state } = await signinRead(env.PLAN, GROWER.dir + slug, null);
+  return state && state.key ? { slug, prefix: `farms/${slug}/`, key: state.key } : null;
+}
+const madeFarms = async env => (await Promise.all((await listAll(env.PLAN, GROWER.dir)).map(o => madeFarm(env, o.key.slice(GROWER.dir.length))))).filter(Boolean);
+const growersRead = env => signinRead(env.PLAN, GROWER.list, { people: [] });
+async function growerWaiting(env, who) {
+  for (const p of (await growersRead(env)).state.people) if (!p.farm && await signinWho(env, p.email) === who) return p;
+  return null;
+}
+async function growerPass(env, who, now) {
+  const text = `${now + GROWER.life}.${who}`;
+  return `${text}.${await sign(env.SYNC_KEY, 'signin start\n' + text)}`;
+}
+/** POST /farm { start, name, agreed, device }: makes the farm, with the grower as its owner. `agreed` is the version of the terms the page showed beside the key. */
+async function growerStart(env, origin, sent, now) {
+  const fail = (status, error) => json(status, { error }, origin);
+  const m = /^((\d{9,12})\.([A-Za-z0-9_-]{43}))\.([A-Za-z0-9_-]{43})$/.exec(String(sent && sent.start || ''));
+  if (!m || +m[2] <= now || !(await same(m[4], await sign(env.SYNC_KEY, 'signin start\n' + m[1])))) return fail(401, 'old');
+  if (typeof sent.agreed !== 'string' || !/^[\w.-]{1,20}$/.test(sent.agreed)) return fail(400, 'Agree to the terms first.');
+  const slug = 'f-' + newId(12), farm = { slug, prefix: `farms/${slug}/`, key: b64url(crypto.getRandomValues(new Uint8Array(32))) }, bucket = scopeBucket(env.PLAN, farm.prefix), at = new Date(now * 1000).toISOString();
+  const undo = async () => { await env.PLAN.delete(GROWER.dir + slug); await bucket.delete(SIGNIN.people); };
+  const grower = await growerWaiting(env, m[3]);
+  if (!grower) return fail(401, 'old');
+  farm.person = { id: newId(12), name: crewName(sent.name), email: grower.email, at };
+  await signinPut(bucket, SIGNIN.people, { people: [farm.person] }, null);
+  await signinPut(env.PLAN, GROWER.dir + slug, { key: farm.key, at, agreed: sent.agreed }, null);
+  // the farm counts from the moment the list names it: of two presses at once, one makes a farm and the other's is taken away again
+  for (let turn = 0; turn < 8; turn++) {
+    const { state, etag } = await growersRead(env);
+    if (!state.people.some(p => p.email === grower.email && !p.farm)) { await undo(); return fail(401, 'old'); }
+    if (await signinPut(env.PLAN, GROWER.list, { people: state.people.map(p => (p.email === grower.email ? { ...p, farm: slug } : p)) }, etag)) return json(200, { farms: await signInto(env, [farm], sent.device, now) }, origin);
+  }
+  await undo();
+  return fail(503, 'Try again.');
+}
+/** GET /growers, and POST { add } or { remove }: who may start a farm. One who has started theirs stays on the list, and their farm stays theirs. */
+async function growers(request, env, scope, bucket, origin, now, device) {
+  const fail = (status, error) => json(status, { error }, origin);
+  if (scope.slug || !(await signinOwner(scope, bucket, device)).owner) return fail(403, 'Only the owner can ask a grower to try the planner.');
+  const say = people => json(200, { growers: people.map(p => ({ email: p.email, at: p.at, started: !!p.farm })) }, origin);
+  if (request.method === 'GET') return say((await growersRead(env)).state.people);
+  if (request.method !== 'POST') return fail(405, 'Use POST.');
   let sent = null;
   try { sent = await request.json(); } catch (_) { sent = null; }
   const add = mailAddress(sent && sent.add), gone = mailAddress(sent && sent.remove);
-  if (!add === !gone) return json(400, { error: 'That is not an email address.' }, origin);
-  const shut = async people => {
-    const who = await deviceWho(scope, gone), theirs = (await listAll(bucket, DEVICE.dir)).filter(o => deviceOf(o).who === who).map(o => o.key);
-    if (theirs.length) await bucket.delete(theirs.slice(0, 1000));
-    return say(people);
-  };
+  if (!add === !gone) return fail(400, 'That is not an email address.');
   for (let turn = 0; turn < 8; turn++) {
-    const { state, etag } = await signinRead(bucket, SIGNIN.people, { people: [] });
-    const has = state.people.some(p => p.email === (add || gone));
-    // asked for again after a failure half way, taking one off still signs its devices out
-    if (add ? has : !has) return add ? say(state.people) : shut(state.people);
-    if (add && state.people.length >= SIGNIN.most) return json(409, { error: `A farm keeps ${SIGNIN.most} addresses. Take one off first.` }, origin);
-    // with others still on the list, taking the first off would hand the farm to whoever came second
-    if (gone && state.people.length > 1 && state.people[0].email === gone) return json(409, { error: 'The owner’s address can’t be taken off while others are on the farm.' }, origin);
-    const people = add ? [...state.people, { email: add, at: new Date(now * 1000).toISOString() }] : state.people.filter(p => p.email !== gone);
-    if (await signinPut(bucket, SIGNIN.people, { people }, etag)) return add ? say(people) : shut(people);
+    const { state, etag } = await growersRead(env), all = state.people, there = all.find(p => p.email === (add || gone));
+    if (add ? there : !there) return say(all);
+    if (there && there.farm) return fail(409, 'That grower has started a farm already.');
+    if (add && all.length >= GROWER.most) return fail(409, `The planner lets ${GROWER.most} growers try it.`);
+    const people = add ? [...all, { email: add, at: new Date(now * 1000).toISOString() }] : all.filter(p => p !== there);
+    if (await signinPut(env.PLAN, GROWER.list, { people }, etag)) return say(people);
   }
-  return json(503, { error: 'Someone else is changing the list. Try again.' }, origin);
+  return fail(503, 'Try again.');
+}
+
+// ── signing in with Google ──
+// The page goes to Google and comes back with a code, which is changed here for a note of who signed in. The note comes straight from Google over a
+// connection only this service can open (it takes GOOGLE_SECRET), so what is checked is that it is for this planner, for this very asking, and in date.
+// Google only shows whose address it is: the farm must have named that address, as for a mailed code.
+const GOOGLE = { ask: 'https://accounts.google.com/o/oauth2/v2/auth', token: 'https://oauth2.googleapis.com/token', from: ['https://accounts.google.com', 'accounts.google.com'] };
+const googleOpen = env => [env.GOOGLE_CLIENT, env.GOOGLE_SECRET].every(v => typeof v === 'string' && !!v.trim());
+const googleNonce = (env, ticket) => sign(env.SYNC_KEY, 'signin google\n' + ticket);
+async function googleIn(env, farms, origin, path, sent, now) {
+  if (!googleOpen(env)) return json(404, { error: 'Nothing is served at that address.' }, origin);
+  const back = PLANNERS[1] + '/', no = why => json(401, { error: why }, origin);
+  if (path === '/google') {
+    const ticket = b64url(crypto.getRandomValues(new Uint8Array(32))), state = b64url(await sha(ticket));
+    const ask = new URLSearchParams({ client_id: env.GOOGLE_CLIENT.trim(), redirect_uri: back, response_type: 'code', scope: 'openid email', state, nonce: await googleNonce(env, ticket), prompt: 'select_account' });
+    return json(200, { ticket, state, url: `${GOOGLE.ask}?${ask}` }, origin);
+  }
+  if (!sent || typeof sent.ticket !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(sent.ticket) || typeof sent.code !== 'string' || !sent.code || sent.code.length > 2000) return json(400, { error: 'google' }, origin);
+  let answer;
+  try {
+    answer = await fetch(GOOGLE.token, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(10000),
+      body: new URLSearchParams({ code: sent.code, client_id: env.GOOGLE_CLIENT.trim(), client_secret: env.GOOGLE_SECRET.trim(), redirect_uri: back, grant_type: 'authorization_code' }).toString() });
+  } catch (_) { return json(502, { error: 'Google did not answer. Try again, or use your email.' }, origin); }
+  let who = null;
+  try { who = JSON.parse(new TextDecoder().decode(unb64url(String((await answer.json()).id_token).split('.')[1]))); } catch (_) { who = null; }
+  if (!answer.ok || !who) {
+    console.log(`signin: Google refused a code (${answer.status})`);
+    return no('google');
+  }
+  if (!GOOGLE.from.includes(who.iss) || who.aud !== env.GOOGLE_CLIENT.trim() || !(who.exp > now) || typeof who.sub !== 'string' || !who.sub || !(await same(String(who.nonce), await googleNonce(env, sent.ticket)))) return no('google');
+  const email = mailAddress(who.email);
+  // Google speaks for an address it runs itself. For any other it once saw it proved, and it may have changed hands: that one gets a mailed code.
+  if (!email || who.email_verified !== true || !(email.endsWith('@gmail.com') || (typeof who.hd === 'string' && who.hd))) return no('mail');
+  const mark = await signinWho(env, email), mine = [];
+  for (const farm of await signinFarms(env, farms, mark)) if (await googleSame(farm, scopeBucket(env.PLAN, farm.prefix), email, who.sub)) mine.push(farm);
+  const ways = await signinAnswer(env, mine, mark, sent.name, now);
+  return ways ? json(200, ways, origin) : no('nobody');   // only the holder of the address hears this, so it tells no one about another's
+}
+/** Whether this is the Google account that address first came in with. A company can give an old address to a new person, and Google's own number tells them apart. */
+async function googleSame(farm, bucket, email, sub) {
+  const mark = await sign(farm.key, 'signin google\n' + sub);
+  for (let turn = 0; turn < 8; turn++) {
+    const { state, etag } = await signinRead(bucket, SIGNIN.people, { people: [] }), person = state.people.find(p => p.email === email);
+    if (!person) return false;
+    if (person.google) return person.google === mark;
+    if (await signinPut(bucket, SIGNIN.people, { people: state.people.map(p => (p === person ? { ...p, google: mark } : p)) }, etag)) return true;
+  }
+  return false;
+}
+
+// ── coming back with Face ID, a fingerprint or Windows Hello ──
+// A passkey: the device keeps a secret it never shows and signs a question with it once it has seen its owner. Kept here are the half that checks the
+// signature, and the farm and the person it belongs to: it opens that farm for as long as that person is on it, whatever their address.
+// It is tied to one web address for good: the planner's own, and not the older one.
+const PASSKEY = { dir: 'signin/key/', origin: PLANNERS[1], host: new URL(PLANNERS[1]).hostname, life: 300, most: 20 };
+const passkeyName = async id => b64url(await sha('passkey\n' + id));
+/** A question that carries its own end and mark, so nothing is stored for one that is never answered. */
+async function passkeyAsk(env, now, use) {
+  const text = `${now + PASSKEY.life}.${b64url(crypto.getRandomValues(new Uint8Array(16)))}`;
+  return b64url(enc.encode(`${text}.${await sign(env.SYNC_KEY, `signin passkey ${use}\n${text}`)}`));
+}
+/** @returns the question a device answered if it is one of ours, in date, for this use and from our own page; or null. */
+async function passkeyAnswer(env, client, type, now, use) {
+  try {
+    const said = JSON.parse(new TextDecoder().decode(client));
+    if (said.type !== type || said.origin !== PASSKEY.origin || said.crossOrigin === true) return null;
+    const [end, some, mark] = new TextDecoder().decode(unb64url(said.challenge)).split('.');
+    return +end > now && await same(String(mark), await sign(env.SYNC_KEY, `signin passkey ${use}\n${end}.${some}`)) ? said.challenge : null;
+  } catch (_) { return null; }
+}
+/** The two kinds of key a device makes: P-256 on phones and Macs, RSA on some Windows computers. */
+const passkeyKind = alg => (alg === -7 ? { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' } : alg === -257 ? { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' } : null);
+const passkeyImport = (alg, key) => crypto.subtle.importKey('spki', unb64url(key), passkeyKind(alg), false, ['verify']);
+/** A P-256 signature comes wrapped (DER) and is checked bare: two numbers of 32 bytes. */
+function bareSignature(der) {
+  const out = new Uint8Array(64);
+  let at = 2;
+  if (der[0] !== 0x30 || der[1] !== der.length - 2) throw new Error('signature');
+  for (const end of [32, 64]) {
+    if (der[at] !== 2) throw new Error('signature');
+    let n = der.subarray(at + 2, at + 2 + der[at + 1]);
+    at += 2 + der[at + 1];
+    while (n.length > 32 && n[0] === 0) n = n.subarray(1);
+    if (!n.length || n.length > 32) throw new Error('signature');
+    out.set(n, end - n.length);
+  }
+  if (at !== der.length) throw new Error('signature');
+  return out;
+}
+/** What the device says of itself: that it was asked for our address, that someone was there, and that it knew them. */
+async function passkeyFlags(auth) {
+  const host = await sha(PASSKEY.host);
+  return auth.length >= 37 && host.every((b, i) => b === auth[i]) && (auth[32] & 5) === 5;
+}
+async function passkeyIn(env, farms, origin, path, sent, now) {
+  if (origin !== PASSKEY.origin) return json(404, { error: 'Nothing is served at that address.' }, origin);
+  if (path === '/passkey') return json(200, { challenge: await passkeyAsk(env, now, 'in'), host: PASSKEY.host }, origin);
+  const no = () => json(401, { error: 'passkey' }, origin);
+  if (!sent || !['id', 'client', 'auth', 'signature'].every(k => typeof sent[k] === 'string' && /^[A-Za-z0-9_-]{1,3000}$/.test(sent[k]))) return no();
+  const name = await passkeyName(sent.id), client = unb64url(sent.client), auth = unb64url(sent.auth);
+  const asked = await passkeyAnswer(env, client, 'webauthn.get', now, 'in'), { state: kept } = await signinRead(env.PLAN, PASSKEY.dir + name, null);
+  if (!asked || !kept || !(await passkeyFlags(auth))) return no();
+  const signed = new Uint8Array(auth.length + 32);
+  signed.set(auth);
+  signed.set(new Uint8Array(await crypto.subtle.digest('SHA-256', client)), auth.length);
+  let good = false;
+  try { good = await crypto.subtle.verify(passkeyKind(kept.alg), await passkeyImport(kept.alg, kept.key), kept.alg === -7 ? bareSignature(unb64url(sent.signature)) : unb64url(sent.signature), signed); } catch (_) { good = false; }
+  if (!good) return no();
+  // an answer is good once: the first to write down that it was used is let in. Those marks are cleared away with the old codes, long after the question ended.
+  if (!(await signinPut(env.PLAN, SIGNIN.ask + b64url(await sha('passkey used\n' + asked)), { used: now }, null))) return no();
+  const farm = await farmAt(env, farms, kept.farm), person = farm && (await signinRead(scopeBucket(env.PLAN, farm.prefix), SIGNIN.people, { people: [] })).state.people.find(p => p.id === kept.person);
+  const opened = person ? await signInto(env, [{ ...farm, person }], sent.name, now, name) : [];
+  // signed out as it was coming in: its passkey is gone, and so is what it opened
+  if (opened.length && !(await env.PLAN.head(PASSKEY.dir + name))) {
+    await Promise.all(opened.map(o => scopeBucket(env.PLAN, farm.prefix).delete(DEVICE.dir + o.token.split('.')[2])));
+    return no();
+  }
+  return opened.length ? json(200, { farms: opened }, origin) : no();
+}
+/** For a device whose person is known: GET lists that grower's passkeys; POST { start }, then { add }, makes one here; POST { remove } takes one off. */
+async function passkeys(request, env, scope, bucket, origin, now, device) {
+  if (request.method !== 'GET' && request.method !== 'POST') return json(405, { error: 'Use POST.' }, origin);
+  const person = await personOf(scope, bucket, device);
+  if (!signinOpen(env) || !person || origin !== PASSKEY.origin) return json(409, { error: 'Sign in with your email or Google first.' }, origin);
+  const who = device.who, use = 'make ' + device.id;
+  const look = async () => (await listAll(env.PLAN, PASSKEY.dir)).filter(o => (o.customMetadata || {}).who === who).map(o => ({ id: o.key.slice(PASSKEY.dir.length), at: +o.customMetadata.at || 0, here: o.key === PASSKEY.dir + device.key }));
+  const say = async () => json(200, { passkeys: await look() }, origin);
+  if (request.method === 'GET') return say();
+  let sent = null;
+  try { sent = JSON.parse(new TextDecoder().decode(await body(request, 8000))); } catch (_) { sent = null; }
+  if (sent && sent.start === true) return json(200, { challenge: await passkeyAsk(env, now, use), host: PASSKEY.host, user: { id: who, name: person.email || person.name } }, origin);
+  if (sent && typeof sent.remove === 'string') {
+    if ((await look()).some(k => k.id === sent.remove)) await env.PLAN.delete(PASSKEY.dir + sent.remove);
+    return say();
+  }
+  const add = sent && sent.add, bad = () => json(400, { error: 'That did not work. Try again.' }, origin);
+  if (!add || !['id', 'client', 'auth', 'key'].every(k => typeof add[k] === 'string' && /^[A-Za-z0-9_-]{1,3000}$/.test(add[k])) || !passkeyKind(add.alg)) return bad();
+  if (!(await passkeyAnswer(env, unb64url(add.client), 'webauthn.create', now, use)) || !(await passkeyFlags(unb64url(add.auth)))) return bad();
+  try { await passkeyImport(add.alg, add.key); } catch (_) { return bad(); }
+  if ((await look()).length >= PASSKEY.most) return json(409, { error: `That is ${PASSKEY.most} passkeys. Take one off first.` }, origin);
+  const name = await passkeyName(add.id);
+  if (await env.PLAN.head(PASSKEY.dir + name)) return bad();
+  // the device is told first which passkey is its own: signed out from here on, it takes the passkey with it
+  const kept = await bucket.head(DEVICE.dir + device.id);
+  if (!kept || !(await devicePut(bucket, { ...deviceOf(kept), key: name }, kept.etag))) return json(503, { error: 'Try again.' }, origin);
+  // only where there is none of that name: a passkey is never written over by another's
+  if (!(await putIf(env.PLAN, PASSKEY.dir + name, JSON.stringify({ farm: scope.slug || '', person: person.id, alg: add.alg, key: add.key }), null, { customMetadata: { who, at: String(now) } }))) return bad();
+  if (!(await bucket.head(DEVICE.dir + device.id))) { await env.PLAN.delete(PASSKEY.dir + name); return json(401, { error: 'signin', out: true }, origin); }
+  device.key = name;
+  return say();
 }
 
 async function route(request, env, bucket, origin, url, path, now, seen, scope, device) {
@@ -3648,16 +4070,21 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope, 
   }
   if (path === '/chef/requests' && method === 'GET' && !url.pathname.startsWith('/f/')) return chefRequests(request, bucket, origin);
   if ((path === '/chef/links' || path.startsWith('/chef/links/')) && !url.pathname.startsWith('/f/')) return chefLinks(request, bucket, origin, path);
+  // a helper's key, and the key of the widget's page, outlive whoever made them: only the owner makes, changes or ends one
+  if (device && method !== 'GET' && (/^\/crew(\/[a-z0-9]{8})?$/.test(path) || path === '/farmday') && !(await signinOwner(scope, bucket, device)).owner) return json(403, { error: 'Only the farm’s owner can do that.' }, origin);
   if (path === '/crew' || path.startsWith('/crew/')) return crewOwner(request, bucket, origin, path, url, now);
   if (path === '/farmday' || path.startsWith('/farmday/')) return farmdayOwner(request, bucket, origin, path, now);
   if (path === '/signin') return signinPeople(request, env, scope, bucket, origin, now, device);
-  if (path === '/devices') return signinDevices(request, scope, bucket, origin, now, device);
+  if (path === '/me') return signinMe(request, env, scope, bucket, origin, now, device, seen);
+  if (path === '/growers') return growers(request, env, scope, bucket, origin, now, device);
+  if (path === '/devices') return signinDevices(request, env, scope, bucket, origin, now, device);
+  if (path === '/passkeys') return passkeys(request, env, scope, bucket, origin, now, device);
   if (path === '/state' && method === 'GET') {
     const [plan, map, thumbs, crew, day] = await Promise.all(['plan', 'file/map', 'file/thumbs', CREW.people, FARMDAY.key].map(name => bucket.head(name)));
     const wrote = crew && await bucket.head(CREW.log);   // so a device that asks how the plan stands also hears that the crew wrote something
     return json(200, { v: VERSION, itself: savesItself(url, env), chefOrigin: url.pathname.startsWith('/f/') ? undefined : chefPage(url, env),
       ...(env.RIVER_AI && url.pathname === '/state' && PLANNERS.includes(origin) ? { river:true, voice:true, look:typeof env.RIVER_AI.fetch === 'function' } : {}),
-      ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), ...(crew ? { crew: { people: metaOf(crew).n || 0, seq: (wrote && metaOf(wrote).n) || 0 } } : {}), ...(day ? { farmday: true } : {}), ...(hasHistory(env) ? { history: true } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
+      ...(env.ORDERS && !url.pathname.startsWith('/f/') ? { orders:true } : {}), ...(crew ? { crew: { people: metaOf(crew).n || 0, seq: (wrote && metaOf(wrote).n) || 0, ...(metaOf(crew).asked > now ? { asked: true } : {}) } } : {}), ...(day ? { farmday: true } : {}), ...(hasHistory(env) ? { history: true } : {}), plan: stamp(plan), files: { map: map ? { etag: map.etag, size: map.size } : null, thumbs: thumbs ? { etag: thumbs.etag, size: thumbs.size } : null }, now: new Date(now * 1000).toISOString() }, origin);
   }
   if (path === '/plan' && method === 'GET') { const obj = await bucket.get('plan'); return obj ? send(obj, origin) : json(404, { error: 'No plan is stored here yet.' }, origin); }
   if (path === '/plan' && method === 'PUT') return putPlan(request, bucket, origin, now, savesItself(url, env) > 0);
@@ -3701,7 +4128,7 @@ export default {
     try {
       // the page of jobs is asked for by Claude's servers, not by the planner: its own key is all that opens it, and an unknown farm's name is answered as a wrong key
       if (url.pathname.endsWith('/farmday/mcp')) {
-        const farm = resolveScope(url.pathname, env, farms);
+        const farm = await findScope(url.pathname, env, farms);
         if (farm.path === '/farmday/mcp') return await farmdayConnector(request, ready && farm.key && !farm.unset ? scopeBucket(env.PLAN, farm.prefix) : null, origin);
       }
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
@@ -3747,9 +4174,9 @@ export default {
       }
       if (!allowedOrigin(origin)) return json(403, { error: 'This service answers the planner only.' }, origin);
       if (!ready) return json(503, { error: 'No bucket is bound to this Worker under the name PLAN.' }, origin);
-      if (keyed && (url.pathname === '/code' || url.pathname === '/code/check'))
+      if (keyed && /^\/((code|google|passkey)(\/check)?|farm)$/.test(url.pathname))
         return await signin(request, env, farms, origin, url.pathname, now, ctx && typeof ctx.waitUntil === 'function' ? p => ctx.waitUntil(p) : null);
-      const scope = resolveScope(url.pathname, env, farms);
+      const scope = await findScope(url.pathname, env, farms);
       if (scope.error) return json(scope.error, { error: scope.message }, origin);
       if (!scope.key && !scope.unset) return json(503, { error: 'No passphrase is set on this Worker (the secret SYNC_KEY).' }, origin);
       const prefix = scope.unset ? await unsetPrefix(env, scope.slug) : scope.prefix;
@@ -3766,6 +4193,7 @@ export default {
         await bucket.put(GUARD.key, JSON.stringify(freshGuard()), { httpMetadata: { contentType: 'application/json' } });
         return json(200, await newToken(scope, now, signinOpen(env) ? await deviceKeep(bucket, await deviceWho(scope, ''), name, now) : ''), origin);
       }
+      if (scope.path === '/join') return await inviteJoin(request, env, scope, bucket, origin, now);
       // the live line carries a ticket in place of the token, which a browser cannot send with a WebSocket
       if (url.pathname === '/hear' && request.method === 'GET' && PLANNERS.includes(origin) && /^websocket$/i.test(request.headers.get('upgrade') || ''))
         return await riverHear(request, env, bucket, scope, now);
