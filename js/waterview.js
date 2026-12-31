@@ -909,8 +909,8 @@
   }
   const hwAsk = (path, body) => root.LRFService.ask(path, { body });
   const onMap = () => App.state.view === 'map' && root.LRFMapPage.ask() === 'water';
-  const hwShown = () => App.state.ready && (['fields', 'equipment'].includes(App.state.view) || onMap() || (App.state.view === 'water' && (lens === 'This week' || lens === 'Irrigation')));
-  /** Read the controllers and their runs, at most twice a minute; again each minute while This week, Irrigation, Fields, Equipment or the Map's Water is on screen. */
+  const hwShown = () => App.state.ready && (['fields', 'equipment', 'autopilot'].includes(App.state.view) || onMap() || (App.state.view === 'water' && (lens === 'This week' || lens === 'Irrigation')));
+  /** Read the controllers and their runs, at most twice a minute; again each minute while This week, Irrigation, Fields, Equipment, Autopilot or the Map's Water is on screen. */
   async function hwLoad(force) {
     clearTimeout(hw.timer);
     hw.timer = null;
@@ -945,7 +945,7 @@
       }
       if (hw.gen !== gen) return;
       again();
-      if (hwShown()) ({ water: render, fields: root.LRFFieldsView.draw, equipment: root.LRFEquipmentView.draw, map: root.LRFMapPage.careNow })[App.state.view]();
+      if (hwShown()) ({ water: render, fields: root.LRFFieldsView.draw, equipment: root.LRFEquipmentView.draw, autopilot: root.LRFAutopilotPage.draw, map: root.LRFMapPage.careNow })[App.state.view]();
     } else if (!hw.busy) {
       again();
     }
@@ -1484,7 +1484,9 @@
   const forToday = () => (!on() ? null : root.LRFWaterWeekView.forToday(fromOutside()));
   /** The ground outside, for its own page (js/fieldsview.js); its keys open This week as well. Null with Water off. */
   const forFields = () => (!on() ? null : root.LRFWaterWeekView.forFields(fromOutside()));
-  /** The clocks as last read, for Fields and Equipment: { status, error, at }. They are asked for again while one of the two is on screen. */
+  /** One look at the week with what asks in it, for Autopilot (js/autopilotpage.js). Null with Water off. */
+  const forAutopilot = () => (on() ? root.LRFWaterWeekView.page.look(fromOutside()) : null);
+  /** The clocks as last read, for Fields, Equipment and Autopilot: { status, error, at }. They are asked for again while one of them is on screen. */
   function clocksRead() {
     if (on() && !hw.timer && !hw.busy) hwLoad();
     return { status: hw.status, error: hw.error, at: hw.at };
@@ -1674,5 +1676,5 @@
       }
     });
   }
-  root.LRFWaterView={init,render,tasks,forToday,forFields,needsYou,emptyTanks,clocksRead,openClock,openPart,bedShapes,openShelf,openTests,openGarden,writeWatering,gardenSoil,setUpStation,openDosatrons,pageNow,turnTo,on,wordsNow,wordNow};
+  root.LRFWaterView={init,render,tasks,forToday,forFields,forAutopilot,needsYou,emptyTanks,clocksRead,openClock,openPart,bedShapes,openShelf,openTests,openGarden,writeWatering,gardenSoil,setUpStation,openDosatrons,pageNow,turnTo,on,wordsNow,wordNow};
 })(window);

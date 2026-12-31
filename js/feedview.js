@@ -1026,5 +1026,5 @@
     return drawD14Rig(model, width, true);
   }
 
-  root.LRFFeedView = { recipes, select, rig, unit: drawD14Unit, liquid: tankLiquidColor, model: d => buildModel(d, book()), holdsOldMix, suggestedSlot, fill, markEmpty, unfill, answer, answerLabel, undoes, openSetup };
+  root.LRFFeedView = { ELEMENT_NAMES, recipes, select, rig, unit: drawD14Unit, liquid: tankLiquidColor, model: d => buildModel(d, book()), holdsOldMix, suggestedSlot, fill, markEmpty, unfill, answer, answerLabel, undoes, openSetup };
 })(window);

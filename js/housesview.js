@@ -105,7 +105,7 @@
     }
     function waits() {
       const go = phone() || !ASKS.water() ? null : named(P.key('Start the walk', walk), 'walk'), yes = yeses(), mine = todos(), done = doneToday(), asks = yes.length || !(mine.length || done);
-      return h('section.np-card.np-ov-waits', { 'aria-label': 'Needs a yes, and yours to do', dataset: { hook: 'climate-needs' } }, asks ? h('header', h('h3', 'Needs a yes'), h('span', yes.length ? 'nothing is sent before' : 'nothing now')) : null, yes, mine.length || done ? h('h3', 'Yours to do') : null, some(mine), done, go);
+      return h('section.np-card.np-ov-waits', { 'aria-label': 'Needs a yes, and yours to do', dataset: { hook: 'climate-needs' } }, asks ? h('header', h('h3', 'Needs a yes'), h('span', yes.length ? 'nothing is sent before' : 'nothing now')) : null, yes, mine.length || done ? h('h3', 'Yours to do') : null, some(mine), done, phone() ? null : h('div.np-ov-foot', named(P.key('Autopilot', root.LRFAutopilotPage.open, { hook: 'houses-autopilot' }), 'autopilot'), go));
     }
     function night() {
       const { low, rows } = view.night(), warm = rows.filter(r => r.held), known = rows.filter(r => r.v !== null), says = !known.length ? 'No forecast covers tonight.' : !warm.length ? 'No house needs heat.' : warm.length === rows.length && rows.length > 1 ? 'Every house needs heat.' : `${listed(warm.map(r => r.name))} ${warm.length > 1 ? 'need' : 'needs'} heat.`;
@@ -194,7 +194,7 @@
       const keys = [[asks || !mine ? 'Needs a yes' : 'Yours to do', 'yes', asks + mine], ['Tonight', 'night', 0], ...(ASKS.water() ? [['Walk', 'walk', 0]] : [])].map(([words, part, n]) => named(P.key([words, n ? h('i.np-ov-count', num(n)) : null], () => (part === 'walk' ? walk() : turn(part)), { look: 'white', big: true }), 'part.' + part));
       const kinds = ASKS.list(), on = at.sec ?? (kinds.find(k => ASKS.head(k).look === 'hot') || kinds[0]);
       return [top, h('nav.np-topkeys', { 'aria-label': 'Of the houses' }, keys), strip(), h('div.np-hs-stack', ASKS.shades(), notice(), lead(), kinds.map(k => tile(k, k === on)), ASKS.resting() ? ASKS.rest() : null,
-        goLine('This season’s settings', 'Moved from last season’s record', () => view.page('season'), 'season', 'climate-page-season'), goLine('Set up', 'What each house has', () => view.page('setup'), 'setup', 'climate-page-setup')), bars()];
+        goLine('Autopilot', 'Every suggestion on one page', root.LRFAutopilotPage.open, 'autopilot-line', 'houses-autopilot'), goLine('This season’s settings', 'Moved from last season’s record', () => view.page('season'), 'season', 'climate-page-season'), goLine('Set up', 'What each house has', () => view.page('setup'), 'setup', 'climate-page-setup')), bars()];
     }
     function turn(part) {
       at.part = part;

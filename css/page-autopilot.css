@@ -1,0 +1,108 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* Autopilot (js/autopilotpage.js): a row an ask, and a card an ask on a phone. Letters, colors, corners and keys are the shared parts' (css/parts.css); the
+   scale is Fields' (.np-w-soil, css/page-fields.css). */
+.np-ap { --np-soil-dry: #d9e0e3; --np-soil-ideal: #c4decb; --np-soil-wet: #b9d5ec; height: 100%; padding: var(--np-space-12); overflow: hidden auto; font-variant-numeric: tabular-nums; }
+.np-ap:focus { outline: 0; }
+.np-ap :is(h1, h2, h3, p) { margin: 0; }
+.np-ap small { font: 400 var(--np-type-15)/20px var(--np-face); color: var(--np-mut); }
+.np-ap b { font-weight: 600; }
+.np-ap .np-card { grid-column: auto; margin: 0 0 var(--np-space-12); }
+.np-ap > .np-head { margin-bottom: var(--np-space-12); }
+.np-ap .np-head > [role="status"] { color: var(--np-mut); font-size: var(--np-type-16); }
+.np-ap [data-look="go"]:not(.np-key) { color: var(--np-g4); }
+.np-ap [data-look="hot"] { color: var(--np-hot-ink); }
+.np-ap-off { color: var(--np-hot-ink); font-weight: 600; }
+.np-ap .np-ap-list { display: block; padding: 0 var(--np-space-24); }
+
+/* what an ask is about */
+.np-ap-tile { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--np-corner-12); background: var(--np-blu-soft); }
+.np-ap-tile[data-sign="feed"] { background: var(--np-g1); }
+.np-ap-tile > svg { width: 40px; height: 40px; fill: none; stroke: var(--np-ink); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.np-ap-tile .np-ap-blue { fill: var(--np-blu); }
+.np-ap-tile .np-ap-green { fill: var(--np-g3); }
+.np-ap-tile .np-ap-pale { fill: var(--np-white); }
+.np-ap-tile .np-ap-pipe { stroke-width: 5; }
+
+/* one ask */
+.np-ap-ask { display: grid; grid-template-columns: 56px minmax(0, 404fr) minmax(280px, 528fr) minmax(152px, 230fr) auto; align-items: center; gap: var(--np-space-12) var(--np-space-16); min-height: 112px; box-sizing: border-box; padding: var(--np-space-12) 0; }
+.np-ap-ask + .np-ap-ask { border-top: 1px solid var(--np-line); }
+.np-ap-what h2 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; text-wrap: balance; }
+.np-ap-what em { white-space: nowrap; color: var(--np-g4); font-style: normal; }
+.np-ap-what > p { margin-top: var(--np-space-4); font: 400 var(--np-type-16)/20px var(--np-face); }
+.np-ap-ask .np-ap-read { display: none; }
+.np-ap-when > :is(b, small) { display: block; font-size: var(--np-type-16); line-height: 20px; }
+.np-ap-keys { display: grid; grid-template-columns: 104px 152px; gap: var(--np-space-16); }
+.np-ap-keys > .np-key { padding: 0; }
+.np-ap-held { color: var(--np-amb-ink); font-weight: 600; }
+.np-ap-ask > .np-ap-held { width: 272px; }
+[data-held] > .np-ap-tile, [data-held] .np-w-soil { opacity: 0.55; }
+.np-ap [data-held] :is(h2, h2 em, .np-ap-off, .np-ap-zones small, .np-ap-scale b, .np-ap-what > p, .np-ap-when > b, .np-ap-zones b, .np-ap-says b) { color: var(--np-mut); }
+.np-ap-zones { display: grid; grid-template-columns: repeat(auto-fill, minmax(144px, 1fr)); gap: var(--np-space-8) var(--np-space-16); align-items: start; }
+.np-ap-ask > .np-ap-zones { grid-column: 2 / -1; }
+.np-ap-zones > p > :is(b, small) { display: block; }
+.np-ap-zones > [data-off] > small { color: var(--np-hot-ink); font-weight: 600; }
+
+/* the reading on its scale */
+.np-ap-scale { min-width: 0; }
+.np-ap-scale > p { position: relative; height: 28px; }
+.np-ap-scale > p > b { position: absolute; top: 0; font: 600 var(--np-type-20)/24px var(--np-face); white-space: nowrap; }
+.np-ap-scale > .np-w-soil { height: 24px; }
+.np-ap-scale > .np-w-soil > [data-kind="left"] { width: 20px; height: 20px; }
+.np-ap-scale > .np-w-soil > [data-kind="more"] { width: 24px; height: 24px; }
+.np-ap-scale > .np-w-soil > [data-kind="more"][data-tone="hot"] { background: var(--np-hot); }
+.np-ap-bands { display: grid; grid-template-columns: 30% 55% 15%; margin-top: var(--np-space-4); }
+.np-ap-bands > small { white-space: nowrap; }
+.np-ap-bands > small:last-child { justify-self: end; }
+.np-ap-says { display: flex; flex-wrap: wrap; gap: var(--np-space-4) var(--np-space-32); }
+.np-ap-says b { font-size: var(--np-type-20); line-height: 24px; }
+
+/* what was said yes to, and each house's own switch */
+.np-ap .np-ap-done { display: flex; align-items: center; gap: var(--np-space-16); min-height: 72px; box-sizing: border-box; padding: var(--np-space-12) var(--np-space-24); }
+.np-ap-done > i { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin: 0 14px; border-radius: var(--np-corner-round); background: var(--np-g4); color: #fff; }
+.np-ap-done > i > .np-icon { width: 16px; height: 16px; }
+.np-ap-done > p { flex: 1; min-width: 0; }
+.np-ap-done :is(b, small) { display: block; font-size: var(--np-type-16); line-height: 20px; }
+.np-ap-done > .np-key { flex: none; width: 152px; }
+.np-ap .np-ap-houses { display: flex; flex-wrap: wrap; align-items: center; gap: var(--np-space-12) var(--np-space-32); min-height: 72px; box-sizing: border-box; padding: var(--np-space-12) var(--np-space-24); }
+.np-ap-houses > div { display: flex; align-items: center; gap: var(--np-space-12); }
+.np-ap-houses > :first-child { flex: 1 1 280px; display: block; }
+.np-ap-houses h3, .np-ap-none h2 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
+.np-ap-houses .np-seg > [data-at^="hold."][aria-pressed="true"] { background: var(--np-amb-soft); color: var(--np-amb-ink); }
+.np-ap .np-ap-none { padding: var(--np-space-32) var(--np-space-24); }
+.np-ap > .np-ap-unknown { margin: 0 0 var(--np-space-12); padding: 0 var(--np-space-24); color: var(--np-mut-land); }
+
+@media (max-width: 1400px) {
+  .np-ap-ask { grid-template-columns: 56px minmax(0, 1fr) minmax(300px, 1fr) auto; }
+  .np-ap-ask > .np-ap-when { grid-area: 2 / 2; }
+  .np-ap-ask > :is(.np-ap-scale, .np-ap-says) { grid-area: 1 / 3 / 3; }
+  .np-ap-ask > .np-ap-tile { grid-row: 1 / 3; align-self: start; }
+  .np-ap-ask > :is(.np-ap-keys, .np-ap-held) { grid-area: 1 / 4 / 3; }
+}
+@media (min-width: 2400px) { .np-ap > * { max-width: 2200px; } }
+
+/* ── a phone ── */
+.np-ap[data-phone] { display: flex; flex-direction: column; padding: 0 var(--np-space-16) var(--np-space-16); }
+.np-ap[data-phone] > * { flex: none; }
+.np-ap[data-phone] > .np-top { position: sticky; top: 0; z-index: 3; margin: 0 calc(-1 * var(--np-space-16)); padding: var(--np-space-16) var(--np-space-16) var(--np-space-12); background: var(--np-sage); }
+.np-ap .np-ap-card { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: start; gap: var(--np-space-12); padding: var(--np-space-12); }
+.np-ap-card > .np-ap-tile { width: 44px; height: 44px; }
+.np-ap-card > .np-ap-tile > svg { width: 32px; height: 32px; }
+.np-ap-card h2 { font-size: var(--np-type-16); line-height: 22px; text-wrap: wrap; }
+.np-ap-card .np-ap-what > p { margin: 0; font-size: var(--np-type-15); }
+.np-ap-card .np-ap-read { color: var(--np-mut); }
+.np-ap-card .np-ap-read > b { color: var(--np-ink); }
+.np-ap-card > .np-key { width: var(--np-key); margin: 0 calc(-1 * var(--np-space-4)) 0 0; padding: 0; }
+.np-ap-card > :is(.np-ap-why, .np-ap-zones, footer) { grid-column: 1 / -1; }
+.np-ap-card > .np-ap-zones { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.np-ap-card > .np-ap-zones > p { display: flex; justify-content: space-between; gap: var(--np-space-16); padding: var(--np-space-4) 0; }
+.np-ap-card > .np-ap-zones > p:not(:first-child, .np-ap-off) { border-top: 1px solid var(--np-line); }
+.np-ap .np-ap-card > footer { display: flex; margin: 0; padding: 0; align-items: center; gap: var(--np-space-8); }
+.np-ap-card > footer > .np-ap-when { flex: 1; min-width: 0; }
+.np-ap-card .np-ap-when > :is(b, small) { font-size: var(--np-type-15); }
+.np-ap-card .np-ap-keys { grid-template-columns: 88px 120px; gap: var(--np-space-8); }
+.np-ap[data-phone] .np-ap-done { gap: var(--np-space-12); padding: var(--np-space-12); }
+.np-ap[data-phone] .np-ap-done > i { margin: 0; }
+.np-ap[data-phone] .np-ap-done > .np-key { width: 72px; padding: 0; }
+.np-ap[data-phone] .np-ap-houses { padding: var(--np-space-12); }
+.np-ap[data-phone] .np-ap-houses > div { flex: 1 1 100%; justify-content: space-between; }
+.np-ap[data-phone] > .np-ap-unknown { padding: 0 var(--np-space-12); }

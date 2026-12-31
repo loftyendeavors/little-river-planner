@@ -897,6 +897,26 @@
     }
     return rows.map(({ name, detail, at }) => ({ name, detail, open: () => openAt(at) }));
   }
+  /**
+   * Each house on a controller for Autopilot (js/autopilotpage.js): { id, key, name, old, ask, open, limits, log }. key is its garden in the plan, or its own id;
+   * ask is what the rules would set (js/housepage.js, askOf). limits and log open what Autopilot keeps to and what it changed by itself, and are null where the
+   * greenhouse service gives neither. Null with Climate off, [] until the houses are read.
+   */
+  function forAutopilot() {
+    if (!on() || !App.state.ready) return null;
+    if (!signIn || signIn !== Service.signIn() || !has()) return [];
+    if (!R) build();
+    readIn();
+    return sortedHouses().map(h => {
+      const old = !h.now || H.isOld(h, Date.now()), { pilot } = h.settings || {}, controls = part => () => {
+        openAt(h.id);
+        Object.assign(SET.state(h.id), part);
+        openHouse(h.id, 'controls');
+      };
+      return { id: h.id, key: HOUSE.of.holdKey(h.id), name: viewName(h), old, ask: old ? null : HOUSE.of.askOf(h), open: () => openAt(h.id),
+        limits: h.crop && SET.sendable(h, 'steer') ? controls({ steer: true, limits: true }) : null, log: pilot && pilot.mode === 'auto' && pilot.log.length ? controls({ why: true }) : null };
+    });
+  }
   const FREEZE = 32;
   /**
    * What is left of the night ahead, hour by hour from sunset to sunrise, by the forecast and the estimate of the air inside: { set, rise, low, hours, houses }.
@@ -994,5 +1014,5 @@
   }
   /** Are the houses' days still being read for the first time? */
   const reading = () => busy && !live.at;
-  root.LRFClimateView = { init, on, walkDays, forToday, leadToday, needsYou, openAt, steerOf, askedAt, houseAt: () => (HOUSE ? HOUSE.at() : null), closeHouse: () => HOUSE.close(), equipment, lend, reading };
+  root.LRFClimateView = { init, on, walkDays, forToday, leadToday, needsYou, forAutopilot, openAt, steerOf, askedAt, houseAt: () => (HOUSE ? HOUSE.at() : null), closeHouse: () => HOUSE.close(), equipment, lend, reading };
 })(window);
