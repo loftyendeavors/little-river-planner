@@ -223,8 +223,8 @@ def run_page(page):
     tabs = page.evaluate("[...document.querySelectorAll('[data-hook=\"view-tab\"]')].filter(b => !b.hidden).map(b => b.textContent.trim())")
     empty = page.evaluate("({ groups: __fd.groups(), rows: __fd.rows() })")
     page.screenshot(path=str(shots / "find-empty.png"))
-    check("with nothing typed it lists the pages the header has, in its order, Tasks by its word Today, and Openings; nothing under Recent yet",
-          [g["kind"] for g in empty["groups"]] == ["view"] and [r["name"] for r in empty["rows"]] == ["Today" if t == "Tasks" else t for t in tabs] + ["Openings"], [tabs, empty])
+    check("with nothing typed it lists the pages the header has, in its order, Tasks by its word Today, Autopilot where it is on, and Openings; nothing under Recent yet",
+          [g["kind"] for g in empty["groups"]] == ["view"] and [r["name"] for r in empty["rows"]] == ["Today" if t == "Tasks" else t for t in tabs] + ["Autopilot", "Openings"], [tabs, empty])
     # the keys inside: End and Home with nothing typed, ↑ from the first row to the last
     page.keyboard.press("End")
     end = page.evaluate("__fd.rows().findIndex(r => r.on)")

@@ -769,7 +769,7 @@
   }
 
   const phone = () => document.body.classList.contains('phone');
-  const PAGES = new Set(VIEWS.map(([id]) => 'view:' + id));   // each has a page of its own on a phone; Other Ways To Plan and Openings have not
+  const PAGES = new Set([...VIEWS.map(([id]) => 'view:' + id), 'view:autopilot']);   // each has a page of its own on a phone; Other Ways To Plan and Openings have not
   const here = id => PAGES.has(id) || /^(tasks|nursery):/.test(String(id)) || ['action:farm', 'action:year-walk', 'action:tour', 'action:seed-stock', 'action:order-sheet', 'action:record-harvest', 'action:print-sowing-report'].includes(id);
   /** Go to a thing, from a phone too: what stands only on a page made for a computer opens in the full planner. */
   function jump(t) {

@@ -147,6 +147,14 @@ def run(browser):
         snap("open")
     check("the clock that is offline is said", "offline" in ask("extra.").inner_text(), ask("extra.").inner_text())
 
+    # its way back, and in again from Find
+    page.locator('#autopilotView [data-at="back"], #autopilotView [aria-label="Back"]').first.click()
+    check("back goes to the page it was opened from", view() == "climate", view())
+    js("LRFFind.open()")
+    page.keyboard.type("autopilot")
+    page.locator('[data-hook="find-row"][data-id="view:autopilot"]').click()
+    check("Find opens it, on a phone on the phone's own page", view() == "autopilot" and js("document.body.classList.contains('phone')") == PHONE, view())
+
     # an extra run and a recipe, answered and taken back
     asked = kinds()
     ask("extra.").locator('[data-hook="ap-approve"]').click()

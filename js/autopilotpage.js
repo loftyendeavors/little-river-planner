@@ -217,14 +217,15 @@
     const view = [from, 'climate', 'water'].find(x => x && tabOf(x) && !tabOf(x).hidden) || (phone() ? 'sow' : 'map');
     return [view, tabOf(view).textContent.trim()];
   }
+  /** The page before this one, for its way back. */
+  function passed() {
+    if (App.state.view !== VIEW) from = App.state.view;
+  }
   const go = view => (phone() ? root.LRFSowView.openPage(view) : App.setView(view));
   function leave() {
     go(backTo()[0]);
   }
-  function open() {
-    if (App.state.view !== VIEW) from = App.state.view;
-    go(VIEW);
-  }
+  const open = () => go(VIEW);
   /** The word of the bar it stands under: Houses while the farm has one there, else Field. */
   const wordNow = () => (tabOf('climate').hidden && !root.LRFWaterView.wordsNow().includes('houses') ? 'field' : 'houses');
   /** The page comes on screen: the houses and the forecast are read as Climate has them read, and the clocks as This week has them. */
@@ -237,6 +238,7 @@
     return undefined;
   }
   function init() {
+    App.on('view', passed);
     App.on('view', arrive);
     for (const event of ['plan', 'phone', 'sync']) App.on(event, draw);
   }
