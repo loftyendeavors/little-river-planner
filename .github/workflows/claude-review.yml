@@ -1,5 +1,5 @@
 # The API reviewer of a pull request (AGENTS.md section 4).
-# It runs once when a pull request is opened ready or marked ready, or when the owner or a collaborator comments "@claude review".
+# It runs when the owner or a collaborator comments "@claude review", on a draft or a ready pull request.
 # Independent by construction: it starts fresh, with only the diff, AGENTS.md and the files it opens.
 # One plain Messages API call (.github/claude/review.mjs): billed as API use, which the planner-CI
 # promotional credit covers (claude-code-action bills as Claude Code, which it does not). Sonnet for T2, Opus
@@ -7,11 +7,10 @@
 # Pull requests from forks are never read with the key: a fork's diff could steer the reviewer into posting its environment.
 name: Claude review
 on:
-  # pull_request_target: the workflow file is main's, never the pull request's own edit of it (#224).
-  # Safe here because no step runs code from the head: it is only read, as git objects, from head/.
-  pull_request_target:
-    types: [opened, ready_for_review]
-    paths-ignore: ["**/*.md", "icons/**", "fonts/**"]
+  # A comment runs the workflow file on main, never the pull request's own edit of it (#224), and no step runs code from
+  # the head: it is only read, as git objects, from head/. There is no run on opening a pull request: GitHub blocks
+  # pull_request_target in a public repository unless an Actions policy allows it, and pull_request would run the
+  # pull request's own copy of this file with the key.
   issue_comment:
     types: [created]
 permissions:
@@ -22,13 +21,11 @@ permissions:
   statuses: write
 jobs:
   gate:
-    # Only events that ask for a reading; every other comment ends here, before any group or key is touched.
+    # Only a comment that asks for a reading; every other one ends here, before any group or key is touched.
     if: >
-      (github.event_name == 'pull_request_target' && !github.event.pull_request.draft &&
-       github.event.pull_request.head.repo.full_name == github.repository) ||
-      (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
-       contains(github.event.comment.body, '@claude review') &&
-       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association))
+      github.event.issue.pull_request &&
+      contains(github.event.comment.body, '@claude review') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
     runs-on: ubuntu-24.04
     outputs:
       ok: ${{ steps.pr.outputs.ok }}
@@ -37,7 +34,7 @@ jobs:
       - id: pr
         env:
           GH_TOKEN: ${{ github.token }}
-          N: ${{ github.event.pull_request.number || github.event.issue.number }}
+          N: ${{ github.event.issue.number }}
         run: |
           head=$(gh api "repos/${{ github.repository }}/pulls/$N" --jq '.head.repo.full_name + " " + .head.sha')
           echo "sha=${head#* }" >> "$GITHUB_OUTPUT"
@@ -72,7 +69,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          PR: ${{ github.event.issue.number }}
           SHA: ${{ needs.gate.outputs.sha }}
           HEAD_DIR: head
           ASK: ${{ github.event.comment.body }}   # "@claude review opus" asks for Opus on a non-T3 change
@@ -83,7 +80,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number || github.event.issue.number }}
+          PR: ${{ github.event.issue.number }}
           MODE: comment
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node .github/claude/reading-gate.mjs

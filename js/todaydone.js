@@ -219,7 +219,7 @@
       n.parentElement.dataset.long = String(n.value.length > 4);
       why.textContent = !typed ? (counted ? 'Enter whole numbers, zero or more.' : 'Enter a number, zero or more.') : over ? `A run is ${num(most)} minutes at most.` : some ? at.why : `Nothing was ${pick ? 'picked' : 'watered'}? Then take it back.`;
       save.disabled = !typed || !some || over || (now.n === was.n && now.culls === was.culls);
-      save.replaceChildren(...[save.disabled ? 'Save' : ['Save ', h('span', now.n > 0 ? (pick ? much(now.n, x.unit) : `${num(now.n, 1)} ${x.unit}`) : cullsOf(now.culls, x.unit))]].flat());
+      save.replaceChildren(...[save.disabled ? 'Save' : ['Save ', h('span', UI.units(now.n > 0 ? (pick ? much(now.n, x.unit) : `${num(now.n, 1)} ${x.unit}`) : cullsOf(now.culls, x.unit)))]].flat());
     }
     function go() {
       if (save.disabled) return;

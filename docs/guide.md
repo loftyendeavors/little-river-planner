@@ -41,6 +41,7 @@ The **Map** stands first in the bar over every page, one press away on a compute
 | **Nursery** | This week's trays, the benches, live trays and supplies |
 | **Climate** | The greenhouses, their readings and controls |
 | **Water** | Every zone's week for one approval, tanks and feed, clocks and soil readings |
+| **Pests** | What was found and where, what was sprayed or released, and when a bed can be entered and picked again |
 | **Forecast** | What the plan gives and earns, week by week |
 | **Harvest** | What to pick today, in the order you walk, and the amounts you write down |
 | **Kitchens** | What each kitchen asks for this season, its share and its link |
