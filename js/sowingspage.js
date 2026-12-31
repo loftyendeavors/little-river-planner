@@ -1,13 +1,15 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Successions, planned from a crop (#1305; drawing: docs/design/successions/from-a-crop): the crops that run out before the season ends at the left,
  * one crop's year as hills beside them, pale for what is planned and dark for what new sowings would add. Under the hills are the sowings, which
- * open to be moved, and the few things that change them. Nothing is in the plan until Add, and each change is one step that Undo takes back.
+ * open to be moved, and the few things that change them. The list can be turned to the crops that are not in the plan
+ * (docs/design/successions/new-crop), which open the same way. Nothing is in the plan until Add, and each change is one step that Undo takes back.
  *
  * js/cropsowings.js works out every sowing. A proposal takes a tenth of a second to a second, so a press is drawn first and worked out after it;
  * what was on screen stays until the answer is there.
  *
  *   LRFSowingsPage.open({ cropId })   the page, on a crop where one is named
- *   LRFSowingsPage.inCrop(), toList() on a phone a crop lies over the list
+ *   LRFSowingsPage.inCrop(), toList() on a phone a crop lies over the list; toList() is one step back
+ *   LRFSowingsPage.list(), toOthers()  'other' while the list is the crops that are not in the plan, and that list
  */
 (function (root) {
   'use strict';
@@ -17,7 +19,7 @@
   const MOST = 9, AT_A_TIME = 16;       // sowings at most, and towers planted in one of them
   const TINY = 0.05;                    // less than this in a week is written 0
   const WAIT = 120, NEXT = 40;          // ms after a press before its answer is worked out, so that only the last of several is; and between two crops of the list
-  const LOW = 184, HIGH = 304;          // how tall the hills are drawn on a computer, by the room the rest leaves
+  const LEAST = 140, LOW = 184, HIGH = 304;   // how tall the hills are drawn on a computer, by the room the rest leaves
   const FEW = 3;                        // sowings of the plan shown before "All Sowings"
   const iso = E.d2s, day = E.s2d, later = E.addDays, usd = UI.dollars, low = s => s.toLowerCase();
   const said = (d, o) => d.toLocaleDateString('en-US', o || { month: 'long', day: 'numeric' }), brief = d => said(d, { month: 'short', day: 'numeric' });
@@ -28,8 +30,9 @@
   const natural = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true });
 
   // id: the crop in hand. ask: what is asked for it (js/cropsowings.js), null where nothing is planned of it. row: the sowing of a proposal that is open;
-  // pop: 'when' or 'where', the choice that is open; kept: the first planting of the sowing in the plan that is open; crop: on a phone, whether a crop is open
-  const ui = { id: '', ask: null, row: null, pop: '', kept: '', all: false, more: false, crop: false, done: null, steps: [], shift: null, why: '' };
+  // other: the list is of the crops that are not in the plan; pop: 'when', 'where' or 'ft', the choice that is open; kept: the first planting of the sowing in the plan that is open; crop: on a phone, whether a crop is open
+  const ui = { id: '', other: false, ask: null, row: null, pop: '', kept: '', all: false, more: false, crop: false, done: null, steps: [], shift: null, why: '' };
+  let lens = null;   // the lengths last worked out: they stand until the answer to the last press is there
   let now = null, known = new Map(), shown = null, dues = new Map(), timer = 0, still = false;
 
   // ── what the page knows ──
@@ -46,7 +49,7 @@
     return now;
   }
   const crop = () => now.of.crop(ui.id), gap = c => c.gaps[0], main = c => Object.keys(c.kinds).filter(k => WHERE[k]).sort((a, b) => c.kinds[b].length - c.kinds[a].length)[0] || 'bed';
-  const fresh = (c, g) => ({ kind: main(c), from: g.from, to: g.to, n: 0, each: 0, want: 0, way: '', off: [], out: [], moved: {} });
+  const fresh = (c, g) => ({ kind: main(c), from: g.from, to: g.to, n: c.isNew ? 1 : 0, each: 0, ft: 0, want: 0, way: '', off: [], out: [], moved: {} });
   /** Whether all the weeks asked for are weeks with none. */
   const bare = (c, { from, to }) => !!c && c.gaps.some(x => x.from <= from && to <= x.to);
   const keyOf = (id, ask) => `${id}|${JSON.stringify(ask)}`;
@@ -103,8 +106,24 @@
     const b = now.eng.bedOf(id);
     return { garden: now.eng.gardenOf(b).name, number: b.bed };
   };
+  /** In how many of the weeks a crop could be picked in these sowings are picked. */
+  function reach(c, p) {
+    const length = (a, z) => E.dayDiff(z, a) + 1, days = c.gaps.map(g => [day(g.from), day(g.to)]), all = Math.round(days.reduce((n, [a, z]) => n + length(a, z), 0) / 7), n = p.sowings.length, got = new Set();
+    for (const s of p.sowings) for (let d = s.first; d <= s.last; d = later(d, 1)) if (days.some(([a, z]) => d >= a && d <= z)) got.add(iso(d));
+    const weeks = Math.min(all, Math.round(got.size / 7));
+    return `${word(n)} ${n === 1 ? 'sowing is' : 'sowings are'} picked in ${weeks >= all ? 'all' : `${num(weeks)} of`} its ${num(all)} weeks.`;
+  }
+  /** The same for a crop that is not in the plan: when it could be picked, and what these sowings are of that. */
+  function newWords(c, p) {
+    const g = ui.ask;
+    if (!g) return ['Its figures aren’t checked yet.', 'Look at its days, yield and price first. The dates and amounts here come from them.'];
+    const title = `Can be picked ${c.gaps.map(x => span(day(x.from), day(x.to))).join(', and ')}.`, n = p ? p.sowings.length : 0;
+    if (!n) return [title, p ? p.error || 'No bed is open for it.' : 'Looking for open places.'];
+    return [title, (c.hot ? 'Too hot for it between. ' : '') + (!g.want ? reach(c, p) : p.short > TINY ? `On average ${much(p.rate, c)} a week, less than the ${much(g.want, c)} you asked for.` : `These sowings give about ${much(p.rate, c)} a week.`)];
+  }
   /** What stands over the hills: the answer, and one line under it. */
   function words(c, p, waits) {
+    if (c.isNew) return newWords(c, p);
     const g = ui.ask;
     if (!g) {
       const left = gap(c), off = [...c.rests].sort((a, b) => b.n - a.n)[0], sum = `${word(c.sown)} ${c.sown === 1 ? 'sowing gives' : 'sowings give'} ${much(c.total, c)}${c.price ? `, about ${usd(c.worth)}` : ''}.`;
@@ -132,7 +151,25 @@
     return h('button.np-cs-crop', { type: 'button', 'aria-current': c.id === ui.id ? 'true' : null, dataset: { hook: 'cs-crop', crop: c.id, set: c.id }, onclick: () => choose(c.id, true) }, photo(c, 48),
       h('span', h('b', c.name), hold(g ? `none ${span(day(g.from), day(g.to), brief)}` : span(c.first, c.last, brief))), h('em', g ? (sow ? h('b', `Sow ${brief(sow)}`) : null) : c.sown > 1 && !c.rests.length ? P.icon('check') : null));
   }
+  /** A crop that is not in the plan: when it is picked and the first day to sow it, but no day where nobody has looked at its figures. */
+  function otherRow(c) {
+    return h('button.np-cs-crop', { type: 'button', 'aria-current': c.id === ui.id ? 'true' : null, dataset: { hook: 'cs-crop', crop: c.id, set: c.id }, onclick: () => choose(c.id, true) }, photo(c, 48),
+      h('span', h('b', c.name), c.unsure ? 'its figures aren’t checked yet' : hold(`pick ${span(c.first, c.last, brief)}`)), h('em', c.unsure ? null : [h('b', `Sow ${brief(c.sow)}`), c.price ? `${usd(c.oneWorth)} a bed` : null]));
+  }
+  function otherParts() {
+    const { eng, of } = now, all = of.others(), seed = all.filter(c => c.seeds), none = all.filter(c => !c.seeds), listed = eng.plan.settings.cropTypeList || {}, mine = none.filter(c => root.LRFPanels.isMine(eng.crop(c.id), new Map(), eng.varietiesOf(c.id), listed)), others = none.filter(c => !mine.includes(c));
+    const some = ui.all ? others : others.slice(0, FEW), fall = of.setInFall(), group = (name, list) => (list.length ? [h('h3', name), list.map(otherRow)] : null);
+    return [h('button.np-cs-back', { type: 'button', dataset: { hook: 'cs-planned' }, onclick: toPlanned }, P.icon('left'), 'Crops In The Plan'),
+      h('h2.np-cs-ans', seed.length ? `You have seed of ${low(word(seed.length))} ${seed.length === 1 ? 'crop that isn’t' : 'crops that aren’t'} in the plan.` : all.length ? 'You have no seed of a crop that isn’t in the plan.' : 'No other crop can be picked before the season ends.'),
+      group('Seed On Hand', seed), group('On Your List, No Seed', mine), group('Every Other Crop', some),
+      some.length === others.length && fall.length ? h('p.np-cs-fall', `${fall.join(' and ')} ${fall.length === 1 ? 'is' : 'are'} set in the fall and picked the next year. Plan from a bed for ${fall.length === 1 ? 'it' : 'them'}.`) : null,
+      h('div.np-cs-ends', some.length === others.length ? null : P.key(`All ${num(all.length)} Crops`, () => {
+        ui.all = true;
+        draw();
+      }, { look: 'pale', hook: 'cs-all' }), P.key('Add A New Crop', () => root.LRFCropView.add(''), { look: 'quiet', icon: 'plus', hook: 'cs-add-crop' }))];
+  }
   function listParts() {
+    if (ui.other) return otherParts();
     const run = lacks(), ok = rest(), n = run.length > 4 ? 3 : 4, chosen = ok.find(c => c.id === ui.id), few = ok.slice(0, n), some = ui.all ? ok : chosen && !few.includes(chosen) ? [chosen, ...few.slice(0, n - 1)] : few, all = some.length === ok.length;
     const group = (name, list) => (list.length ? [h('h3', name), list.map(row)] : null);
     return [h('h2.np-cs-ans', run.length ? `${word(run.length)} ${run.length === 1 ? 'crop runs' : 'crops run'} out before the season ends.` : 'No crop runs out before the season ends.'),
@@ -140,8 +177,8 @@
       h('div.np-cs-ends', all ? null : P.key(`All ${num(run.length + ok.length)} Crops`, () => {
         ui.all = true;
         draw();
-      }, { look: 'pale', hook: 'cs-all' }), phone() ? null : [all ? P.key('A Crop Not In The Plan', () => root.LRFSuccessions.page({}), { look: 'pale', hook: 'cs-new' }) : null,
-        P.key('Other Ways To Plan', () => App.setView('succession'), { look: 'quiet', hook: 'cs-other' })])];
+      }, { look: 'pale', hook: 'cs-all' }), all || phone() ? P.key('A Crop Not In The Plan', toOthers, { look: 'pale', hook: 'cs-new' }) : null,
+        phone() ? null : P.key('Other Ways To Plan', () => App.setView('succession'), { look: 'quiet', hook: 'cs-other' }))];
   }
   function drawList() {
     const host = $('sowingsWrap').querySelector('.np-cs-list');
@@ -159,7 +196,7 @@
   };
   /** Pale behind: all that is picked with these sowings in. Dark before it: these sowings. Under the hills the same as figures, by week where there is room for them, else by month. */
   function hills(c, p, title, tall) {
-    const small = phone(), w = now.of.weeks, model = now.of.model, own = p ? p.own : w.map(() => 0), all = c.have.map((n, k) => n + own[k]), used = all.map((n, k) => (n > 0.001 ? k : -1)).filter(k => k >= 0), mine = !!(p && p.units), sum = l => l.reduce((n, x) => n + x, 0);
+    const small = phone(), w = now.of.weeks, model = now.of.model, own = p ? p.own : w.map(() => 0), all = c.have.map((n, k) => n + own[k]), full = all.map((n, k) => (n > 0.001 ? k : -1)).filter(k => k >= 0), used = full.length ? full : [weekAt(c.first, 0), weekAt(c.last, 0)], mine = !!(p && p.units), sum = l => l.reduce((n, x) => n + x, 0);
     const a = Math.max(0, Math.min(used[0], weekAt(ui.ask && day(ui.ask.from), used[0])) - 1), z = Math.min(w.length - 1, Math.max(used.at(-1), weekAt(ui.ask && day(ui.ask.to), 0)) + 1), from = w[a].i0, to = w[z].i1 + 1, ks = w.map((_, k) => k).filter(k => k >= a && k <= z);
     const mid = k => (w[k].i0 + w[k].i1 + 1) / 2, top = Math.max(...all), step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find(s => top / s <= (small ? 3 : 3.6)) || top, scale = [];
     for (let v = 0; v <= top; v += step) scale.push([v, v ? `${num(v)}${v + step > top && !small ? ' a week' : ''}` : '0']);
@@ -174,7 +211,7 @@
       sheets: mine ? [{ points: points(all) }, { points: points(own) }] : [{ points: points(all), tone: 'pale' }],
       shade: months.filter(q => q[2] % 2).map(([x, y]) => [Math.max(x, from), Math.min(y, to)]), at: !asked ? null : byWeek ? asked : over.length ? [Math.max(from, over[0][0]), Math.min(to, over.at(-1)[1])] : null,
       pins: mine ? [{ x: mid(peak), y: own[peak], name: small ? brief(w[peak].start) : `Week of ${brief(w[peak].start)}`, figure: `+${much(own[peak], c)}`, look: 'strong', above: true }] : [], places,
-      rows: [{ sheet: 0, name: 'Picked', cells: cells(all, 'strong'), total: small ? null : num(Math.round(sum(all))) }, ...(mine ? [{ sheet: 1, name: 'New', cells: cells(own, null, true), total: small ? null : `+${num(Math.round(p.units))}` }] : [])] });
+      rows: [{ sheet: 0, name: 'Picked', cells: cells(all, 'strong'), total: small ? null : num(Math.round(sum(all))) }, ...(mine && !c.isNew ? [{ sheet: 1, name: 'New', cells: cells(own, null, true), total: small ? null : `+${num(Math.round(p.units))}` }] : [])] });
     if (!small) add(land.querySelector('.np-land-rows') || land, bars(c, p, from, to));
     return land;
   }
@@ -254,6 +291,7 @@
   const tile = (id, hook, name, value) => h('button.np-cs-tile', { type: 'button', 'aria-expanded': String(ui.pop === id), dataset: { ...hook, set: id }, onclick: () => {
     ui.pop = ui.pop === id ? '' : id;
     draw();
+    if (!phone()) $('sowingsWrap').querySelector('.np-cs-pop')?.scrollIntoView({ block: 'nearest' });   // on a low screen the card scrolls, and what opened may stand past its edge
   } }, h('small', name), h('b', value));
   const tick = (name, note, on, press, set) => h('button.np-cs-opt', { type: 'button', 'aria-pressed': String(on), dataset: { hook: 'cs-opt', set }, onclick: press }, h('i', P.icon('check')), name, note ? h('span', note) : null);
   /** By how much an amount a week goes up at a press: a round figure, about a sixth of what a week of these sowings gives at most. */
@@ -261,29 +299,49 @@
     const most = Math.max(1, ...p.own), least = c.unit === 'lb' ? 1 : ['bu', 'bunch'].includes(c.unit) ? 5 : 10;
     return Math.max(least, [1, 2, 5, 10, 25, 50, 100].find(x => most / x <= 6) || 100);
   }
+  /** How many sowings to try for after another choice: as few as fill the weeks, but for a crop with none yet as many as there were, unless an amount is asked. */
+  const tried = (c, want = ui.ask.want) => (c.isNew && !want ? Math.max(1, ui.ask.n) : 0);
   function whenPop(c, p) {
     const g = ui.ask, first = iso(now.of.weeks[0].start), last = iso(now.of.weeks.at(-1).end), by = k => way => {
       const to = iso(later(day(g[k]), 7 * way));
-      if (to >= first && to <= last && (k === 'from' ? to < g.to : to > g.from)) redo({ [k]: to, n: 0 });
+      if (to >= first && to <= last && (k === 'from' ? to < g.to : to > g.from)) redo({ [k]: to, n: tried(c) });
     };
     const line = (name, value, press, limits) => h('div', h('b', name), P.stepper(name, value, '', press, limits)), want = wantStep(c, p);
-    return h('div.np-cs-pop', c.gaps.length > 1 ? c.gaps.map(x => tick(span(day(x.from), day(x.to)), 'none', x.from === g.from && x.to === g.to, () => ask(fresh(c, x)), x.from)) : null,
+    return h('div.np-cs-pop', c.gaps.length > 1 ? c.gaps.map(x => tick(span(day(x.from), day(x.to)), c.isNew ? '' : 'none', x.from === g.from && x.to === g.to, () => ask(fresh(c, x)), x.from)) : null,
       line('First Week', brief(day(g.from)), by('from')), line('Last Week', brief(later(day(g.to), -6)), by('to')), h('div', h('b', 'Amount A Week'), h('div.np-step', { role: 'group', 'aria-label': 'Amount A Week' },
-        P.key('', () => redo({ want: Math.max(0, g.want - want), n: 0 }), { icon: 'minus', label: 'Less: Amount A Week', shut: !g.want }), h('output', h('b', g.want ? much(g.want, c) : 'Any')), P.key('', () => redo({ want: g.want + want, n: 0 }), { icon: 'plus', label: 'More: Amount A Week', hook: 'cs-want' }))));
+        P.key('', () => redo({ want: Math.max(0, g.want - want), n: tried(c, Math.max(0, g.want - want)) }), { icon: 'minus', label: 'Less: Amount A Week', shut: !g.want }), h('output', h('b', g.want ? much(g.want, c) : 'Any')), P.key('', () => redo({ want: g.want + want, n: 0 }), { icon: 'plus', label: 'More: Amount A Week', hook: 'cs-want' }))));
   }
   /** Gardens of beds one by one, any number of them; towers and crates as one choice each. */
   function wherePop(c) {
     const g = ui.ask, all = now.of.places(c.id).filter(x => WHERE[x.kind]), list = all.filter((x, k) => x.kind === 'bed' || all.findIndex(y => y.kind === x.kind) === k);
     return h('div.np-cs-pop', list.map(x => tick(x.kind === 'bed' ? x.name : WHERE[x.kind][2], x.kind === 'bed' ? each(x.n, WHERE.bed) : '', x.kind === g.kind && !g.off.includes(x.id), () => {
       if (x.kind !== g.kind) redo({ kind: x.kind, off: x.kind === 'bed' ? all.filter(y => y.kind === 'bed' && y.id !== x.id).map(y => y.id) : [], n: 0, each: 0 });   // the garden pressed, and no other
-      else if (x.kind === 'bed') redo({ off: g.off.includes(x.id) ? g.off.filter(id => id !== x.id) : [...g.off, x.id], n: 0 });
+      else if (x.kind === 'bed') redo({ off: g.off.includes(x.id) ? g.off.filter(id => id !== x.id) : [...g.off, x.id], n: tried(c) });
     }, x.kind === 'bed' ? x.id : x.kind)));
   }
-  function tiles(c, p) {
+  /** The bed lengths of a proposal, in feet: the longest, and whether they are all alike. */
+  function capsOf(p) {
+    const caps = p.sowings.map(s => now.eng.capOf(now.eng.bedOf(s.beds[0]))), cap = Math.max(0, ...caps);
+    return { cap, alike: caps.every(n => n === cap) };
+  }
+  /** A few lengths for each sowing, drawn as the bed it stands in, with what it gives and what it leaves open, and any other by the foot. */
+  function ftPop(c, p, waits) {
+    if (!waits) lens = now.of.lengths(c.id, ui.ask);
+    if (!lens) return null;
+    const g = ui.ask, { cap, list } = lens, at = g.ft && g.ft < cap ? g.ft : cap, { alike } = capsOf(p), step = cap > 40 ? 5 : 1;
+    // the number of sowings stays: another length is asked for these, and for no others
+    const set = ft => ask({ ft: ft >= cap ? 0 : ft, n: g.n || p.n }), name = x => (x.ft === cap ? 'Whole Bed' : x.enough ? `Enough For ${much(g.want, c)} A Week` : x.ft === Math.round(cap / 2) ? 'Half A Bed' : 'Your Length');
+    return h('div.np-cs-pop.np-cs-lens', list.map(x => h('button.np-cs-len', { type: 'button', 'aria-pressed': String(x.ft === at), dataset: { hook: 'cs-len', set: x.ft }, onclick: () => set(x.ft) }, h('span', h('b', name(x)), `${num(x.ft, 1)} feet`),
+      h('span.np-cs-strip', h('i', { style: { width: `${x.ft / cap * 100}%` } })), h('span', h('b', `${much(x.each, c)} each`), x.ft < cap ? (alike ? `${num(cap - x.ft, 1)} feet left open` : 'the rest left open') : 'nothing left open'))),
+    h('div', h('b', 'Another Length'), P.stepper('Length', num(at, 1), 'ft', way => set(Math.max(1, Math.min(cap, at + way * step))), { least: 1, most: cap })));
+  }
+  function tiles(c, p, waits) {
     const g = ui.ask, n = p.sowings.length, gardens = [...new Set(p.sowings.flatMap(s => s.beds.map(b => place(b).garden)))], where = !gardens.length ? WHERE[g.kind][2] : gardens.length > 1 ? `${gardens.length} ${g.kind === 'tower' ? 'Tower Rows' : 'Gardens'}` : gardens[0];
+    const { cap, alike } = capsOf(p);
     // more were asked for than have a place: one more has none either
     const full = p.n > n + g.out.length, count = P.stepper('Sowings', n, '', way => redo({ n: Math.max(1, Math.min(MOST, n + way)) }), { least: 1, most: full ? n : MOST });
     return [g.kind === 'tower' && n ? h('div.np-cs-pair', h('div.np-cs-tile', h('small', 'Plantings'), count), h('div.np-cs-tile', h('small', 'Towers Each Time'), P.stepper('Towers Each Time', g.each || p.each, '', way => redo({ each: (g.each || p.each) + way }), { least: 1, most: AT_A_TIME })))
+      : g.kind === 'bed' ? h('div.np-cs-pair', h('div.np-cs-tile', h('small', 'Sowings'), count), n ? tile('ft', { hook: 'cs-ft' }, 'Length Of Each', !g.ft || g.ft >= cap ? 'Whole bed' : alike ? `${num(g.ft)} of ${num(cap, 1)} feet` : `${num(g.ft)} feet`) : h('div.np-cs-tile', h('small', 'Length Of Each'), h('b', 'None fit')), n && ui.pop === 'ft' ? ftPop(c, p, waits) : null)
       : h('div.np-cs-tile.np-cs-how', h('span', h('small', 'Sowings'), h('b', n > 1 ? `${p.every} days apart` : n ? 'Just one' : 'None fit')), count),
     h('div.np-cs-pair', g.way ? h('div.np-cs-tile', h('small', g.way === 'earlier' ? 'Before' : 'After'), h('b', said(g.way === 'earlier' ? c.first : c.last))) : tile('when', { hook: 'cs-when' }, 'Weeks To Fill', span(day(g.from), day(g.to), brief)), tile('where', { hook: 'cs-where' }, 'Where', where),
       ui.pop === 'when' && !g.way ? whenPop(c, p) : ui.pop === 'where' ? wherePop(c) : null)];
@@ -293,12 +351,35 @@
   function choose(id, pressed) {
     Object.assign(ui, { id, row: null, pop: '', kept: '', more: false, done: null, shift: null, why: '', steps: [], crop: ui.crop || !!pressed });
     const c = crop();
-    ui.ask = c && gap(c) ? fresh(c, gap(c)) : null;
+    if (c) ui.other = !!c.isNew;
+    ui.ask = c && gap(c) && !(c.isNew && c.unsure) ? fresh(c, gap(c)) : null;
     if (!pressed) return;
     draw(0);
     const over = phone() ? $('sowingsWrap').parentElement : $('sowingsWrap').querySelector('.np-cs-one');
     over.scrollTop = 0;
     if (phone()) $('sowingsWrap').querySelector('.np-cs-back')?.focus({ preventScroll: true });
+  }
+  /** The list turned to the crops that are not in the plan, on the first there is seed of; on a phone the list alone. */
+  function toOthers() {
+    const all = now.of.others(), first = all.find(c => c.seeds) || all[0];
+    Object.assign(ui, { other: true, all: false });
+    if (first) choose(first.id, !phone());
+    if (phone() || !first) {
+      ui.crop = false;
+      draw(0);
+    }
+    const list = $('sowingsWrap').querySelector('.np-cs-list');
+    list.scrollTop = 0;
+    if (phone()) $('sowingsWrap').parentElement.scrollTop = 0;
+    list.querySelector('.np-cs-back').focus({ preventScroll: true });
+  }
+  function toPlanned() {
+    const first = lacks()[0] || rest()[0];
+    Object.assign(ui, { other: false, all: false, crop: false });
+    if (first) choose(first.id);
+    draw(0);
+    $('sowingsWrap').parentElement.scrollTop = 0;
+    $('sowingsWrap').querySelector('[data-hook="cs-new"]')?.focus({ preventScroll: true });
   }
   function ask(more, also) {
     ui.ask = { ...ui.ask, ...more };
@@ -325,13 +406,16 @@
   }
   function addAll(c, p) {
     const n = p.sowings.length, kind = ui.ask.kind, got = now.of.add(c.id, ui.ask), what = `${num(n)} ${n === 1 ? 'sowing' : 'sowings'} of ${low(root.LRFMapSay.cropWord(c.name))} added`;
-    const done = { id: c.id, n, sow: early(p.sowings, s => s.sow), rows: p.sowings.map(s => ({ ...s, kind })) };
+    const done = { id: c.id, asked: ui.ask, n, sow: early(p.sowings, s => s.sow), rows: p.sowings.map(s => ({ ...s, kind })) };
     if (quietly(() => (got.run ? App.addRun(got, what) : App.commit(what, got.ops, { page: true })))) Object.assign(ui, { done: { ...done, step: lastStep() }, ask: null, row: null, pop: '', steps: [] });
     draw();
   }
   function undoAdd() {
-    const { id, step } = ui.done;
-    if (quietly(() => App.undo({ quiet: true, forStep: step }))) choose(id);
+    const { id, asked, step } = ui.done;
+    if (quietly(() => App.undo({ quiet: true, forStep: step }))) {
+      choose(id);
+      if (crop()) ui.ask = asked;   // the plan is what it was, and so is what was asked
+    }
     draw(0);
   }
   /**
@@ -388,14 +472,28 @@
     const d = Job.drawing(on, { ...set, n: 1, flowers: set.flowers.map(f => ({ ...f, n: Math.min(1, f.n || 1) })) }), [across, down] = Pic.room(d, 1);
     return h('div.np-cs-stand', Pic.draw(d, { faces: set.flowers.map(f => ({ photo: { varietyId: f.varietyId, cropId: f.cropId, color: on.cropColor(on.crop(f.cropId)), label: on.crop(f.cropId).name }, leaf: Pic.leafOf(on.crop(f.cropId)) })), px: Math.min(260 / across, 212 / down), label: `A crate of ${low(c.name)} from above` }));
   }
+  /** The seed these sowings take, beside what the seed list says there is. */
+  function seedLines(p) {
+    const list = now.of.seedFor(p.sowings), thing = { seeds: 'seeds', plants: 'plants' };
+    return list.map(x => {
+      const what = thing[x.unit], who = list.length > 1 ? `${now.eng.variety(x.varietyId)?.name || 'Any variety'}: takes` : 'Takes', lacks1 = x.have < x.need;
+      return h('p.np-cs-seed', { dataset: { hook: 'cs-seed', short: String(x.have > 0 && lacks1) } }, !x.have ? `${who} ${num(x.need)} ${what}. ${x.grams > 0 ? `Your list has ${num(x.grams)} grams of it, not a number of seeds` : 'None are on your list'}.` : lacks1 ? `${who} ${num(x.need)} ${what}. Your list has only ${num(x.have)}.` : `${who} ${num(x.need)} of ${num(x.have)} ${what}${x.counted || x.unit === 'plants' ? '' : ', not counted yet'}.`);
+    });
+  }
+  /** A crop whose figures nobody has looked at: that comes before any day of it. */
+  function unsure(c) {
+    return { rows: h('p.np-cs-none', 'The planner fills in its own guess until you do.'),
+      keys: [P.key('Plan It Anyway', () => ask(fresh(c, gap(c))), { look: 'pale', hook: 'cs-anyway' }), P.key('Check Its Figures', () => root.LRFCropView.open(c.id), { look: 'go', hook: 'cs-figures' })] };
+  }
   function proposal(c, p, waits) {
+    const { cap } = capsOf(p), how = ui.ask.kind === 'bed' ? [ui.ask.ft && ui.ask.ft < cap ? `${num(ui.ask.ft)} feet each` : '', p.sowings.length > 1 ? `${p.every} days apart` : ''].filter(Boolean).join(', ') : '';
     const n = p.sowings.length, g = ui.ask, cancel = () => ask({}, { ask: null, row: null, pop: '' });
-    return { pic: stand(c, p), rows: n ? [h('h3', 'What To Sow'), p.sowings.map(s => sowing(c, s, 'new'))] : h('p.np-cs-none', p.error || 'No place is open in those weeks. Try other weeks, or another garden.'), side: tiles(c, p),
+    return { pic: stand(c, p), rows: n ? [h('h3.np-cs-what', 'What To Sow', how ? h('small', how) : null), p.sowings.map(s => sowing(c, s, 'new')), c.isNew ? seedLines(p) : null] : h('p.np-cs-none', p.error || 'No place is open in those weeks. Try other weeks, or another garden.'), side: tiles(c, p, waits),
       keys: [g.way ? P.key('Cancel', cancel, { look: 'pale', hook: 'cs-cancel' }) : g.kind === 'bed' ? P.key('See On The Map', () => root.LRFSuccessions.open({ cropId: c.id, from: g.from, to: g.to, ...(g.want ? { by: 'amount', want: g.want } : {}) }), { look: 'pale', hook: 'cs-map' }) : null,
         n ? P.key(`Add ${num(n)} ${n === 1 ? 'Sowing' : 'Sowings'}`, () => addAll(c, p), { look: 'go', hook: 'cs-add', shut: waits }) : null] };
   }
   function added(c) {
-    const { n, sow, rows, step } = ui.done, next = gap(c) ? c : lacks().find(x => x.id !== c.id);
+    const { n, sow, rows, step } = ui.done, next = ui.other ? now.of.others().find(x => x.seeds) : gap(c) ? c : lacks().find(x => x.id !== c.id);
     return { rows: [h('p.np-cs-said', { role: 'status' }, P.icon('check'), hold(`${word(n)} ${n === 1 ? 'sowing added, sown' : 'sowings added, the first'} on ${said(sow)}.`)), rows.map(s => sowing(c, s, 'done'))],
       keys: [step === lastStep() ? P.key('Undo', undoAdd, { look: 'pale', hook: 'cs-undo' }) : null, next ? P.key(`Next: ${next === c ? span(day(gap(c).from), day(gap(c).to), brief) : next.name}`, () => choose(next.id, true), { look: 'go', hook: 'cs-next' }) : null] };
   }
@@ -411,12 +509,13 @@
         !gap(c) && E.dayDiff(now.of.weeks.at(-1).end, c.last) > 14 ? P.key('Go On Later', () => goOn(c, 'later'), { look: 'pale', hook: 'cs-later' }) : null] };
   }
   function drawCrop(host) {
-    const c = crop(), { p, late: waits } = answer(), [title, note] = words(c, p, waits), low1 = p ? proposal(c, p, waits) : ui.ask ? { rows: null } : ui.done && ui.done.id === c.id ? added(c) : coming(c), small = phone();
+    const c = crop(), { p, late: waits } = answer(), [title, note] = words(c, p, waits), low1 = p ? proposal(c, p, waits) : ui.ask ? { rows: null } : ui.done && ui.done.id === c.id ? added(c) : c.isNew ? unsure(c) : coming(c), small = phone();
     const keys = low1.keys && low1.keys.some(Boolean) ? h('div.np-cs-keys', low1.keys) : null, land = h('div.np-cs-hills'), under = h('div.np-cs-low', { dataset: { pic: String(!!low1.pic) } }, low1.pic, h('div', low1.rows), h('div.np-cs-side', low1.side, small ? null : keys));
     host.setAttribute('aria-busy', String(waits));
-    add(clear(host), small ? h('button.np-cs-back', { type: 'button', onclick: toList }, P.icon('left'), 'All Crops') : null,
-      h('header', photo(c, 132), h('div', h('p', c.name), h('h2.np-cs-ans', hold(title)), h('p', hold(note))), p && p.units ? h('div.np-cs-fig', h('p', h('b', much(p.units, c) + (c.unit === 'each' && c.group !== 'flower' ? ` ${low(c.name.replace(/ \(.*/, '')).split(' ').pop()}` : '')), c.price ? ` ${usd(p.worth)}` : null), `more, picked ${span(early(p.sowings, s => s.first), late(p.sowings, s => s.last), brief)}`) : null),
+    add(clear(host), small ? h('button.np-cs-back', { type: 'button', onclick: toList }, P.icon('left'), ui.other ? 'Not In The Plan' : 'All Crops') : null,
+      h('header', photo(c, 132), h('div', h('p', c.name), h('h2.np-cs-ans', hold(title)), h('p', hold(note))), p && p.units ? h('div.np-cs-fig', h('p', h('b', much(p.units, c) + (c.unit === 'each' && c.group !== 'flower' ? ` ${low(c.name.replace(/ \(.*/, '')).split(' ').pop()}` : '')), c.price ? ` ${usd(p.worth)}` : null), `${c.isNew ? '' : 'more, '}picked ${span(early(p.sowings, s => s.first), late(p.sowings, s => s.last), brief)}`) : null),
       land, under, small ? keys : null);
+    if (c.isNew && !ui.ask) return;   // no hills either: they would be drawn from the same guesses
     const put = tall => {
       land.replaceChildren(hills(c, p, title, tall));
       fitBars(land);
@@ -425,6 +524,7 @@
     if (small) return;
     // the hills take the room the rest leaves on the card
     const free = host.clientHeight - parseFloat(getComputedStyle(host).paddingBottom) - (under.offsetTop + Math.max(...[...under.children].map(x => [...x.children].reduce((n, y) => Math.max(n, y.offsetTop + y.offsetHeight), 0) - under.offsetTop), 0));
+    if (free < 0 && c.isNew) put(Math.max(LEAST, LOW + free));   // the line about its seed needs the room
     if (free > 12) put(Math.min(HIGH, LOW + free));
   }
 
@@ -435,17 +535,18 @@
     const host = $('sowingsWrap'), small = phone(), crops = now.of.crops(), was = { focus: root.LRFTowerSheets.held(host), list: host.querySelector('.np-cs-list')?.scrollTop || 0, one: host.querySelector('.np-cs-one')?.scrollTop || 0, page: host.parentElement.scrollTop };
     const toMap = P.key('Plan From A Bed', () => root.LRFSowView.openPage('map'), { icon: 'map', look: 'white', hook: 'cs-bed-first' });
     const head = small ? P.phoneHead('Successions', { keys: P.key('', () => root.LRFSowView.openPage('map'), { icon: 'map', look: 'white', label: 'Plan From A Bed' }) }) : P.head('Successions', { keys: toMap });
-    if (!crops.length) {
-      add(clear(host), head, h('section.np-card.np-cs-first', h('h2.np-cs-ans', 'Sow a crop again before it runs out.'), h('p', 'A succession is one crop sown several times, so there is always some to pick. Choose a crop, and the weeks it would be picked show here, with the beds that are open for it.'), P.key('Choose A Crop', () => root.LRFSuccessions.page({}), { look: 'go', hook: 'cs-new' })));
+    if (!crops.length && !ui.other) {
+      add(clear(host), head, h('section.np-card.np-cs-first', h('h2.np-cs-ans', 'Sow a crop again before it runs out.'), h('p', 'A succession is one crop sown several times, so there is always some to pick. Choose a crop, and the weeks it would be picked show here, with the beds that are open for it.'), P.key('Choose A Crop', toOthers, { look: 'go', hook: 'cs-new' })));
       return;
     }
     if (!crop()) {
-      choose((lacks()[0] || rest()[0]).id);
+      const first = ui.other ? now.of.others()[0] : lacks()[0] || rest()[0];
+      if (first) choose(first.id);
       ui.crop = false;
     }
     // what was added is told of only while it stands: taken back anywhere in the planner, it is proposed again
-    if (ui.done && (ui.done.id !== ui.id || !App.state.undo.includes(ui.done.step))) Object.assign(ui, { done: null, ask: ui.ask || (gap(crop()) ? fresh(crop(), gap(crop())) : null) });
-    const list = !small || !ui.crop ? h('section.np-cs-list', { 'aria-label': 'Crops' }, listParts()) : null, one = !small || ui.crop ? h('section.np-cs-one', { 'aria-label': crop().name }) : null;
+    if (crop() && ui.done && (ui.done.id !== ui.id || !App.state.undo.includes(ui.done.step))) Object.assign(ui, { done: null, ask: ui.ask || (gap(crop()) ? fresh(crop(), gap(crop())) : null) });
+    const list = !small || !ui.crop ? h('section.np-cs-list', { 'aria-label': 'Crops' }, listParts()) : null, one = crop() && (!small || ui.crop) ? h('section.np-cs-one', { 'aria-label': crop().name }) : null;
     add(clear(host), one && small ? null : head, h('div.np-cs-two', list, one));
     if (one) drawCrop(one);
     if (list) list.scrollTop = was.list;
@@ -455,6 +556,10 @@
     seek(wait);
   }
   function toList() {
+    if (ui.other && !(phone() && ui.crop)) {
+      toPlanned();
+      return;
+    }
     ui.crop = false;
     draw(0);
     $('sowingsWrap').parentElement.scrollTop = 0;
@@ -473,5 +578,5 @@
     root.LRFSowView.openPage('sowings');
     if (cropId && here() && read().of.crop(cropId)) choose(cropId, true);
   }
-  root.LRFSowingsPage = { init, open, draw, inCrop: () => phone() && ui.crop, toList, now: () => ({ ui, ...answer(), crop: here() ? crop() : null }) };
+  root.LRFSowingsPage = { init, open, draw, inCrop: () => phone() && ui.crop, toList, list: () => (ui.other ? 'other' : ''), toOthers, now: () => ({ ui, ...answer(), crop: here() ? crop() : null }) };
 })(window);

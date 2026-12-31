@@ -60,6 +60,29 @@ NODE = [
  ("one out of season is moved only the wrong way", CS, "const way = Math.sign(days)", "const way = -Math.sign(days)"),
  ("crates of one day are counted by the largest set", CS, "Math.round(Crates.together(eng, list))", "Math.round(Math.max(...list.map(x => x.r.len)))"),
  ("the variety's own summer is not looked at", CS, "w.start, w.end, c.grown)", "w.start, w.end)"),
+ # a crop that is not in the plan
+ ("a crop of the plan is among the others", CS, "S.candidates(eng, false).filter(c => !used.has(c.id))", "S.candidates(eng, false)"),
+ ("what is set in the fall is offered for this year", CS, "unplanted().filter(c => !inFall(c)).map(other)", "unplanted().map(other)"),
+ ("its first day is the Sunday after the season opens", CS, "for (let x = tries[0]; x; x = sown(add(tries[0].r.field, -1))) tries[0] = x;", ""),
+ ("a day out of its season is taken for its first", CS, "start(r) >= begin && !S.seasonTrouble(eng, p, r) ? { p, r }", "start(r) >= begin ? { p, r }"),
+ ("weeks too hot for it are said to be picked in", CS, "can = !warm && w.start <= last", "can = w.start <= last"),
+ ("open ground is counted on to the end of the year", CS, "`${year}-${own && own.v === 1 && own.field || OPEN_UNTIL}`", "`${year}-12-31`"),
+ ("the farm's own last picking is not looked at", CS, "own && own.v === 1 && own.field || OPEN_UNTIL", "OPEN_UNTIL"),
+ ("one that should have been sown already is offered", CS, "r.first <= end && start(r) >= begin && !S", "r.first <= end && !S"),
+ ("seed that is poured away or deleted is on hand", CS, "const shelf = Seeds.stock(eng.plan.seedInventory), sows", "const shelf = {}, sows"),
+ ("seed that names no variety is not seen", CS, "loose = !seeds.length && anyOf(c)", "loose = false"),
+ ("another variety than the one there is seed of is planned", CS, "...(c.isNew && c.grown ? { varietyId: c.grown.id } : {}), ", ""),
+ ("seed kept by weight is not seen", CS, "(shelf[`v:${v.id}|g`] || {}).onHand > 0 ? TINY : 0", "0"),
+ ("the seed of the first sowing only is counted", CS, "need: had.need + s.estimate", "need: s.estimate"),
+ ("a packet counted this year is told as not counted", CS, "every(l => !!marks[l.id])", "every(l => !marks[l.id] && false)"),
+ ("on a farm with no open ground a new crop has one garden only", CS, "(g.field || (c.isNew && !field))", "g.field"),
+ # part of a bed
+ ("a sowing takes its whole bed whatever was asked", CS, "      if (ask.ft) for (const [k, s] of numbers)", "      if (false) for (const [k, s] of numbers)"),
+ ("a length as long as the bed is kept as a part of it", CS, "ft > 0 && ft < eng.capOf(r.b) - TINY ?", "ft > 0 ?"),
+ ("made shorter it forgets why a bed was refused", CS, "{ ...s, ...sowing(sized(s.list[0], ask.ft), k) }", "sowing(sized(s.list[0], ask.ft), k)"),
+ ("a foot more than enough is said to be the least", CS, "while (enough - short > 1) {", "while (enough - short > 2) {"),
+ ("half a bed is said to give what the whole does", CS, "alone(sowings.map(s => sized(s.list[0], ft)), c)", "alone(sowings.map(s => s.list[0]), c)"),
+ ("the length in hand is not among those offered", CS, "[cap, Math.round(cap / 2), ask.ft].filter", "[cap, Math.round(cap / 2)].filter"),
 ]
 if mode == "list":
     print(json.dumps({"node": len(NODE)}))

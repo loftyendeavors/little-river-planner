@@ -5,7 +5,7 @@
 process.env.TZ = 'America/New_York';
 const fs = require('node:fs'), path = require('node:path');
 const [appDir, planFile] = process.argv.slice(2), req = f => require(path.join(appDir, 'js', f));
-const E = req('engine.js'), Lib = req('library.js'), IO = req('planio.js'), Shape = req('planshape.js'), F = req('forecast.js'), Towers = req('towerjob.js'), Crop = req('cropsowings.js');
+const E = req('engine.js'), Seeds = req('seedlib.js'), S = req('succession.js'), Lib = req('library.js'), IO = req('planio.js'), Shape = req('planshape.js'), F = req('forecast.js'), Towers = req('towerjob.js'), Crop = req('cropsowings.js');
 const results = [], fail = [], same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const is = (name, got, want) => {
   results.push(name);
@@ -111,6 +111,70 @@ const fennel = page.crop('fennel'), long = page.lasts('fennel', 'bed');
 const after = page.propose('fennel', { kind: 'bed', way: 'later', n: 2, from: iso(E.addDays(fennel.last, 1)), to: iso(E.addDays(fennel.last, 2 * long)) }), before = page.propose('fennel', { kind: 'bed', way: 'earlier', n: 1, from: iso(E.addDays(fennel.first, -long)), to: iso(E.addDays(fennel.first, -1)) });
 is('later goes on after the last picking, with no day between', [after.sowings.length, E.dayDiff(after.sowings[0].first, fennel.last), E.dayDiff(after.sowings[1].first, after.sowings[0].last)], [2, 1, 1]);
 is('earlier is picked before the first', [before.sowings.length, before.sowings[0].first < fennel.first], [1, true]);
+
+// ── a crop that is not in the plan ──
+const others = page.others(), inPlan = new Set(core.plantings.map(p => p.cropId)), arugula = others.find(c => c.id === 'arugula'), span1 = c => ({ kind: 'bed', ...c.gaps[0], n: 1 });
+is('no crop of the plan is among the others, nor one set in the fall, and the first to sow is first', [others.length > 8, others.filter(c => inPlan.has(c.id)).length, others.some(c => c.name === 'Garlic'), page.setInFall().includes('Garlic'), same(others.map(c => iso(c.sow)), others.map(c => iso(c.sow)).sort())], [true, 0, false, true, true]);
+is('each is sown on the first day its season allows, and a day sooner is out of it', others.filter(c => {
+  const { p } = c.list[0], sooner = { ...p, date: iso(E.addDays(day(p.date), -1)) }, late = S.seasonTrouble(eng, p, eng.calc(p)), r = eng.calc(sooner);
+  return late || (!S.seasonTrouble(eng, sooner, r) && (r.plannedSow || r.planned) >= day(TODAY));
+}).map(c => c.id), []);
+is('what a bed is said to give is what the Forecast has with that bed in', others.filter(c => Math.abs(haveOf(make(withPlantings(core, list => [...list, c.list[0].p])), c.id).reduce((a, b) => a + b, 0) - c.one) > 0.01).map(c => c.id), []);
+is('weeks too hot for it are not weeks it could be picked in', [arugula.hot, arugula.gaps.length, page.weeks.filter(w => iso(w.start) >= arugula.gaps[0].from && iso(w.end) <= arugula.gaps[0].to).filter(w => eng.blackoutOverlapDays(eng.crop('arugula'), w.start, w.end, arugula.grown) >= 4).length], [true, 2, 0]);
+is('open ground is not counted on after November, unless the farm names its own last picking', [others.filter(c => iso(c.last) > '2027-11-30').length, others.some(c => iso(c.last) === '2027-11-30'), iso(open(make({ ...core, settings: { ...core.settings, lastPicking: { v: 1, field: '10-25' } } })).crop('brussels').last)], [0, true, '2027-10-25']);
+is('late in the year a crop that can no more be picked is not offered', [open(eng, '2027-08-20').others().some(c => c.id === 'corn'), open(eng, '2027-08-20').others().every(c => iso(c.sow) >= '2027-08-20')], [false, true]);
+{
+  const x = page.propose('arugula', span1(arugula)), after = kept(eng, page.add('arugula', span1(arugula)));
+  is('one bed of it goes in as one succession, no bed is booked twice, and the Forecast counts what was said', [x.sowings.length, iso(x.sowings[0].sow), twice(after, idsOf(x)), Shape.why(after.plan), Math.round(haveOf(after, 'arugula').reduce((a, b) => a + b, 0) * 100) === Math.round(x.units * 100)], [1, iso(arugula.sow), 0, '', true]);
+  is('once it is in the plan it is a crop like the others there', (on => [on.others().some(c => c.id === 'arugula'), on.crops().some(c => c.id === 'arugula')])(open(after)), [false, true]);
+}
+{
+  // seed of its second variety, and of a crop with no variety named
+  const kinds = [{ id: 'v-a', cropId: 'arugula', name: 'A' }, { id: 'v-b', cropId: 'arugula', name: 'B' }], v = kinds[1], lot = (id, key, quantity, more) => ({ id, key, unit: 'seeds', quantity, usable: true, status: 'usable', ...more });
+  const book = (lots, counts) => make({ ...core, varieties: [...core.varieties, ...kinds], seedInventory: { v: 1, lots, events: [], ...(counts ? { counts } : {}) } }), on = open(book([lot('l1', `v:${v.id}`, 5000), lot('l2', 'c:turnip', 900), lot('l3', 'c:dill', 50, { deleted: true })])), c = on.crop('arugula');
+  is('seed on hand is what is on the shelf, of the variety or of the crop', on.others().filter(x => x.seeds).map(x => x.id).sort(), ['arugula', 'turnip']);
+  const three = { ...span1(c), n: 3 }, x = on.propose('arugula', three), take = on.seedFor(x.sowings), need = x.sowings.reduce((n, s) => n + Seeds.sowing(eng, { ...s.list[0].p, varietyId: undefined }).estimate, 0);
+  is('the variety there is seed of is what is planned', x.sowings.map(s => s.list[0].p.varietyId), [v.id, v.id, v.id]);
+  is('the seed they take is what Seeds asks for them, beside what is there', take, [{ key: `v:${v.id}`, varietyId: v.id, unit: 'seeds', need, have: 5000, grams: 0, counted: false }]);
+  is('half of each bed takes half the seed', [eng.capOf(eng.bedOf(x.sowings[0].beds[0])), Math.abs(on.seedFor(on.propose('arugula', { ...three, ft: 20 }).sowings)[0].need - need / 2) <= 3], [40, true]);
+  is('a packet counted this year is told as counted', open(book([lot('l1', `v:${v.id}`, 5000)], { '2027-1': { rows: { l1: { updatedAt: 'x' } } } })).seedFor(x.sowings)[0].counted, true);
+  const weighed = open(book([lot('l1', `v:${v.id}`, 30, { unit: 'g' })])), w = weighed.crop('arugula');
+  is('seed kept by weight is seed on hand, and is told as grams, not as none', [w.seeds, w.grown.id, (t => [t.unit, t.need, t.have, t.grams])(weighed.seedFor(x.sowings)[0])], [true, v.id, ['seeds', need, 0, 30]]);
+  is('seed that names no variety is counted for a sowing that names none', (t => [t.length, t[0].key, t[0].have])(on.seedFor(on.propose('turnip', span1(on.crop('turnip'))).sowings)), [1, 'c:turnip', 900]);
+}
+{
+  // a crop somebody added by its name alone: one to a foot at 2 dollars is where every new crop starts
+  const named = more => ({ method: 'TP', plantingMaterial: 'seed', inRow: 12, rowSp: 12, gh: 4, tray: 72, spc: 1, dtm: 60, hw: 21, yBasis: 'plant', yield: 1, baseUnit: 'each', mk: 0.9, price: 2, ...more });
+  const mine = (...list) => open(make({ ...core, crops: [...core.crops, ...list.map(named)] })), unsure = x => x.others().filter(c => c.unsure).map(c => c.id), bulb = mine({ id: 'c_bulb', name: 'Fritillaria', plantingMaterial: 'bulb' });
+  is('a crop on a yield nobody has checked says so, and one that has its own does not', [unsure(mine({ id: 'c_mint', name: 'Mint' })), unsure(mine({ id: 'c_mint', name: 'Mint', yield: 3 }))], [['c_mint'], []]);
+  is('a bulb is not offered for this year, but named', [bulb.others().some(c => c.id === 'c_bulb'), bulb.setInFall().includes('Fritillaria')], [false, true]);
+}
+{
+  const covered = open(make({ ...core, beds: core.beds.map(b => (eng.gardenOf(b).type === 'field' ? { ...b, use: 'personal' } : b)), gardens: core.gardens.map(g => (g.type === 'field' ? { ...g, type: 'highTunnel' } : g)) }));
+  is('on a farm with no open ground a new crop may go in every garden under cover, not only in the one it was judged by', [covered.others().length > 0, covered.places('arugula').length > 1], [true, true]);
+}
+
+// ── part of a bed ──
+{
+  const three = { ...span1(arugula), n: 3 }, whole = page.propose('arugula', three), half = page.propose('arugula', { ...three, ft: 20 }), after = kept(eng, page.add('arugula', { ...three, ft: 20 }));
+  const where = x => x.sowings.map(s => [s.beds[0], iso(s.sow)]);
+  is('half of each bed is sown on the same days in the same beds and gives half', [where(half), half.sowings.map(s => s.list[0].p.ft), Math.round(half.units * 200) === Math.round(whole.units * 100)], [where(whole), [20, 20, 20], true]);
+  is('in the plan each takes twenty feet of its bed, still one succession, and the Forecast counts that', [idsOf(half).map(id => after.calc(after.planting(id)).len), new Set(half.sowings.map(s => s.list[0].p.run.id)).size, twice(after, idsOf(half)), Shape.why(after.plan), round(haveOf(after, 'arugula'))], [[20, 20, 20], 1, 0, '', round(half.own)]);
+  is('a length no shorter than the bed is the whole bed', page.propose('arugula', { ...three, ft: 40 }).sowings.map(s => 'ft' in s.list[0].p), [false, false, false]);
+  is('of a crop in the plan as well', (x => [x.sowings.every(s => s.list[0].p.ft === 8), x.units < full.units])(page.propose('cabbage', { ...ask, n: full.n, ft: 8 })), [true, true]);
+  const lens = page.lengths('arugula', three);
+  is('the lengths offered are the bed and half of it, with what each gives', [lens.cap, lens.list.map(x => [x.ft, Math.round(x.each * 100)])], [40, [[40, Math.round(whole.units / 3 * 100)], [20, Math.round(half.units / 3 * 100)]]]);
+  is('enough for an amount a week is the shortest length that comes to it', [1.5, 2, 2.5, 3, 3.5, 4, 5].flatMap(want => {
+    const week = { kind: 'bed', ...arugula.gaps[0], want }, { n } = page.propose('arugula', week), got = page.lengths('arugula', { ...week, n }).list.find(x => x.enough), rate = ft => page.propose('arugula', { ...week, n, ft }).rate;
+    return got && rate(got.ft) >= want && rate(got.ft - 1) < want ? [] : [want];
+  }), []);
+  is('a length asked for stands among them, and towers have none', [page.lengths('arugula', { ...three, ft: 7 }).list.map(x => x.ft), page.lengths('scallion', { kind: 'containers', ...page.crop('scallion').gaps[0] })], [[40, 20, 7], null]);
+  const s1 = half.sowings[0], beds = page.fits('arugula', { ...three, ft: 20 }, s1.n), to = [...beds].find(b => !half.sowings.some(s => s.beds[0] === b)), put = page.propose('arugula', { ...three, ft: 20, moved: { [s1.n]: { bedId: to } } }).sowings.find(s => s.n === s1.n);
+  is('put in another bed by hand it keeps its length', [put.beds[0], put.list[0].p.ft], [to, 20]);
+  is('it is offered the beds that are open their whole length', same([...beds].sort(), [...page.fits('arugula', three, s1.n)].sort()), true);
+  const busy = eng.plan.beds.find(b => eng.spaceKind(b) === 'bed' && eng.gardenOf(b).type === 'field' && eng.holders(b, s1.plant, s1.last).length).id, no = page.propose('arugula', { ...three, ft: 20, moved: { [s1.n]: { bedId: busy } } }).sowings.find(s => s.n === s1.n);
+  is('and refused by hand it still says why', [no.beds[0], !!no.why], [s1.beds[0], true]);
+}
 
 // ── towers and crates ──
 {
