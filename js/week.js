@@ -120,10 +120,10 @@
   const COUNTABLE_TAIL = /^(.*?\b)?(tomato|potato|radish|strawberry|raspberry|blackberry|cucumber|pepper|eggplant|turnip|onion|scallion|leek|bean|pea|zinnia|sunflower|dahlia|snapdragon|tulip)$/i;
   const IRREGULAR_PLURAL = { tomato: 'tomatoes', potato: 'potatoes', radish: 'radishes', strawberry: 'strawberries', raspberry: 'raspberries', blackberry: 'blackberries' };
 
-  /** A crop's name as it stands inside a sentence: "summer squash", and "Swiss chard" with its capital. */
+  /** A crop's name as it stands inside a sentence: "summer squash", "pak choi", and "Swiss chard" with its capital. */
   function nameInSentence(name) {
     const base = cropName(name);
-    return PROPER_START.test(base) ? base : base.charAt(0).toLowerCase() + base.slice(1);
+    return PROPER_START.test(base) ? base : (base.charAt(0).toLowerCase() + base.slice(1)).replace(/^(pak|bok) cho[iy]\b/i, both => both.toLowerCase());
   }
   /** Loose ends prompt for a crop still in a heated house or tunnel past its pull-out day. */
   function leftInPrompt(name, place, dueDate) {
@@ -232,7 +232,7 @@
 
   /**
    * The jobs of one planting, in order: [{ kind, planned: Date, done: 'YYYY-MM-DD' | null, passed, late }].
-   * `planned` is the day the plan works out now; `passed` says later work is recorded though this job has no day;
+   * `planned` is the day the plan works out now; `passed` says later work or a harvest is recorded though this job has no day;
    * `late` is days after the plan's day (negative when early), once done: counted from the day the job was planned for when
    * it was recorded, which its line of history holds. A transplant's sowing has the engine's own reckoning of that day, and a
    * record without the day is counted from the plan as it stands, less what the job itself pushed (`pushed`: { days, from, to }).
@@ -264,10 +264,10 @@
     }
     const stack = pushStack(p);
     const sowOrigin = stack.filter(x => !x.cleared).map(x => x.follow).find(f => isDay(f.sowOn) && f.sowOn < f.from);
-    const standCleared = mateClearDate(engine, p);
+    const standCleared = mateClearDate(engine, p), picked = !!engine.harvestedOn(p);
     for (const st of out) {
       st.done = done(p, st.kind);
-      st.passed = !st.done && AFTER[st.kind].some(k => done(p, k));
+      st.passed = !st.done && (AFTER[st.kind].some(k => done(p, k)) || (picked && AFTER[st.kind].includes('harvest')));
       if (!st.done && st.kind === 'out' && standCleared) {
         st.passed = true;
       }
@@ -296,9 +296,9 @@
         st.late = dayDiff(s2d(st.done), st.planned) + shift;
       }
     }
-    // a potting up put off to the day of the next job or later does not leave the list when that job is recorded first
+    // a potting up put off to the day of the next job or later does not leave the list when that job is recorded first; a harvest closes it all the same
     const pot = out.find(st => st.kind === 'potup');
-    if (pot && !pot.done && pot.delayedFrom) {
+    if (pot && !pot.done && pot.delayedFrom && !picked) {
       const next = out.find(st => (st.kind === 'harden' || st.kind === 'field') && (st.done || !skipOf(p, st.kind)));
       // the day it was due, before any push of its own late record
       const due = next && (next.done ? addDays(next.planned, -pushShift(stack, next.kind)) : next.planned);

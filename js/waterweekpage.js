@@ -211,11 +211,11 @@
       v.ctx.redraw();
     }, { hook: 'ww-close', icon: 'close', label: 'Close' }) : null;
     if (!leak) return z ? zonePanel(v, z, close) : null;
-    let shown = leak, card = v.ctx.leakCard(leak, v.ctx.alerts.tasks);
+    let shown = leak, card = v.ctx.leakCard(leak, v.ctx.alerts);
     // a drop on the map brings its leak's card; the map stays as it is, with the drop's own words open
-    return h('section.np-card.np-ww-panel', { 'aria-label': 'Leak' }, h('header', h('h3', 'Leak'), close), card, v.ctx.leakMap(v.ctx.alerts.items, item => {
+    return h('section.np-card.np-ww-panel', { 'aria-label': 'Leak' }, h('header', h('h3', 'Leak'), close), card, v.ctx.leakMap(v.ctx.alerts, item => {
       if (item === shown) return;
-      const next = v.ctx.leakCard(item, v.ctx.alerts.tasks);
+      const next = v.ctx.leakCard(item, v.ctx.alerts);
       card.replaceWith(next);
       [shown, card] = [item, next];
       at.pressed = v.asks.find(ask => ask.leak === item)?.key || at.pressed;

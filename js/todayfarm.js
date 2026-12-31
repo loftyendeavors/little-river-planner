@@ -71,9 +71,9 @@
     }
     return [...by.values()].sort((a, b) => b.open.length - a.open.length || b.soon.length - a.soon.length);
   }
-  /** The three crops that fit a bed's next opening, best first, as its own panel offers them (LRFAhead.fitsIn). */
-  function fitsBed(eng, openings, bed) {
-    const o = openings.filter(x => x.bed.id === bed.id).sort((a, b) => a.from - b.from)[0], fits = o ? root.LRFAhead.fitsIn(eng, o).slice(0, 3) : [];
+  /** The three crops that fit the opening a bed stands in, or its next one, best first, as its own panel offers them (LRFAhead.fitsIn). */
+  function fitsBed(eng, openings, bed, now) {
+    const today = E.s2d(now), o = openings.filter(x => x.bed.id === bed.id && x.to >= today).sort((a, b) => a.from - b.from)[0], fits = o ? root.LRFAhead.fitsIn(eng, o).slice(0, 3) : [];
     return fits.length ? `Fits ${fits.map(f => UI.cropName(f.crop.name).toLowerCase()).join(', ')}` : 'Nothing on your crop list fits';
   }
   /** Writes what fits into each line, one bed a turn, so the page is drawn and answers a press before the plan has been searched. */
@@ -87,7 +87,7 @@
       const r = todo.shift();
       if (!r || !r.words.isConnected || App.state.engine !== eng) return;
       const openings = once('openings', [eng, now], () => root.LRFSuccession.openings(eng, { empty: true }));
-      kept.set(r.bed.id, fitsBed(eng, openings, r.bed));
+      kept.set(r.bed.id, fitsBed(eng, openings, r.bed, now));
       r.words.textContent = kept.get(r.bed.id);
       root.setTimeout(step, 30);
     };

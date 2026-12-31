@@ -70,6 +70,7 @@ node $T/bedyear_test.cjs $APP $PLAN | named "bed year, backup"   # #1388: what s
 node $T/bedyear_test.cjs $APP $SHIP | named "bed year, compact"
 node $T/bedchoices_test.cjs $APP $PLAN | named "after a failure, backup"   # #1721: what can still go in a bed after its planting failed: the first day it can, its picking, what is left out
 node $T/bedchoices_test.cjs $APP $SHIP | named "after a failure, compact"
+node $T/commoncrops_test.cjs $APP $T | named "common crops"   # #1383: published growing figures: each with its source, each gap named, each crop planted by the engine as it stands
 node $T/tellkitchens_test.cjs $APP $PLAN | named "who to tell, backup"   # #1721: which kitchens were counting on a planting that failed, the words to them, and who is still to be told
 node $T/tellkitchens_test.cjs $APP $SHIP | named "who to tell, compact"
 node $T/mapplace_test.cjs $APP $PLAN | named "gardens on the Map, backup"   # #1387: where a garden nobody has placed stands, what is saved wins, nothing saved moves, one answer for one farm
@@ -113,6 +114,8 @@ node $T/failed_test.cjs $APP $PLAN $OLD | named "failed, backup"   # Tasks part 
 node $T/failed_test.cjs $APP $SHIP $OLD | named "failed, compact"
 node $T/removal_test.cjs $APP $PLAN | named "day out, backup"   # #442: each planting's day out and what follows it, or that nothing does (js/engine.js removalOf); read only
 node $T/removal_test.cjs $APP $SHIP | named "day out, compact"
+node $T/picked_sown_test.cjs $APP $PLAN | named "picked was sown, backup"   # #1843: a harvest recorded with nothing ticked closes the sowing and nursery jobs before it, and its seed is no longer still to sow (js/engine.js harvestedOn)
+node $T/picked_sown_test.cjs $APP $SHIP | named "picked was sown, compact"
 node $T/put_off_test.cjs $APP $PLAN | named "put off"   # #1304: how long a job can wait, the crops that move for it, and what that does to the pickings (js/week.js)
 node $T/pull_out_test.cjs $APP $PLAN $OLD | named "pull out, backup"   # #443: Pull out rows on Tasks and Loose ends (js/week.js), heated houses and tunnels only; nothing moves until ticked or put off
 node $T/pull_out_test.cjs $APP $SHIP $OLD | named "pull out, compact"
