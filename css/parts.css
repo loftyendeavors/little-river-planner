@@ -1249,6 +1249,9 @@ body.phone :is(.np-input, .np-cell, .np-set, .np-cr-f, .np-cr-find input) { font
 /* what the planner answers, with its Undo: one look on every page. Where it stands is each page's own */
 .np-toast { background: #fff; color: var(--np-ink); border-radius: var(--np-corner-18); box-shadow: 0 1px 2px rgba(27, 58, 42, 0.14), 0 12px 36px rgba(27, 58, 42, 0.2); font: 500 var(--np-type-13)/1.4 var(--np-face); }
 :where(body:not(.phone)[data-drawer]) .np-toast { top: 160px; }   /* below the drawer and as far below the bar as before, so that it leaves a page's head keys free to press */
+/* clear of a page's own keys at the foot, over the drawer or without it */
+body.phone[data-view="water"]:has(#waterWeek .np-w-foot) .np-toast { --toast-bottom: 176px; }
+body.phone[data-drawer]:is([data-view="water"]:has(#waterWeek .np-w-foot), [data-view="climate"]:has(.np-hs-send, .np-st-keys)) .np-toast { --toast-bottom: 208px; }
 body.phone[data-drawer]:has(> .np-line > .np-said:is([data-state="error"], [data-state="unsaved"])) .np-toast { --toast-bottom: 198px; }   /* clear of the line that says the plan is not being saved */
 .np-toast .toast-action { min-height: var(--np-key-bar); border-radius: var(--np-corner-12); background: var(--np-g1); color: var(--np-g4); font: 600 var(--np-type-13)/1.4 var(--np-face); }
 

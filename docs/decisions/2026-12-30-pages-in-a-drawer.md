@@ -14,6 +14,7 @@
 - What is on one page alone stays there: This week, Feed and Clocks on Water; Now, Season and Set up on the houses.
 - On a phone it stands over the places, where the thumb is. The foot has two rows and never three, so the keys that stood at the foot of Houses, a house, Fields and Equipment stand under the page's title.
 - While a crop is picked on a phone the row is shut, because All Beds and Picked stand at the foot; Back is the way out.
+- The same holds for the pages behind a garden on Water, such as writing down a watering, and for filling a tank: a page pressed in the row dropped what was typed there.
 - The pages under More keep their own way back, and have no drawer on a phone.
 - The Plan's two pages are titled Timeline and Successions, and Crops' third Seed library, now that no tab beside the title says it.
 
