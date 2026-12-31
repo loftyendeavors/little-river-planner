@@ -7,7 +7,8 @@
  * own: the earliest, the latest and the middle of them are the answer. A day nobody read is filled the same way, and so widens the dates.
  *
  *   daysOf(read, ahead, timeZone)          a day's high and low from hours: [{ date, hiF, loF }]
- *   due({ today, days, past })             every flight of every insect, by date: { insect, event, from, likely, to, by }
+ *   due({ today, days, past })             every flight of every insect, by date: { insect, event, from, likely, to, by }, and first: the day the first
+ *                                          flies come, for a flight a row cover keeps out
  *   heat({ today, days }, baseF)           the heat so far, and how many days of it were not read
  *   bedsAt(eng, line)                      the plantings an insect feeds on that stand in the ground on those dates
  *   seasonsNear(place)                     the past seasons, for a farm near enough to Hyannis; null elsewhere
@@ -34,7 +35,9 @@
   const ONION = c => ALLIUM(c) && /\bonions?\b/i.test(c.name || '');
   const NIGHTSHADE = kin(/^(solan|nightshade)/, /./), HOT = called(/\b(peppers?|shishitos?|habaneros?|poblanos?)\b|\bjalape/i), CORN = called(/\bcorn\b(?! salad)/i);
   const PEPPER = c => NIGHTSHADE(c) && HOT(c);
-  /* sums: degree days °F from January 1 over baseF. on: the crops it feeds on; a flight that feeds on others says so itself. */
+  /* sums: degree days °F from January 1 over baseF. on: the crops it feeds on; a flight that feeds on others says so itself.
+   * cover: a row cover keeps its first flight off a bed. It has to be on before the first flies, which come before the peak: at a sum of their own, or
+   * so many days ahead. Seedcorn maggot has none: a cover helps only where its flies come from elsewhere (UMass), and what winters in a bed isn't known. */
   const INSECTS = [
     { id: 'seedcorn-maggot', name: 'Seedcorn maggot', baseF: 40, source: 'peaks', second: 'UC IPM: half are out at 342 over 39 °F',
       // it feeds on seed and young seedlings: of corn, beans and peas most, and early on of onions too (UMass)
@@ -42,9 +45,11 @@
       sums: [['peak-1', 'First flight peaks', 360, either(LEGUME, CORN, ONION)], ['peak-2', 'Second flight peaks', 1080], ['peak-3', 'Third flight peaks', 1800]] },
     { id: 'cabbage-maggot', name: 'Cabbage maggot', baseF: 40, source: 'peaks', second: 'UC IPM: the first flies at 300 over 43 °F',
       on: BRASSICA,
+      cover: { sum: 290, kin: 'brassicas' },   // UMass, cabbage root maggot: the first are out at 161 over 4 °C, on the scale of the peak's 452
       sums: [['peak-1', 'First flight peaks', 452], ['peak-2', 'Second flight peaks', 1261], ['peak-3', 'Third flight peaks', 2176], ['peak-4', 'Fourth flight peaks', 3014]] },
     { id: 'onion-maggot', name: 'Onion maggot', baseF: 40, source: 'peaks', second: 'Wisconsin: 680, 1,950 and 3,230 over 40 °F',
       on: ALLIUM,
+      cover: { days: 14, kin: 'onions or garlic' },     // Cornell, onion maggot: the flight peaks about two weeks after the first flies
       sums: [['peak-1', 'First flight peaks', 735], ['peak-2', 'Second flight peaks', 1752], ['peak-3', 'Third flight peaks', 2975]] },
     { id: 'corn-borer', name: 'European corn borer', baseF: 50, source: 'borer', second: 'Wisconsin: the first moths at 375 over 50 °F',
       // the first flight's young harm corn alone, by UMass; the second's peppers, beans and potatoes too
@@ -155,17 +160,20 @@
    * Every flight of the season `today` falls in, by date. from, likely and to are the earliest, the middle and the latest day, null where the days
    * known don't reach it and no past season is there to go on: without one, the count stops at the first day not known. by: 'read' (it is past, and
    * every day up to it was read), 'forecast' (some of those days are forecast) or 'usual' (past seasons lent some of them). missing: the days before
-   * today that nobody read.
+   * today that nobody read. first: the day the first flies of a flight a cover keeps out are likely.
    */
   function due({ today, days, past }) {
-    const year = yearOf(today), have = known(days), seasons = (past || []).filter(s => s.year !== +year), lines = [];
+    const year = yearOf(today), have = known(days), seasons = (past || []).filter(s => s.year !== +year), lend = seasons.length ? seasons : [null], lines = [];
+    const middle = dates => (dates[0] === '' ? null : dates[(dates.length - 1) >> 1]);   // of dates in order; a day that one of them doesn't reach comes first, as ''
     let sure = `${year}-01-01`;   // the first day of the year that is neither read nor forecast
     while (have.has(sure)) sure = plus(sure, 1);
     for (const insect of INSECTS) {
-      const sums = insect.events.map(e => e.sum), ways = (seasons.length ? seasons : [null]).map(s => reached(year, have, s, insect.baseF, sums)), { missing } = heat({ today, days }, insect.baseF);
+      const reach = sums => lend.map(season => reached(year, have, season, insect.baseF, sums)), ways = reach(insect.events.map(e => e.sum)), { missing } = heat({ today, days }, insect.baseF), { cover } = insect;
       insect.events.forEach((event, i) => {
-        const dates = ways.map(w => w[i]).sort(), all = dates[0] !== '', to = all ? dates.at(-1) : null;
-        lines.push({ insect, event, from: all ? dates[0] : null, likely: all ? dates[(dates.length - 1) >> 1] : null, to, by: !all ? null : to >= sure ? 'usual' : to < today ? 'read' : 'forecast', missing });
+        const dates = ways.map(w => w[i]).sort(), all = dates[0] !== '', to = all ? dates.at(-1) : null, likely = middle(dates);
+        const line = { insect, event, from: all ? dates[0] : null, likely, to, by: !all ? null : to >= sure ? 'usual' : to < today ? 'read' : 'forecast', missing };
+        if (cover && !i) line.first = cover.sum ? middle(reach([cover.sum]).flat().sort()) : likely && plus(likely, -cover.days);
+        lines.push(line);
       });
     }
     return lines.sort((a, b) => (a.likely || '9').localeCompare(b.likely || '9'));

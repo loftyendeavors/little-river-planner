@@ -207,9 +207,17 @@ check('a label put right on one phone stands when the other only renames the pro
   const label = (rei, more) => ({ id: 'radiant', kind: 'spray', name: 'Radiant', rei, phi: 1, ...more }), start = P.product(BARE, label(4, { at: at(9) }));
   return bothWays(start, P.product(start, label(12, { at: at(11) })), P.product(start, label(4, { off: true, name: 'Radiant SC', at: at(12) })), b => same([b.pests.products.radiant.rei, b.pests.products.radiant.off, b.pests.products.radiant.name], [12, true, 'Radiant SC']));
 });
+check('a cover is kept with its beds and the insect it keeps out, is no fault of the plan, and keeps nobody out or from picking', () => {
+  const b = book({ ...RADIANT, id: 'c1', kind: 'cover', why: 'Cabbage maggot' }), row = P.entries(b)[0], plan = { ...farm, lrfNext: { ...farm.lrfNext, waterFeed: b } };
+  return [same(b.pests.log.c1, { kind: 'cover', day: RADIANT.day, places: RADIANT.places, why: 'Cabbage maggot', at: at(7) }) && row.kind === 'cover' && !Shape.check(plan).some(x => x.where.includes('pests')) && !P.keepOut(b, on(TODAY, '09:40')).length && !P.picking(b, FIELD.gardenId, FIELD.id, on(TODAY, '09:40')), [b.pests.log, Shape.check(plan).slice(0, 3)]];
+});
+check('a cover written down on one phone and a spray on the other both stand', () => {
+  const start = book(OSO);
+  return bothWays(start, P.save(start, { ...RADIANT, id: 'c1', kind: 'cover', at: at(11) }), P.save(start, SWIRSKII), (b, said) => b.pests.log.c1?.kind === 'cover' && !!b.pests.log.r1 && !said.length);
+});
 check('a phone whose book was emptied takes the other’s entries in', () => {
   const r = join(BARE, P.save(BARE, OSO), undefined);
   return [r.ok && !!r.book.pests?.log.s1, r];
 });
-check('a backup that holds only these entries says what it holds', () => [/2 looks, sprays and releases/.test((IO.waterFeedSummary({ pests: { log: book(OSO, APHIDS).pests.log } }) || {}).summary)]);
+check('a backup that holds only these entries says what it holds', () => [/2 pest entries/.test((IO.waterFeedSummary({ pests: { log: book(OSO, APHIDS).pests.log } }) || {}).summary)]);
 finished = true;

@@ -1,6 +1,7 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Pests · what to look for today, in photos, and which insects to leave alone (#1307, docs/design/pests-and-diseases/three-lists-2). js/pestlooks.js
- * works out both; this file gives it the farm, draws what it answers on the Pests page (js/pestspage.js), and writes down that nothing was there.
+/* Pests · what to look for today, in photos, which beds to cover before a flight, and which insects to leave alone (#1307, docs/design/pests-and-diseases/three-lists-2). js/pestlooks.js
+ * works them out; this file gives it the farm, draws what it answers on the Pests page (js/pestspage.js), and writes down that nothing was there, or
+ * that the beds were covered. js/pestsay.js asks for the covers on Today too.
  * A find goes on to the record's own form (js/pestform.js), which asks for its beds.
  *
  * The heat of the season comes from the station readings the greenhouse service keeps for each day, and from its forecast. Where neither can be
@@ -27,6 +28,7 @@
     const who = root.LRFService.signIn(), now = Date.now();
     if (!who || App.crew || !App.feature('climate') || !Heat.seasonsNear(place())) return;
     if (read.asking || (read.who === who && now - read.at < (read.days.length ? AGAIN : RETRY))) return;
+    const said = () => JSON.stringify(rowsNow().map(x => [x.name, x.where])), was = said();
     read = { days: read.who === who ? read.days : [], at: now, who, asking: true };
     const today = App.today(), ask = path => root.LRFService.ask(path, { what: 'the houses' }).catch(() => null);
     const [season, weather] = await Promise.all([ask(`/houses/season?house=${HOUSE}&from=${today.slice(0, 4)}-01-01&to=${today}`), ask('/houses/weather')]);
@@ -37,6 +39,7 @@
     const had = new Set(past.map(d => d.date));
     read = { ...read, asking: false, days: [...past, ...Heat.daysOf([], root.LRFClimateKit.wxRows(weather), ZONE).filter(d => !had.has(d.date))] };
     Page.draw();
+    if (App.state.view === 'sow' && said() !== was) root.LRFSowView.render();   // Today asks for the covers by these dates
   }
   /** What stands where: worked out again only when the plan changes. */
   function stands() {
@@ -121,12 +124,34 @@
     return h('section.np-card.np-pest-looks', { 'aria-label': 'Look On Your Walk', dataset: { hook: 'pest-looks' } }, h('header', h('h3', 'Look On Your Walk'), more ? h('small', `${more} more soon`) : null), body);
   }
 
+  // ── covers ──
+  const cropPic = plantingId => {
+    const eng = App.state.engine, p = eng.plan.plantings.find(q => q.id === plantingId), crop = eng.crop(p.cropId);
+    return h('span.np-pest-pic', root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color: eng.cropColor(crop), label: crop.name, size: 48 }));
+  };
+  /** The covers a day asks for, in words: { id, name, note, skip, where, places, pic, done }. skip: a warning, where the plan doesn't say what a bed grew last year. The first flies are the day that matters until they are there; after it, the peak. */
+  function rowsNow() {
+    return App.crew ? [] : Looks.covers(farm()).map(x => {
+      const Say = root.LRFMapSay, names = [...new Set(x.crops.map(name => Page.low(Say.plural(Say.cropWord(name)))))], crops = Page.list(names.length > 3 ? [...names.slice(0, 2), 'others'] : names);
+      return { id: x.insect.id, name: `Cover ${crops}`, places: x.places, pic: () => cropPic(x.plantingId), done: () => laid(x, crops), where: x.places.map(p => Page.placeWords(p, true)).join(', '),
+        note: x.line.first > App.today() ? `${x.insect.name} flies from about ${long(x.line.first)}` : `${x.insect.name} flies peak about ${long(x.line.likely)}`, skip: x.unsure ? `Skip beds that had ${x.insect.cover.kin} last year` : '' };
+    });
+  }
+  const covers = m => rowsNow().map(x => ({ ...x, where: x.where + Page.heldWords(m, x.places), pic: x.pic() }));
+  /** The beds are covered: one entry a garden, so that each can be put right by itself. */
+  function laid(x, crops) {
+    let next = book();
+    const day = App.today(), at = new Date().toISOString();
+    for (const { gardenId, bedIds } of x.places) next = Log.save(next, { id: App.uid(), kind: 'cover', day, places: [{ gardenId, bedIds }], why: x.code, at });
+    const words = `${crops[0].toUpperCase()}${crops.slice(1)} covered`;
+    if (App.saveWaterFeed(next, words)) toast(words, { label: 'Undo', run: App.undo });
+  }
+
   // ── leave alone ──
   const COMES = { peak: who => `${who} peak`, flight: who => `${who} from`, hatch: () => 'Eggs hatch' };
   function alone() {
-    const eng = App.state.engine, rows = Looks.alone(farm()).map(x => {
-      const p = eng.plan.plantings.find(q => q.id === x.plantingId), crop = eng.crop(p.cropId);
-      return h('div.np-pest-row', { dataset: { insect: x.id } }, h('span.np-pest-pic', root.LRFThumbs.el({ varietyId: p.varietyId, cropId: p.cropId, color: eng.cropColor(crop), label: crop.name, size: 48 })),
+    const rows = Looks.alone({ ...farm(), covered: rowsNow().map(x => x.id) }).map(x => {
+      return h('div.np-pest-row', { dataset: { insect: x.id } }, cropPic(x.plantingId),
         h('p', h('b', x.crops.length ? `${x.name} in ${Page.list(x.crops)}` : x.name), h('small', x.says || `${COMES[x.event](x.id === 'corn-borer' ? 'Moths' : 'Flies')} about ${long(x.day)}`)));
     });
     return rows.length ? h('section.np-card.np-pest-alone', { 'aria-label': 'Leave Alone', dataset: { hook: 'pest-alone' } }, h('header', h('h3', 'Leave Alone')), rows) : null;
@@ -134,5 +159,5 @@
   /** No date can be given to an insect until the farm says where it is. */
   const needsPlace = () => !App.crew && !place() && stands().length > 0;
 
-  root.LRFPestLookView = { looks, alone, needsPlace, askHeat };
+  root.LRFPestLookView = { looks, covers, alone, needsPlace, askHeat };
 })(window);

@@ -351,7 +351,7 @@
     if (adviceDays) parts.push(`${plural(adviceDays, 'day', 'days')} of watering advice`);
     else if (adviceWeeks) parts.push(`${plural(adviceWeeks, 'week', 'weeks')} of watering advice`);
     if (tasks) parts.push(plural(tasks, 'walk task', 'walk tasks'));
-    if (pests) parts.push(plural(pests, 'look, spray or release', 'looks, sprays and releases'));
+    if (pests) parts.push(plural(pests, 'pest entry', 'pest entries'));
     if (soilDays) parts.push(`${plural(soilDays, 'day', 'days')} of soil probe readings`);
     else if (soil) parts.push(plural(soil, 'soil probe reading', 'soil probe readings'));
     if (!parts.length) {

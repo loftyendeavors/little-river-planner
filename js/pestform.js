@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Writing down a look, a spray or a release (#1551, docs/design/pests-and-diseases/record-1): what was done, where, with what, and one form that says
+/* Writing down a look, a spray or a release, and putting right a cover (#1551, docs/design/pests-and-diseases/record-1): what was done, where, with what, and one form that says
  * at its foot what follows from it. On a phone it is a page of its own at each step, on a computer one window. js/pestlog.js keeps what is saved and
  * works out the hours and days the foot says, so the form can't promise what the page won't.
  *
@@ -72,7 +72,7 @@
     show();
     box.showModal();
   }
-  const STEPS = { what, where, product, spray: sprayForm, release: releaseForm, look: lookPage, others, found, clean };
+  const STEPS = { what, where, product, spray: sprayForm, release: releaseForm, look: lookPage, others, found, clean, cover };
   const show = () => STEPS[now.step]();
 
   // ── what, and where ──
@@ -150,7 +150,7 @@
   function foot() {
     const el = box.querySelector('.np-pest-foot');
     if (!el) return;
-    const [says, row] = (now.kind === 'spray' ? sprayFoot : now.kind === 'release' ? releaseFoot : now.none ? cleanFoot : foundFoot)();
+    const [says, row] = (now.kind === 'spray' ? sprayFoot : now.kind === 'release' ? releaseFoot : now.kind === 'cover' ? coverFoot : now.none ? cleanFoot : foundFoot)();
     el.firstElementChild.replaceWith(says);
     // the key stays the same one while a field is left for it, or its press would be lost
     const was = [...el.querySelectorAll('.np-key')], next = [...row.querySelectorAll('.np-key')];
@@ -214,6 +214,7 @@
     const same = now.editing ? { find: now.editing.find, epa: now.editing.epa } : { epa: now.product?.epa };
     const base = { ...same, id: now.id, kind: now.kind, day: now.day, places: places(), by: now.by, note: now.note, at: stamp() };
     if (now.kind === 'look') return { ...base, by: undefined, ...(now.none ? { none: true, code: now.code } : { code: now.code, level: now.level, end: now.end, photos: now.photos.map(x => x.id), again: Log.plus(now.day, AGAIN) }) };
+    if (now.kind === 'cover') return { ...base, why: now.why };
     const what_ = { product: now.product.id || now.id, name: now.name.trim(), why: now.why };
     const find = findsHere().find(x => x.code === now.why && !x.walk);
     if (find) what_.find = find.id;
@@ -337,6 +338,14 @@
     const got = tried();
     return [said(got.book ? 'You looked, and found nothing.' : got.why), keys('Save', !!got.book)];
   }
+  /** The beds a cover was laid over, opened again: some may have been left bare. */
+  function cover() {
+    stage('Covered', placeNote(), h('section.np-card', beds(), dayField(), noteField()), coverFoot());
+  }
+  function coverFoot() {
+    const got = tried();
+    return [got.book ? then([['Keeps out', now.why ? Page.problemName(now.why) : 'Insects']]) : said(got.why), keys('Save', !!got.book)];
+  }
   function foundFoot() {
     const got = tried(), words = `Save ${Page.problemName(now.code)}`, row = keys(words.length > 22 ? 'Save' : words, !!got.book);
     row.prepend(...photoKey(show));
@@ -349,7 +358,8 @@
     if (!got.book) return toast(got.why);
     let next = got.book, words = 'Written down: nothing there';
     if (now.kind === 'look' && !now.none) words = `Written down: ${low(Page.problemName(now.code))}`;
-    if (now.kind !== 'look') {
+    if (now.kind === 'cover') words = 'Written down: covered';
+    else if (now.kind !== 'look') {
       const row = next.pests.log[now.id];
       words = `${row.name}: ${now.kind} written down`;
       // A label the grower has read is the farm's own from now on, and stands in gray no more. An older entry put right changes nothing for the next
@@ -372,7 +382,7 @@
     toast(words, { label: 'Undo', run: App.undo });
   }
   function takeOut() {
-    const words = `${now.kind === 'look' ? 'Look' : now.name} taken out`;
+    const words = `${now.kind === 'look' ? 'Look' : now.kind === 'cover' ? 'Entry' : now.name} taken out`;
     if (!App.saveWaterFeed(Log.remove(book(), now.id, App.today(), stamp()), words)) return;
     shut();
     toast(words, { label: 'Undo', run: App.undo });

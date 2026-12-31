@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* What was sprayed, released and found, said on the pages where the day's work is done (#1551): Today keeps people out and has what is to be hung,
- * ordered or looked at again among its jobs; the harvest sheet and a bed's card say from which day a sprayed bed is picked. Every hour and day is js/pestlog.js's,
+ * ordered, covered or looked at again among its jobs; the harvest sheet and a bed's card say from which day a sprayed bed is picked. Every hour and day is js/pestlog.js's,
  * read once by js/pestspage.js. It reminds and stops nothing: the grower decides.
  */
 (function (root) {
@@ -9,7 +9,7 @@
   const { h, num } = root.LRFUI;
   const book = () => App.state.plan?.lrfNext?.waterFeed || {};
   /** A keep out or a wait to pick is said until it ends, also where Pests and diseases is left out: a switch makes no bed safe. The jobs go with the switch. */
-  const kept = () => App.state.ready && !!book().pests, on = () => kept() && Page.shown();
+  const kept = () => App.state.ready && !!book().pests, on = () => App.state.ready && Page.shown();
 
   // ── Today ──
   const outCards = () => h('div.np-pest-in', { dataset: { hook: 'pest-in' } }, kept() ? Page.keepOut() : []);
@@ -26,15 +26,17 @@
       h('button.np-ring', { type: 'button', role: 'checkbox', 'aria-checked': 'false', 'aria-label': name, dataset: { hook: 'tasks-pest-tick' }, onclick: once(done) }, h('i', P.icon('tick'))),
       h('button.np-do-open', { type: 'button', dataset: { hook: 'tasks-pest-open' }, onclick: open }, pic, h('span.np-do-name', h('b', name), h('small', words)), h('span.np-do-n', n ? h('b', num(n)) : null, n && unit ? ` ${unit}` : ''), P.onPhone() ? null : h('span.np-do-how')));
   }
-  /** What is to be hung, ordered and looked at again today. `place`: where, with the hours to keep out of it; `since`: the day it was due, where that has gone by; `gardens`: the ids of those it is done in. */
+  /** What is to be covered, hung, ordered and looked at again today. `place`: where, with the hours to keep out of it; `since`: the day it was due, where that has gone by; `gardens`: the ids of those it is done in. */
   function due() {
     if (!on()) return [];
+    root.LRFPestLookView.askHeat();
     const m = Page.read(), now = Page.dueNow(m), page = () => root.LRFSowView.openPage('pests');
     const at = (words, day, places) => {
       const held = Page.heldWords(m, places), since = day < App.today() ? day : '';
       return { words: `${words}${since ? `, due ${Page.dayWord(day)}` : ''}${held}`, place: words + held, since, gardens: places.map(p => p.gardenId) };
     };
     return [
+      root.LRFPestLookView.covers(m).map(x => ({ id: `pest:cover:${x.id}`, name: x.name, pic: x.pic, words: [x.where, x.skip].filter(Boolean).join('. '), place: x.where, since: '', gardens: x.places.map(p => p.gardenId), amount: [], done: x.done, open: page })),
       now.hang.map(x => ({ id: `pest:${x.id}:${x.gardenId}`, name: `${x.form === 'sachets' ? 'Hang' : 'Release'} ${Page.beneficial(x)}`, pic: Page.pic('release'), ...at(Page.placeWords(x), x.due, [x]), amount: [x.count, x.form], done: () => Page.hung(x), open: page })),
       now.order.map(rows => {
         const names = [...new Set(rows.map(Page.beneficial))], alike = rows.every(x => x.form === rows[0].form) && rows.every(x => x.count), words = `For ${Page.shortDay(rows[0].due)}, ${Page.list([...new Set(rows.map(Page.placeWords))])}`;

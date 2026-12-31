@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* What to look for on the day's walk, and which insects to leave alone until later (#1307). Rules only: no screen, nothing saved.
+/* What to look for on the day's walk, which beds to cover before a flight, and which insects to leave alone until later (#1307). Rules only: no screen, nothing saved.
  *
  * A look is one sign, on one part of the plant, in the beds that can have it. It is due where nobody has looked for it in a week, or in as many days
  * as its own `every` says. A day asks for four signs at most, those of an insect on its flight first; what is left over comes the next day.
@@ -7,7 +7,8 @@
  *   plantings(eng)                                  what stands where, and from which day to which
  *   asked({ today, stands, book, … })               today's signs: { look, places, left, found, clean }, and how many more are due
  *   next({ … })                                     the first day after today that asks for one: { day, look, places }
- *   alone({ today, stands, eng, lines, near, on })  the next flight of each insect that has beds, and no sign to look for yet
+ *   covers({ today, stands, book, lines, beds, order })  the beds to cover before the first flight of a maggot, a row an insect
+ *   alone({ today, stands, eng, lines, near, covered })  the next flight of each insect that has beds, and no sign to look for yet
  *
  * A day's signs are worked out from what was written down before that day, so that a sign stays in its place, answered, until the day is over.
  */
@@ -23,6 +24,7 @@
   const PLACES = 3;        // gardens to a sign: one press says of all of them that nothing was there, so they are few enough to have been walked
   const ROWS = 3;          // insects to leave alone that are named at once
   const FAR = 200;         // days ahead the next look is searched for
+  const NOTICE = 7;        // days before the first flies a cover is asked for: a week holds one dry, still day to lay it, and a date that near is a day or two off
 
   const named = words => c => words.test(c.name || ''), any = (...tests) => c => tests.some(t => t(c));
   const TOMATO = named(/\btomato(es)?\b/i), PEPPER = named(/\b(peppers?|shishitos?|habaneros?|poblanos?)\b|\bjalape/i), CUCUMBER = named(/\bcucumbers?\b/i), BASIL = named(/\bbasil\b/i);
@@ -74,14 +76,14 @@
 
   /** A day, or the last one there is for a stand that stays planted. */
   const dayOf = date => (date instanceof Date && Number.isFinite(+date) ? E.d2s(date) : '9999-12-31');
-  /** Every planting that stands in a bed or a tower of the farm: { p, crop, gardenId, bedId, from, to, out, env }. Trays on a rack are left out. */
+  /** Every planting that stands in a bed or a tower of the farm: { p, crop, gardenId, bedId, from, to, out, env, soil }. soil: in a bed, and not in crates. Trays on a rack are left out. */
   function plantings(eng) {
     const out = [];
     for (const p of eng.plan.plantings) {
       const r = eng.calc(p), bed = eng.bedOf(p.bedId);
       if (!r || !bed || bed.active === false || r.rack || eng.neverInGround(p, r)) continue;
       const env = eng.envOf(bed);
-      out.push({ p, crop: r.c, gardenId: bed.gardenId, bedId: bed.id, from: E.d2s(eng.occupancyFrom(p, r)), to: dayOf(eng.standsThrough(p, r)), out: r.out ? E.d2s(r.out) : '',
+      out.push({ p, crop: r.c, gardenId: bed.gardenId, bedId: bed.id, from: E.d2s(eng.occupancyFrom(p, r)), to: dayOf(eng.standsThrough(p, r)), out: r.out ? E.d2s(r.out) : '', soil: eng.isSoilBed(bed),
         env: r.tw || env === 'tower' ? 'tower' : ['heated', 'tunnel'].includes(env) ? 'house' : 'field' });
     }
     return out;
@@ -171,9 +173,40 @@
     return null;
   }
 
-  /** The insects to leave alone: the next flight of each that has beds outside to come to, the soonest first. on: the ids of the insects being looked for now. */
-  function alone({ today, stands, eng, lines, near, beds }) {
-    const out = [], seen = new Set(), year = today.slice(0, 4), shown = id => beds(eng.bedOf(id)?.gardenId).includes(id);
+  /**
+   * The beds to cover before a maggot's first flight, one row an insect, the soonest first. A cover is asked for from a week before the first flies,
+   * for what is sown later from the day it is in the ground, and until the day before the flight peaks: by then eggs are laid, and the plants are looked at instead.
+   *
+   * Only a crop sown or set out in a bed outside this year is asked about: a cover is for young plants (UMass), and crates hold potting mix or come out of the house grown.
+   * A bed where the insect's family stood last year, as garlic does over the winter, is left out, because the flies that wintered in it come up under the cover (UMass, Minnesota).
+   * Later flights are not asked about: no source read advises a cover for them.
+   * @returns {{ insect, line, code, crops: string[], places, plantingId, unsure: boolean }[]}  crops: their names, the one in most beds first;
+   *   unsure: the plan does not say what grew last year in one of these beds, so the grower has to
+   */
+  function covers({ today, stands, book, lines, beds, order }) {
+    const year = today.slice(0, 4), start = `${year}-01-01`, lastYear = `${+year - 1}-01-01`, laid = Log.entries(book).filter(row => row.kind === 'cover'), out = [];
+    for (const line of lines || []) {
+      const { insect, first, likely } = line;
+      if (!first || today < plus(first, -NOTICE) || today >= likely) continue;
+      const last = bedId => stands.filter(y => y.bedId === bedId && y.from < start && y.to >= lastYear);
+      const at = stands.filter(x => x.env === 'field' && x.soil && insect.on(x.crop) && x.from <= today && x.to >= today && x.to >= first && beds(x.gardenId).includes(x.bedId)
+        && !last(x.bedId).some(y => insect.on(y.crop)) && !laid.some(row => row.day >= x.from && Log.covers(row, x.gardenId, x.bedId)));
+      if (!at.length) continue;
+      const gardens = new Map(), crops = new Map();
+      for (const x of at) {
+        gardens.set(x.gardenId, (gardens.get(x.gardenId) || new Set()).add(x.bedId));
+        crops.set(x.crop.name, [...(crops.get(x.crop.name) || []), x]);
+      }
+      const ranked = [...crops].sort((a, b) => b[1].length - a[1].length);
+      out.push({ insect, line, code: LOOKS.find(look => look.insect === insect.id).code, crops: ranked.map(([name]) => name), plantingId: ranked[0][1][0].p.id, unsure: at.some(x => !last(x.bedId).length),
+        places: placesOf(new Map([...gardens].sort(([a], [b]) => order(a) - order(b)).map(([id, ids]) => [id, beds(id).filter(b => ids.has(b))])), beds) });
+    }
+    return out.sort((a, b) => (a.line.first < b.line.first ? -1 : 1));
+  }
+
+  /** The insects to leave alone: the next flight of each that has beds outside to come to, the soonest first. none of those whose beds are being looked at or covered now. */
+  function alone({ today, stands, eng, lines, near, beds, covered = [] }) {
+    const out = [], seen = new Set(covered), year = today.slice(0, 4), shown = id => beds(eng.bedOf(id)?.gardenId).includes(id);
     const looked = look => !!flightOf(look, today, lines) && stands.some(x => beds(x.gardenId).includes(x.bedId) && fits({ ...look, after: 0 }, x, today, flightOf(look, today, lines), near));
     for (const look of LOOKS) if (look.insect && looked(look)) seen.add(look.insect);
     for (const line of lines || []) {
@@ -191,7 +224,7 @@
     return out.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)).slice(0, ROWS);
   }
 
-  const api = { LOOKS, PICS, MOST, plantings, asked, next, alone };
+  const api = { LOOKS, PICS, MOST, plantings, asked, next, covers, alone };
   if (node) module.exports = api;
   else root.LRFPestLooks = api;
 })(typeof window !== 'undefined' ? window : globalThis);
