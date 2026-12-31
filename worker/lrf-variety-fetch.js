@@ -11,11 +11,11 @@
  *   - every request must carry the key set on this Worker as the secret LRF_KEY;
  *   - pages and photos are fetched only from the supplier sites listed below (add more, comma separated,
  *     in a variable named LRF_SITES);
- *   - browsers are answered only from the planner's own address.
+ *   - browsers are answered only from the planner's own addresses.
  */
 const SITES = ['johnnyseeds.com', 'berbeeus.com', 'harrisseeds.com', 'fedcoseeds.com', 'tradewindsfruit.com', 'pepperjoe.com', 'awhaley.com',
   'paramountseeds.com', 'highmowingseeds.com', 'starkbros.com', 'trueleafmarket.com', 'territorialseed.com', 'osborneseed.com', 'ruppseeds.com', 'sandiaseed.com'];
-const PLANNERS = ['https://loftyendeavors.github.io'];
+const PLANNERS = ['https://loftyendeavors.github.io', 'https://planner.farmerjosh.com'];   // both open the same planner, and devices use either
 const LIMITS = { page: 3 * 1024 * 1024, image: 8 * 1024 * 1024, redirects: 4, timeout: 20000 };
 const RASTER = /^image\/(jpeg|jpg|png|webp|avif|gif)$/;
 
