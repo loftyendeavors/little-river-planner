@@ -931,6 +931,9 @@ for (const wildcard of [true, false, 'throws']) {
     compare([order]).lines[0].gap === 3 && compare([{ ...order, amount: 8 }]).lines[0].gap === 5);
   check('orders for other buyers are included and other weeks excluded',
     compare([{ ...order, buyer: 'Else', buyerId: 'c' }, { ...order, week: '2027-08-09' }]).lines[0].gap === 7);
+  const spaced = inbox.compare(received.batches, { ...plan, customers: plan.customers.map(c => (c.id === 'a' ? { ...c, name: 'First Table' } : c)),
+    lrfNext: { buyerDemand: [{ ...order, buyerId: 'name/first  table', buyer: 'first  table' }] } }, model, sampleSupply);
+  check('an order under the kitchen’s name with two spaces is counted once with its plan', spaced.lines[0].gap === 3, spaced.lines[0]);
   check('a previous season never contributes', !compare([], received.batches.map(b => ({ ...b, year: '2026' }))).lines.length);
   check('the same submission cannot double demand', compare([], [...received.batches, ...received.batches]).lines[0].gap === 3);
   check('a replacement replaces the old amount, it does not add a second order',

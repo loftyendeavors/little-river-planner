@@ -176,10 +176,11 @@
     }
     /** What the other kitchens were told yes to and what they ordered, for a crop and a week: the larger of the two for each. */
     function promised(row, week, id) {
-      const each = new Map(), me = norm(kitchens.find(k => k.id === id)?.name);
+      const each = new Map();
       for (const x of (plan.lrfNext || {}).buyerDemand || []) {
-        if (x.product !== row.key || x.week !== week || x.buyerId === id || norm(x.buyer) === me) continue;
-        const who = kitchens.find(k => k.id === x.buyerId || k.name && norm(k.name) === norm(x.buyer))?.id || 'name/' + norm(x.buyer);
+        if (x.product !== row.key || x.week !== week) continue;
+        const who = F.accountOf(plan.customers, x.buyerId, x.buyer)?.id || 'name/' + F.buyerKey(x.buyer);
+        if (who === id) continue;
         each.set(who, (each.get(who) || 0) + (+x.amount || 0));
       }
       for (const k of kitchens) {

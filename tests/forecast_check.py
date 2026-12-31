@@ -1284,6 +1284,49 @@ with sync_playwright() as pw:
                   and after_plan_remove["here"] == [["name/lake cafe", over_edit]]
                   and after_plan_remove["plantingsSame"] is True,
                   {"want": want_gap_removed, "got": after_plan_remove})
+
+            # #741: one buyer on two rows, the second typed with two spaces: nothing is saved until the grower combines them or edits one
+            js("A.setView('harvest'); return 1;"); wait(300)
+            def two_rows(second="20"):
+                open_bd(bd_sub["key"], bd_sub["otherWeek"])
+                bd_dlg().get_by_label("Buyer", exact=True).first.fill(bd_sub["custName"], timeout=T)
+                bd_dlg().get_by_role("spinbutton", name="Ordered quantity").first.fill("20", timeout=T)
+                bd_dlg().get_by_role("button", name="Add buyer", exact=True).click(timeout=T); wait(100)
+                bd_dlg().get_by_label("Buyer", exact=True).last.fill(bd_sub["custName"].replace(" ", "\u00a0 ").lower(), timeout=T)
+                bd_dlg().get_by_role("spinbutton", name="Ordered quantity").last.fill(second, timeout=T)
+                bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+            there = lambda: js("return (S.plan.lrfNext?.buyerDemand || []).filter(x => x.product === arg.key && x.week === arg.otherWeek).map(x => [x.buyerId, x.buyer, x.amount]);", bd_sub)
+            had = there(); two_rows(); held = there()
+            offered = bd_dlg().locator('[data-hook="fc-demand-twice"]:visible').count()
+            shot("buyer-twice")
+            bd_dlg().locator('[data-hook="fc-demand-combine"]:visible').click(timeout=T); wait(100)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+            combined = there()
+            check("#741: a buyer typed a second time with other spaces is not saved as another: Combine quantities keeps one row of 40 under its own name",
+                  offered == 1 and held == had and combined == [[bd_sub["custId"], bd_sub["custName"], 40]], {"had": had, "held": held, "offered": offered, "combined": combined})
+            two_rows()
+            bd_dlg().locator('[data-hook="fc-demand-edit"]:visible').click(timeout=T); wait(100)
+            page.keyboard.type("0")
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+            edited = there()
+            # two rows saved long ago for one buyer: both stand until the grower opens the week and settles them
+            js("""const before = S.plan.lrfNext.buyerDemand, x = before.find(x => x.product === arg.key && x.week === arg.otherWeek);
+              A.commit('Two rows', [{ kind: 'own', key: 'buyerDemand', before, after: [...before, { ...x, id: 'old-row', buyerId: 'name/old', buyer: x.buyer.replace(' ', '  ') }] }]); return 1;""", bd_sub)
+            open_bd(bd_sub["key"], bd_sub["otherWeek"])
+            old = [len(there()), bd_dlg().locator('[data-hook="fc-demand-twice"]:visible').count()]
+            js("for (const d of document.querySelectorAll('dialog[open]')) { d.close(); d.remove(); } return 1;")
+            check("#741: Edit on the second row, set to 0, leaves the first row's 20; two rows saved before both stay, and opening their week offers to settle them",
+                  edited == [[bd_sub["custId"], bd_sub["custName"], 20]] and old == [2, 1], {"edited": edited, "old": old})
+            # two accounts a space apart: a saved row turned to the other's own spelling is the other's
+            js("""const before = S.plan.lrfNext.buyerDemand, near = { id: 'c-near', name: arg.custName.replace(' ', '  '), kind: 'wholesale', share: 0, prices: {} };
+              A.commit('One row', [{ kind: 'own', key: 'buyerDemand', before, after: before.filter(x => x.id !== 'old-row') }]);
+              A.commit('An account a space apart', [{ kind: 'customer', before: null, after: near }]); return 1;""", bd_sub)
+            open_bd(bd_sub["key"], bd_sub["otherWeek"])
+            bd_dlg().get_by_label("Buyer", exact=True).first.fill(bd_sub["custName"].replace(" ", "  "), timeout=T)
+            bd_dlg().get_by_role("button", name="Save demand", exact=True).click(timeout=T); wait(200)
+            turned = there()
+            js("A.commit('Without it', [{ kind: 'customer', before: S.plan.customers.find(c => c.id === 'c-near'), after: null }]); return 1;")
+            check("#741: a saved row turned to the spelling of another account goes to that account", turned == [["c-near", bd_sub["custName"].replace(" ", "  "), 20]], turned)
         except Exception as exc:
             check("#769: buyer demand checks completed without dialog error", False, str(exc))
         finally:
