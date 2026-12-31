@@ -40,7 +40,7 @@
   ],
   // each minute: the runs the irrigation controllers make by their own schedule
   "triggers": { "crons": ["* * * * *"] },
-  // the clocks' runs, kept season after season. Its tables are in worker/migrations/ and have to be there before a deploy that writes to a new one.
+  // the clocks' runs and the plan's water records, kept season after season. Its tables are in worker/migrations/ and have to be there before a deploy that writes to a new one.
   "d1_databases": [
     {
       "binding": "HISTORY",

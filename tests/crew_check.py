@@ -456,6 +456,40 @@ with sync_playwright() as pw:
     maya.wait_for_timeout(800)   # a second press this soon after the first is taken for the same one (js/harvestpage.js)
     maya.click('[data-hook="pick-back"]')
     check('she takes it back', takes(f"() => ({entries})().length === 0"), laptop.evaluate(entries))
+
+    # ── the same picking on her phone and on the grower's own (#745) ──
+    def she_picks():
+        """She picks the first line of the day's list again, and what her phone recorded, as the grower would type it."""
+        maya.evaluate("LRFHarvestPage.setDay(LRFApp.today())")
+        had = maya.evaluate("LRFApp.harvestEntries().map(x => x.id)")
+        maya.evaluate("LRFApp.recordHarvests([{ plantingId: %s, date: LRFApp.today(), thing: %s, unit: %s, marketable: 12, culls: 0 }])" % (json.dumps(line['p']), json.dumps(line['thing']), json.dumps(line['unit'])))
+        maya.wait_for_function("n => LRFApp.harvestEntries().length === n + 1", arg=len(had))
+    line = maya.evaluate("(() => { const x = LRFHarvestPage.sheetOf(LRFApp.today()).lines.find(x => !x.done); return { p: x.plantings[0].p ? x.plantings[0].p.id : x.plantings[0].id, thing: x.thing || '', unit: x.unit }; })()")
+    asked = "() => LRFApp.askedTwice().length"
+    signal['Maya'] = False
+    she_picks()
+    laptop.evaluate("x => LRFApp.recordHarvest({ id: 'laptop-pick', plantingId: x.p, date: LRFApp.today(), thing: x.thing, unit: x.unit, marketable: 12, culls: 0 })", line)
+    signal['Maya'] = True
+    looks(maya)
+    amounts = "() => LRFApp.harvestEntries().map(x => x.marketable)"
+    once = takes("() => LRFApp.askedTwice().length === 1")
+    check('the grower recorded the same picking while her phone had no signal: it counts once, and the grower is asked', once and laptop.evaluate(amounts) == [12], [once, laptop.evaluate(amounts), line])
+    laptop.evaluate("LRFPanels.openLoose()")
+    laptop.wait_for_selector('#looseList [data-loose="picked"]')
+    words = laptop.evaluate("document.querySelector('#looseList button[data-loose=\"picked\"]').closest('.np-end').innerText")
+    shot(laptop, 'picked-twice')
+    check('the question says one of the two is from her', 'one from Maya' in words, words)
+    laptop.evaluate("document.querySelectorAll('dialog[open]').forEach(d => d.close())")
+    laptop.evaluate("LRFApp.undo()")
+    check('the grower undoes their own: hers counts, and nothing is asked', laptop.evaluate(amounts) == [12] and laptop.evaluate(asked) == 0 and laptop.evaluate(entries) != [], [laptop.evaluate(amounts), laptop.evaluate(asked)])
+    laptop.evaluate("LRFApp.redo()")
+    check('and Redo asks again', laptop.evaluate(amounts) == [12] and laptop.evaluate(asked) == 1, [laptop.evaluate(amounts), laptop.evaluate(asked)])
+    laptop.evaluate("LRFApp.answerTwice(LRFApp.askedTwice()[0].id, 'one')")
+    check('her phone comes to show the one that counts', sees(maya, "() => LRFApp.harvestEntries().length === 1 && !LRFApp.harvestEntries()[0].who"), maya.evaluate("LRFApp.harvestEntries().map(x => [x.id, x.who])"))
+    she_picks()
+    check('and the same picked again on a phone that shows it is a second picking: both count, and nothing is asked', takes("() => LRFApp.harvestEntries().length === 2") and laptop.evaluate(asked) == 0, [laptop.evaluate(amounts), laptop.evaluate(asked)])
+    laptop.evaluate("LRFApp.takeBackHarvest(...LRFApp.harvestEntries().map(x => x.id))")
+    check('all of it taken back is off her phone too', sees(maya, "() => LRFApp.harvestEntries().length === 0"), maya.evaluate("LRFApp.harvestEntries().length"))
     maya.evaluate("LRFHarvestPage.setDay('2027-01-08')")
     maya.wait_for_selector('#pickView .np-hv-none')
     shot(maya, 'none-to-pick')

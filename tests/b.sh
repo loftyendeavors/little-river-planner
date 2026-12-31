@@ -155,6 +155,7 @@ for n in "$@"; do
     bought-site) python3 -I $T/bought_check.py $SITE $S/bought-site $ZIP 2>&1 | tally bought-in-built-site ;;
     seedcard) python3 -I $T/seedcard_check.py $APP $S/seedcard 2>&1 | tally seed-card ;;   # a variety's card on Seed: its figures held to the list, the answer, a day's Seed | Plugs, packets, Details
     seedcard-site) python3 -I $T/seedcard_check.py $SITE $S/seedcard-site $ZIP 2>&1 | tally seed-card-built-site ;;
+    invoicenames) python3 -I $T/invoicenames_check.py $APP $S/invoicenames 2>&1 | tally invoice-names ;;   # #348: each crop's name seen on an invoice, typed over, and made in a made-up QuickBooks; WIDTH=390 for a phone
     seedorders) python3 -I $T/seedorders_check.py $APP $S/seedorders 2>&1 | tally seed-orders ;;   # Orders on Seed: what is short by supplier, another size, a supplier marked as ordered, what came
     seedorders-site) python3 -I $T/seedorders_check.py $SITE $S/seedorders-site $ZIP 2>&1 | tally seed-orders-built-site ;;
     seedphone) python3 -I $T/seedphone_check.py $APP $S/seedphone 2>&1 | tally seed-on-a-phone ;;   # Seed on a phone: every variety, what can't wait and what can, the packets a line is sold in, marked as ordered, what came

@@ -8,7 +8,7 @@ const file = 'quickbooks/v1';
 export const KINDS = ['veg','flower','micro'];
 const ADDR_FIELDS = ['Line1','Line2','Line3','Line4','Line5','City','CountrySubDivisionCode','PostalCode','Country'];
 const id = v => typeof v === 'string' && /^[1-9]\d{0,29}$/.test(v);
-function need(ok,message,status=409) {
+export function need(ok,message,status=409) {
   if (!ok) throw new OrderError(message,status);
 }
 
@@ -34,20 +34,20 @@ function qbAddressesOf(c) {
 }
 
 // The production pair wins, so a trial ends by adding the real keys and signing in again.
-function keys(env) {
+export function keys(env) {
   if (env.QBO_CLIENT_ID && env.QBO_CLIENT_SECRET) return {mode:'production',QBO_CLIENT_ID:env.QBO_CLIENT_ID,QBO_CLIENT_SECRET:env.QBO_CLIENT_SECRET};
   if (env.QBO_SANDBOX_ID && env.QBO_SANDBOX_SECRET) return {mode:'sandbox',QBO_CLIENT_ID:env.QBO_SANDBOX_ID,QBO_CLIENT_SECRET:env.QBO_SANDBOX_SECRET};
   return null;
 }
-async function load(env) {
+export async function load(env) {
   const obj = await env.BOOK.get(file);
   return {etag:obj?.etag,data:obj ? await obj.json() : {}};
 }
-async function store(env,{etag,data}) {
+export async function store(env,{etag,data}) {
   const ok = await env.BOOK.put(file,JSON.stringify(data),{onlyIf:etag ? {etagMatches:etag} : new Headers({'if-none-match':'*'})});
   need(ok,'QuickBooks settings changed. Open them again.');
 }
-const at = (k,data) => k && data.realm && data.mode === k.mode ? k.mode+'/'+data.realm : '';
+export const at = (k,data) => k && data.realm && data.mode === k.mode ? k.mode+'/'+data.realm : '';
 
 // What the rest of the service reads. A map set on the Worker itself is used as it stands.
 export async function connected(env) {
@@ -64,7 +64,8 @@ export async function connected(env) {
     const c = contactOf(contacts,buyer);
     bill[buyer] = {term,card,bank,...(real && c?.checked ? {emails:c.emails,address:invoiceAddr(c)} : {})};
   }
-  return {...base,LIVE_COMPANY:data.realm,where,QBO_MAP:{mode:k.mode,realm:data.realm,items:{},kinds:data.items || {},
+  return {...base,LIVE_COMPANY:data.realm,where,made:data.made || {},QBO_MAP:{mode:k.mode,realm:data.realm,
+    items:Object.fromEntries(Object.entries(data.made || {}).map(([sku,m])=>[sku,m.id])),kinds:data.items || {},
     customers:Object.fromEntries(matched.map(([buyer,c])=>[buyer,c.id])),bill,...(real ? {} : {standin:data.standin})}};
 }
 
@@ -228,7 +229,7 @@ export async function setup(env,input,book,origin,now,send=fetch) {
   need(where,'Connect QuickBooks first.');
   if (input.action === 'qb-disconnect') {
     await revoke(ctx,where,send);
-    snap.data = {customers:data.customers,items:data.items,mode:data.mode,was:data.realm,revision:(data.revision || 0)+1};
+    snap.data = {customers:data.customers,items:data.items,made:data.made,trying:data.trying,mode:data.mode,was:data.realm,revision:(data.revision || 0)+1};
     await store(env,snap);
     await env.BOOK.delete(tokenFile(ctx,where));
     return settings(env,kitchens,send);
