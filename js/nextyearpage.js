@@ -10,7 +10,7 @@
   const { h, num } = UI, WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
   // the crop on screen; open: on a phone, a crop is open; every: all its beds are listed there
   const state = { key: '', open: false, every: false };
-  const settle = new Set(), pressed = new Map();   // the crops counted as sold out before their time, and what is pressed for a crop: { marks, done, add }, both by year and crop
+  const settle = new Set(), pressed = new Map();   // the crops counted as sold out before their time, and what is pressed for a crop: { marks, done, add, entry, off }, both by year and crop: `entry` is the answer as it was given, `off` that the saved one was taken back
   let kept = null;
 
   const total = (list, of) => list.reduce((n, x) => n + of(x), 0), wordOf = n => WORDS[n] || num(n), upper = s => s.charAt(0).toUpperCase() + s.slice(1);
@@ -68,8 +68,8 @@
   const bedsNext = (x, say) => x.beds.length - split(say).out.length + split(say).add.length;
   const draw = key => root.LRFCropView.focusNext(key);
   function put(led, x, say, focus) {
-    const { marks, done, add } = say;
-    pressed.set(pressKey(led, x), { marks, done, add });
+    const { marks, done, add, off } = say;
+    pressed.set(pressKey(led, x), { marks, done, add, off, entry: done ? Next.answer(led.year, [{ row: x, ...split(say) }]).set[0] : null });
     if (done) state.every = false;
     draw(focus);
   }
@@ -117,12 +117,14 @@
   }
   /** What the answers come to, and the key that saves them. Saved, they can be taken back until next year's plan is made. */
   function foot(led, says, done) {
-    const next = led.year + 1, set = done.map(x => ({ row: x, ...split(says.get(x.key)) })), said = saidOf(led), answers = Next.keeping(said, Next.answer(led.year, set), new Set(led.list.map(x => x.key))), same = Next.sameAnswer(said, answers), kept = answers.set.length - set.length;
+    const next = led.year + 1, set = done.map(x => ({ row: x, ...split(says.get(x.key)) })), said = saidOf(led), now = led.list.map(x => ({ key: x.key, ...pressed.get(pressKey(led, x)) }));
+    // a saved answer stands word for word until the crop is answered again or its answer is taken back: a bed only pressed, or out of sight, changes nothing in it
+    const answers = Next.keeping(said, { year: led.year, set: now.filter(x => x.done).map(x => x.entry) }, new Set(now.filter(x => x.off).map(x => x.key))), same = Next.sameAnswer(said, answers), kept = answers.set.length - set.length;
     const less = total(set, s => s.out.length), more = total(set, s => s.add.length), gain = total(set, s => total(s.add, b => b.amount) * s.row.price);
     const sums = [less || more ? `${upper([less ? `${wordOf(less)} ${plural(less, 'bed')} less` : '', more ? `${wordOf(more)}${less ? '' : ` ${plural(more, 'bed')}`} more` : ''].filter(Boolean).join(', '))}.${gain >= 1 ? ` About ${usd(gain)} more to sell.` : ''}` : set.length ? 'Every bed stays.' : ''];
     if (!answers.set.length) sums.push('Nothing is settled now, but the saved answers stand.');
-    if (kept) sums.push(`${upper(wordOf(kept))} more ${kept === 1 ? 'answer stays' : 'answers stay'} as saved.`);
-    const keys = same || !answers.set.length ? P.key('Take them back', () => App.setNextBeds(null), { look: 'pale', hook: 'ny-back' }) : P.key(done.length === 1 ? `Save this one for ${next}` : `Save these ${num(done.length)} for ${next}`, () => App.setNextBeds(answers), { look: 'go', hook: 'ny-save' });
+    if (kept) sums.push(`${upper(wordOf(kept))}${set.length ? ' more' : ''} ${kept === 1 ? 'answer stays' : 'answers stay'} as saved.`);
+    const keys = same || !answers.set.length ? P.key('Take them back', () => App.setNextBeds(null), { look: 'pale', hook: 'ny-back' }) : P.key(answers.set.length === 1 ? `Save this one for ${next}` : `Save these ${num(answers.set.length)} for ${next}`, () => App.setNextBeds(answers), { look: 'go', hook: 'ny-save' });
     if (keys) keys.dataset.key = 'ny-foot';
     return h('div.np-ny-foot', done.length || said ? [h('p', { dataset: { hook: 'ny-sums' } }, same ? h('b', `Your answers wait for the ${next} plan. `) : null, sums.filter(Boolean).join(' ')), keys] : h('p', `${rest(led)}${led.list.length ? ' Nothing changes until you say so.' : ''}`));
   }
@@ -238,7 +240,7 @@
     if (say.done) {
       const i = led.list.indexOf(x), after = [...led.list.slice(i + 1), ...led.list.slice(0, i)].find(y => !sayOf(led, y).done);
       return h('div.np-ny-keys', h('p.np-ny-done', P.icon('check'), `${beds(bedsNext(x, say))} next year`),
-        key('Undo', () => put(led, x, asRead(x), 'ny-yes'), 'pale', 'ny-undo'),
+        key('Undo', () => put(led, x, { ...asRead(x), off: true }, 'ny-yes'), 'pale', 'ny-undo'),
         after ? key(`Next: ${nameOf(after)}`, () => show(after, 'ny-answer'), 'go', 'ny-next') : phone ? key('See them all', () => show(null, 'ny-foot'), 'go', 'ny-next') : null,
         h('p', { dataset: { hook: 'ny-says' } }, says(out, add, true)));
     }

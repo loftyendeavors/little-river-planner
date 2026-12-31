@@ -33,7 +33,7 @@ FAULTS = [
  ("last December's picking takes none of January's sales", N, "sides.before.size ? old : []", "[]", "goes before January"),
  ("last year's beets are part of what a bed brought", N, "total([...map].filter(reach), ([, n]) => n)) : [0, 0]", "total([...map], ([, n]) => n)) : [0, 0]", "sold in February"),
  ("a month gives less than nothing", N, "Math.max(0, Math.round(n - less[i] + more[i]))", "was[i] - Math.round(less[i]) + Math.round(more[i])", "never less"),
- ("a new answer takes the saved ones of other crops with it", N, "...said.set.filter(x => !listed.has(x.key)", "...said.set.filter(x => false", "stays saved beside a new answer"),
+ ("a new answer takes the saved ones of other crops with it", N, "...said.set.filter(x => !dropped.has(x.key)", "...said.set.filter(x => false", "stays saved beside a new answer"),
  ("a stand of years is asked about", N, "if (row.plantings.every(stands)) continue;", "", "stands for years"),
  ("a line taken off its invoice sells", N, "sales.filter(x => x && !x.gone && !x.held && x.product", "sales.filter(x => x && !x.held && x.product", "taken off its invoice"),
  ("what there was to sell is not taken off what was asked", N, "said.asked - Math.max(said.have, seen(rec.week), all.get(w) || 0)", "said.asked", "short only by the rest"),

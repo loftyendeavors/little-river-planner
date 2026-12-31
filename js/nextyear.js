@@ -300,8 +300,8 @@
   /** The answers as they are kept. settled: [{ row, out: beds left out, add: beds added }]. */
   const answer = (year, settled) => ({ year, set: settled.map(({ row, out, add }) => ({ key: row.key, beds: row.beds.length, out: out.flatMap(b => b.ids), add: add.map(({ from, to }) => ({ from, to })) })) });
 
-  /** New answers with the saved ones of crops that are not on the page now: a crop still picked, or one that can no longer be judged. `listed`: the keys that are on it. */
-  const keeping = (said, next, listed) => (said && said.year === next.year ? { ...next, set: [...next.set, ...said.set.filter(x => !listed.has(x.key) && !next.set.some(y => y.key === x.key))] } : next);
+  /** New answers with the saved ones of every other crop, also of one that is still picked or can no longer be judged. `dropped`: the keys whose saved answer was taken back. */
+  const keeping = (said, next, dropped) => (said && said.year === next.year ? { ...next, set: [...next.set, ...said.set.filter(x => !dropped.has(x.key) && !next.set.some(y => y.key === x.key))] } : next);
   const inKeys = said => JSON.stringify([said.year, [...said.set].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)).map(({ key, beds, out, add }) => [key, beds, out, add.map(x => [x.from, x.to])])]);
   /** Whether two answers say the same, in whatever order their crops stand. */
   const sameAnswer = (a, b) => !!a && !!b && inKeys(a) === inKeys(b);

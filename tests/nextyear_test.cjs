@@ -133,8 +133,8 @@ const bad = [{ ...kept, year: '2027' }, { ...kept, set: [{ ...kept.set[0], out: 
 check('it is read back from the plan, and what is no answer is not', N.answerOf({ settings: { nextBeds: kept } }) === kept && bad.every(b => N.answerOf({ settings: { nextBeds: b } }) === null) && N.answerOf({ settings: {} }) === null);
 const early2 = N.bedOn(all, x, { from: '2027-08-30', to: '2027-09-12' });
 check('a saved bed to add stands again in its two weeks, as large as an average bed of the crop', near(early2.amount, 608 / 11) && early2.weeks.size === 2 && near(sum([...early2.weeks.values()]), 608 / 11) && early2.from === '2027-08-30', early2);
-const others = { year: 2027, set: [kept.set[1]] }, joined = N.keeping(others, N.answer(2027, [{ row: x, out: x.out, add: [] }]), new Set(['beets|bunch']));
-check('what was saved for a crop that is not on the page now stays saved beside a new answer', JSON.stringify(joined.set.map(s => s.key)) === '["beets|bunch","chard|bunch"]' && N.sameAnswer(joined, kept) && N.keeping(kept, N.answer(2027, []), new Set(['beets|bunch', 'chard|bunch'])).set.length === 0, joined);
+const others = { year: 2027, set: [kept.set[1]] }, joined = N.keeping(others, N.answer(2027, [{ row: x, out: x.out, add: [] }]), new Set());
+check('what was saved for another crop stays saved beside a new answer, until it is taken back', JSON.stringify(joined.set.map(s => s.key)) === '["beets|bunch","chard|bunch"]' && N.sameAnswer(joined, kept) && N.keeping(kept, N.answer(2027, []), new Set(['beets|bunch', 'chard|bunch'])).set.length === 0, joined);
 const before = JSON.stringify(farm(beets).plan), held = farm(beets);
 read({ eng: held });
 check('reading the season changes nothing in the plan', JSON.stringify(held.plan) === before);
