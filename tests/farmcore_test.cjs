@@ -1946,6 +1946,16 @@ t('leak draw learns on fill six and names a shared house only once until a meter
   assert.equal(items[0].draw.measured, false);
   assert.equal(F.digest(F.weekPlan({ engine: withWater(x.book), date: DATE, gardenId: A, readings })).needsYou.filter(v => v === items[0].text).length, 1);
 });
+t('a tank that draws too little names every zone it feeds, once, and a tank of one zone names that zone', () => {
+  const low = [1, 1, 1, 1, 1, 0.6];
+  const alone = drip(low).read().tasks;
+  assert.equal(alone.length, 1);
+  assert.deepEqual([alone[0].zoneIds, /^east\b/.test(alone[0].text)], [['east'], true]);
+  const both = drip(low, true).read().tasks;
+  assert.equal(both.length, 1);
+  assert.deepEqual(both[0].zoneIds, ['east', 'west']);
+  assert.ok(/^Tank\b/.test(both[0].text) && /\beast and west\b/.test(both[0].text), both[0].text);
+});
 t('a leak is never read from a tank whose last fill went on top of a guess', () => {
   const x = drip([2.1]);
   Object.assign(x.book.reports.fill0, { added: 6.6, remainder: null });
