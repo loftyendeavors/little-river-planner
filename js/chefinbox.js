@@ -83,8 +83,7 @@
         // A whole-crop question already includes every named and mixed amount.
         total = Math.max(total, parts.get('')?.more || 0);
         wanted += total;
-        const same = orders.filter(x => x.buyerId === id ||
-          ((!x.buyerId || x.buyerId.startsWith('name/')) && norm(x.buyer) === norm(buyer.name)));
+        const same = orders.filter(x => F.accountOf(plan.customers, x.buyerId, x.buyer) === buyer);
         const saved = same.reduce((n, x) => n + x.amount, 0);
         same.forEach(x => used.add(x));
         // A smaller request alone cannot release a previous commitment.

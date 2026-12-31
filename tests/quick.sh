@@ -187,6 +187,7 @@ node $T/forecast_log_test.cjs $APP $PLAN | named "forecast log"   # what the For
 node $T/lookback_test.cjs $APP $PLAN | named "look back at the forecast"   # #1701: which weeks are judged, how far ahead a crop can be promised, and when it is the yield that is wrong
 node $T/pestlooks_test.cjs $APP $PLAN | named "what to look for today"   # #1307: the signs a day asks for by what stands where, what was written down and which insect flies; a season of them on the plan (js/pestlooks.js)
 node $T/insectheat_test.cjs $APP $PLAN $REPO | named "insects by heat"   # #1307: the day five field insects are due by the season's heat, the forecast and past seasons at Hyannis, and the plantings they feed on (js/insectheat.js)
+node $T/nextyear_test.cjs $APP $PLAN | named "next year's beds"   # #1762: which beds did not sell, how many more kitchens asked for, when a crop can be settled, and the answers kept
 node $T/ask_log_test.cjs $APP $PLAN | named "ask log"   # #1761: what kitchens asked for each week beside what there was to sell: followed until the week is over, shaped, noted, joined from two devices and carried with a whole plan
 node $T/walk_record_test.cjs $APP $PLAN | named "walk record"   # #451: the farm walk's readings, the week they feed, the grower's tasks and the run-off check: kept, shaped, noted and joined from two phones
 node $T/walk_jobs_test.cjs $APP $PLAN | named "walk jobs"   # #1174: every walk job is one row in tasks, no second store, kept on Finish and listed on What got done?

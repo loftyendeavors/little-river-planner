@@ -334,6 +334,21 @@ if (oldDir) {
       && F.buyerAmount(107, 'tomato', { buyer: harbor, customers: custs }) === 0 && F.buyerAmount(107, 'tomato', { buyer: blank, customers: [...custs, blank] }) === 0,
     { harbor: sHarbor.requests[0], words: sheetWords, csv: sheetCsv, noTom: reqNoTom });
 
+  // One buyer however its name is typed, and two accounts that answer to one name kept apart
+  const typed = [ask('c-wo', 'Wicked Oyster', 20), ask('name/wicked  oyster', 'Wicked  Oyster', 15), ask('', ' wicked\u00a0oyster', 5)];
+  check('#741: orders typed with other spaces or capitals are the one kitchen’s, together under its own name',
+    F.buyers({ customers: custs, lrfNext: { buyerDemand: typed } }).map(b => b.name).join() === 'Pheasant Group,Retail,Wicked Oyster'
+      && sheetOf(wo, custs, typed).requests.length === 1 && reqOf(wo, custs, typed).amount === 40 && !sheetOf(pg, custs, typed).requests.length,
+    { buyers: F.buyers({ customers: custs, lrfNext: { buyerDemand: typed } }), req: reqOf(wo, custs, typed) });
+  const alike = [{ id: 'c-1', name: 'Corner Bistro', share: 40 }, { id: 'c-2', name: 'Corner  Bistro', share: 30 }];
+  const loose = [ask('', 'Corner  Bistro', 10), ask('', 'CORNER BISTRO', 7)], none = { id: 'name/corner bistro', name: 'CORNER BISTRO' };
+  check('#741: two accounts with nearly one name stay two, each with its share; an order spelled as one of them is that one’s, and one spelled as neither is nobody’s',
+    F.buyers({ customers: alike, lrfNext: { buyerDemand: loose } }).map(b => b.id).sort().join() === 'c-1,c-2,name/corner bistro'
+      && tomOf(alike[0], alike, loose) === 42 && tomOf(alike[1], alike, loose) === 32
+      && !reqOf(alike[0], alike, loose) && reqOf(alike[1], alike, loose)?.amount === 10
+      && reqOf(none, alike, loose)?.amount === 7 && sheetOf(none, alike, loose).requests.length === 1,
+    { buyers: F.buyers({ customers: alike, lrfNext: { buyerDemand: loose } }), one: reqOf(alike[0], alike, loose), two: reqOf(alike[1], alike, loose), none: sheetOf(none, alike, loose).requests });
+
   // Prices: matching customer price wins; wrong-unit customer price ignored; $0 customer price ignored; list price used (never worth/qty); priced by variety
   const sDiffVarOn = F.seasonSheet(model711, { farm: 'Little River Farm', buyer: wo, date: 'Dec 18, 2026', customers: custs, demand: [], prices: true, varieties: true, engine: engDiffVar });
   const tDiffVarOn = F.seasonText(model711, { farm: 'Little River Farm', buyer: wo, date: 'Dec 18, 2026', customers: custs, demand: [], prices: true, varieties: true, engine: engDiffVar });

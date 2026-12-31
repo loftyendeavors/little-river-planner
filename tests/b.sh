@@ -62,6 +62,7 @@ for n in "$@"; do
     mapback) python3 -I $T/mapback_check.py $APP $S/mapback 2>&1 | tally mapback ;;   # what lies behind the Map: the choices kept, no greens without heights, words 4 to 1 on every ground, at 1480 and 390
     advice) python3 -I $T/advice_record_check.py $APP 2>&1 | tally advice ;;   # #317: the season's record of advice on the Water page, through a backup, and hidden with Water and feed off
     climate-page) python3 -I $T/climate_page_check.py $APP $S/climate-page 2>&1 | tally climate-page ;;   # the Climate page (#505): the houses as read, the controls only where the service takes changes, two presses to send; Climate off makes no call
+    autopilot) python3 -I $T/autopilot_check.py $APP $S/autopilot 2>&1 | tally autopilot ;;   # #1376: every ask for a yes on one page, each once, answered and taken back; a house on Hold; nothing sent; WIDTH=390 for the phone
     controller) python3 -I $T/controller_check.py $APP $S/controller 2>&1 | tally controller ;;   # the irrigation controllers (#272): Start, Stop and Stop all against a stand-in service; WIDTH=390 for a phone
     tape) python3 -I $T/tape_check.py $APP 2>&1 | tally tape ;;   # H0: lines of tape on the panel, the card and the bed; a garden's tape on the Water page
     ahead) python3 -I $T/ahead_check.py $APP $S/ahead 2>&1 | tally ahead ;;
@@ -204,6 +205,7 @@ for n in "$@"; do
     pests) python3 -I $T/pests_check.py $APP $S/pests 2>&1 | tally pests ;;   # #1551: a look, a spray and a release written down, what each then asks, put right, taken out, printed; WIDTH=390 for a phone
     forecast-log) python3 -I $T/forecast_log_check.py $APP $REPO 2>&1 | tally forecast-log ;;   # what the Forecast said each week: written by itself or before the first change, undone by nothing, back with a backup; none from the sample, a second window or a practice copy
     look-back) python3 -I $T/lookback_check.py $APP 2>&1 | tally look-back ;;   # Look Back on the Forecast: the day it opens, a season put in, a distance and a week pressed, on a computer and a phone; nothing saved by looking
+    next-year) python3 -I $T/nextyear_check.py $APP $S/next-year 2>&1 | tally next-year ;;   # #1762: next year's beds: the page before a season, a bed pressed, the answers saved in one step that moves no planting, undone and read again; on a phone
     ask-log) python3 -I $T/ask_log_check.py $APP $REPO 2>&1 | tally ask-log ;;   # #1761: what kitchens asked for each week, from the kitchen's own link: followed until the week is over, undone by nothing, sent with the next change; none from a second window, a practice copy or a reading that failed
     harvest) python3 -I $T/harvest_check.py $APP $S/harvest 2>&1 | tally harvest ;;   # the harvest sheet: part of a bed by its rows, Leave and Take back, the order walked, another day in the one window, printing; WIDTH=390 for the phone
     outdoors) python3 -I $T/outdoors_check.py $APP $S/outdoors 2>&1 | tally outdoors ;;   # one job at a time in bright sun, a phone's: a press recorded once, short, sprayed, no signal, Undo, the jobs, the way out; WIDTH=390 and 320

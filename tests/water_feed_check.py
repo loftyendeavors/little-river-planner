@@ -1608,11 +1608,10 @@ try:
                 why_btn.click()
             signs_el = p904.locator('[data-hook="wf-leak-signs"]')
             hits = signs_el.locator('li.lk-hit strong').all_inner_texts()
-            clear = signs_el.locator('li.lk-clear strong').all_inner_texts()
             why_txt = signs_el.inner_text()
             needs_txt = p904.locator('.np-ww-main, .np-ww-bare').inner_text()
             fits = p904.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
-            return {'card': card_txt, 'corner': corner_txt, 'chart': chart_aria, 'red': red_marks, 'hits': hits, 'clear': clear, 'why': why_txt, 'needs': needs_txt, 'fits': fits}
+            return {'card': card_txt, 'corner': corner_txt, 'chart': chart_aria, 'red': red_marks, 'hits': hits, 'why': why_txt, 'needs': needs_txt, 'fits': fits}
         # 1) Normal 100% fill + 12-point rise -> leads with bed meter at 1440 and 390 px
         p904.evaluate("""() => {
             const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
@@ -1639,7 +1638,7 @@ try:
                   and v['hits'] == ['Rise with no run'] and 'at 100%' not in v['why']
                   and v['fits'] for v in (n1440, n390)) and not errors,
               {'n1440': n1440, 'n390': n390, 'errors': errors})
-        # 2) Low 60% fill + 12-point rise (single zone hits Why blockage; shared injector keeps blockage task on first zone in Needs you)
+        # 2) Low 60% fill + 12-point rise (single zone hits Why blockage; a shared tank's low draw names every zone it feeds in Needs you)
         p904.evaluate("""() => {
             const b = LRFApp.state.plan.lrfNext.waterFeed;
             LRFApp.saveWaterFeed({ ...b, reports: { ...b.reports, f7: { ...b.reports.f7, remainder: 19.4 } } }, 'Low 60 fill + meter rise');
@@ -1664,15 +1663,15 @@ try:
                 } }, 'Shared injector low fill + west meter rise');
         }""")
         shared_low = read_leak_view(1440)
-        check('Low 60% fill plus meter rise leads with the bed meter, marks Why blockage only for a listed zone, and keeps shared-injector blockage in Needs you',
+        check('Low 60% fill plus meter rise leads with the bed meter, marks the low draw in Why on every zone the tank feeds, and names those zones in Needs you',
               all('+12 points' in v['card'] and '12 points' in v['corner']
                   and '60%' not in v['card'] and '60%' not in v['corner']
                   and 'Bed 3, middle meter' in v['chart']
                   and v['hits'] == ['Rise with no run', 'Less than its minutes allow']
                   and 'at 60%' in v['why'] and v['fits'] for v in (low1440, low390))
               and '+12 points' in shared_low['card'] and '60%' not in shared_low['card']
-              and shared_low['hits'] == ['Rise with no run'] and 'Less than its minutes allow' not in shared_low['clear']
-              and 'Full size · Less than its minutes allow' in shared_low['needs'] and not errors,
+              and shared_low['hits'] == ['Rise with no run', 'Less than its minutes allow'] and 'at 60%' in shared_low['why']
+              and all(w in shared_low['needs'] for w in ('Tank · Less than its minutes allow', 'Full size and Cherry line')) and not errors,
               {'low1440': low1440, 'shared_low': shared_low, 'errors': errors})
         # 3) Stale 141% fill before completed repair + new 12-point rise -> leads with bed meter, never highlights or prints stale 141%
         p904.evaluate("""() => {

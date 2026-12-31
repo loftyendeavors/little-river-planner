@@ -515,7 +515,20 @@
   }
   const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   const REQ_FMT = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-  const normBuyer = s => String(s || '').trim().toLowerCase();
+  /** A buyer's name as names are compared: capitals and spaces aside, however many and of whatever kind (a paste brings nonbreaking ones). */
+  const buyerKey = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  /**
+   * The account an order belongs to: the one with its id, else the one with its name. Where two accounts answer to the name, the one
+   * spelled exactly so; where that doesn't settle it, none, because an order put on the wrong kitchen is worse than one left by itself.
+   */
+  function accountOf(customers, id, name) {
+    const all = (customers || []).filter(c => c && typeof c === 'object'), own = id && all.find(c => c.id === id);
+    if (own) return own;
+    const key = buyerKey(name), alike = key ? all.filter(c => buyerKey(c.name) === key) : [];
+    if (alike.length < 2) return alike[0] || null;
+    const exact = alike.filter(c => String(c.name).trim() === String(name).trim());
+    return exact.length === 1 ? exact[0] : null;
+  }
   /** Buyers a season sheet can be addressed to: plan.customers plus any extra buyer named in lrfNext.buyerDemand. */
   function buyers(plan) {
     const out = [];
@@ -524,22 +537,21 @@
     for (const c of (plan && plan.customers) || []) {
       const name = String((c && c.name) || '').trim();
       if (!name) continue;
-      const key = normBuyer(name);
-      if (byName.has(key)) continue;
-      const rec = { id: (c && c.id) || '', name, key };
+      const key = buyerKey(name);
+      if (c.id ? byId.has(c.id) : byName.has(key)) continue;   // two accounts are two buyers, also under one name
+      const rec = { id: c.id || '', name, key };
       out.push(rec);
       byName.set(key, rec);
       if (rec.id) byId.set(rec.id, rec);
     }
+    const loose = new Set();
     for (const x of (plan && plan.lrfNext && plan.lrfNext.buyerDemand) || []) {
       const name = String((x && x.buyer) || '').trim();
       if (!name) continue;
-      const key = normBuyer(name);
-      if ((x.buyerId && byId.has(x.buyerId)) || byName.has(key)) continue;
-      const rec = { id: x.buyerId || 'name/' + key, name, key };
-      out.push(rec);
-      byName.set(key, rec);
-      if (rec.id) byId.set(rec.id, rec);
+      const key = buyerKey(name);
+      if (loose.has(key) || buyerKey((accountOf(plan.customers, x.buyerId, name) || {}).name)) continue;
+      loose.add(key);
+      out.push({ id: x.buyerId || 'name/' + key, name, key });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -568,12 +580,12 @@
   }
   function normalizeBuyer(rawBuyer) {
     if (typeof rawBuyer === 'string') {
-      return { id: '', name: rawBuyer.trim(), key: normBuyer(rawBuyer) };
+      return { id: '', name: rawBuyer.trim(), key: buyerKey(rawBuyer) };
     }
     return {
       id: (rawBuyer && rawBuyer.id) || '',
       name: String((rawBuyer && rawBuyer.name) || '').trim(),
-      key: normBuyer(rawBuyer && rawBuyer.name),
+      key: buyerKey(rawBuyer && rawBuyer.name),
     };
   }
   /** A customer's share (0..100+) for one crop: per-crop exception, else usual share. One the grower never set is none. */
@@ -598,25 +610,18 @@
     for (const c of Array.isArray(list) ? list : []) {
       if (!c || typeof c !== 'object') continue;
       const id = c.id ? String(c.id) : '';
-      const key = normBuyer(c.name);
+      const key = buyerKey(c.name);
       if (!id && !key) continue;
-      if ((id && seenId.has(id)) || (key && seenName.has(key))) continue;
+      if (id ? seenId.has(id) : seenName.has(key)) continue;
       if (id) seenId.add(id);
       if (key) seenName.add(key);
       out.push({ id, key, rec: c });
     }
     return out;
   }
-  function findCustomerIndex(customers, id, nameKey) {
-    if (id) {
-      const byId = customers.findIndex(c => c.id && c.id === id);
-      if (byId >= 0) return byId;
-    }
-    if (nameKey) {
-      const byName = customers.findIndex(c => c.key && c.key === nameKey);
-      if (byName >= 0) return byName;
-    }
-    return -1;
+  function findCustomerIndex(customers, id, name) {
+    const account = accountOf(customers.map(c => c.rec), id, name);
+    return account ? customers.findIndex(c => c.rec === account) : -1;
   }
   /**
    * What one restaurant may count on of a crop's supply in a week: its share, and no more. Shares over 100 in all are scaled down;
@@ -632,7 +637,7 @@
   function buyerAmount(supply, cropId, options = {}) {
     const buyer = normalizeBuyer(options.buyer);
     const customers = normalizeCustomers(options.customers);
-    return shareOfSupply(supply, cropId, customers, findCustomerIndex(customers, buyer.id, buyer.key));
+    return shareOfSupply(supply, cropId, customers, findCustomerIndex(customers, buyer.id, buyer.name));
   }
   function customerCropPrice(customer, cropId, unit) {
     if (!customer || !customer.prices || typeof customer.prices !== 'object') return null;
@@ -759,7 +764,7 @@
     const farm = options.farm || 'Farm';
     const buyer = normalizeBuyer(options.buyer);
     const customers = normalizeCustomers(options.customers);
-    const custRIndex = findCustomerIndex(customers, buyer.id, buyer.key);
+    const custRIndex = findCustomerIndex(customers, buyer.id, buyer.name);
     const custR = custRIndex >= 0 ? customers[custRIndex].rec : null;
     const eng = options.engine || null;
     const canBuild = fullEngine(eng);
@@ -841,10 +846,10 @@
         if (!x || !(Number(x.amount) > 0)) continue;
         const col = weekByKey.get(x.week);
         if (!col) continue;
-        const ci = findCustomerIndex(customers, x.buyerId || '', normBuyer(x.buyer));
+        const ci = findCustomerIndex(customers, x.buyerId || '', x.buyer);
         const sameBuyer = custRIndex >= 0
           ? ci === custRIndex
-          : Boolean((buyer.id && x.buyerId === buyer.id) || (buyer.key && normBuyer(x.buyer) === buyer.key));
+          : ci < 0 && Boolean((buyer.id && x.buyerId === buyer.id) || (buyer.key && buyerKey(x.buyer) === buyer.key));
         if (!sameBuyer) continue;
         const row = rowByKey.get(x.product) || null;
         const group = (row && row.group) || groupOf({ id: x.cropId, name: x.name || '' }, x.unit);
@@ -1048,5 +1053,5 @@
     return out;
   }
 
-  return { GROUPS, MONTHS, useOf, useOfBed, usesOf, pickUse, keptPicks, follows, build, kept, isKept, byMonth, goes, sendAmount, sendShown, counted, sum, spanSupply, weekSupply, share, periods, season, available, glance, text, csv, buyers, buyerAmount, seasonSheet, seasonText, seasonCsv, gaps, groupOf, unitWord, shown, amount, monday, cropCount, inStems };
+  return { GROUPS, MONTHS, useOf, useOfBed, usesOf, pickUse, keptPicks, follows, build, kept, isKept, byMonth, goes, sendAmount, sendShown, counted, sum, spanSupply, weekSupply, share, periods, season, available, glance, text, csv, buyerKey, accountOf, buyers, buyerAmount, seasonSheet, seasonText, seasonCsv, gaps, groupOf, unitWord, shown, amount, monday, cropCount, inStems };
 });

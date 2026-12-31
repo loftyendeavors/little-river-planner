@@ -70,6 +70,7 @@ check('what one kitchen is told yes to is not there for the next; its own order 
   const seen = demand => { const p = { ...plan(answers) }; p.lrfNext.buyerDemand = demand; const r = look(inbox, answers, { lrfNext: p.lrfNext }); return ['guest', 'marsh'].map(id => of(r, id, 'Carrots').weeks[0].have); };
   assert.deepEqual(seen([]), [18, 38]);
   assert.deepEqual(seen([order('marsh', 'Marsh Table', 12)]), [18, 38]);
+  assert.deepEqual(seen([order('name/marsh  table', 'marsh  table', 12)]), [18, 38], 'also typed with two spaces');
   assert.deepEqual(seen([order('marsh', 'Marsh Table', 30), order('name/else', 'Else', 5)]), [3, 33]);
 });
 check('what a kitchen was told yes to is held for it while its page is paused, and in the forecast of the next season', () => {

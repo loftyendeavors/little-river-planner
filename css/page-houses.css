@@ -65,6 +65,7 @@
 .np-ov-waits > h3 { font: 600 var(--np-type-20)/24px var(--np-face); letter-spacing: -0.015em; }
 .np-ov-waits > * + h3 { margin-top: var(--np-space-12); }
 .np-ov-waits > .np-key:last-child { width: 100%; margin-top: var(--np-space-8); }
+.np-ov-foot { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--np-space-8); margin-top: var(--np-space-8); }
 
 /* ── a section: its question, its first words and its keys over every place side by side ── */
 .np-ov-sec { padding: var(--np-space-12) var(--np-space-24) var(--np-space-24); border-radius: var(--np-corner-18); }

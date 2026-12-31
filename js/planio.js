@@ -461,6 +461,12 @@
       plan.settings = { ...(plan.settings || {}), ownYields: own };
       notes.push('your answer about next year’s yields');
     }
+    // the beds settled for next year name this season's plantings, so they too go only into a plan of the same season
+    const beds = prev.settings && prev.settings.nextBeds;
+    if (beds && typeof beds === 'object' && prev.settings.year === (next.settings && next.settings.year) && next.settings.nextBeds === undefined) {
+      plan.settings = { ...(plan.settings || {}), nextBeds: beds };
+      notes.push('your answers about next year’s beds');
+    }
     for (const key of ['crates', 'trayStart', 'trays', 'groups', 'supplies', 'houses']) if (mine[key]) keep[key] = mine[key];
     const nextOwn = {
       ...((next && next.lrfNext) || {}),

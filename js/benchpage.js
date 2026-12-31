@@ -201,7 +201,7 @@
     const { eng, date } = m, all = Math.max(1, between(lot.from, lot.to)), gone = Math.min(all, Math.max(0, between(lot.from, date))), left = between(date, lot.to);
     const names = [...new Set(lot.members.map(x => (eng.variety(x.p.varietyId) || {}).name).filter(Boolean))], beds = [...new Map(lot.members.map(x => [x.p.bedId, x])).values()];
     const labels = beds.map(x => (x.r.b ? App.bedLabel(x.r.b) : '')).filter(Boolean), gardens = [...new Set(labels.map(x => x.split(' · ')[0]))];
-    const places = labels.length < 2 ? labels.map(x => x.replace(' · ', ' ')) : gardens.length === 1 ? [`${num(labels.length)} places in ${gardens[0]}`] : gardens;
+    const places = labels.length < 2 ? labels.map(UI.bedSaid) : gardens.length === 1 ? [`${num(labels.length)} places in ${gardens[0]}`] : gardens;
     const n = whole(lot.n);
     return h('section.np-bp-lot', { dataset: { lot: lot.id }, 'data-first': !!first }, h('header', h('b', names.join(', ') || cropName(crop.crop)), h('span', plural(n, ...STANDS[crop.stand]))),
       h('div.np-bp-way', { role: 'img', 'aria-label': `Day ${num(gone)} of ${num(all)} on the benches` }, h('i', { style: { width: `${gone / all * 100}%`, background: crop.color } }), h('u', { style: { left: `${gone / all * 100}%` } })),

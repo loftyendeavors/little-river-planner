@@ -58,6 +58,8 @@
   const day = d => E.validDate(d) ? `${MONTHS[d.getMonth()]} ${d.getDate()}` : '—';
   /** The engine's words with their days as a grower reads them: 2027-10-18 is Oct 18. */
   const plainDays = text => String(text || '').replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (all, y, m, d) => `${MONTHS[+m - 1]} ${+d}`);
+  /** A bed by its garden and its own name in one line of words, from the planner's label for it ("Front Field · 10"): Front Field 10. A garden whose name ends in a figure would run into the bed's: Field 1, bed 2. */
+  const bedSaid = label => String(label || '').replace(/(\d) · (?=\d)/, '$1, bed ').replace(' · ', ' ');
   const dayLong = d => E.validDate(d) ? `${DAYS[d.getDay()]} ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}` : '—';
   const span = (a, b) => `${day(a)} – ${day(b)}`;
   // One formatter for each number of decimals, made once: toLocaleString makes a new one at every call, and a screen calls num
@@ -412,5 +414,5 @@
     return [...words, one || last].join(' ');
   }
 
-  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, span, num, feet, units, own, named, dollars, cropName, cropOne, dateTyped, isoWeek, inkOn, toast, hideToast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
+  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, bedSaid, span, num, feet, units, own, named, dollars, cropName, cropOne, dateTyped, isoWeek, inkOn, toast, hideToast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
 })(window);

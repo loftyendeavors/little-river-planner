@@ -95,7 +95,7 @@ swipe, a hold or a drag. A slide to send only for the large climate and water ch
 field. Where many things are compared at once, rows, bars and cells stay: the Timeline, the Forecast's crops, open beds, trays.
 A crop's weeks in the Forecast are one bar: its color runs from the middle of one week to the middle of the next, deepest in the crop's own fullest week, and a figure stands once, in the middle of the weeks it holds for. A pointed week says its own. Where the color says what kind of week it is (picked, under, still to come), it changes at the week's edge.
 
-- **Amounts that belong to one week each, set against another amount, are bars** (Look Back, `js/lookbackpage.js`): nothing lies between two pickings, so no slope is drawn there. The white bar is what was forecast and it fills with what came; the months stand a little apart, and the season's sums are the key. Its greens are the hills'. A week that is not known stands pale, never as nothing.
+- **Amounts that belong to one week each, set against another amount, are bars** (Look Back, `js/lookbackpage.js`): nothing lies between two pickings, so no slope is drawn there. The white bar is what was forecast and it fills with what came; the months stand a little apart, and the season's sums are the key. A week that came in is dark, one that fell short is pale with the white above it, and a week that is not known is an empty bar, never nothing. Its greens are the hills', without their lines.
 - **The title is the answer** ("House B reached 106°"), and the chart is read without a guess: a scale with its unit at the left, every figure straight under its hour, week or
   month, what it adds up to at the right. An edge goes through every reading. A reading that is missing leaves the ground open.
 - **The hills are one green**, pale at the back and dark in front; here the shade says which is nearer, not how much. A kind of crop keeps its own color: vegetables green,
@@ -453,7 +453,7 @@ chart, Nov 20).
 
 ## Crops
 
-The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new look. Two pages under one word: **Every crop** and **Crop figures**.
+The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new look. Three pages under one word: **Every crop**, **Crop figures** and **Next year**.
 
 - **Every crop is one line of the list**: its photo, price, what is ready this week, what the season gives, the season as a bar on the months, and
   its revenue as a bar and a figure. The season bar is strongest in the crop's best weeks. A press opens the crop beside the list; the list then keeps the name,
@@ -481,6 +481,8 @@ The one home of a crop's figures (`js/cropview.js`, `js/things.js`), in the new 
 - **Every crop is for prices, what a season gives and what it earns.** The weeks belong to Forecast: a press on a crop's season bar opens its line there, varieties and all, with any search or choice made on Forecast put away. On a phone the bar is too thin to press, and the line opens the crop.
 - **Below 1,400 px** the kinds of crop, Check and the revenue bars leave the head and the list; below 1,100 a crop takes the page and × goes back to the list. From 2,400 a crop
   always stands open beside the whole list, and from 3,000 the prices to confirm stand open too. On a phone the groups of a crop open in place, under a line that says what is in them.
+- **Next year asks about one crop at a time** (`js/nextyearpage.js`, `css/page-nextyear.css`): the list by what is asked, then the crop on the land chart, dark green for what stays and pale behind it for what didn't sell. An added bed is an open outline.
+  The crop's beds are bars under the weeks they were picked, 32 high, and pressing one leaves it out or keeps it. A phone lists the beds in question, with the rest behind one key. One green key at a time: the answer, then the next crop, and the save once every crop is settled.
 - A planting's card leads here ("Crops", in its ⋯ and on its price) and the crop leads back to the planting.
 
 **Seed** (`js/seedpage.js`, `js/seedcard.js`, `js/seedorders.js`, `css/page-seed.css`) answers one question: is there enough seed, and what has to be bought. `js/seeds.js` works out the figures and takes every step.

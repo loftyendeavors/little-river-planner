@@ -54,6 +54,7 @@ cropcard
 swap
 tasks2
 field-jobs
+field-sheet
 delay-fit
 put-off
 setout
@@ -84,6 +85,7 @@ advice
 dosatrons
 soilmeter
 fertshelf
+cropfeed
 gardentests
 labtests
 walk
@@ -92,6 +94,7 @@ forecastlog
 lookback
 insectheat
 pestlooks
+nextyear
 asklog
 crewtake
 kitchenasks
@@ -203,6 +206,7 @@ script() {
     swap) SCRIPT=$T/mutate_swap.py; ARGS="$APP $F $T $PLAN" ;;
     tasks2) SCRIPT=$T/mutate_tasks2.py; ARGS="$APP $F $T $PLAN" ;;
     field-jobs) SCRIPT=$T/mutate_field_jobs.py; ARGS="$APP $F $T" ;;   # #758: field work by area (page)
+    field-sheet) SCRIPT=$T/mutate_field_sheet.py; ARGS="$APP $F $T" ;;   # #755: what waits, out before in, and shared notes on paper (page)
     put-off) SCRIPT=$T/mutate_put_off.py; ARGS="$APP $F $T $PLAN" ;;   # #1304: how long a job can wait, and the crops that move for it (node)
     setout) SCRIPT=$T/mutate_setout.py; ARGS="$APP $F $T $PLAN" ;;   # #784, #787: the plants that went in, and which recording goes back (node | page)
     picked-sown) SCRIPT=$T/mutate_picked_sown.py; ARGS="$APP $F $T $PLAN" ;;   # #1843: a harvest recorded with nothing ticked: the jobs before it, its seed, a sowing skipped (node)
@@ -228,6 +232,7 @@ script() {
     dosatrons) SCRIPT=$T/mutate_dosatrons.py; ARGS="$APP $F $T $PLAN" ;;   # #416: the Dosatron record: what it holds and feeds, its marks, shape, notes and join (node), and its two screens (page)
     soilmeter) SCRIPT=$T/mutate_soilmeter.py; ARGS="$APP $F $T $PLAN" ;;   # the soil meters: when a bed is watered next and what stays of a history (node), and the page of a garden's meters (page)
     fertshelf) SCRIPT=$T/mutate_fertshelf.py; ARGS="$APP $F $T $PLAN" ;;   # the fertilizer shelf: bags, fills, what to buy and what is written down (node), and the page (page)
+    cropfeed) SCRIPT=$T/mutate_cropfeed.py; ARGS="$APP $F $T $PLAN" ;;   # the nitrogen a crop is due by a day, and how it stands against what it was fed
     gardentests) SCRIPT=$T/mutate_gardentests.py; ARGS="$APP $F $T $PLAN" ;;   # a garden's tests: the lab's range and the pounds to feed (node), and the page (page)
     labtests) SCRIPT=$T/mutate_labtests.py; ARGS="$APP $F $T $PLAN $OLD" ;;   # #628 (#416 build 2): the unified lab test record: legacy reconciliation, printed readings, comparability, baseline renewal, shape, notes, join and backup count (node)
     walk) SCRIPT=$T/mutate_walk.py; ARGS="$APP $F $T $PLAN" ;;   # #451: the farm walk's records: their writers, shape, notes and join (node); a walk's photo through a backup and a restore (page)
@@ -236,6 +241,7 @@ script() {
     lookback) SCRIPT=$T/mutate_lookback.py; ARGS="$APP $F $T $PLAN" ;;   # #1701: which weeks are judged, how far ahead a crop is promised, when it is the yield (node)
     pestlooks) SCRIPT=$T/mutate_pestlooks.py; ARGS="$APP $F $T $PLAN" ;;   # #1307: which sign, where, how often, what answers it, and what is left alone (node)
     insectheat) SCRIPT=$T/mutate_insectheat.py; ARGS="$APP $F $T $PLAN $REPO" ;;   # #1307: the season's heat, what is read, forecast and usual, and whose crops (node)
+    nextyear) SCRIPT=$T/mutate_nextyear.py; ARGS="$APP $F $T $PLAN" ;;   # #1762: which beds did not sell, how many more were asked for and when a crop can be settled (node)
     asklog) SCRIPT=$T/mutate_ask_log.py; ARGS="$APP $F $T $PLAN" ;;   # #1761: what kitchens asked for each week: its rules, shape, notes and join (node); when it is written and what keeps it (page)
     crewtake) SCRIPT=$T/mutate_crewtake.py; ARGS="$APP $F $T $PLAN" ;;   # #482: what the crew recorded, taken into the plan: once each, by the owner's own rules, with who and when (node)
     kitchenasks) SCRIPT=$T/mutate_kitchenasks.py; ARGS="$APP $F $T $PLAN" ;;   # #1308: what kitchens ask, and the answers saved for them (node)

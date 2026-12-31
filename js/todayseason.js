@@ -116,7 +116,7 @@
     const sowings = sowingsOf(row, weeks), shown = small ? [sowings.filter(s => s.x < first).at(-1), sowings.find(s => s.x > last)].filter(Boolean) : sowings;
     const monthly = adding(months.map(c => Math.max(0, picked(row, c))), row.unit), inGap = c => c.i1 >= first && c.i0 <= last, short = c => UI.MONTHS[c.start.getMonth()];
     const cells = months.map((c, i) => (monthly.parts[i] > 0 ? [mid(c), said(monthly.parts[i]), 'strong'] : inGap(c) ? [mid(c), '0', 'needs'] : small ? [mid(c), '0', 'quiet'] : null)).filter(Boolean);
-    const bed = offer ? App.bedLabel(offer.bed).replace(' · ', ' ') : '', more = months.map(c => weeks.filter(w => w.more > 0.05 && mid(w) >= c.i0 && mid(w) < c.i1 + 1)), adds = adding(more.map(list => list.reduce((n, w) => n + w.more, 0)), row.unit);
+    const bed = offer ? UI.bedSaid(App.bedLabel(offer.bed)) : '', more = months.map(c => weeks.filter(w => w.more > 0.05 && mid(w) >= c.i0 && mid(w) < c.i1 + 1)), adds = adding(more.map(list => list.reduce((n, w) => n + w.more, 0)), row.unit);
     const added = more.map((list, i) => (adds.parts[i] > 0 ? [list.reduce((n, w) => n + mid(w), 0) / list.length, said(adds.parts[i])] : null)).filter(Boolean);
     const chart = P.land({ label: `${UI.cropName(row.name)} a week: none ${reach(gap.from, gap.to)}`, from, to, tall: small ? 124 : tallIn(high, 208, 88), shade: shades(months), sheets, light: [{ x: out, kind: 'none' }], scale: [...(small ? [] : [[0, '0']]), ...lines(top, v => `${num(v)}${row.unit === 'lb' ? ' lb' : ''}`)],
       pins: [{ x: out, sheet: back, name: small ? 'None' : 'None for', figure: plural(gap.weeks, 'week'), look: 'needs' }, ...shown.map(s => ({ x: s.x, sheet: back, name: s.name, figure: s.figure }))],
@@ -134,7 +134,7 @@
   function footOf(gap, offer, busy, small, more) {
     const crop = UI.cropName(gap.row.name).toLowerCase(), go = keyOf(`Plan ${crop}`, () => Fill.plan(gap), { hook: 'runout-plan', look: 'go', big: phone() });
     if (!offer) return foot(busy ? 'Looking for an open bed that fits' : small ? '' : 'No open bed fills these weeks', busy ? '' : gap.why, go);
-    const variety = App.state.engine.variety(offer.varietyId), today = E.d2s(offer.sow) <= App.today(), bed = App.bedLabel(offer.bed).replace(' · ', ' '), filled = Fill.gives({ ...gap, offer }).filter(c => c.start >= gap.from && c.start <= gap.to), whole = filled.length >= gap.weeks;
+    const variety = App.state.engine.variety(offer.varietyId), today = E.d2s(offer.sow) <= App.today(), bed = UI.bedSaid(App.bedLabel(offer.bed)), filled = Fill.gives({ ...gap, offer }).filter(c => c.start >= gap.from && c.start <= gap.to), whole = filled.length >= gap.weeks;
     return foot(`Sow ${variety ? variety.name : crop}${variety && !small ? ` ${crop}` : ''} ${offer.nursery ? 'in trays for' : 'in'} ${bed} ${today ? 'today' : `by ${small ? day(offer.sow) : long(offer.sow)}`}`,
       small && more ? `${plural(more, 'more crop runs', 'more crops run')} out` : `Picked ${reach(offer.firstPick, offer.lastPick, small ? day : long)}${whole ? '' : `, ${num(filled.length)} of the ${num(gap.weeks)} weeks`}`, go);
   }

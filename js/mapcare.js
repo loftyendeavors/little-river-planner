@@ -1,12 +1,13 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* What the Map says when it is asked about Water or Health (#1723): which beds are short of water, and which are in trouble. Both answer for today
- * and for no other day: nobody knows the soil or the pests of a day to come.
+/* What the Map says when it is asked about Water, Fertility or Health (#1723, #1844): which beds are short of water, which are behind on nitrogen, and
+ * which are in trouble. All answer for today and for no other day: nobody knows the soil or the pests of a day to come.
  *
- * No figure is worked out here. How full a zone's soil is and when it runs dry is This week's (js/waterweekview.js); what was found, looked at and
+ * No figure is worked out here. How full a zone's soil is and when it runs dry is This week's (js/waterweekview.js); what a crop was fed
+ * and should have been fed by now is js/cropfeed.js's; what was found, looked at and
  * sprayed is the pests' record and the farm walk's (js/pestspage.js, js/walklog.js). What is not known is never shown as fine: a bed without a figure
- * for its water is drawn plain, and a bed nobody has looked at in two weeks is white.
+ * for its water or its nitrogen is drawn plain, and a bed nobody has looked at in two weeks is white.
  *
- *   LRFMapCare.is(ask)               is it one of the two questions?
+ *   LRFMapCare.is(ask)               is it one of the three questions?
  *   LRFMapCare.bed(b, ask)           what a bed of the Map says: { care: { look, level, dim }, ... } for js/mapdraw.js. look: 'hot' needs somebody now
  *   LRFMapCare.name(garden, ask)     what stands beside its name, the longest first; hot(garden, ask): in orange
  *   LRFMapCare.pointed(id, ask)      the bed under the pointer, in a few words; '' where there is nothing to say
@@ -23,10 +24,12 @@
   const UNSEEN = 14;                 // days without a look after which nobody can say how a bed does
   const KEEPS = 20000, FRESH = 180;  // how long an answer is kept, in ms; how old the clocks' word may be, in seconds, for a valve that is open now
   const RAIN = 0.1;                  // inches: less does not wet the ground
+  const ACRE = 43560;
   const TILE = 8;                    // beds a phone's tile has room to show
   const HOT = ['many', 'all', 'widespread'];   // how much of a bed has it, from which on somebody has to act now
   const MUCH = { few: 'a few', many: 'many', all: 'all over', patches: 'in patches', widespread: 'on most plants' };
-  const is = ask => ask === 'water' || ask === 'health';
+  const is = ask => ask === 'water' || ask === 'fertility' || ask === 'health';
+  const meters = ask => ask === 'water' || ask === 'fertility';   // each bed as full as it stands, not one shade
   const state = { only: '', told: '' };   // the card that is pressed; what the foot, or a phone's list, last said
   const book = () => App.state.plan.lrfNext?.waterFeed || {};
   const lay = () => root.LRFMapPage.lay();
@@ -91,6 +94,62 @@
   }
   const soon = z => (z.now ? 'Dry Now' : z.tonight ? 'Dry Tonight' : `Dry ${weekday(z.at, 'short')}`);
   const percent = z => `${Math.round(z.level)}%`;
+
+  // ── fertility ──
+  const FOR_NO = { target: 'no nitrogen target yet', record: 'no feeding written down', amount: 'fed, amount not known', bag: 'in bags, on your own recipe', container: 'in pots, on your own recipe', tower: 'in a tower, on your own recipe' };
+  const behind = m => (m.look === 'hot' ? 'Feed Now' : 'Low');
+  /** Its beds by what grows in them: a mark for each crop of a garden that is behind, over the beds that stand alike. */
+  function readFertility() {
+    if (!App.feature('water')) return blank('Feeding Is Off', 'Switch on Irrigation and feed on your farm’s page to see it here');
+    const F = root.LRFCropFeed, eng = App.state.engine, today = App.today(), of = new Map(), names = new Map(), whys = new Map(), groups = new Map();
+    let grown = 0, soil = 0;
+    for (const id of new Set(lay().gardens.filter(g => g.kind === 'beds').flatMap(g => g.beds.map(b => b.bed.gardenId)))) {
+      const garden = eng.plan.gardens.find(g => g.id === id), basis = root.LRFWaterFeed.bedBasis(eng, garden);
+      let fed = null;
+      for (const bed of eng.plan.beds.filter(b => b.gardenId === id && lay().bed(b.id))) {
+        const crops = eng.cropsAt(bed.id, E.s2d(today));
+        if (!crops.length) continue;
+        grown++;
+        const ground = F.growsIn(eng, bed);
+        if (ground === 'soil') soil++;
+        else {
+          whys.set(bed.id, FOR_NO[ground] || FOR_NO.target);
+          continue;
+        }
+        fed = fed || F.feedings(eng, book(), garden);
+        for (const r of crops) {
+          const p = r.planting, x = F.ofPlanting(eng, book(), p, today, { fed }), now = x ? F.dueNow(eng, p, today, x) : { look: 'unknown', why: 'record' };
+          if (now.look === 'unknown') {
+            whys.set(bed.id, FOR_NO[now.why]);
+            continue;
+          }
+          // only beds that were fed alike, week for week, share a card
+          const weeks = now.look === 'fed' ? [] : F.weeks(eng, p, today, x, { fed });
+          const key = [id, p.cropId, now.look, Math.round(now.level * 100), Math.round(now.due), Math.round(now.have), x.goal.n, x.k.have === null ? '' : Math.round(x.k.have), x.organic, x.compost, now.atLeast, weeks.map(w => [w.due, w.fed].map(n => (n === null ? '' : Math.round(n))))].join('|');
+          if (!groups.has(key)) groups.set(key, { id: key, garden: nameOf(id), gardenId: id, crop: eng.crop(p.cropId)?.name || '', ids: [], acres: 0, x, weeks, ...now, level: now.level * 100 });
+          const m = groups.get(key), part = bed.l > 0 ? Math.min(1, r.len / bed.l) : 1;
+          if (!m.ids.includes(bed.id)) m.ids.push(bed.id);
+          m.acres += basis.areaOf(bed.id) * part / ACRE;
+          // of two crops in a bed the one further behind is shown
+          if (!of.has(bed.id) || F.soonest(m, of.get(bed.id)) < 0) of.set(bed.id, m);
+        }
+      }
+    }
+    // a bed with one crop on course and another that can't be told isn't known to be fed
+    for (const id of whys.keys()) if (of.get(id)?.look === 'fed') of.delete(id);
+    const all = [...groups.values()].map(m => ({ m, beds: bedsOf(m.ids) }));
+    for (const { m, beds } of all) m.beds = beds;
+    const marks = all.map(a => a.m).filter(m => m.look !== 'fed' && m.beds.length).sort(F.soonest), hot = marks.filter(m => m.look === 'hot').length;
+    for (const g of lay().gardens) {
+      const first = marks.find(m => m.beds.some(b => b.garden === g));
+      if (first) names.set(g.id, first.look === 'hot' ? { hot: true, words: ['Feed Now', 'Now'], badge: 'Now' } : { words: ['Low'] });
+    }
+    const told = of.size, dark = soil - told;   // crops on a recipe of their own are not judged, so nothing is missing for them
+    if (!grown) return { ...blank('Nothing Is Growing Today', 'Each bed shows here once its crop is in'), whys };
+    if (!told) return { ...blank('No Bed Can Be Told Yet', 'It takes a crop with a nitrogen target and its feedings written down'), whys };
+    return { marks, of, names, whys, title: hot ? `Feed ${count(hot, 'Place')} Now` : marks.length ? `${count(marks.length, 'Place')} ${marks.length === 1 ? 'Runs' : 'Run'} Low` : dark ? `Can’t Tell for ${count(dark, 'Bed')}` : 'No Bed Is Short',
+      keys: [['hot', 'Feed Now'], ['low', 'Low'], ['fed', 'Fed'], ['none', grown > told ? 'Not Known' : 'Open']] };
+  }
 
   // ── health ──
   const planted = id => App.state.engine.cropsAt(id, E.s2d(App.today())).length > 0;
@@ -159,10 +218,10 @@
 
   // ── what is read, kept for a moment: every bed and every name asks for it ──
   const kept = {};
-  const markOf = x => JSON.stringify([x.title, x.note, x.keys, [...x.names], x.marks.map(m => [m.id, m.look, m.level, m.at, m.day, m.out?.until, m.ids]), x.looks && [...x.looks], [...x.of].map(([id, z]) => [id, z.level ?? z.length])]);
+  const markOf = x => JSON.stringify([x.title, x.note, x.keys, [...x.names], x.marks.map(m => [m.id, m.look, m.level, m.acres, m.at, m.day, m.out?.until, m.ids]), x.looks && [...x.looks], x.whys && [...x.whys], [...x.of].map(([id, z]) => [id, z.level ?? z.length])]);
   function read(ask) {
     const was = kept[ask], eng = App.state.engine, on = lay();
-    if (!was || was.eng !== eng || was.lay !== on || Date.now() - was.when > KEEPS) kept[ask] = { eng, lay: on, when: Date.now(), x: (ask === 'water' ? readWater : readHealth)() };
+    if (!was || was.eng !== eng || was.lay !== on || Date.now() - was.when > KEEPS) kept[ask] = { eng, lay: on, when: Date.now(), x: { water: readWater, fertility: readFertility, health: readHealth }[ask]() };
     return kept[ask].x;
   }
   function changed(ask) {
@@ -174,8 +233,9 @@
   const PLAIN = { state: 'rest', parts: [], crops: [], clash: false, care: { look: 'none' }, word: [''] };
   function bed(b, ask) {
     const x = read(ask), said = (care, photo, word) => ({ state: 'crop', crops: [], parts: [{ f0: 0, f1: 1, photos: photo ? [photo] : [], rows: [] }], clash: false, word: [word || ''], care });
-    if (ask === 'water') {
-      const z = x.of.get(b.id);
+    if (meters(ask)) {
+      // a bed two crops share answers for the one whose card is pressed
+      const z = (state.only && x.marks.find(m => m.id === state.only && m.beds.some(q => q.id === b.id))) || x.of.get(b.id);
       return z ? said({ look: z.look, level: Math.max(0, Math.min(1, z.level / 100)), dim: !!state.only && state.only !== z.id }) : PLAIN;
     }
     const mine = x.of.get(b.id) || [], look = x.looks?.get(b.id), m = state.only ? mine.find(f => f.id === state.only) : mine[0];
@@ -187,6 +247,7 @@
   function pointed(id, ask) {
     const x = read(ask), it = x.of.get(id);
     if (ask === 'water') return it ? `${percent(it)} full${it.at ? `, ${soon(it).toLowerCase()}` : ''}` : '';
+    if (ask === 'fertility') return it ? `${it.atLeast ? 'at least ' : ''}${percent(it)} of the season’s nitrogen${it.atLeast ? ', an amount is missing' : it.look === 'fed' ? '' : `, ${UI.num(it.short, 0)} lb an acre behind`}` : x.whys?.get(id) || '';
     return it ? it.map(m => m.name).join(', ') : { unseen: 'not looked at in two weeks', fine: 'nothing found' }[x.looks?.get(id)] || '';
   }
   const pictures = ask => (ask === 'health' && lay() ? [...new Set(read(ask).marks.map(m => m.pic).filter(Boolean))] : []);
@@ -212,6 +273,23 @@
       h('ol', z.week.map((d, i) => h('li', { 'aria-current': i === z.today ? 'date' : null }, h('b', i === z.today ? 'Today' : weekday(d.date, 'short')), h('small', { 'data-rain': d.rain >= RAIN ? '' : null }, d.rain >= RAIN ? 'Rain' : d.minutes ? `${Math.round(d.minutes)} min` : '–')))),
       h('footer', h('small', where, from ? [h('br'), `Fed by ${from.name}`] : null), Parts.key('Open Water', openWater(z), { look: 'go' })));
   }
+  /** A crop's bed week by week, on its garden's ground: the pale part is what was due by each Sunday, and in it stands what was on. Under it, in pounds an acre, the week, the season and the potassium. */
+  function openedFeed(m) {
+    const F = root.LRFCropFeed, D = root.LRFDosatrons, eng = App.state.engine, from = m.beds.map(b => D.sourceOf(book(), eng.bedOf(b.id))?.dosatron).find(Boolean), lb = n => UI.num(n, 0), figure = (value, name) => h('li', h('b', value), h('small', name));
+    const { x, weeks } = m, now = weeks.find(w => w.now), part = n => Math.max(0, Math.min(100, n / x.goal.n * 100)), here = m.short * m.acres, last = weeks.at(-1);
+    // the month stands where it changes and on this week, so seven dates have room on a phone
+    const date = (w, i) => w.now || !i || w.from.slice(5, 7) !== weeks[i - 1].from.slice(5, 7) ? UI.day(E.s2d(w.from)) : String(+w.from.slice(8));
+    const left = [x.organic ? `Organic fertilizer counts at ${lb(F.FIRST_YEAR * 100)}% of its nitrogen.` : '', x.compost ? 'Compost’s nitrogen isn’t counted.' : '', x.k.goal && x.goal.provisional ? 'The potassium target is provisional.' : ''].filter(Boolean).join(' ');
+    return h('section.np-care-open', { 'aria-label': `${m.crop}, ${place(m)}`, dataset: { ask: 'fertility' } },
+      h('header', h('p', h('b', place(m)), h('small', `${m.crop}, lb an acre`)), h('p', { 'data-hot': m.look === 'hot' ? '' : null }, h('b', `${lb(m.short)} lb Behind`), h('small', m.look === 'hot' ? 'Feed Now' : 'Running Low'))),
+      h('ol.np-care-weeks', weeks.map((w, i) => h('li', { 'aria-current': w.now ? 'date' : null, 'data-next': w.had === null && !w.now ? '' : null },
+        h('i', { 'aria-hidden': 'true', dataset: { look: w.look || 'none' }, style: { '--level': `${part(w.had || 0)}%`, '--line': `${part(w.due)}%` } }, w === last ? h('small', { 'data-under': part(w.due) > 85 ? '' : null }, 'Due') : null),
+        h('b', date(w, i)), h('small', w.fed === null ? '–' : `${lb(w.fed)} lb`)))),
+      h('ul.np-care-figures', figure(now.fed === null ? 'Not Known' : `${lb(now.fed)} of ${lb(now.more)}`, 'This week (N)'), figure(`${lb(m.have)} of ${lb(x.goal.n)}`, 'This season (N)'),
+        figure(x.k.have === null ? 'Not Known' : x.k.goal ? `${lb(x.k.have)} of ${lb(x.k.goal)}` : lb(x.k.have), 'Potassium (K₂O)')),
+      left ? h('small', left) : null,
+      h('footer', h('small', `${UI.num(here, here < 10 ? 1 : 0)} lb behind on ${m.beds.length === 1 ? 'this bed' : `these ${m.beds.length} beds`}`, from ? [h('br'), `Fed by ${from.name}`] : null), Parts.key('Open Feed', () => root.LRFWaterView.openPart('Feed'), { look: 'go' })));
+  }
   function openedFind(m) {
     const Page = pests(), today = App.today(), days = E.dayDiff(E.s2d(today), E.s2d(m.since)), when = days < 7 && days > 1 ? weekday(m.since) : Page.dayWord(m.since), crop = Page.cropWords(m.ids, today, 1), until = m.out && m.out.until;
     return h('section.np-care-open', { 'aria-label': `${m.name}, ${place(m)}`, dataset: { ask: 'health' } }, m.pic ? h('img', { src: m.pic, alt: '' }) : null,
@@ -222,11 +300,11 @@
   }
   /** A day to look again that has passed is today's work. */
   const again = m => pests().dayWord(m.again < App.today() ? App.today() : m.again);
-  const opened = (ask, m) => (ask === 'water' ? openedWater(m) : openedFind(m));
+  const opened = (ask, m) => ({ water: openedWater, fertility: openedFeed, health: openedFind }[ask](m));
 
   // ── a computer's foot ──
   const card = (ask, m, press) => h('button.np-care-card', { type: 'button', 'aria-pressed': String(state.only === m.id), dataset: { mark: m.id }, onclick: () => press(m) },
-    ask === 'water' ? [tube(m), h('span', h('b', m.garden), h('small', { 'data-hot': m.now ? '' : null }, [listed(m.beds), soon(m)].filter(Boolean).join(', '))), h('strong', percent(m))]
+    meters(ask) ? [tube(m), h('span', h('b', m.garden), h('small', { 'data-hot': m.look === 'hot' ? '' : null }, [listed(m.beds), ask === 'water' ? soon(m) : behind(m)].filter(Boolean).join(', '))), h('strong', percent(m), ask === 'fertility' ? h('small', 'of season') : null)]
       : [picture(m), h('span', h('b', m.name), h('small', { 'data-hot': m.out ? '' : null }, m.out ? `Keep out of ${m.garden}` : place(m)))]);
   const shut = () => document.querySelectorAll('.np-map > .np-care-open').forEach(el => el.remove());
   function foot(ask, { close, redraw }) {
@@ -292,12 +370,13 @@
     if (!x.marks.length) return x.door ? [Parts.key('Open Water', openWater(), { look: 'pale' })] : x.keys && x.note ? [h('p.np-fm-none', x.note)] : [];
     return x.marks.flatMap(m => {
       const on = state.only === m.id, line = ask === 'water' ? { pic: tube(m), name: place(m), detail: m.now ? 'Too Dry Now' : m.tonight ? 'Dry Tonight' : `Dry ${weekday(m.at)}`, word: percent(m), day: '' }
+        : ask === 'fertility' ? { pic: tube(m), name: place(m), detail: `${m.crop}, ${m.look === 'hot' ? 'feed now' : 'running low'}`, word: percent(m), day: 'of season' }
         : { pic: picture(m), name: m.name, detail: `${place(m)}${m.out ? ', keep out' : ''}`, word: m.again ? 'Look Again' : '', day: m.again ? cap(again(m)) : '' };
       const el = row({ beds: m.beds.map(b => b.id), ...line }, () => {
         state.only = on ? '' : m.id;
         redraw();
       });
-      if (m.now || m.out) el.dataset.look = 'hot';
+      if (m.look === 'hot' && meters(ask) || m.out) el.dataset.look = 'hot';
       el.setAttribute('aria-expanded', String(on));
       return on ? [el, opened(ask, m)] : [el];
     });
