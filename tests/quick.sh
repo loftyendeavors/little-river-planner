@@ -70,6 +70,7 @@ node $T/bedyear_test.cjs $APP $PLAN | named "bed year, backup"   # #1388: what s
 node $T/bedyear_test.cjs $APP $SHIP | named "bed year, compact"
 node $T/bedchoices_test.cjs $APP $PLAN | named "after a failure, backup"   # #1721: what can still go in a bed after its planting failed: the first day it can, its picking, what is left out
 node $T/bedchoices_test.cjs $APP $SHIP | named "after a failure, compact"
+node $T/commoncrops_test.cjs $APP $T | named "common crops"   # #1383: published growing figures: each with its source, each gap named, each crop planted by the engine as it stands
 node $T/tellkitchens_test.cjs $APP $PLAN | named "who to tell, backup"   # #1721: which kitchens were counting on a planting that failed, the words to them, and who is still to be told
 node $T/tellkitchens_test.cjs $APP $SHIP | named "who to tell, compact"
 node $T/mapplace_test.cjs $APP $PLAN | named "gardens on the Map, backup"   # #1387: where a garden nobody has placed stands, what is saved wins, nothing saved moves, one answer for one farm

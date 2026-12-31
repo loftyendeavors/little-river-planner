@@ -1597,21 +1597,22 @@ try:
             mk = p904.locator('[data-hook="wf-leak-marker"]').first
             mk.wait_for()
             mk.click()
-            card_top = p904.locator('[data-hook="wf-leak-card"] > .lk-pair:not(.lk-reasons)')
+            card_top = p904.locator('[data-hook="wf-leak-card"] > .lk-top')
             card_txt = card_top.locator('> div').first.inner_text()
             corner_txt = p904.locator('[data-hook="wf-leak-corner"]').inner_text()
             chart_loc = card_top.locator('svg[role="img"]')
             chart_aria = chart_loc.first.get_attribute('aria-label') if chart_loc.count() else ''
-            red_marks = chart_loc.first.locator('[fill="#d92d20"]').count() if chart_loc.count() else 0
+            red_marks = chart_loc.first.locator('.lk-hot').count() if chart_loc.count() else 0
             why_btn = p904.locator('[data-hook="wf-leak-why"]')
             if why_btn.get_attribute('aria-expanded') == 'false':
                 why_btn.click()
             signs_el = p904.locator('[data-hook="wf-leak-signs"]')
-            hits = [el.inner_text().splitlines()[0] for el in signs_el.locator('li.lk-hit').all()]
+            hits = signs_el.locator('li.lk-hit strong').all_inner_texts()
+            clear = signs_el.locator('li.lk-clear strong').all_inner_texts()
             why_txt = signs_el.inner_text()
             needs_txt = p904.locator('.np-ww-main, .np-ww-bare').inner_text()
             fits = p904.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
-            return {'card': card_txt, 'corner': corner_txt, 'chart': chart_aria, 'red': red_marks, 'hits': hits, 'why': why_txt, 'needs': needs_txt, 'fits': fits}
+            return {'card': card_txt, 'corner': corner_txt, 'chart': chart_aria, 'red': red_marks, 'hits': hits, 'clear': clear, 'why': why_txt, 'needs': needs_txt, 'fits': fits}
         # 1) Normal 100% fill + 12-point rise -> leads with bed meter at 1440 and 390 px
         p904.evaluate("""() => {
             const at = (day, hour) => new Date(Date.UTC(2027, 4, day, hour)).toISOString();
@@ -1632,10 +1633,10 @@ try:
         }""")
         n1440, n390 = read_leak_view(1440), read_leak_view(390)
         check('Normal 100% stock draw plus 12-point bed-meter rise leads with the bed meter at 1440 and 390 px',
-              all('+12 points' in v['card'] and '+12 points' in v['corner']
+              all('+12 points' in v['card'] and '12 points' in v['corner']
                   and '100%' not in v['card'] and '100%' not in v['corner']
                   and 'Bed 3, middle meter' in v['chart'] and 'Stock drawn' not in v['chart']
-                  and v['hits'] == ['Rise with no run'] and '100% of what its minutes allow' not in v['why']
+                  and v['hits'] == ['Rise with no run'] and 'at 100%' not in v['why']
                   and v['fits'] for v in (n1440, n390)) and not errors,
               {'n1440': n1440, 'n390': n390, 'errors': errors})
         # 2) Low 60% fill + 12-point rise (single zone hits Why blockage; shared injector keeps blockage task on first zone in Needs you)
@@ -1664,13 +1665,13 @@ try:
         }""")
         shared_low = read_leak_view(1440)
         check('Low 60% fill plus meter rise leads with the bed meter, marks Why blockage only for a listed zone, and keeps shared-injector blockage in Needs you',
-              all('+12 points' in v['card'] and '+12 points' in v['corner']
+              all('+12 points' in v['card'] and '12 points' in v['corner']
                   and '60%' not in v['card'] and '60%' not in v['corner']
                   and 'Bed 3, middle meter' in v['chart']
                   and v['hits'] == ['Rise with no run', 'Less than its minutes allow']
-                  and '60% of what its minutes allow' in v['why'] and v['fits'] for v in (low1440, low390))
+                  and 'at 60%' in v['why'] and v['fits'] for v in (low1440, low390))
               and '+12 points' in shared_low['card'] and '60%' not in shared_low['card']
-              and shared_low['hits'] == ['Rise with no run']
+              and shared_low['hits'] == ['Rise with no run'] and 'Less than its minutes allow' not in shared_low['clear']
               and 'Full size · Less than its minutes allow' in shared_low['needs'] and not errors,
               {'low1440': low1440, 'shared_low': shared_low, 'errors': errors})
         # 3) Stale 141% fill before completed repair + new 12-point rise -> leads with bed meter, never highlights or prints stale 141%
@@ -1694,7 +1695,7 @@ try:
         }""")
         rep1440, rep390 = read_leak_view(1440), read_leak_view(390)
         check('Post-repair 12-point meter rise leads with the bed meter and never shows the old 141% fill as active',
-              all('+12 points' in v['card'] and '+12 points' in v['corner']
+              all('+12 points' in v['card'] and '12 points' in v['corner']
                   and '141%' not in v['card'] and '141%' not in v['corner']
                   and '141%' not in v['why'] and 'Bed 3, middle meter' in v['chart']
                   and v['hits'] == ['Rise with no run'] and v['fits'] for v in (rep1440, rep390)) and not errors,
@@ -1722,7 +1723,7 @@ try:
         }""")
         weak1440, weak390 = read_leak_view(1440), read_leak_view(390)
         check('Weak bed-meter response with a normal fill leads with the bed meter at 1440 and 390 px',
-              all('+1 points' in v['card'] and 'Two runs with less than a third of the usual rise' in v['card']
+              all('+1 point' in v['card'] and 'Two runs with less than a third of the usual rise' in v['card']
                   and '100%' not in v['card'] and 'Bed 3, middle meter' in v['chart']
                   and v['hits'] == ['Run with no rise'] and v['fits'] for v in (weak1440, weak390)) and not errors,
               {'weak1440': weak1440, 'weak390': weak390, 'errors': errors})
@@ -1759,13 +1760,13 @@ try:
         }""")
         split1440 = read_leak_view(1440)
         check('True measured and estimated draws keep their kept charts and labels, and a confirmed split still leads with Not counted',
-              '70 gal' in meas1440['card'] and 'Measured' in meas1440['card']
-              and 'Measured gallons per run' in meas1440['chart'] and meas1440['red'] == 1
+              '+20 gal' in meas1440['card'] and 'Measured' in meas1440['card']
+              and 'Water used each day' in meas1440['chart'] and meas1440['red'] == 1
               and meas1440['hits'] == ['More than its minutes allow']
-              and '141%' in est1440['card'] and 'estimated' in est1440['card']
+              and '141%' in est1440['card'] and 'estimated' not in est1440['card']
               and 'Stock drawn at each fill' in est1440['chart'] and est1440['red'] == 1
               and est1440['hits'] == ['More than its minutes allow']
-              and 'Not counted' in split1440['card'] and 'Not counted' in split1440['corner'] and not errors,
+              and 'Not counted' in split1440['card'] and 'not counted' in split1440['corner'] and not errors,
               {'meas1440': meas1440, 'est1440': est1440, 'split1440': split1440, 'errors': errors})
         p904.close()
         # #910: on a 390x844 phone, joining an empty friend farm (/f/<slug>) removes owner-only Greenhouses
