@@ -20,6 +20,8 @@
  *   GET    /chef/s/<link>    the single published restaurant sheet
  *   GET    /chef/requests   latest chef plans for the signed-in farm
  *   POST   /chef/s/<link>/batches   replace one request, add a note or keep the interview's answers, via the chef Worker binding
+ *   POST   /chef/s/<link>/bills   where this kitchen's invoices go: read, say yes, ask for a change (kept by the order service), via the chef Worker binding
+ *   POST   /chef/i/<key>/bills    the same card for whoever pays, by a key that opens nothing else
  *   GET    /chef/links      this farm's links
  *   PUT or DELETE /chef/links/<link>   publish from a saved plan or withdraw
  *
@@ -1730,6 +1732,40 @@ async function orderBridge(request, env, bucket, origin, token) {
   }
 }
 
+// Where a kitchen's invoices go, asked on its own page (token) or on the page of whoever pays (payer, a key the order service made).
+// It needs no harvest, so it also answers on Season Planning and while a sheet is made again. A page turned off ends both.
+async function billBridge(request, env, bucket, token, payer) {
+  const reply = (status,data) => json(status,data,'',{'cache-control':'no-store'});
+  if (!env.ORDERS) return reply(503,{error:'Ordering is not connected.'});
+  const ask = async (path,sent) => {
+    const result = await env.ORDERS.fetch('https://orders/' + path,{method:'POST',body:JSON.stringify(sent)});
+    return [result.status,await result.json()];
+  };
+  try {
+    const bytes = await body(request,16384);
+    if (!bytes) return reply(413,{error:'Check what you typed.'});
+    const {input} = JSON.parse(new TextDecoder().decode(bytes));
+    if (!input || typeof input.action !== 'string' || !/^bills(-[a-z]+)?$/.test(input.action)) return reply(400,{error:'Choose what to do.'});
+    if (token) {
+      const record = await bucket.get(chefFile(token)), meta = record?.customMetadata;
+      if (!record || (!meta?.withdrawn && !meta?.account)) return chefUnknown('');
+      if (meta.withdrawn || meta.paused) return chefGone('');
+      const {restaurant,farm} = chefFood(await record.json());
+      if (restaurant.id !== meta.account) return chefUnknown('');
+      return reply(...await ask('kitchen',{input,sheet:{restaurant:{id:restaurant.id,name:restaurant.name},farm:{name:farm.name}}}));
+    }
+    const [status,found] = await ask('payer',{key:payer,input:{action:'bills'}});
+    if (status !== 200) return reply(status,found);
+    const open = (await listAll(bucket,chefPrefix)).some(e => e.customMetadata?.account === found.buyer && !e.customMetadata.paused && !e.customMetadata.withdrawn);
+    if (!open) return reply(404,{error:'This link has ended.'});
+    const [done,answer] = input.action === 'bills' ? [status,found] : await ask('payer',{key:payer,input});
+    const {buyer,...card} = answer;
+    return reply(done,card);
+  } catch {
+    return reply(503,{error:'Could not confirm. Try again in a moment.'});
+  }
+}
+
 // ── Scout's questions ──
 // Owner token and planner origin are checked before entry. Nothing here reads or writes the plan, keeps a question, or runs
 // anything. The AI may ask the planner for one of eleven records at a time; the planner looks it up on the device and sends it.
@@ -2597,6 +2633,8 @@ export default {
         const chef = resolveScope(url.pathname, env, farms);
         const order = url.pathname.match(/^\/chef\/s\/([A-Za-z0-9_-]{43})\/orders$/);
         if (order && ready && keyed) return orderBridge(request,env,env.PLAN,null,order[1]);
+        const bills = url.pathname.match(/^\/chef\/(s|i)\/([A-Za-z0-9_-]{43})\/bills$/);
+        if (bills && ready && keyed) return billBridge(request,env,env.PLAN,bills[1] === 's' ? bills[2] : '',bills[2]);
         const suffix = '/batches';
         const match = chef.path?.endsWith(suffix) && chef.path.slice(0, -suffix.length).match(chefPath);
         if (!match || !ready || !chef.key || chef.unset || chef.slug) return chefUnknown(origin);
