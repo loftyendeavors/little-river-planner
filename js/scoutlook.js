@@ -217,14 +217,14 @@
     if (root.LRFWalkView.isOpen() || !App.state.ready || App.windowState()) return;
     load();
     for (const [key, ask] of Object.entries(asks).filter(([, x]) => x.got)) {
-      if (Date.now() - Date.parse(ask.got.at) > HELD) delete asks[key];
-      else if (!ask.kept && isMeant(ask)) {
+      if (!ask.kept && isMeant(ask)) {
         const book = App.state.plan.lrfNext.waterFeed;
         try {
           if (!isSettled(book, ask) && !App.saveWaterFeed(into(book, ask), 'Scout looked at your photos')) return;
         } catch { /* a find that can't take it is named by hand */ }
         asks[key] = { ...ask, kept: true };
-      } else continue;
+      } else if (Date.now() - Date.parse(ask.got.at) > HELD) delete asks[key];
+      else continue;
       store();
     }
   }

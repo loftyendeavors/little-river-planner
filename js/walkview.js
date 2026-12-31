@@ -974,7 +974,7 @@
       const had = new Set(passedOf(stop));
       if (day !== today() || ![...session.passed].some(name => session.reopen || !had.has(name))) return;
       if ([...session.passed].every(name => had.has(name))) return;
-      save(() => book(), session.passed.has('finish') ? stop.name + ' walked' : 'Walk in ' + stop.name, () => {});
+      save(() => heard(), session.passed.has('finish') ? stop.name + ' walked' : 'Walk in ' + stop.name, () => {});
     }
 
     /** Puts a page on the screen. way: 1 from the right, -1 from the left, 0 with no movement. */
@@ -1531,7 +1531,7 @@
     }
 
     function taskRow(task, again) {
-      const done = () => save(() => K.tick(book(), task.id, day, stamp()), 'To do finished', again);
+      const done = () => save(() => K.tick(heard(), task.id, day, stamp()), 'To do finished', again);
       return h('div.np-walk-line', { dataset: { task: task.id } }, h('p', h('b', task.text), h('small', bed(task.bedId))), P.key('Mark done', done));
     }
 
@@ -1564,7 +1564,7 @@
       const uri = Thumbs.get(row.photo);
       const another = row.fixedAt && F.leakReport(App.state.engine, day).states[row.zoneId]?.open;
       const garden = App.state.engine.gardenOf(App.state.engine.bedOf(row.bedId));
-      const fix = () => save(() => K.fixLeak(book(), row.id, day, stamp()), 'Leak marked fixed', next => {
+      const fix = () => save(() => K.fixLeak(heard(), row.id, day, stamp()), 'Leak marked fixed', next => {
         todo(K.walks(next).find(w => w.leaks?.[row.id]).leaks[row.id], back);
       });
       cardsPage({ name: 'To do', part: row.fixedAt ? 'Fixed' : 'Leak found', back }, P.card({

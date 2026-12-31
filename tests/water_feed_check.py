@@ -2334,6 +2334,13 @@ try:
         look_tap(look_key)
         look.wait_for_timeout(200)
         look_asks += [look_book()[0][:2]]
+        look_fresh('2027-06-28')
+        look_photograph()
+        look_done()
+        look.clock.set_fixed_time('2027-07-05T14:00:00Z')
+        look_walk.locator('[data-hook="walk-close"]').click()
+        look.wait_for_timeout(200)
+        look_late = look_book()[0][3]
         look.evaluate('window.lookUnheard = true')
         look_fresh('2027-06-28')
         look.evaluate("localStorage.setItem('lrf-scout-can-look', 'https://lrf-plan-sync.example.workers.dev')")
@@ -2349,6 +2356,7 @@ try:
               look_second == [['Bacterial spot or speck', 'Late blight'], True, [2, 'answered', ['bacterial', 'lateBlight']]], look_second)
         check('Undo of a name or of one more photo, and a change of the photos, leave the guesses that came on this walk',
               look_kept == [[1, 'answered', ['bacterial', 'lateBlight']], [2, 'answered', ['bacterial', 'lateBlight']], 1, 'bacterial', ['unknown', 'answered'], 1], look_kept)
+        check('Guesses that waited a week on a walk left open still reach the plan', look_late == 'answered', look_late)
         check('A find kept unknown offers no sending, and can still take a name from its guesses',
               look_asks == [1, 0, ['bacterial', 'scout']], look_asks)
         check('A planner opened with no signal still takes photos for Scout, and sends them once the service is heard',
