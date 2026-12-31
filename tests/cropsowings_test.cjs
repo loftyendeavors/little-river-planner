@@ -11,6 +11,13 @@ const is = (name, got, want) => {
   results.push(name);
   if (!same(got, want)) fail.push(`${name}: ${JSON.stringify(got)} for ${JSON.stringify(want)}`.slice(0, 700));
 };
+const tell = () => console.log(JSON.stringify({ passed: results.length - fail.length, of: results.length, check: `sowings of a crop, ${path.basename(path.dirname(planFile))}`, failed: fail }));
+// what failed before a line that throws is still told
+process.on('uncaughtException', error => {
+  is('the test ran to its end', String(error && error.stack || error).slice(0, 300), '');
+  tell();
+  process.exitCode = 1;
+});
 const raw = JSON.parse(fs.readFileSync(planFile, 'utf8')), core = raw.format ? IO.unpack(raw) : IO.split(raw).core;
 const TODAY = '2027-01-05', YEAR = 2027, iso = E.d2s, day = E.s2d;
 const make = plan => E.create(plan, Lib), open = (eng, today = TODAY, more = {}) => Crop.read(eng, { year: YEAR, today, ...more });
@@ -244,4 +251,4 @@ is('one that is no longer in the plan is not moved', [page.move(['no-such'], 1).
   is('what shares its towers is named and goes along, and stays when only the crop is taken out', [t.others, !!step && step.ops.some(o => o.after.id === 'test-mate'), on.takeOut(t.ids).ops.some(o => o.before.id === 'test-mate')], [['basil'], true, false]);
 }
 
-console.log(JSON.stringify({ passed: results.length - fail.length, of: results.length, check: `sowings of a crop, ${path.basename(path.dirname(planFile))}`, failed: fail }));
+tell();
