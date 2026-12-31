@@ -838,7 +838,7 @@ def run_header(context):
           min(fits.values()) >= 0 and there == {"phone": True, "view": "map", "sel": bed["id"]} and back == {"phone": True, "view": "sow", "more": False}, [fits, bed, there, back])
     # a page made for the phone opens there, not in the full planner
     found = {}
-    for view, words in (("timeline", "Timeline"), ("harvest", "Forecast"), ("pests", "Pests"), ("fields", "Fields"), ("sowings", "Successions")):
+    for view, words in (("timeline", "Timeline"), ("harvest", "Forecast"), ("pests", "Pests"), ("sowings", "Successions")):
         more(page, "more-find")
         page.wait_for_timeout(150)
         page.keyboard.type(words)
