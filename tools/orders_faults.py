@@ -142,6 +142,22 @@ faults = [
     ("quickbooks.mjs", "const token = res.ok && await keep(", "if (!res.ok) return null;\n  const token = await keep("),
     # A chef's link let through to the setting.
     ("service.mjs", "} else if (input.action !== 'menu') throw", "} else if (input.action === 'delivery-save') { saveDelivery(book,input); await save(env,snap); }\n      else if (input.action !== 'menu') throw"),
+    # The kitchen's own invoice card.
+    ("billing.mjs", "const kept = c?.checked ? details(c) : null;", "const kept = c ? details(c) : null;"),
+    ("billing.mjs", "need(c.checked && same(c,asked(input)),", "need(c.checked,"),
+    ("billing.mjs", "c.want = {...want,at:now,by};", "Object.assign(c,want);"),
+    ("billing.mjs", "...(want ? {want} : {}),", ""),
+    ("billing.mjs", "same(was,now) ? {...(said", "true ? {...(said"),
+    ("billing.mjs", "need(c?.want && c.want.at === input.at,", "need(c?.want,"),
+    ("billing.mjs", "&& data.kitchens[k].pay.until > now) :", ") :"),
+    ("billing.mjs", "input.action === 'bills-link' && !payer", "input.action === 'bills-link'"),
+    ("billing.mjs", "key:live ? c.pay.key : newKey()", "key:newKey()"),
+    ("billing.mjs", "!hidden.test(w) && ", ""),
+    ("billing.mjs", "need((input.at || 0) === (c.want?.at || 0),", "need(true,"),
+    ("billing.mjs", " && c.pay.link === link;", ";"),
+    ("lrf-plan-sync.js", "if (!made.includes(found.link)) return reply(404,{error:'This link has ended.'});", ""),
+    ("lrf-plan-sync.js", "      if (meta.withdrawn || meta.paused) return chefGone('');\n      const {restaurant,farm}", "      const {restaurant,farm}"),
+    ("lrf-plan-sync.js", "const {buyer,link,...card} = answer;", "const card = answer;"),
 ]
 
 def test(folder):
