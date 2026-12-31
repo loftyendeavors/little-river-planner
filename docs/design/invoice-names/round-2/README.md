@@ -40,6 +40,9 @@ Drawn December 31, 2026, from the form the owner picked that day (`../round-1`, 
 - **Does a new name change invoices already made?** Answers on Intuit's own site disagree. Rename an item in the practice company and open an old invoice before "Put Back" is built. If it does change them, the page has to say so, because past invoices are not to be rewritten.
 - **An item can't be taken back,** only made inactive ([Intuit's help page](https://quickbooks.intuit.com/learn-support/en-us/help-article/small-business-processes/remove-merge-product-service/L3iSvRjH4_US_en_US) gives no way to delete one). That is why the page asks before it makes them.
 - **A name already in QuickBooks when the items are first made.** Not drawn. It would take the shape of "1 Name Changed In QuickBooks": use that item, or give this crop another name.
+- **A crop sold by a unit the plan doesn't use** (lettuce by the pound, say) is billed under the general item, or gets an item of its own, `Lettuce (lb)`, that comes up like a new crop. The second is proposed.
+- **What is sold and is no crop of the plan** (a mixed bouquet, a mixed tray) gets no item here and stays under the general one.
+- **Two crops of the plan that would print the same name with the same unit** belong among the names to look at, and hold the key until one is changed. The drawing stops it only as a name is typed.
 - **The planner's key** (`crop|unit`) goes in the item's SKU. If the farm's invoice form shows that column, it has to be turned off in QuickBooks, or a kitchen would see it.
 - **No price is kept on an item.** Each kitchen's price is already on its line.
 - **The unit is in the name** because a units setting could be confirmed only for other editions of QuickBooks. Look again before building; the name works either way.
