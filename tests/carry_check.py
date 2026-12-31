@@ -220,6 +220,18 @@ with sync_playwright() as pw:
     check("weeks left empty on purpose outlast a cloud plan from an older planner, and go when a newer one has shown them again",
           after_old == {"beet|lb|2027-08-02": "2027-08-29"} and after_new == {}, [after_old, after_new])
 
+    # A harvest kept beside one alike (#745): a cloud plan from a planner too old to know the question keeps it while it holds the one that counts, and another plan gets no harvest it doesn't have
+    page.evaluate("""() => { const p = LRFApp.state.plan.plantings[0], x = id => ({ id, plantingId: p.id, cropId: p.cropId, date: '2027-06-02', thing: '', unit: 'lb', marketable: 5, culls: 0 });
+      window.__alike = x; LRFApp.commit('Two alike', [{ kind: 'own', key: 'harvestEntries', before: LRFApp.state.plan.lrfNext.harvestEntries || null, after: [x('am')] }, { kind: 'own', key: 'pickedTwice', before: null, after: { pm: { kept: 'am', pick: x('pm') } } }], { unchecked: true }); }""")
+    held = "[LRFApp.harvestEntries().map(x => x.id), LRFApp.askedTwice().map(x => x.id)]"
+    was_held = js(held)
+    open_json_backup(CLOUD % "{ harvestEntries: [window.__alike('am')] }", "cloud-plan.json", "none", "{ exact: true, asked: true, quiet: true, entry: 'cloud' }")
+    same_plan = js(held)
+    open_json_backup(CLOUD % "{ harvestEntries: [window.__alike('other')] }", "cloud-plan.json", "none", "{ exact: true, asked: true, quiet: true, entry: 'cloud' }")
+    another = js(held)
+    check("a harvest kept beside one alike outlasts a cloud plan from an older planner, and is not put into another plan",
+          was_held == same_plan == [["am"], ["pm"]] and another == [["other"], []], [was_held, same_plan, another])
+
     # Who bought, and the crops not compared with last year: the same for an older planner's plan of this farm, and never for a plan of another farm
     page.evaluate("""() => LRFApp.commit('Buyers', [{ kind: 'own', key: 'saleBuyers', before: {}, after: { 7: 'Customer A' } }, { kind: 'own', key: 'saleApart', before: {}, after: { '2026|kale': '2027-01-02' } }], { unchecked: true })""")
     buyers = "[(S.plan.lrfNext || {}).saleBuyers || {}, (S.plan.lrfNext || {}).saleApart || {}]"

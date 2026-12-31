@@ -61,7 +61,7 @@ A helper works from their own phone, on the planner's own pages with less on the
 
 **One press can fill an amount from several beds.** Each planting gets a harvest of its own, all of them or none, and one Undo takes them back together.
 
-**Two devices that recorded the same picking count it once.** It is the same picking when the planting, the day, the product and the amounts are the same and the rows don't say otherwise. The same pounds from other rows are two pickings. Where the rows only partly match, both are kept and the planner says so, for the grower to settle.
+**Two devices that recorded the same picking count it once.** It is the same picking when the planting, the day, the product and the amounts are the same and the rows don't say otherwise. The same pounds from other rows are two pickings. Because two real pickings can be alike too, the second record is kept, and Loose Ends asks once, under Needs you: "Keep one: 5 heads" or "Keep both: 10 heads". Until that is answered one counts, and nothing else waits for it. Where the rows only partly match, both are kept and the planner says so, for the grower to settle.
 
 **Once a season the Forecast asks to use the farm's own yields next year** (#1605, `js/ownyields.js`). From December 1, on the Forecast and in one line on Today, until it is answered or put away with "Not this year". No yield changes without the grower's yes.
 

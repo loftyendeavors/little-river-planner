@@ -107,6 +107,7 @@
     'lrfNext.runs[]', 'lrfNext.buyerDemand[]', 'lrfNext.harvestEntries[]', 'plantings[].run',
     // #347: a row of the table that places an item's spelling or SKU: read as one (js/sales.js). A sale has a rule of its own (joinSale).
     'lrfNext.saleItems[]',
+    'lrfNext.pickedTwice.*',   // a picking recorded alike on two devices, with the grower's answer (js/recording.js)
     'lrfNext.kitchenAnswers.*',   // #1308: an answer to a kitchen, its weeks and the day it was sent, given in one act; what was sent has a rule of its own (joinAnswer)
     'lrfNext.crew.open.*',   // #482: what a helper said, or what of theirs could not be recorded: written once, and taken away when it is answered
     'assumptions.starts.*', 'settings.cropTypeList', 'settings.weeklyOverplanting', 'settings.lastPicking', 'settings.place', 'settings.harvestOrder', 'settings.ownYields', 'settings.nextBeds', 'assumptions.sell.*', 'assumptions.sellV.*', 'cropUnits.*', 'crops[].liveSow', 'gardens[].growingEnvironment', 'gardens[].ground', 'gardens[].onMap', 'seedInventory.lots[].germination', 'liveTrayPlans[]']);
@@ -197,7 +198,7 @@
   }
   /** The rule of its own for a place written with * for a key the data chose (#451: the farm walk's records). */
   function starredRule(ctx, pat) {
-    if (!pat.includes('waterFeed.') && !pat.includes('houses.') && !pat.includes('kitchenAnswers.') && !pat.includes('scoutGaps.')) return null;
+    if (!pat.includes('waterFeed.') && !pat.includes('houses.') && !pat.includes('kitchenAnswers.') && !pat.includes('pickedTwice.') && !pat.includes('scoutGaps.')) return null;
     for (const p of alike(pat)) {
       const place = parts(p);
       const hit = STARRED_RULES.find(([written]) => fitsStars(written, place));
@@ -818,13 +819,15 @@
    * One picking recorded on both devices counts once. A picking's id is its device's own, so one picking typed into two devices
    * that had not yet met is two records, and joined record by record Recorded harvest would count it twice. Of the pickings each
    * side recorded since the start, one of this device's and one of the cloud's that name the same planting, day, product and unit
-   * and the same amounts are one picking: the cloud's record stands, this device's goes, and the report says so (`picked-twice`,
-   * `dropped`). Where the amounts differ they may be one picking typed twice or two (a morning's and an afternoon's): that is for
+   * and the same amounts count as one picking: the cloud's record stands, this device's leaves the list, and the report says so
+   * (`picked-twice`, `dropped`). They may still be two pickings alike, so this device's is kept whole beside the list, in `pickedTwice`,
+   * until the grower says (`held`; js/recording.js, settleTwice). Where the amounts differ they may be one picking typed twice or two (a morning's and an afternoon's): that is for
    * the grower to say, so both stay and the report says so (`conflict`). One to one: of two alike this device recorded, the
    * second stays.
    *
    * A picking the start held is one of these where a side changed it and the other took it back: put right on one device, and on the
-   * other taken back and recorded again as it should be, it is one picking still. One of the two at least is recorded since the start.
+   * other taken back and recorded again as it should be, it is one picking still, and nothing is asked. One of the two at least is
+   * recorded since the start.
    *
    * A record can say which rows it was picked from (`part`). Two that say the same ground are one picking as above; two whose
    * ground doesn't meet are two pickings, whatever their amounts, and nothing is asked; two whose ground meets without being the
@@ -839,9 +842,50 @@
   const groundAgrees = (a, b) => !partOf(a) || !partOf(b) || sameGround(a, b);
   const groundApart = (a, b) => { const A = partOf(a), B = partOf(b); return !!A && !!B && !A.some(x => B.some(y => x.row === y.row && x.from < y.to && y.from < x.to)); };
   const samePick = (a, b) => pickKey(a) === pickKey(b) && groundAgrees(a, b) && pickAmounts(a).every((v, i) => near(v, pickAmounts(b)[i]));
+  /**
+   * The pickings of the start that one side took back, wherever each side had them: in the list, or beside it. Taking back the one that counts
+   * moves another into the list, so in the list alone that one would look like a harvest recorded since. One that the other side changed
+   * meanwhile, or said was a harvest of its own, is not among them. Where each side took back another record of one harvest and both still
+   * count it, one of those stays: neither took back the harvest. Each argument is a plan's own records.
+   */
+  function picksTakenBack(s, m, t) {
+    const beside = own => (isObj(own) && isObj(own.pickedTwice) ? own.pickedTwice : {}), all = own => new Map([...Object.entries(beside(own)).filter(([, x]) => x.answer !== 'both').map(([id, x]) => [id, x.pick]), ...listOf(own, 'harvestEntries').map(x => [x.id, x])]);
+    const [S, M, T] = [s, m, t].map(all), both = own => id => (beside(own)[id] || {}).answer === 'both';
+    const back = new Set([...S.keys()].filter(id => M.has(id) !== T.has(id) && untouched('lrfNext.harvestEntries', S.get(id), M.get(id) || T.get(id)) && !(!both(s)(id) && (both(m)(id) || both(t)(id)))));
+    const listed = new Set([m, t].flatMap(own => listOf(own, 'harvestEntries').map(x => x.id))), groups = new Map();
+    for (const [id, x] of Object.entries(beside(s))) if (x.answer !== 'both') groups.set(x.kept, [...(groups.get(x.kept) || []), id]);
+    for (const [lead, ids] of groups) {
+      const all = [lead, ...ids].filter(id => M.has(id) || T.has(id));
+      if (all.length && all.every(id => back.has(id)) && [M, T].every(side => all.some(id => side.has(id)))) back.delete(ids.filter(id => listed.has(id)).sort()[0]);
+    }
+    return back;
+  }
   function settlePickings(ctx, start, mine, theirs, plan) {
     const keepOf = p => (isObj(p) && isObj(p.lrfNextKeep) ? p.lrfNextKeep.keep : null), ids = list => new Set(list.map(x => x.id));
     const clean = (own, s, m, t, path) => {
+      const back = picksTakenBack(s, m, t);
+      if (back.size && isObj(own)) {
+        own = { ...own };
+        if (Array.isArray(own.harvestEntries)) own.harvestEntries = own.harvestEntries.filter(x => !(isObj(x) && back.has(x.id)));
+        if (isObj(own.pickedTwice)) own.pickedTwice = Object.fromEntries(Object.entries(own.pickedTwice).filter(([id]) => !back.has(id)));
+      }
+      // the one that counted was put right on one device and taken back on the other, where one kept beside it took its place: it stays, so that
+      // one goes back behind it, with what was said of it
+      const beside = own => (isObj(own) && isObj(own.pickedTwice) ? own.pickedTwice : {}), inList = new Map(listOf(own, 'harvestEntries').map(x => [x.id, x]));
+      for (const [id, x] of Object.entries(beside(s))) {
+        const said = [x, beside(m)[id], beside(t)[id]].filter(isObj), last = said.filter(y => y.kept === x.kept).at(-1);
+        if (inList.has(x.kept) && inList.has(id) && !beside(own)[id] && !said.some(y => y.answer === 'both') && untouched('lrfNext.harvestEntries', x.pick, inList.get(id))) own = { ...own, pickedTwice: { ...own.pickedTwice, [id]: said.find(y => y.answer) || last } };
+      }
+      // one put behind a record on one device, or answered there, while the other took that record back: behind the one that took its place
+      if (isObj(own) && isObj(own.pickedTwice)) {
+        const there = new Set([...listOf(own, 'harvestEntries').map(x => x.id), ...Object.keys(own.pickedTwice)]);
+        for (const [id, x] of Object.entries(own.pickedTwice)) {
+          if (x.answer === 'both' || there.has(x.kept)) continue;
+          const now = [beside(m)[id], beside(t)[id]].map(y => (y || {}).kept).find(kept => there.has(kept)) || [s, m, t].flatMap(side => Object.entries(beside(side))).filter(([other, y]) => y.kept === x.kept && inList.has(other)).map(([other]) => other).sort()[0];
+          if (now) own = { ...own, pickedTwice: { ...own.pickedTwice, [id]: recording().behind(x, now) } };
+        }
+      }
+      own = recording().settleTwice(own);   // first, so that a picking already kept beside the list isn't paired again
       if (!isObj(own) || !Array.isArray(own.harvestEntries)) return own;
       const S = ids(listOf(s, 'harvestEntries')), M = ids(listOf(m, 'harvestEntries')), T = ids(listOf(t, 'harvestEntries'));
       // Only what is in the joined list is paired. Of what the start held, a record one side changed is there, and one it left alone is gone with
@@ -851,19 +895,21 @@
       const pairs = (x, y) => samePick(x, y) && !(S.has(x.id) && S.has(y.id));
       const newM = fresh(m, T), left = fresh(t, M);
       if (!newM.length || !left.length) return own;
-      const gone = new Set(), taken = new Map();
+      const gone = new Map(), taken = new Map(), held = {};
       let open = newM;
       // the two that say the same of the ground first, so that a record that says nothing of it doesn't take the place of one that does
       for (const pair of [(x, y) => pairs(x, y) && sameGround(x, y), pairs]) open = open.filter(x => {
         const i = left.findIndex(y => pair(x, y));
         if (i < 0) return true;
         const [y] = left.splice(i, 1);
-        gone.add(x.id);
+        gone.set(x.id, y.id);
         // that it was taken back on one device and stays, as changed, is no longer all there is to say of it
         ctx.report.items = ctx.report.items.filter(k => !(k.kind === 'kept' && [x.id, y.id].includes(k.id) && same(k.path.slice(0, -1), path)));
         const adds = { ...(x.use !== undefined && y.use === undefined ? { use: x.use } : {}), ...(partOf(x) && !partOf(y) ? { part: x.part } : {}), ...(x.left === true && y.left !== true ? { left: true } : {}) };
         if (Object.keys(adds).length) taken.set(y.id, adds);
-        said(ctx, { kind: 'picked-twice', path: path.concat('#' + y.id), id: y.id, plantingId: y.plantingId, date: y.date, unit: y.unit, kept: [y.id], dropped: [x.id], conflict: false });
+        const asks = !S.has(x.id) && !S.has(y.id), gave = Object.keys(adds).filter(key => key !== 'use');
+        if (asks) held[x.id] = { kept: y.id, pick: x, ...(gave.length ? { gave } : {}) };
+        said(ctx, { kind: 'picked-twice', path: path.concat('#' + y.id), id: y.id, plantingId: y.plantingId, date: y.date, unit: y.unit, kept: [y.id], dropped: [x.id], conflict: false, ...(asks ? { held: true } : {}) });
         return false;
       });
       // what is left on each side for one planting, day, product and unit, with other amounts or other ground that meets: said once, and all of it stays
@@ -876,7 +922,10 @@
         said(ctx, { kind: 'picked-twice', path: path.concat('#' + there[0].id), id: there[0].id, plantingId: x.plantingId, date: x.date, unit: x.unit, kept: [...there, ...mineToo].map(z => z.id), dropped: [], conflict: true,
           mine: mineToo.map(amountsOf), theirs: there.map(amountsOf) });
       }
-      return gone.size ? { ...own, harvestEntries: own.harvestEntries.filter(x => !(isObj(x) && gone.has(x.id))).map(x => (isObj(x) && taken.has(x.id) ? { ...x, ...taken.get(x.id) } : x)) } : own;
+      if (!gone.size) return own;
+      // one kept beside a record that goes here stands behind the record that takes its place
+      const twice = { ...Object.fromEntries(Object.entries(beside(own)).map(([id, x]) => [id, gone.has(x.kept) ? recording().behind(x, gone.get(x.kept)) : x])), ...held };
+      return { ...own, harvestEntries: own.harvestEntries.filter(x => !(isObj(x) && gone.has(x.id))).map(x => (isObj(x) && taken.has(x.id) ? { ...x, ...taken.get(x.id) } : x)), ...(Object.keys(twice).length ? { pickedTwice: twice } : {}) };
     };
     const out = { ...plan };
     if (isObj(plan.lrfNext)) out.lrfNext = clean(plan.lrfNext, start.lrfNext, mine.lrfNext, theirs.lrfNext, ['lrfNext', 'harvestEntries']);
@@ -1764,6 +1813,16 @@
       const S = listAt(start, path), M = listAt(mine, path), T = listAt(theirs, path);
       return M.has(rec.id) && !T.has(rec.id) && T.has(kept) && !M.has(kept) && !(S.has(rec.id) && S.has(kept)) && !!after && after.some(y => y.id === kept && samePick(y, rec));
     };
+    // a picking kept beside the list is in the joined plan while it is there as the side has it; two that both sides recorded since the start are never one without that
+    const besideAt = (plan, path) => { let node = plan; for (const key of path.slice(0, -1)) node = isObj(node) ? node[key] : undefined; return isObj(node) && isObj(node.pickedTwice) ? node.pickedTwice : {}; };
+    const keptBeside = (path, rec) => { const x = path[path.length - 1] === 'harvestEntries' ? besideAt(plan, path)[rec.id] : null; return isObj(x) && x.answer !== 'both' && same(x.pick, rec); };
+    const ownAt = (plan, path) => { let node = plan; for (const key of path.slice(0, -1)) node = isObj(node) ? node[key] : undefined; return node; };
+    const takenBack = (path, id) => path[path.length - 1] === 'harvestEntries' && picksTakenBack(...[start, mine, theirs].map(side => ownAt(side, path))).has(id);
+    const pickDropped = (path, rec, after) => {
+      if (takenBack(path, rec.id)) return true;
+      const beside = keptBeside(path, rec), asked = [mine, theirs].some(side => besideAt(side, path)[rec.id]);   // kept beside the list by an earlier join
+      return beside && asked ? true : pickedOnce(path, rec, after) && (beside || [rec.id, pickOf.get(path.join('.') + '|' + rec.id)].some(id => listAt(start, path).has(id)));
+    };
     const labOf = new Map();
     const labAns = new Map();
     for (const x of items) {
@@ -1843,9 +1902,12 @@
       eachList('', [], side, [start, plan], (pat, path, list, [before, after]) => {
         if (why) return;
         const was = before ? new Map(before.map(x => [x.id, x])) : new Map(), now = after ? new Set(after.map(x => x.id)) : null;
-        for (const rec of list) if ((!was.has(rec.id) || !untouched(pat, was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !pickedOnce(path, rec, after) && !labOnce(path, rec, after) && !labTestOnce(path, rec, after) && !checkOnce(path, rec, after) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
+        for (const rec of list) if ((!was.has(rec.id) || !untouched(pat, was.get(rec.id), rec)) && !(now && now.has(rec.id)) && !(excused.has(String(rec.id)) && /waiting$/.test(pat)) && !(pat === 'seedInventory.adjustments' && droppedLines.has(String(rec.id))) && !(pat === 'plantings' && batches.has(String(rec.id))) && !pickDropped(path, rec, after) && !labOnce(path, rec, after) && !labTestOnce(path, rec, after) && !checkOnce(path, rec, after) && !under(path)) { why = `A record one side added or changed is not in the joined plan (${path.concat('#' + rec.id).join('.')}).`; return; }
       });
       if (why) return why;
+    }
+    for (const path of [['lrfNext', 'harvestEntries'], ['lrfNextKeep', 'keep', 'harvestEntries']]) for (const side of [mine, theirs]) for (const [id, x] of Object.entries(besideAt(side, path))) {
+      if (!besideAt(start, path)[id] && !besideAt(plan, path)[id] && !listAt(plan, path).has(id) && !takenBack(path, id)) return `A picking kept until the grower says what it was is not in the joined plan (${id}).`;
     }
     const lost = walkLost(start, mine, theirs, plan);
     if (lost) return `A farm walk's record one side added or changed is not in the joined plan (${lost}).`;
@@ -2598,6 +2660,8 @@
     'settings.scoutGaps': joinAnswers,
     'settings.scoutGaps.*': joinGap,
     'lrfNext.kitchenAnswers.*': joinAnswer,
+    'lrfNext.pickedTwice': joinMissing,
+    'lrfNext.pickedTwice.*': joinLater,   // answered on both devices: the later answer
     'lrfNext.houses': joinMissing,
     'lrfNext.houses.*': joinMissing,
     'lrfNext.houses.*.gear': joinMissing,
@@ -2694,6 +2758,7 @@
   const forecast = () => root.LRFForecast || (typeof module === 'object' && module.exports ? require('./forecast.js') : null);
   const askLog = () => root.LRFAskLog || (typeof module === 'object' && module.exports ? require('./asklog.js') : null);
   const forecastLog = () => root.LRFForecastLog || (typeof module === 'object' && module.exports ? require('./forecastlog.js') : null);
+  const recording = () => root.LRFRecording || (typeof module === 'object' && module.exports ? require('./recording.js') : null);
   const crewTake = () => root.LRFCrewTake || (typeof module === 'object' && module.exports ? require('./crewtake.js') : null);
   const ownYields = () => root.LRFOwnYields || (typeof module === 'object' && module.exports ? require('./ownyields.js') : null);
   /**
@@ -2717,26 +2782,30 @@
    *   { kind: 'tray-batch-twice', id, planId, key, kept, dropped, conflict }   each side made a batch for one demand row and week: one stays (`kept`),
    *                                                        the one with work recorded. `conflict`: work is recorded on more than one, and each stays
    *   { kind: 'picked-twice', id, plantingId, date, unit, kept, dropped, conflict }   each side recorded a picking of one planting, day,
-   *                                                        product and unit. The same amounts: one picking, the cloud's record stands (`kept`) and this
-   *                                                        device's goes (`dropped`). Other amounts, or the same from rows that only partly meet (`conflict`;
+   *                                                        product and unit. The same amounts: one is counted, the cloud's (`kept`), and this
+   *                                                        device's leaves the list (`dropped`); `held`: it is kept beside it, and the grower is asked. Other amounts, or the same from rows that only partly meet (`conflict`;
    *                                                        `mine` and `theirs`: each side's { marketable, culls }): all stay
    *   { kind: 'sowing-of-removed-planting', batch, whose, planting }   a side sowed a planting and then took it out, and the other side kept
    *                                                        it (`kept`): that sowing's seed stays used. It may be the very sowing the other
    *                                                        side recorded, which then drew seed twice: that is for the grower to say
    */
-  const UNSAID = ['houses', 'gapsHidden', 'crew', 'kitchenAnswers', 'saleBuyers', 'saleApart'];
+  const UNSAID = ['houses', 'gapsHidden', 'crew', 'kitchenAnswers', 'pickedTwice', 'saleBuyers', 'saleApart'];
   /**
    * #1046: a planner from before the houses' equipment was saved leaves the whole key out of what it sends. Nothing takes the key away
    * (it is only ever emptied: js/climateview.js), so a side without it says nothing of it: it holds what the start held. The same holds
    * for the weeks with none hidden on purpose (#1374): the page that shows one again leaves the record, emptied. And for what the crew
    * sent (#482): without the number of the last record taken in, those the plan holds would be asked for again. And for the answers given to
-   * kitchens (#1308), emptied when the last one is taken back. And for who bought and the crops not compared with last year (#347), emptied the same.
+   * kitchens (#1308), emptied when the last one is taken back, and the pickings kept until the grower says what they were, and for who bought and
+   * the crops not compared with last year (#347), emptied the same.
    */
   function unsaid(start, side) {
     const at = [p => p.lrfNext, p => p.lrfNextKeep?.keep], put = [(p, v) => ({ ...p, lrfNext: v }), (p, v) => ({ ...p, lrfNextKeep: { ...p.lrfNextKeep, keep: v } })];
     return UNSAID.reduce((said, key) => at.reduce((plan, of, i) => {
       const was = of(start)?.[key], own = of(plan);
-      return was !== undefined && (own === undefined || (isObj(own) && own[key] === undefined)) ? put[i](plan, { ...own, [key]: was }) : plan;
+      if (was === undefined || (own !== undefined && (!isObj(own) || own[key] !== undefined))) return plan;
+      const said = { ...own, [key]: was };
+      // it may have taken back a harvest that others are kept beside, without knowing of them
+      return put[i](plan, key === 'pickedTwice' && own ? recording().settleTwice(said, { from: of(start).harvestEntries, to: own.harvestEntries }) : said);
     }, said), side);
   }
   /** What of a plan is the planner's own, as it is open or as it is saved. */
@@ -2816,7 +2885,7 @@
       const timeZone = (same(sTz, tTz) && !same(sTz, mTz) ? mTz : tTz) || mTz || sTz || 'America/New_York';
       const ctx = { report, rules: RULES, order, sowings: new Map(), timeZone };
       let plan = join(ctx, '', [], start, mine, theirs);
-      if (plan === mine || plan === theirs) return { ok: true, plan: settleUses(start, mine, theirs, plan), report };   // one side changed nothing: the other's plan, with its bare picks held to their word
+      if (plan === mine || plan === theirs) return { ok: true, plan: settleUses(start, mine, theirs, settlePickings(ctx, start, plan, plan, plan)), report };   // one side changed nothing: the other's plan, with its bare picks held to their word
       plan = settleStock(ctx, start, mine, theirs, settleTwins(ctx, start, mine, theirs, settleTrays(ctx, start, mine, theirs, plan)));
       plan = settleWaiting(ctx, start, mine, theirs, settleHarvests(ctx, start, mine, theirs, settlePickings(ctx, start, mine, theirs, plan)));
       plan = settleInjectors(ctx, start, mine, theirs, plan);
@@ -2917,7 +2986,7 @@
     ...['crates', 'trayStart', 'trays', 'groups', 'facts', 'waiting', 'supplies', 'runs', 'gapsHidden', 'houses.*.gear', 'houses.*.free'].map(key => 'lrfNext.' + key),
     ...['zones', 'tanks', 'recipes', 'products', 'constantFeed', 'targets', 'cropTargets', 'tapes', 'regulators', 'injectors', 'setups', 'standard', 'dosatrons', 'feedInjectors', 'fedBy'].map(key => 'lrfNext.waterFeed.' + key)]);
   const STAYS = new Set([
-    ...['harvestEntries', 'sales', 'saleItems', 'saleBuyers', 'saleApart', 'buyerDemand', 'kitchenAnswers', 'crew', 'houses.*.log'].map(key => 'lrfNext.' + key),
+    ...['harvestEntries', 'pickedTwice', 'sales', 'saleItems', 'saleBuyers', 'saleApart', 'buyerDemand', 'kitchenAnswers', 'crew', 'houses.*.log'].map(key => 'lrfNext.' + key),
     ...['reports', 'receipts', 'requests', 'voids', 'accepted', 'review', 'cancelled', 'soil', 'soilDays', 'probePlacements', 'labs', 'labReports', 'labTests', 'labSamples', 'waters', 'fertilityChecks', 'walks', 'weeks', 'tasks',
       'pests', 'forecasts', 'asks'].map(key => 'lrfNext.waterFeed.' + key)]);
   /** Records that are one text under a key: who bought, and the crops left out of a year. They come back with the sales they belong to. */
