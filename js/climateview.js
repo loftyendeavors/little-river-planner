@@ -132,7 +132,7 @@
     }
     const gen = ++asked;
     busy = true;
-    if (!live.now && shown()) render();   // says that it reads, in the page's own place, before anything has answered
+    if (shown()) render();   // before anything has answered: what was read before, by Today's card too, or that it reads
     try {
       const due = !live.status || Date.now() - live.statusAt > STATUS_EVERY, reading = due || live.status.configured === true ? get('/houses/now') : null;
       reading?.catch(() => {});   // asked beside the status, so the page waits for one answer and not two in a row; what became of it is looked at only once the status says that the houses are joined
