@@ -178,7 +178,7 @@
    * for what is sown later from the day it is in the ground, and until the day before the flight peaks: by then eggs are laid, and the plants are looked at instead.
    *
    * Only a crop sown or set out in a bed outside this year is asked about: a cover is for young plants (UMass), and crates hold potting mix or come out of the house grown.
-   * A stand marked established was there before its first record, whatever day that has. A bed where the insect's family stood last year, as garlic does over the winter, is left out, because the flies that wintered in it come up under the cover (UMass, Minnesota).
+   * A stand that was there before the plan began has January 1 as its first day (js/engine.js occupancyFrom). A bed where the insect's family stood last year, as garlic does over the winter, is left out, because the flies that wintered in it come up under the cover (UMass, Minnesota).
    * Later flights are not asked about: no source read advises a cover for them.
    * @returns {{ insect, line, code, crops: string[], places, plantingId, unsure: boolean }[]}  crops: their names, the one in most beds first;
    *   unsure: the plan does not say what grew last year in one of these beds, so the grower has to
@@ -188,7 +188,7 @@
     for (const line of lines || []) {
       const { insect, first, likely } = line;
       if (!first || today < plus(first, -NOTICE) || today >= likely) continue;
-      const last = bedId => stands.filter(y => y.bedId === bedId && (y.from < start || y.p.established === true) && y.to >= lastYear);
+      const last = bedId => stands.filter(y => y.bedId === bedId && y.from <= start && y.to >= lastYear);
       const at = stands.filter(x => x.env === 'field' && x.soil && insect.on(x.crop) && x.from <= today && x.to >= today && x.to >= first && beds(x.gardenId).includes(x.bedId)
         && !last(x.bedId).some(y => insect.on(y.crop)) && !laid.some(row => row.day >= x.from && Log.covers(row, x.gardenId, x.bedId)));
       if (!at.length) continue;
