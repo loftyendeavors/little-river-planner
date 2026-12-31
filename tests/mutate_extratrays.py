@@ -30,7 +30,7 @@ NODE = [
  ('a bench over full by the kitchens alone is laid to the extras', 'js/trays.js', 'crowded: full.some(d => up.has(d))', 'crowded: full.length > 0'),
  ('an extra put off jumps back at the next save', 'js/trays.js', 'const put = putOff(was || first, b.sow)', 'const put = null'),
  ('a put-off outlives the day it was from', 'js/trays.js', 'd && d.from === sow && d.to === p.date', 'd && d.to === p.date'),
- ('a joined plan is taken as it is', 'js/trays.js', 'next = follow(next, t.year, how);', ''),
+ ('a joined plan is taken as it is', 'js/trays.js', 'next = follow(next, t.year, how);', ';'),
  ('extras taken off leave what another device changed of them', 'js/trays.js', 'for (const id of loose) next = remove(next, id, options.records, how);', ''),
  ('runs that sow differently are told as one', 'js/trays.js', 'run.kitchens === kitchens && ', ''),
 ]
