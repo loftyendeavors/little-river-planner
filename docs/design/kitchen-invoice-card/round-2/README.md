@@ -1,6 +1,6 @@
 # A kitchen says where its invoices go, round 2
 
-The card on the kitchen's own page (#1052), polished December 31, 2026, after the owner picked form 1 of round 1. **Waiting for "keep it".** Every kitchen, email and address is made up, and nothing is sent.
+The card on the kitchen's own page (#1052), polished December 31, 2026, after the owner picked form 1 of round 1. **Kept** the same day, 12:46 pm Eastern (`docs/decisions/2026-12-31-a-kitchens-invoice-card.md`). Every kitchen, email and address is made up, and nothing is sent.
 
 | Roughest in round 1 | Now |
 |---|---|
