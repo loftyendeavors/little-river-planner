@@ -35,7 +35,10 @@
   }
   /** The row begins under the left edge of its word, or as far right as it fits. */
   function place() {
-    if (!word || Parts.onPhone()) { row.style.left = ''; return; }
+    if (!word || Parts.onPhone()) {
+      row.style.left = '';
+      return;
+    }
     const nav = document.querySelector('.np-words'), key = nav.querySelector(`[data-word-btn="${word}"]`);
     row.style.left = `${Math.max(4, Math.min(nav.offsetLeft + key.offsetLeft - nav.scrollLeft, el.clientWidth - row.scrollWidth - 8))}px`;
   }
