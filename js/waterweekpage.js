@@ -222,6 +222,12 @@
     }));
   }
 
+  /** Under the zone pressed, what its last watering did at its meter. Rain is said only for a day whose rain is known, and never under cover. */
+  function lastWatering(v) {
+    const z = leakPressed(v) ? null : pressedZone(v), inside = z && F.houseIds(App.state.engine).includes(z.gardenId);
+    return z ? root.LRFLastWateringView.card(z, { phone: v.phone, weekday, redraw: v.ctx.redraw, rainOn: day => (inside ? null : (d => (d?.rainFrom ? d.rainIn : null))(v.read.days.find(d => d.date === day))) }) : null;
+  }
+
   // ── what needs the grower ──
   const hills = () => s('svg.np-ww-hills', { viewBox: '0 0 640 130', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, s('path', { d: 'M0 78C90 30 170 34 262 66s210 22 378-44v108H0z', fill: '#fff', opacity: 0.07 }),
     s('path', { d: 'M0 104C120 62 230 70 330 92s200 6 310-34v72H0z', fill: '#fff', opacity: 0.08 }), s('path', { d: 'M0 122C150 92 280 98 390 110s170 0 250-18v38H0z', fill: '#062a18', opacity: 0.32 }));
@@ -390,7 +396,7 @@
     if (!gardens.length) return [shades(), head, h('div.np-ww-bare', v.zones.length ? restLand(v) : startLand(v), asksOf(v), resting(v), v.zones.length ? byHand(v) : null, records(v), notes), leakPressed(v) && !v.phone ? panel(v) : null, foot];
     const first = lead(v), asks = asksOf(v, first.ask);
     return [shades(), head, h('div.np-ww-body', h('div.np-ww-main', h('div.np-ww-top', { 'data-asks': Math.min(asks.length, 2) }, first.el, asks.slice(0, 2)), asks.length > 2 ? h('div.np-ww-rest', asks.slice(2)) : null, h('div.np-ww-cards', gardens.map(g => gardenCard(v, g)))),
-      h('div.np-ww-side', v.phone ? null : panel(v), byHand(v)), h('div.np-ww-under', resting(v), records(v), notes)), foot];
+      h('div.np-ww-side', v.phone ? null : [panel(v), lastWatering(v)], byHand(v)), h('div.np-ww-under', resting(v), records(v), notes)), foot];
   }
 
   let sheet = null;
@@ -404,10 +410,10 @@
   /** The garden or the leak pressed on a phone, up from the foot over the page. It stays while a press in it changes it, and goes with a leak that is answered. */
   function drawSheet(v) {
     if (!v.phone || !at.sheet || !(v.byId.has(at.pressed) || v.asks.some(ask => ask.key === at.pressed))) return leave();
-    const body = panel(v);
+    const body = [panel(v), lastWatering(v)].filter(Boolean);
     if (sheet) {
       const held = root.LRFDosatronView.focused(sheet);
-      sheet.replaceChildren(body);
+      sheet.replaceChildren(...body);
       held();
       return undefined;
     }

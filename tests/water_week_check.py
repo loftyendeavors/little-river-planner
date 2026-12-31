@@ -64,6 +64,14 @@ MONDAY = ['2027-06-28', [1, 1, 1, 1.2, 0.7, 1, 1], [0, 0, 0, 0.35, 0, 0, 0]]
 FRIDAY = ['2027-07-02', [1, 1, 1, 1.2, 1, 1.2, 1.2], [0, 0, 0, 0.02, 0, 0, 0]]
 SATURDAY = ['2027-07-03', *FRIDAY[1:]]
 HOT = [FRIDAY[0], [1, 1, 1, 1.2, 1.8, 1.8, 1.8], MONDAY[2]]   # Thursday's rain came; the days after it are hotter than the week was sized for
+# A marked meter in Front Field South, and Thursday's 1 pm run beside its readings: hours from the run, and what the sensor read
+METER = """readings => {
+  const Q = LRFEquipment, plan = LRFApp.state.plan, at = '2027-07-01T17:00:00.000Z', placed = '2027-06-01T12:00:00.000Z', source = { gateway: 'Barn', channel: 'soil_moisture_ec_ch4' };
+  let book = Q.placeProbe(plan.lrfNext.waterFeed, { ...source, gatewayId: null, gardenId: 'g-south-field', bedId: 'south-field-1', zoneId: 'south', fromTopFt: 10, startAt: placed }, { plan, book: plan.lrfNext.waterFeed, uid: () => 'meter', now: placed }).book;
+  for (const [kind, reading, day] of [['full', 70, '02'], ['refill', 20, '10']]) book = Q.markMeter(book, 'meter', kind, { reading, at: `2027-06-${day}T12:00:00.000Z` }, { plan, book, now: Date.now() }).book;
+  const run = LRFWaterFeed.run(book.zones.south, { id: 'last', at, entered: at, elapsed: 37, planned: '', meter: '', status: 'Completed', source: 'Grower observation' });
+  LRFApp.saveWaterFeed({ ...book, reports: { ...book.reports, [run.id]: run }, soil: Object.fromEntries(readings.map(([hours, value], i) => ['r' + i, { id: 'r' + i, gardenId: 'g-south-field', ...source, kind: 'soilmoisture', value, unit: '%', at: new Date(Date.parse(at) + hours * 3600000).toISOString() }])) }, 'A meter for a check');
+}"""
 KEPT = """day => {
   const A = LRFAdviceLog, book = LRFApp.state.plan.lrfNext.waterFeed, week = A.approvalOf(book, day);
   return { zones: week && Object.fromEntries(Object.entries(week.zones).map(([id, z]) => [id, z.minutesADay])), one: Object.fromEntries(A.oneOffsOf(book, day).map(a => [a.zoneId, a.fate])),
@@ -400,6 +408,26 @@ try:
         blind = today.text_content()
         page.evaluate('LRFFarmWeek.weekOpts = window.read; LRFToday.refresh()')
         check('Today says the soil as soon as the forecast is read, wherever its water stands', blind and today.text_content() != blind and 'by Sunday' in today.text_content(), [blind, today.text_content()])
+        page.close()
+        # ── What the last watering did at its meter ──
+        page = farm(FRIDAY)
+        zone(page, 'south')
+        check('a zone with no marked meter has no card of its last watering', hook(page, 'ww-last').count() == 0)
+        if PHONE:
+            page.keyboard.press('Escape')
+        before = [[-3, 35], [-2, 34], [-1, 32], [-0.1, 31]]
+        page.evaluate(METER, before + [[1, 40], [3, 38], [6, 34]])
+        zone(page, 'south')
+        last, whole_week = words(page, '[data-hook=ww-last]'), page.evaluate(KEPT, FRIDAY[0])
+        check('the last watering says how far the meter rose, beside what the approved week counted on', all(x in last for x in ('Up 9 points', 'From 61% to 70%', '37 min', 'under forecast')) and page.locator('[data-hook=ww-last] .np-land').count() == 1 and fits(page), last)
+        hook(page, 'ww-last-why').click()
+        check('its Why opens under it and changes nothing in the plan', page.locator('[data-hook=ww-last] .np-ww-why li').count() == 2 and page.evaluate(KEPT, FRIDAY[0]) == whole_week, words(page, '[data-hook=ww-last]'))
+        if PHONE:
+            page.keyboard.press('Escape')
+        page.evaluate(METER.replace("let book = Q.placeProbe(plan.lrfNext.waterFeed", "let book = Q.placeProbe({ ...plan.lrfNext.waterFeed, probePlacements: {} }"), before)
+        zone(page, 'south')
+        last = words(page, '[data-hook=ww-last]')
+        check('a meter not heard since the run claims no rise and asks for the soil to be felt', 'No reading since' in last and 'Feel the soil in Bed 1' in last and 'Up ' not in last and 'From ' not in last, last)
         page.close()
         page = farm(MONDAY, look=True)
         check('in a window that only looks, the week cannot be approved', hook(page, 'ww-approve-week').is_disabled())

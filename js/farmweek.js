@@ -2355,6 +2355,7 @@
       change: changeOf(line.lastWeek, before, plan, account),
       atMax: finite(wanted) ? { wanted } : null,
       refill: account ? account.refill : null,
+      soil: account ? { tawIn: account.tawIn, kc: account.kc || 1, perMinute: account.rate / 60 / account.tawIn * 100 } : null,   // what js/lastwatering.js works a run's rise and a day's use out from
       now: account ? levelNow(account, date) : null,
       ends: account ? { level: account.sim.level, state: account.sim.state } : null,
       why: whyOf({ hold, steer, account }),
