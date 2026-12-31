@@ -1720,6 +1720,8 @@ for (const joins of [false, true]) {
   reloaded.make();
   const i3 = await reloaded.sync.start();
   check('after a page reload, the local plan is still held from the empty invited slot', i3.status === 'empty' && i3.holdFirst === true && !wi.store.has('plan'), i3);
+  const i4 = await reloaded.sync.byCode.enter(URL_, { farm: '', token: JSON.parse(reloaded.saved).token }, '');
+  check('signing in again to that same farm still sends nothing of it', i4.status === 'empty' && i4.holdFirst === true && !wi.store.has('plan'), i4);
   // explicit keepMine sends the plan and clears holdFirst
   const sent = await reloaded.sync.keepMine();
   check('explicit keepMine sends the plan to the empty invited slot and clears holdFirst', sent === true && reloaded.sync.info().status === 'in-step' && reloaded.sync.info().holdFirst === false && wi.store.has('plan'), reloaded.sync.info());
@@ -1786,6 +1788,13 @@ for (const joins of [false, true]) {
   const phoneId = (await phone.sync.devices.look()).devices.find(d => d.here).id;
   await old.sync.devices.out(phoneId); await phone.change('typed after it was shut out');
   check('a phone signed out from the laptop is told so, sends nothing more and keeps what was typed on it', phone.sync.info().status === 'signin' && /signed out/.test(phone.sync.info().error) && !(await wm.text('plan')).includes('typed after') && JSON.stringify(phone.plan).includes('typed after'), [phone.sync.info().status, phone.sync.info().error]);
+  const second = [];
+  for (const held of [false, true]) {
+    phone.held = held;
+    second.push((await by.enter(URL_, { farm: 'meadow', token: 'any' }, 'Phone').catch(error => error)).kind);
+  }
+  phone.held = false;
+  check('another farm is not opened over the one it still holds, in a second window either', second.join() === 'other,other' && phone.sync.info().url === URL_, second);
   const spent = await by.check(URL_, ticket, code).catch(error => error);
   check('a code used once says to send a new one', spent.kind === 'old' && /Send a new one/.test(spent.message), spent.message);
   const ways = await by.ways(URL_), refused = await phone.sync.byPasskey.check(URL_, { id: 'x', client: 'x', auth: 'x', signature: 'x' }, 'Phone').catch(error => error), noGoogle = await phone.sync.byGoogle.ask(URL_).catch(error => error);

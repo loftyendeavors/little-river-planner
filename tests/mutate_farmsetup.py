@@ -22,7 +22,7 @@ FAULTS = [
  ("every Main Street makes a Main Farm", F, "!road || /^(main|county|state|first|second|third)$/i.test(road[1])", "!road", "named for its road"),
 ]
 PAGE = [
- ("the setup does not open by itself", M, ".then(() => root.LRFFarmSetup.begin())", "", "walk ("),
+ ("the setup does not open by itself", M, "    root.LRFFarmSetup.begin(from);\n", "", "walk ("),
  ("a frost the grower set goes when the pin is moved", S, "if (!told.own[which] && !got.lost)", "if (!got.lost)", "stays theirs"),
  ("the place under the pin is not kept", S, "if (ok && told.place) App.setPlace(", "if (false) App.setPlace(", "the place under the pin"),
  ("the yes takes the place the photo was moved from", S, "      hold();\n", "", "while the photo moves"),

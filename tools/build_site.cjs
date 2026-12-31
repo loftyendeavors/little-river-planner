@@ -40,6 +40,8 @@ for (const file of require('./walk_pictures.cjs')) {
 for (const file of ['readers/zxing.js', 'readers/zxing.wasm']) files.push(put(file, fs.readFileSync(path.join(appDir, file))));
 // The frosts of a new farm's weather station: served, and not kept for use offline, where no farm can be looked up either.
 put('readers/frosts.txt', read('readers/frosts.txt'));
+// The farm behind the sign-in page: nobody signs in without a connection.
+for (const file of require('./signin_pictures.cjs')) put(file, fs.readFileSync(path.join(appDir, file)));
 
 const FONTS = [
   ['Bricolage Grotesque', 'bricolage-grotesque', 'bricolage-grotesque-latin-standard-normal.woff2', '200 800', '75% 100%'],
