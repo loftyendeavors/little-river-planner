@@ -1,6 +1,6 @@
 # Bench trays and overplanting on Successions, round 1 (Dec 31, 2026)
 
-**Waiting for a pick; nothing here is kept.** Three rough forms, and one line for crops in beds that goes with any of them. Issue #1305. Pictures only: the steppers and keys in them do not work.
+**`all-crops` was picked on December 31, 2026, and is polished in `../round-2/`.** Three rough forms, and one line for crops in beds that goes with any of them. Issue #1305. Pictures only: the steppers and keys in them do not work.
 
 ## What the plan says
 
@@ -40,3 +40,4 @@ Counted on a copy of the owner's plan of December 31, 2026.
 - Extra trays count for seed and bench room, and never for projected sales or a kitchen's amount. That makes it T3.
 - Whether an extra stays when a kitchen's amount changes.
 - Not tried on a real phone, in Safari, or with a screen reader.
+- The stills of the three forms were taken without the planner's own typeface; `round-2` has it.
