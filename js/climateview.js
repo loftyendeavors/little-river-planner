@@ -916,12 +916,12 @@
   /** What is open in a house warm enough to open, as the controller last said it. */
   const openWords = h => [h.now.ventPct === null ? '' : h.now.ventPct > 0 ? `Its vents are ${Math.round(h.now.ventPct)}% open.` : 'Its vents are shut.', h.now.coolOn ? 'Its louvers or fans are on.' : ''].filter(Boolean).join(' ');
   /** Climate, at one house's own page. */
-  function openAt(id) {
+  function openAt(id, page) {
     if (phone()) root.LRFSowView.openPage('climate');
     else App.setView('climate');
     if (!R || !live.now) return;
     render();
-    if (K.S) openHouse(id);
+    if (K.S) openHouse(id, page);
   }
   /**
    * The houses for Equipment (js/equipmentview.js), or null with Climate off: { id, name, at, old, bare, backupF, setup }. at is when the controller was last

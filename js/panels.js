@@ -322,6 +322,20 @@
     host.append(section);
   }
   let cleanupOpen = false;
+  /**
+   * The one press that settles two crops booked into the same ground: the later one goes in on the first day the bed is clear. { date, label, ops },
+   * or null where that is not a matter of a few days alone. It moves no other planting, and nothing of it is recorded. The crop that is there is
+   * already being picked by then: one that goes in before that was booked for the same time, and which of the two has the bed is the grower's to say.
+   * On its new day it is picked for as many days, gives as much and holds as many plants, its sowing is not past, and the planner would warn of nothing.
+   */
+  function laterAnswer(eng, g, today) {
+    const o = g.options.find(x => x.id === 'later'), S = root.LRFSuccession;
+    if (!o || o.also.length || Rails.fixed(eng, { p: g.late, r: g.r }) || g.early.some(x => +g.from <= +x.r.first)) return null;
+    const p = o.ops[0].after, r = eng.evaluate(p), was = eng.yieldOf(g.late, g.r), now = r && eng.yieldOf(p, r);
+    if (!r || r.harvestDays !== g.r.harvestDays || r.plants !== g.r.plants || !was !== !now || (now && now.units < was.units - 1e-6)) return null;
+    if (r.frostCut || eng.dateWarnings(p, r).length || S.seasonTrouble(eng, p, r) || S.pastSowings(eng, [p], today).length) return null;
+    return { date: o.date, r, ops: o.ops, label: `Plant ${App.cropLabel(g.late)} ${day(o.date)}` };
+  }
   /** What waits under To settle, one thing at a time and in the list's own order, for the card's walk (js/card.js): the sentence
    *  the list says, the beds it is about, the day and the planting the list shows it on, and the mends the list offers, which
    *  take the same steps. */
@@ -342,8 +356,15 @@
     for (const g of todo.groups) {
       const late = App.cropLabel(g.late), early = names(g.early.map(o => App.cropLabel(o.p))), until = Math.max(...g.early.map(o => +o.through)), first = [...new Set(g.early.map(o => cropOf(o.p)))], same = first.length === 1 && first[0] === cropOf(g.late);
       items.push({ beds: [g.bed.id], bed: g.bed, date: g.from, planting: g.late.id,
+        // worked out only for what is named on the card: each means trying the planting on its new day
+        answerOf: (today = App.today()) => {
+          const a = laterAnswer(eng, g, today), crop = cropOf(g.late);
+          if (!a) return null;
+          const trays = a.r.sow && a.r.sow < a.r.field, verb = !trays && eng.startedFrom(g.late, g.r.c) === 'seed' ? 'Sow' : 'Plant', on = day(a.date), out = `${same ? 'The one before' : names(first)} out ${day(new Date(until))}`;
+          return { date: E.d2s(a.date), words: `${verb} ${on}`, phone: `${verb} the ${root.LRFWeek.nameInSentence(crop)} ${on}`, done: { name: `${crop} goes in ${on}`, detail: trays ? `${out}, sown in trays ${day(a.r.sow)}` : out }, ops: a.ops, label: a.label };
+        },
         name: `${g.early.length === 1 ? 'Two' : num(g.early.length + 1)} plantings share ${placed(g.bed)}`,
-        detail: `${cropOf(g.late)} goes in ${day(g.r.field)}, ${same ? 'the one before' : names(first)} ${Number.isFinite(until) ? `out ${day(new Date(until))}` : 'stays all season'}`,
+        detail: `${cropOf(g.late)} goes in ${day(g.r.field)}, ${same ? 'the one before' : names(first.map(root.LRFWeek.nameInSentence))} ${Number.isFinite(until) ? `out ${day(new Date(until))}` : 'stays all season'}`,
         says: Number.isFinite(until) ? `${late} goes in ${day(g.r.field)}, ${g.days} day${g.days === 1 ? '' : 's'} before the ground is clear of ${early} (${day(E.addDays(new Date(until), 1))}).` : `${late} goes in ${day(g.r.field)} on ground that ${early} never leaves.`,
         mends: g.options.map(o => o.id === 'later' ? { label: `Plant ${late} ${day(o.date)}`, detail: `${o.days} day${o.days === 1 ? '' : 's'} later${o.also.length ? ` · also moves ${names(o.also.map(x => App.cropLabel(x.p)))} to ${day(o.also[0].date)}` : ''}`, run: () => run(`Plant ${late} ${day(o.date)}`, o.ops) }
           : o.id === 'sooner' ? { label: `Last ${early} harvest ${day(o.date)}`, detail: `${o.days} fewer harvest day${o.days === 1 ? '' : 's'} · turnover days kept`, run: () => run(`End ${early} harvest ${day(o.date)}`, o.ops) }
@@ -446,7 +467,7 @@
     if (soil && Ahead && all.length) {
       const open = Ahead.openings(eng, { bedId: bed.id });
       if (open.length) host.append(h('section.insp-section', { id: 'bedOpenings' }, h('h3', 'Openings'),
-        open.map(o => { const n = Ahead.fits(eng, o).length, next = o.before ? `before the ${o.before.r.c.name.toLowerCase()}` : o.after ? `after the ${o.after.r.c.name.toLowerCase()}` : 'open';
+        open.map(o => { const n = Ahead.fits(eng, o, { today: App.today() }).length, next = o.before ? `before the ${o.before.r.c.name.toLowerCase()}` : o.after ? `after the ${o.after.r.c.name.toLowerCase()}` : 'open';
           return h('button.p-open', { type: 'button', title: 'See what fits', dataset: { opening: o.id }, onclick: () => App.select({ type: 'opening', id: o.id, bedId: bed.id }) },
             h('b', span(o.from, o.to)), h('span', `${num(o.days)} days ${next}${o.whole ? '' : ` · ${num(o.length, 1)} ft`}`), h('small', n ? `${num(n)} crop${n === 1 ? '' : 's'} fit` : '')); })));
     }
@@ -1219,7 +1240,7 @@
     if (!el) { holdSettle = false; return; }
     host.scrollTop += el.getBoundingClientRect().top - host.getBoundingClientRect().top;
   }
-  const LOOSE = { newer: -1, apart: -0.6, climate: -0.5, water: -0.4, kitchens: -0.3, ground: 0, wait: 0.5, lots: 1, differ: 2, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
+  const LOOSE = { newer: -1, apart: -0.6, climate: -0.5, water: -0.4, kitchens: -0.3, ground: 0, wait: 0.5, lots: 1, differ: 2, prices: 2.5, look: 3, yields: 4, guide: 5, starts: 6, photos: 7 };
   /** Ask until when a past-due heated-house or tunnel crop is staying in, through the overlap check. */
   function askStillPicking(item) {
     const Week = root.LRFWeek;
@@ -1404,6 +1425,15 @@
         open: () => askAlreadyOut(item)
       }));
   }
+  /** The answer a row of booked ground offers, if it has one. It is worked out again when it is pressed, and given only if it is still the same day. */
+  function groundAnswer(x) {
+    const a = x.answerOf && x.answerOf();
+    if (!a) return null;
+    return { ...a, run: () => {
+      const is = settleItems().find(y => y.answerOf && y.planting === x.planting), now = is && is.answerOf();
+      return !!now && now.date === a.date && App.commit(now.label, now.ops, { page: true });
+    } };
+  }
   const cropIn = id => {
     const p = App.state.engine.planting(id);
     return p ? { crop: p.cropId, variety: p.varietyId } : {};
@@ -1415,7 +1445,7 @@
    */
   function looseEnds(all = true) {
     if (App.isSample()) return root.LRFSeries ? root.LRFSeries.loose() : [];   // the sample's own faults are nobody's; a planting the grower sent to wait is
-    const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', n, go: 'Fix it', open: showSettle, items: most => settleItems().slice(0, most).map((x, i) => ({ ...x, ...cropIn(x.planting), open: () => showSettle(i) })) }] : [];
+    const n = settleCount(), rows = n ? [{ key: 'ground', kind: 'needs', name: 'Ground booked twice, or longer than its bed', n, go: 'Fix it', open: showSettle, items: most => settleItems().slice(0, most).map((x, i) => ({ ...x, ...cropIn(x.planting), answer: groundAnswer(x), open: () => showSettle(i) })) }] : [];
     const apart = App.syncInfo().itself ? ((App.joined() || {}).rows || []).filter(r => !r.used) : [];
     if (apart.length) rows.push({ key: 'apart', kind: 'needs', name: 'Changed on both devices', sign: 'devices', n: apart.length, go: 'Look', open: root.LRFBackupUI.openDiffered, items: most => apart.slice(0, most).map(r => ({ name: r.what, detail: r.version ? r.where : r.note ? `${r.where}. ${r.note}` : `${r.where}: now ${r.theirs}, yours was ${r.mine}`, open: root.LRFBackupUI.openDiffered })) });
     for (const [key, page, name, sign] of [['climate', root.LRFClimateView, 'On Climate', 'house'], ['water', root.LRFWaterView, 'On Water', 'drop']]) {

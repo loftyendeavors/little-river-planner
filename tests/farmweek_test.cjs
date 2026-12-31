@@ -748,13 +748,14 @@ t('the house reading keeps counts apart from missing evidence and refuses indoor
   const rows = [MON, DAY, SAT].map((date, i) => ({ date, house: 'a', mj: 3, mean: 67.4 + i, lmrun: 4, gmwet: 7, gt90: 1, lowF: 50, dewF: 48 }));
   const read = (window, more = {}) => Object.fromEntries(F.climateReadings({ house: 'a', tomato: true, basis: 'test farm', rows, window, ...more }).map(r => [r.id, r]));
   const past = read('past');
-  assert.strictEqual(Object.keys(past).length, 10);
+  assert.strictEqual(Object.keys(past).length, 9);
+  assert.ok(!past.leaf, 'leaf mold has one line, counted by the night (js/diseaserisk.js)');
   assert.ok(Object.values(past).every(r => r.basis && r.chart.high > r.chart.low && r.figure.unit));
-  assert.deepStrictEqual([past.light.figure.value, past.leaf.figure.value, past.grey.figure.value, past.stress.figure.value], [2, 3, 0, 3]);
+  assert.deepStrictEqual([past.light.figure.value, past.grey.figure.value, past.stress.figure.value], [2, 0, 3]);
   assert.strictEqual(past.gas.figure.value, null);
   const next = read('forecast');
-  assert.strictEqual(next.leaf.figure.value, 2);
-  assert.ok(next.leaf.basis.includes('outside') || next.leaf.basis.includes('inside'));
+  assert.strictEqual(next.grey.figure.value, 2);
+  assert.ok(next.grey.basis.includes('outside') || next.grey.basis.includes('inside'));
   assert.strictEqual(next.night.figure.value, null);
   assert.strictEqual(next.gas.action, null);
   const asOf = Date.parse(at(DAY));

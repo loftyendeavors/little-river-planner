@@ -399,6 +399,135 @@ with sync_playwright() as pw:
     js("while (S.undo.length > arg) A.undo({ quiet: true })", base); wait(900); settled()
     check("all of it undone, the plan is what it was", js("return A.contentKey()") == key1)
 
+    # ══ two crops booked into one bed: the key puts the later one on the first day the ground is clear ══
+    # The plantings longer than their bed are taken out first, and so is every later planting but two that have an answer, so that these two are named.
+    js("A.setView('map'); A.select(null)"); wait(300)
+    base = js("return S.undo.length")
+    js("A.removePlantings(arg, 'Too long, taken out by the check')", js("return LRFRails.cleanup(eng).long.map(x => x.p.id)")); wait(600)
+    js("""for (let i = 0; i < 40; i++) { const it = LRFPanels.settleItems(), keep = it.filter(x => x.answerOf()).map(x => x.planting).slice(0, 2), out = it.map(x => x.planting).filter(id => !keep.includes(id)); if (!out.length) break; A.removePlantings(out.slice(-1), 'By the check'); }"""); wait(900); settled()
+    ground = """const figures = id => { const p = S.engine.planting(id), r = S.engine.calc(p), y = S.engine.yieldOf(p, r); return { date: p.date, plants: r.plants, picked: r.harvestDays, gives: Math.round(y.units * 100) / 100, warned: S.engine.dateWarnings(p, r).length }; };
+      const shared = () => LRFRails.cleanup(S.engine).groups.map(g => ({ id: g.late.id, bed: String(g.bed.bed), clear: LRFEngine.d2s(LRFEngine.addDays(new Date(Math.max(...g.early.map(o => +o.through))), 1)), trays: !!g.r.sow }));
+      const others = ids => JSON.stringify(S.plan.plantings.filter(p => !ids.includes(p.id)));"""
+    two_ = js(ground + "return shared().map(x => ({ ...x, was: figures(x.id) }))"); ids2 = [x["id"] for x in two_]
+    def ground_now():
+        seen = js(card + ground + " return { ...seen, shared: shared().map(x => x.id), at: arg.map(figures), others: others(arg) }", ids2)
+        return {**seen, "rows": seen["rows"] + [none] * (3 - len(seen["rows"]))}
+    says = lambda iso: js("return LRFUI.day(LRFEngine.s2d(arg))", iso)
+    js("$('toast').classList.remove('show')")
+    open_list(); one = ground_now()
+    verbs = [("Plant " if x["trays"] else "Sow ") + says(x["clear"]) for x in two_] + ["", ""]
+    check("two crops booked into one bed: the row says who shares which bed, and its key is the first day the ground is clear, as a sowing or as plants set out",
+          len(two_) == 2 and one["n"] == 2 and [r["keys"] for r in one["rows"][:2]] == [[[verbs[0], "go"]], [[verbs[1], None]]] and all("share" in r["words"] and r["words"].endswith(x["bed"]) for r, x in zip(one["rows"], two_)), [two_, one])
+    press(green, 700); settled(); two = ground_now()
+    check("pressed, the later one goes in on that day with as many plants, picked for as many days and giving as much, and nothing the planner warns of; no other planting moves and the bed is no longer shared",
+          len(two_) == 2 and two["at"][0] == {**two_[0]["was"], "date": two_[0]["clear"], "warned": 0} and two["shared"] == ids2[1:] and two["others"] == one["others"] and two["at"][1] == one["at"][1], [two_, two["at"], two["shared"]])
+    check("the row says the day it goes in now, with Undo in the key's place and no message beside it, and the next key is the green one",
+          two["open"] and not two["said"] and not two["picked"] and two["rows"][0]["given"] and two["rows"][0]["words"].endswith("goes in " + says(two_[0]["clear"])) and two["rows"][0]["keys"] == [["Undo", "white"]] and two["rows"][1]["keys"] == [[verbs[1], "go"]] and two["n"] == 1, two)
+    page.wait_for_timeout(600); press("#looseList [data-hook=loose-given] .np-key", 700); settled(); back = ground_now()
+    check("Undo leaves the plan exactly as it was", back["key"] == one["key"] and back["n"] == 2 and not any(r["given"] for r in back["rows"]), back)
+    # what is there now is picked for longer after the card was drawn, before it is drawn again
+    moved = js("""const g = LRFRails.cleanup(S.engine).groups[0], e = g.early[0], k = document.querySelector('#looseList .np-key[data-look=go]'), key = A.contentKey();
+      const ok = A.commit('Out later, by the check', [{ before: e.p, after: { ...e.p, turnover: S.engine.turnoverFor(e.p) + 1 } }], { unchecked: true }), at = A.contentKey(); if (k) k.click(); return { ok, at, changed: key !== at }""")
+    wait(700); settled(); late = ground_now()
+    check("where the bed is clear a day later than the key said when it was drawn, the press changes nothing, and the card then says the new day", moved["ok"] and moved["changed"] and late["key"] == moved["at"] and not any(r["given"] for r in late["rows"]) and (late["rows"][0]["keys"] or [["", None]])[0][0] not in ("", verbs[0]), [moved, late])
+    shut(); js("A.undo({ quiet: true })"); settled()
+    open_list(); press('#looseList [data-show="ground"]', 900)
+    check("the words of the row open the bed's card with every way to settle it, and change nothing", js("return LRFCard.walking() && document.querySelectorAll('[data-hook=card-settle-mend]').length > 1") and js("return A.contentKey()") == one["key"])
+    page.keyboard.press("Escape"); wait(300)
+    page.set_viewport_size({"width": 390, "height": 800}); wait(900)
+    press('#phoneBar [data-place="more"]', 300); press('[data-hook="more-loose"]', 400)
+    thumb = js("const k = document.querySelector('#looseList .np-key[data-look=go]'), l = $('looseList'); return k ? { said: k.textContent, wide: Math.round(l.clientWidth - k.getBoundingClientRect().width), high: Math.round(k.getBoundingClientRect().height), side: l.scrollWidth > l.clientWidth } : null")
+    check("on a phone the key is as wide as the card and names the crop with the day", bool(thumb) and thumb["said"].split(" ")[0] == verbs[0].split(" ")[0] and " the " in thumb["said"] and thumb["said"].endswith(says(two_[0]["clear"])) and thumb["wide"] <= 40 and thumb["high"] >= 48 and not thumb["side"], thumb)
+    shot("loose-phone-ground")
+    page.keyboard.press("Escape"); page.set_viewport_size({"width": WIDTH, "height": 900}); wait(700)
+    # what is not a matter of a few days alone has no answer: one thing is changed at a time, looked at, and taken back
+    no = js(ground + """const [a] = shared(), E = LRFEngine, ask = today => { const x = LRFPanels.settleItems().find(y => y.planting === a.id); return x ? !!x.answerOf(today) : 'not listed'; };
+      const g = () => LRFRails.cleanup(S.engine).groups.find(x => x.late.id === a.id), has = id => g().options.some(o => o.id === id);
+      const tried = (edits, look = () => ask()) => { const n = S.undo.length; if (!A.commit('Tried by the check', edits, { unchecked: true })) return 'refused'; const out = look(); while (S.undo.length > n) A.undo({ quiet: true }); return out; };
+      const { late, r, early, bed } = g(), one = early[0].p, o = g().options.find(x => x.id === 'later'), last = E.d2s(r.last), clear = E.d2s(o.date);
+      const next = { ...late, id: 'the-next-crop', date: E.d2s(E.addDays(E.s2d(E.d2s(S.engine.occupancyThrough(late, r))), 1)) };
+      return { as: ask(), listed: has('later'), past: ask(`${A.planYear() + 1}-01-01`), recorded: [{ done: { field: late.date } }, { workflow: { seedUse: [{ quantity: 1 }] } }].map(x => tried([{ before: late, after: { ...late, ...x } }])),
+        fewer: tried([{ before: late, after: { ...late, harvestEnd: last } }], () => [has('later'), ask()]),
+        pushes: tried([{ before: null, after: next }], () => [g().options.find(x => x.id === 'later').also.length, ask()]),
+        sameTime: tried([{ before: late, after: { ...late, date: one.date } }], () => { const x = LRFPanels.settleItems().filter(y => [late.id, one.id].includes(y.planting)); return [x.length, x.some(y => !!y.answerOf())]; }),
+        // beans after lettuce in an empty field bed, a week later at a time: answered in summer, and not once frost would meet them on their new day
+        frost: (() => { const free = S.plan.beds.find(b => S.engine.isSoilBed(b) && b.active !== false && S.engine.gardenOf(b).type === 'field' && !S.engine.plantingsIn(b.id).length), Y = A.planYear(), said = [];
+          for (let week = 0; week < 16; week++) {
+            const end = E.addDays(E.s2d(`${Y}-07-10`), 7 * week), first = { id: 'there-first', cropId: 'lettuce_head', bedId: free.id, date: `${Y}-05-20`, harvestMode: 'window', harvestEnd: E.d2s(end) }, beans = { id: 'the-beans', cropId: 'bean_bush', bedId: free.id, date: E.d2s(E.addDays(end, -3)) };
+            said.push(tried([{ before: null, after: first }, { before: null, after: beans }], () => { const x = LRFRails.cleanup(S.engine).groups.find(y => y.late.id === beans.id), way = x && x.options.find(y => y.id === 'later'), p = way && way.ops[0].after, now = p && S.engine.evaluate(p); return now ? [!!(now.frostCut || S.engine.dateWarnings(p, now).length), !!LRFPanels.settleItems().find(y => y.planting === beans.id).answerOf()] : null; }));
+          }
+          return said; })() };""")
+    check("no answer where the sowing day is past, where anything is recorded on it, where it would be picked for fewer days, where another planting would have to move too, where both were booked for the same time, or where frost takes it: the key then opens the bed's card",
+          no["as"] is True and no["listed"] and no["past"] is False and no["recorded"] == [False, False] and no["fewer"] == [True, False] and no["pushes"][0] > 0 and no["pushes"][1] is False and no["sameTime"] == [1, False] and [False, True] in no["frost"] and [True, False] in no["frost"] and [True, True] not in no["frost"], no)
+    js("while (S.undo.length > arg) A.undo({ quiet: true })", base); wait(900); settled()
+    check("all of that undone too, the plan is what it was", js("return A.contentKey()") == key1)
+
+    # ══ a price to confirm: a yes is the answer, one crop at a time ══
+    prices = """const C = LRFCropView.crops(), ticked = id => eng.harvestFor(id).looked, q = () => (LRFPanels.looseEnds().find(r => r.key === 'prices') || {}).question || null;
+      const plain = m => !m.lines.length && !m.units.some(u => u.thing) && S.plan.plantings.every(p => p.cropId !== m.id || (eng.priceOf(p, m.c, eng.variety(p.varietyId)) === m.hc.price.value && eng.unitOf(m.c, eng.variety(p.varietyId)) === m.hc.unit.value));
+      const marks = change => { const a = S.plan.assumptions, next = structuredClone(a || {}); change(next); return [{ kind: 'assume', before: a, after: next }]; };
+      const besides = id => { const a = structuredClone(S.plan.assumptions || {}); delete ((a.sell || {})[id] || {}).looked; if (a.sell && a.sell[id] && !Object.keys(a.sell[id]).length) delete a.sell[id]; if (a.sell && !Object.keys(a.sell).length) delete a.sell; return JSON.stringify([a, S.plan.plantings, S.plan.crops, S.plan.varieties, S.plan.settings]); };"""
+    pkey = '#looseList .np-key[data-loose="prices"]:not([data-look=white])'
+    js("A.setView('map'); A.select(null)"); wait(300); settled()
+    # a price of each kind is left to confirm: every tick is taken off first, so that what is asked is known
+    base = js("return S.undo.length")
+    js(prices + "return A.commit('Ticks off, by the check', marks(a => { for (const x of Object.values(a.sell || {})) delete x.looked; }), { unchecked: true })"); wait(500); settled()
+    ask3 = js(prices + "const L = C.open.filter(plain).slice(0, 3); return { n: C.open.length, first: L.map(m => ({ id: m.id, name: LRFUI.cropName(m.c.name), value: '$' + m.hc.price.value.toFixed(2), unit: m.hc.unit.value })), worth: C.worth, was: L.map(m => besides(m.id)), year: C.year }")
+    said_ = lambda x: f"{x['value']} {'each' if x['unit'] == 'each' else 'a ' + x['unit']}"
+    def prices_now():
+        return js(prices + card + """ const at = [...document.querySelectorAll('#looseList h3, #looseList .np-end')], h3 = at.findIndex(x => x.tagName === 'H3'), k = document.querySelector(arg[0]), row = k && k.closest('.np-end'), g = document.querySelector('#looseList [data-hook=loose-given]');
+          return { ...seen, asks: row ? { words: row.querySelector('b').textContent, small: row.querySelector('small').textContent, key: k.textContent, look: k.dataset.look || '', below: at.indexOf(row) > h3 } : null,
+            gave: g ? { words: g.querySelector('b').textContent, small: g.querySelector('small').textContent, below: at.indexOf(g) > h3 && at.indexOf(g) < at.indexOf(row) } : null, ticks: arg[1].map(ticked), worth: C.worth, left: C.open.length, was: arg[1].map(besides), undo: S.undo.length }""", [pkey, [x["id"] for x in ask3["first"]]])
+    js("$('toast').classList.remove('show')"); open_list(); p0 = prices_now(); A3 = ask3["first"]
+    check("a price to confirm is asked as one question, for the crop that brings most: its price and unit, how many wait, and a yes with the figure, which is never the green key; it is not counted as needing anyone",
+          len(A3) == 3 and bool(p0["asks"]) and p0["asks"] == {"words": f"{A3[0]['name']}, {said_(A3[0])}?", "small": f"{ask3['n']} prices to confirm", "key": f"Yes, {A3[0]['value']}", "look": "", "below": True} and p0["n"] == js("return LRFPanels.needsYou(LRFPanels.looseEnds(false))"), [ask3, p0])
+    press(pkey, 700); settled(); p1 = prices_now()
+    check("yes ticks that crop for the year, and no price, planting or season's worth changes; the row says so with Undo under what can wait, no message comes, and the next crop is asked",
+          p1["ticks"] == [ask3["year"], None, None] and p1["was"][0] == ask3["was"][0] and p1["worth"] == ask3["worth"] and p1["left"] == ask3["n"] - 1 and p1["undo"] == p0["undo"] + 1 and not p1["said"]
+          and p1["gave"] == {"words": f"{A3[0]['name']}, {said_(A3[0])}", "small": f"Confirmed for {ask3['year']}", "below": True} and bool(p1["asks"]) and p1["asks"]["words"].startswith(A3[1]["name"]), p1)
+    page.wait_for_timeout(600)
+    # the second press of a slow double click comes when the card is drawn again, with the next question where this one stood
+    spot = page.locator(pkey).first.bounding_box() if page.locator(pkey).count() else None
+    if spot:
+        page.mouse.move(spot["x"] + spot["width"] / 2, spot["y"] + spot["height"] / 2)
+        for nth in (1, 2): page.mouse.down(click_count=nth); page.mouse.up(click_count=nth); settled()
+    wait(900); settled(); p2 = prices_now()
+    check("a double click says yes to one price, not to the next one that takes its place", p2["ticks"] == [ask3["year"], ask3["year"], None] and p2["left"] == ask3["n"] - 2, p2)
+    page.wait_for_timeout(600)
+    for _ in range(2): press("#looseList [data-hook=loose-given] .np-key", 700); settled(); page.wait_for_timeout(600)
+    p3 = prices_now()
+    check("each Undo takes its own tick back, and the plan is what it was", p3["key"] == p0["key"] and p3["asks"] == p0["asks"] and p3["gave"] is None, p3)
+    # the price is changed after the card was drawn, before it is drawn again
+    late = js(prices + """const k = document.querySelector(arg[0]), ok = A.commit('Another price, by the check', marks(a => { a.sell = a.sell || {}; a.sell[arg[1]] = { ...(a.sell[arg[1]] || {}), price: 99, looked: 0 }; }), { unchecked: true }), at = A.contentKey(); if (k) k.click(); return { ok, at }""", [pkey, A3[0]["id"]] if A3 else ["", ""])
+    wait(700); settled(); p4 = prices_now()
+    check("where the price has changed since the key said it, yes confirms nothing, and the card then asks with the new one", late["ok"] and p4["key"] == late["at"] and p4["gave"] is None and bool(p4["asks"]) and "$99.00" in p4["asks"]["words"], [late, p4])
+    shut(); js("A.undo({ quiet: true })"); settled()
+    open_list(); press('#looseList [data-show="prices"]', 900)
+    at_ = js("return { view: S.view, show: LRFCropView.state.show, cur: LRFCropView.state.cur, key: A.contentKey() }")
+    check("the words of the question open Crops at the prices to confirm, with that crop open, and change nothing", bool(A3) and at_ == {"view": "assume", "show": "ask", "cur": A3[0]["id"], "key": p0["key"]}, at_)
+    # a price typed on Crops and not saved is not in the question: there is no yes until it is
+    box_ = page.locator(f'#cdSheet input.np-cr-f[data-key$="|{A3[0]["id"]}|price"]') if A3 else None
+    if box_ and box_.count(): box_.first.fill("7"); box_.first.press("Tab")
+    wait(700); open_list(); press(pkey, 600)
+    held = js(prices + "const x = q(); return x && { key: x.go || '', yes: !!x.answer, asks: !!document.querySelector('#cdLeave[open]'), same: A.contentKey() === arg }", p0["key"])
+    press('#cdLeave [data-hook="cd-leave-go"]', 600)
+    js("A.setView('map'); document.querySelectorAll('dialog[open]').forEach(d => d.remove())"); wait(400)
+    other = js(prices + """const [m, next] = C.open.filter(plain), p = S.plan.plantings.find(x => x.cropId === m.id && x.varietyId), first = () => { const x = LRFCropView.loose().find(r => r.key === 'prices').question; return [x.crop, !!x.answer]; };
+      const tried = ops => { const n = S.undo.length; if (!A.commit('Tried by the check', ops, { unchecked: true })) return 'refused'; const out = first(); while (S.undo.length > n) A.undo({ quiet: true }); return out; };
+      const sell = change => marks(a => { a.sell = a.sell || {}; a.sell[m.id] = { ...(a.sell[m.id] || {}), ...change }; });
+      return { m: m.id, next: next.id, as: first(), planting: tried([{ before: p, after: { ...p, price: 41 } }]), variety: tried(marks(a => { a.sellV = { ...(a.sellV || {}), [p.varietyId]: { price: 41 } }; })),
+        product: tried(sell({ things: { t1: { name: 'Seconds', unit: 'lb', price: 1, from: 'harvest', share: 10, weighs: 1 } } })) };""")
+    check("no yes where the crop has another price the question doesn't say: a planting's own, a variety's, or that of another product; the next crop is asked instead, and with a price typed on Crops and not saved there is no yes, and the key asks to save it first",
+          other["as"] == [other["m"], True] and all(other[k] == [other["next"], True] for k in ("planting", "variety", "product")) and held == {"key": "Look", "yes": False, "asks": True, "same": True}, [other, held])
+    page.set_viewport_size({"width": 390, "height": 800}); wait(900)
+    press('#phoneBar [data-place="more"]', 300); press('[data-hook="more-loose"]', 400)
+    thumb = js("const k = document.querySelector(arg), l = $('looseList'); if (k) k.scrollIntoView({ block: 'center' }); return k ? { said: k.textContent, wide: Math.round(l.clientWidth - k.getBoundingClientRect().width), high: Math.round(k.getBoundingClientRect().height), side: l.scrollWidth > l.clientWidth } : null", pkey)
+    check("on a phone its key is as wide as the card and says the figure", bool(thumb) and thumb["said"] == f"Yes, {A3[0]['value']}" and thumb["wide"] <= 40 and thumb["high"] >= 48 and not thumb["side"], thumb)
+    shot("loose-phone-price")
+    page.keyboard.press("Escape"); page.set_viewport_size({"width": WIDTH, "height": 900}); wait(700)
+    js("while (S.undo.length > arg) A.undo({ quiet: true })", base); wait(900); settled()
+    check("the ticks put back, the plan is what it was", js("return A.contentKey()") == key1)
+
     if undo0: js("A.undo()"); wait(700)
     js("A.select(null); A.setView('map')"); wait(400)
     end = js("return saved()")

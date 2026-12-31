@@ -1,6 +1,6 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
 /* Disease risk on a house's own page (js/houserisk.js). Letters, colors, corners and keys are the shared parts' (css/parts.css), rows of keys css/page-house.css's. */
-.np-rk { container-type: inline-size; }
+.np-rk { container-type: inline-size; scroll-margin-top: 80px; }   /* under the page's fixed top on a phone, when another page opens this card */
 .np-rk :is(ol, dl, dd) { margin: 0; padding: 0; }
 .np-rk > header p { color: var(--np-mut); }
 .np-rk-body { display: grid; grid-template-columns: minmax(280px, 5fr) minmax(0, 7fr); gap: var(--np-space-24); margin-top: var(--np-space-12); }

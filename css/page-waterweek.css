@@ -94,7 +94,6 @@
 .np-ww-panel > header > small { margin-left: auto; text-align: right; }
 /* a leak's own card and its place on the farm, flat inside the panel they stand in */
 .np-ww-panel > .lk-box { margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
-.np-ww-panel .lk-pair { grid-template-columns: minmax(0, 1fr); }
 .np-ww-panel > .np-seg { display: flex; overflow-x: auto; }
 .np-ww-panel > .np-seg > button { flex: 1 0 auto; }
 .np-ww-says { display: flex; align-items: center; justify-content: space-between; gap: var(--np-space-8); }

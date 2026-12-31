@@ -181,10 +181,10 @@
       would = draft && fc.length && h.now ? [[last.ms, last.tempF]].concat(wxInsideModel(wxHouseParams(h, draft), WX.rows).filter(p => p.ms > now && p.ms <= end).map(pair('tempF'))) : [];
     const lanes = [
       ['Heat', p => (p.heatOn ? 1 : 0), HEATC],
-      ['Vents', p => (p.ventPct || 0) / 100, INK2],
-      ['Fans', p => (p.coolOn ? 1 : 0), INK2]
+      ['Vents', p => (p.ventPct == null ? null : p.ventPct / 100), INK2],
+      ['Fans', p => (p.coolOn == null ? null : p.coolOn ? 1 : 0), INK2]
     ];
-    if (h.sensors.humidity) lanes.push(['>85%', p => (p.rh > DAMP ? 1 : 0), COLD]);
+    if (h.sensors.humidity) lanes.push(['>85%', p => (p.rh == null ? null : p.rh > DAMP ? 1 : 0), COLD]);
     const vals = [inLine, dew, outBack, outAhead, est, set, plan, want, would].flat().map(p => p[1]),
       rng = axis(vals, 10),
       x0 = 44,
@@ -239,10 +239,17 @@
     }
     hourTicks(back, end, narrow ? 12 : 6).forEach(([t, word]) => T(s, clamp(P.X(t), x0 + 14, x0 + w - 18), y0 + hh + 16, word, 11, MUTED, 500, 'middle'));
     lanes.forEach(([name, of, colour], i) => {
-      const y = foot + 8 + i * laneH;
-      T(s, x0 - 8, y + 8, name, 11, MUTED, 500, 'end');
-      sv('rect', { x: x0, y: y + 1, width: P1(xn - x0), height: 6, rx: 3, fill: 'rgb(19 36 28 / 0.06)' }, s);
-      for (const [a, b, v] of runs(read, of)) sv('rect', { x: P1(P.X(Math.max(a, back))), y: y + 1, width: P1(Math.max(4, P.X(Math.min(b, now)) - P.X(Math.max(a, back)))), height: 6, rx: 3, fill: colour, opacity: P1(0.35 + 0.65 * v) }, s);
+      const y = foot + 8 + i * laneH, g = sv('g', { 'data-lane': name }, s), known = spansRead(read, of, back, now);
+      T(g, x0 - 8, y + 8, name, 11, MUTED, 500, 'end');
+      /* the ground of a lane says that a thing was read and did not run, so it is not drawn where nothing was read */
+      for (const [a, b] of known) sv('rect', { x: P1(P.X(a)), y: y + 1, width: P1(Math.max(4, P.X(b) - P.X(a))), height: 6, rx: 3, fill: 'rgb(19 36 28 / 0.06)' }, g);
+      [[back, back], ...known].forEach(([, a], j) => {
+        const b = known[j] ? known[j][0] : now, wide = P.X(b) - P.X(a);
+        if (b <= a) return;
+        const gap = sv('g', { 'data-unread': '' }, g);
+        if (wide > 56) T(gap, (P.X(a) + P.X(b)) / 2, y + 8, 'not read', 11, MUTED, 500, 'middle');
+      });
+      for (const [a, b, v] of runs(read, of)) sv('rect', { x: P1(P.X(Math.max(a, back))), y: y + 1, width: P1(Math.max(4, P.X(Math.min(b, now)) - P.X(Math.max(a, back)))), height: 6, rx: 3, fill: colour, opacity: P1(0.35 + 0.65 * v) }, g);
     });
     const head = sv('line', { y1: y0 - 4, y2: Hh - 4, stroke: 'var(--flag)', 'stroke-width': 2, opacity: 0 }, s),
       tip = box.appendChild(tipWas || el('div', 'cl-tip'));
@@ -273,6 +280,20 @@
       unhover: () => tip.classList.remove('on')
     };
     return api;
+  }
+  /** Stretches in which a thing was read, running or not: [from, to] between two times. The hours are fetched once an hour, so a gap of up to 75 minutes is none. */
+  function spansRead(pts, of, from, to) {
+    const out = [];
+    for (const p of pts) {
+      if (of(p) === null) continue;
+      const [a, b] = p.src === 'm' ? [p.ms, p.ms + HOUR] : [p.ms - 15 * 60000, p.ms], l = out[out.length - 1], since = l ? l[1] : from;
+      const start = a - since < 75 * 60000 ? since : a;
+      if (l && start === since) l[1] = Math.min(to, Math.max(l[1], b));
+      else out.push([Math.max(from, start), Math.min(to, b)]);
+    }
+    const l = out[out.length - 1];
+    if (l && to - l[1] < 75 * 60000) l[1] = to;
+    return out;
   }
   /** Stretches of hours in which something ran, each with how much at most: [from, to, 0 to 1]. */
   function runs(pts, of) {

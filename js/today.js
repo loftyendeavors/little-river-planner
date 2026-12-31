@@ -281,6 +281,8 @@
   // ── the job Scout asks about, large ──
   /** The jobs she asks about now, on the day itself; none on another day or in the whole week. */
   const askedOf = m => (m.live && m.day && m.asked.size ? m.jobs.filter(t => m.asked.has(t.key) && isOpen(t)) : []);
+  /** Is anything asked about now, a job or a picking (js/scoutpick.js)? */
+  const asking = m => askedOf(m).length > 0 || (m.live && !!m.day && root.LRFScoutPick.up(m.asked));
   /** What several jobs come to: [figure, what it counts], or nothing where the title has it already. */
   function askedSum(ts) {
     const id = workOf(ts[0]), amounts = ts.map(amountOf), one = words => words.replace(/s$/, '');
@@ -309,7 +311,7 @@
   const lineData = t => ({ line: t.key, kind: t.id, state: t.state, due: t.due, hook: 'tasks-row' });
   function rowEl(t, m, next) {
     const on = m.open === t.key, late = lateOf(t, m), marks = next ? [] : marksOf(t, m), [n, unit] = amountOf(t), small = phone();
-    const sub = App.crew ? Crew().under(t) : small && late ? h('small.np-hot', late) : small && marks[0] && marks[0].look ? h('small', { 'data-look': marks[0].look }, marks[0].words) : small && askedOf(m).length ? null : h('small', underOf(t));
+    const sub = App.crew ? Crew().under(t) : small && late ? h('small.np-hot', late) : small && marks[0] && marks[0].look ? h('small', { 'data-look': marks[0].look }, marks[0].words) : small && asking(m) ? null : h('small', underOf(t));
     return h('div.np-do', { dataset: { ...lineData(t), ...(next ? { next: '1' } : {}) }, 'data-on': on },
       next ? null : App.crew && !Crew().can(t, m.now) ? h('span.np-crew-noring') : ring(t, false),
       h('button.np-do-open', { type: 'button', 'aria-expanded': String(on), dataset: { act: 'open', hook: 'tasks-open' } }, (small && trayOf(t)) || P.tile(thumb(t.line)),
@@ -338,12 +340,12 @@
     else sign.innerHTML = root.LRFClimateSeason.iconOf(t.id, t.kind);
     return sign;
   }
-  /** A job of a house or a field: the greenhouse season's, one a farm walk left, a leak to mend. One with `opens` is answered on a page of its own. */
+  /** A job of a house or a field: the greenhouse season's, one a farm walk left, a leak to mend. One with `opens` is answered on a page of its own, or opens the page it speaks of. */
   function houseEl(t) {
     const sign = signOf(t), late = t.late ? `${plural(t.late, 'day')} late` : '', by = t.done ? root.LRFCrewToday.did(t) : null, added = root.LRFCrewToday.addedBy(t);
     const words = by ? [byWords(by)] : [late && phone() ? late : '', t.place, added], look = late && phone() && !by ? 'hot' : null, shut = App.crew && (t.done ? !by?.own : t.due > App.today());   // another day's job is to look at, and what somebody else did is theirs to take back
     return h('div.np-do', { dataset: { line: t.id, kind: 'house', state: t.done ? 'done' : 'open', due: t.due, hook: 'tasks-house' } },
-      shut && !t.done ? h('span.np-crew-noring') : h('button.np-ring', { type: 'button', role: 'checkbox', disabled: !!shut, 'aria-checked': String(!!t.done), 'aria-label': t.text, 'aria-haspopup': t.opens && !t.tells ? 'dialog' : null, dataset: { act: 'house', hook: 'tasks-house-tick' } }, h('i', P.icon('tick'))),
+      shut && !t.done ? h('span.np-crew-noring') : h('button.np-ring', { type: 'button', role: 'checkbox', disabled: !!shut, 'aria-checked': String(!!t.done), 'aria-label': t.text, 'aria-haspopup': t.opens && !t.tells && !t.house ? 'dialog' : null, dataset: { act: 'house', hook: 'tasks-house-tick' } }, h('i', P.icon('tick'))),
       h(t.opens ? 'button.np-do-open' : 'span.np-do-open', t.opens ? { type: 'button', dataset: { act: 'house', hook: 'tasks-house-open' } } : {}, sign, h('span.np-do-name', h('b', t.text), h('small', { 'data-look': look }, words.filter(Boolean).join(', '))), h('span.np-do-n'), phone() ? null : h('span.np-do-how', late ? lateTag(late) : null)));
   }
 
@@ -370,7 +372,7 @@
     else {
       // while Scout goes through them, the job she asks about is over the list, and what the grower left for later stands together under the rest
       const asked = new Set(askedOf(m)), isLeft = m.live ? root.LRFScoutGuide.leftForLater() : () => false, left = [...m.late, ...m.own].filter(t => !asked.has(t) && isLeft(t)), stands = t => !asked.has(t) && !left.includes(t);
-      const none = left.length || asked.size ? '' : noneWords(m), house = m.house.filter(t => !t.done), n = onTop.length + m.own.length + house.length;
+      const none = left.length || asking(m) ? '' : noneWords(m), house = m.house.filter(t => !t.done), n = onTop.length + m.own.length + house.length;
       if (none) rows.push(restLine(none));
       rows.push(onTop.filter(stands).map(t => rowEl(t, m)), m.own.filter(stands).map(t => rowEl(t, m)), house.map(houseEl));
       if (left.length) rows.push(h('p.np-do-rest', { dataset: { hook: 'tasks-left' } }, 'Left for later'), left.map(t => rowEl(t, m)));
@@ -418,8 +420,8 @@
     }, { look: 'go', hook: 'today-first-open' }));
   function workCard(m) {
     if (unplanted(m)) return firstCard();
-    const sums = sumsOf(m), work = sums.some(x => x.id === m.work && !x.go) ? m.work : null, { rows, foot } = listOf(m, sums, work), asked = askedOf(m);
-    return [h('section.np-card.np-work', { 'aria-label': 'The day’s jobs', id: 'tkLists', 'data-asking': asked.length ? '' : null }, asked.length ? askedEl(asked, m) : sumsEl(sums, work, m.live && m.day && !App.crew), h('div.np-do-list', { id: 'tkRows' }, m.live && !work && !(asked.length && phone()) ? root.LRFPestSay.jobs() : null, rows), foot),
+    const sums = sumsOf(m), work = sums.some(x => x.id === m.work && !x.go) ? m.work : null, { rows, foot } = listOf(m, sums, work), asked = askedOf(m), large = asked.length ? askedEl(asked, m) : asking(m) ? root.LRFScoutPick.block(m.asked) : null;
+    return [h('section.np-card.np-work', { 'aria-label': 'The day’s jobs', id: 'tkLists', 'data-asking': large ? '' : null }, large || sumsEl(sums, work, m.live && m.day && !App.crew), h('div.np-do-list', { id: 'tkRows' }, m.live && !work && !(large && phone()) ? root.LRFPestSay.jobs() : null, rows), foot),
       m.live && m.day && App.crew ? Crew().walkCard(false) : null];   // under a helper's jobs, once this week's walk is done
   }
 
@@ -642,8 +644,8 @@
     if (m.record) return recordEl(m);
     const job = m.open ? m.jobs.find(t => t.key === m.open) : null, put = Crew()?.over(m, partsOf) || PutOff.card(m, nameOf), over = put || (job ? cardEl(job, m) : null);
     const out = m.live ? root.LRFPestSay.outCards() : null;   // who may not go in stands before the work
-    const asking = askedOf(m).length > 0;   // a phone has room for the job she asks about and the next few, so the days, the crew's news and the totals wait till she is done
-    if (phone()) return [headOf(m), asking ? null : stripOf(m), asking || !m.live ? null : root.LRFOutdoors.wayIn('sow'), out, leadEl(m), asking ? null : missedEl(m), m.live ? root.LRFScoutGuide.line() : null, asking ? null : newsEl(m), asking ? null : yieldsEl(m), workCard(m), underEl(), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live && !App.crew ? linesOf(m) : null,
+    const busy = asking(m);   // a phone has room for the job she asks about and the next few, so the days, the crew's news and the totals wait till she is done
+    if (phone()) return [headOf(m), busy ? null : stripOf(m), busy || !m.live ? null : root.LRFOutdoors.wayIn('sow'), out, leadEl(m), busy ? null : missedEl(m), m.live ? root.LRFScoutGuide.line() : null, busy ? null : newsEl(m), busy ? null : yieldsEl(m), workCard(m), underEl(), h('div.np-farm-col', dayCards(m).map(c => (c.small ? c.small() : c.el))), m.live && !App.crew ? linesOf(m) : null,
       over ? h('div.np-veil', { dataset: { act: 'shut' } }, over) : null];
     const scout = m.live ? root.LRFScoutGuide.line(!!job) : null;
     if (large()) return [headOf(m), stripOf(m), leadEl(m), missedEl(m), h('div.np-day.np-day-large', { 'data-cols': 3 }, h('div.np-day-col', scout, out, newsEl(m), yieldsEl(m), workCard(m), nextCard(m)), farmEl(m, over))];

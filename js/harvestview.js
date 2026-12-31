@@ -255,7 +255,7 @@
         h('div.hv-sheet-line', data.subhead),
       ];
       if (!data.sections.length) {
-        parts.push(h('div.hv-sheet-sec', 'Nothing forecast.'));
+        parts.push(h('div.hv-sheet-sec', data.none));
       }
       for (const sec of data.sections) {
         parts.push(h('div.hv-sheet-sec', sec.title));

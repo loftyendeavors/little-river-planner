@@ -70,6 +70,7 @@ node $T/bedyear_test.cjs $APP $PLAN | named "bed year, backup"   # #1388: what s
 node $T/bedyear_test.cjs $APP $SHIP | named "bed year, compact"
 node $T/bedchoices_test.cjs $APP $PLAN | named "after a failure, backup"   # #1721: what can still go in a bed after its planting failed: the first day it can, its picking, what is left out
 node $T/bedchoices_test.cjs $APP $SHIP | named "after a failure, compact"
+node $T/commoncrops_test.cjs $APP $T | named "common crops"   # #1383: published growing figures: each with its source, each gap named, each crop planted by the engine as it stands
 node $T/tellkitchens_test.cjs $APP $PLAN | named "who to tell, backup"   # #1721: which kitchens were counting on a planting that failed, the words to them, and who is still to be told
 node $T/tellkitchens_test.cjs $APP $SHIP | named "who to tell, compact"
 node $T/mapplace_test.cjs $APP $PLAN | named "gardens on the Map, backup"   # #1387: where a garden nobody has placed stands, what is saved wins, nothing saved moves, one answer for one farm
@@ -113,6 +114,8 @@ node $T/failed_test.cjs $APP $PLAN $OLD | named "failed, backup"   # Tasks part 
 node $T/failed_test.cjs $APP $SHIP $OLD | named "failed, compact"
 node $T/removal_test.cjs $APP $PLAN | named "day out, backup"   # #442: each planting's day out and what follows it, or that nothing does (js/engine.js removalOf); read only
 node $T/removal_test.cjs $APP $SHIP | named "day out, compact"
+node $T/picked_sown_test.cjs $APP $PLAN | named "picked was sown, backup"   # #1843: a harvest recorded with nothing ticked closes the sowing and nursery jobs before it, and its seed is no longer still to sow (js/engine.js harvestedOn)
+node $T/picked_sown_test.cjs $APP $SHIP | named "picked was sown, compact"
 node $T/put_off_test.cjs $APP $PLAN | named "put off"   # #1304: how long a job can wait, the crops that move for it, and what that does to the pickings (js/week.js)
 node $T/pull_out_test.cjs $APP $PLAN $OLD | named "pull out, backup"   # #443: Pull out rows on Tasks and Loose ends (js/week.js), heated houses and tunnels only; nothing moves until ticked or put off
 node $T/pull_out_test.cjs $APP $SHIP $OLD | named "pull out, compact"
@@ -202,6 +205,7 @@ node $T/start_plan_test.cjs $APP | named "start a plan"   # a plan started from 
 node $T/first_planting_test.cjs $APP $PLAN $OLD | named "first planting"   # L1 (#367): first sensible date on early drops and deduplicated date warnings; nothing moves on the existing plan
 node $T/scoutwords_test.cjs $APP | named "scout words"   # what Scout says out loud: whole sentences, short enough for her voice, every figure as given
 node $T/counttalk_test.cjs $APP | named "the seed count by voice"   # #1262: what a sentence said over a packet is taken for, what is asked again, and what is left by it
+node $T/picktalk_test.cjs $APP | named "a picking by voice"   # #1256: what an answer to "how many pounds did you pick" is taken for, what is asked again, and what she says back
 node $T/walktalk_test.cjs $APP | named "the walk by voice"   # #1217: what an answer on each page of the farm walk is taken for, what is asked again, and that each of her fixed sentences is recorded beforehand
 node $T/scoutmove_test.cjs $APP $PLAN | named "scout moves"   # #1159: a planting moved in words: what the words settle, the days shown are the days the plan then holds, what stays put
 node $T/scoutamend_test.cjs $APP $PLAN | named "scout corrects"   # #770: a harvest put right in words: which one is meant, a word that is never skipped, the one amount that changes

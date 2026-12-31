@@ -56,7 +56,6 @@ Everything else on it is built: shared trays, the nursery and seed bugs, the see
 | Walk | **#1013** | The whole walk is in (#1047, #1111, #1196, #1205, #1442). **Left:** tried on a phone inside House A | T2 | House A planted | week of Mar 15 |
 | Water | #695, step 0 | Prove a clock change on clock 205 zone 4, which is empty. The service side is live (#1020, #1027); the test is the owner's: test sheet of Dec 22 on the issue, no sign-in needed | T3 | the owner at the clock, switched on, its water shut off; station 4 resumed first (the clocks are suspended to Mar 15) | Jan 8 |
 | Water | #695 | Approved minutes sent to the clocks, inside each zone's longest run | T3 | step 0 | Mar 12 |
-| Water | #984 | After a drip repair, whether the soil meter keeps the usual response it learned before the break. A question to settle first; nothing to build yet | T3 | the owner's choice | none set |
 | Water | #1688 | The service that keeps the soil meters' and canopy sensors' readings is put up. It is written and tested (#1189) | T3 | the owner's keys, typed into Cloudflare | Mar 1 |
 | Forecast | #1701 | What the Forecast says is kept once a week, so the farm can see how good it was. **Done** December 29, and Look Back shows it. **Left:** promising a crop to kitchens only so far ahead, with a "likely" week on their page, drawn first | T3 | a drawing | none set |
 | Forecast | #1761 | What kitchens asked for is kept each week beside what there was to sell. **Done** December 30. **Left:** the page that reads it, #1762 | T3 | a season's weeks | none set |
@@ -76,7 +75,6 @@ The plants settle for a week and most moves need two walks, so the first real mo
 |---|---|---|---|
 | the owner | Mark each meter full and at its refill point; bucket tests; cherry's own valve | the owner's hands | planting week |
 | #480 | The greenhouse service follows the approved week, after a week on watch (the controls test is done, Dec 22) | T3 | Apr 30 |
-| **#1018** | One damp-night rule. The count is done (#1010); the owner picks the line, then one evening line | T3 | the owner's pick, then Apr 30 |
 | **#1017** | House equipment warnings from the engine, which knows the backup heater and what is planted | T3 | Apr 30 |
 | #897, #479 | Did it work? | T2 | after about six walks |
 
@@ -102,7 +100,6 @@ Every kept page has one issue a builder can work from. The drawings are on the b
 | #1305 | Successions. The Map plans an open bed week by week, with the harvest as hills (#1740). Successions now plans from a crop, for beds, towers and crates. **Left:** bench trays, overplanting, comparing a shorter planting and a crop not yet in the plan, which the older page still holds | a drawing | none set |
 | #1376 | Autopilot, every ask on one page | sending: #695 | |
 | #1307 | Pests and diseases, the later steps: insects by degree days and the forecast, plant disorders, suggested spray and release dates | the owner's answer to the proposal | |
-| #1381 | Loose ends, Find, Print and the small windows. All in but Loose ends' other questions answering by themselves (planting in an open bed and the last picking day do: #1676, #1683) | nothing | |
 | #1378 | Which bed: finds in the fields marked on the Map's own beds | what #1551 shows is missing | |
 | #1383 | A new farm's crop library; the rest of its walk is #1161 to #1163 | figures for about 100 crops | |
 | #1384 | Seed packets by photo: the codes are read; what is printed beside them (batch, germination, year) is left | the owner's 20 photos, #1092 | |
@@ -125,12 +122,11 @@ Part of "Done when" on every issue above.
 ## After this
 
 - **Soil temperature sets first planting dates** (owner's idea, Dec 19, 3:45 pm; `docs/IDEAS.md`). For 2027 only an in-season "soil ready" To do from the meters (e.g. "Front Field South: soil at 4 in above 50 °F for five mornings"); planning dates from each garden's own record from 2028. The owner plans a WH52 in every garden (Dec 19, 6:25 pm); for the 2027 To do they must be in the field gardens by mid-March, set at about 4 in. **With it, soil temperature in the feed model** (owner, Dec 19, 5:52 pm): how fast nitrogen is released from organic matter and fertilizer, and phosphorus held back in cold soil. Rules after #856.
-- **The rest of round 21's boards, as their own screen batch:** the map's lenses and layers (`TheMap`), placing Dosatrons, meters and valves (`Equipment`), the dashboard (`Dashboard`), the phone push (`PhonePush`). The house pages are #1306.
+- **The rest of round 21's boards, as their own screen batch:** the map's layers (`TheMap`), placing Dosatrons, meters and valves (`Equipment`), and the messages on the phone (`PhonePush`, drawn again and kept December 29, 2026: #1720). The map's lenses and the dashboard (`Dashboard`, now Rest of the farm on Today) are in the planner. The house pages are #1306.
 - A new grower's first hour: the blank-farm walk (#343), before any tester is invited. Accounts and a guided start.
 - **How many beds of each crop next year** (#1762), from what sold, what was asked for and the hours it took: October and November 2027, after a whole recorded season. It needs the QuickBooks items remade (#348) before the first 2027 invoice. Its drawing is kept (Dec 29, 2026).
 - **Next year's plan started from this year's beds** (#1763), with this year kept to look back on. Not drawn: a drawing by September 2027, in the planner by November.
 - QuickBooks: items remade (#348) in January, sales read as harvest data (#347) when invoicing starts.
-- Fertility as a question on the Map, beside Water and Health, once it has soil tests, feedings and each field crop's nitrogen need. Its drawing is kept (Dec 29, 2026, `docs/design/map-water-health/round-9/`).
 
 ## Rules of this page
 

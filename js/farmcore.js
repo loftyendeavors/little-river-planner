@@ -1183,25 +1183,32 @@
       high: last.percent > upper, low: last.percent < lower, strong: last.percent > 100 + 2 * (upper - 100) };
   }
   const HOUR_MS = 3600000;
-  function meterSigns(points, runs, dry) {
+  const UNSEEN_MS = 7 * 24 * HOUR_MS;   // START: walks are a week apart, so a leak may have run that long before one found it
+  // mended: the zone's leaks since marked fixed, each { start, end }. seatedAt: when the meter was last put back in the soil.
+  function meterSigns(points, runs, dry, mended = [], seatedAt = null) {
     let rise = null;
     const ordered = points.slice().sort((a, b) => a.ms - b.ms);
-    for (let i = 1; i < ordered.length; ++i) {
-      const end = ordered[i];
+    const fixed = Math.max(-Infinity, ...mended.map(m => m.end));
+    const since = ordered.filter(p => p.ms > fixed);   // water that rose before the repair was the old leak's
+    for (let i = 1; i < since.length; ++i) {
+      const end = since[i];
       for (let j = i - 1; j >= 0; --j) {
-        const start = ordered[j];
+        const start = since[j];
         if (end.ms - start.ms > 6 * HOUR_MS || end.scale !== start.scale) break;
         const gain = end.value - start.value;
         if (gain < 8 || start.ms === end.ms) continue;
         if (runs.some(r => r.ms <= end.ms && r.end >= start.ms - 2 * HOUR_MS)) break;
         if (!dry(start.ms, end.ms)) break;
-        if (!rise || Date.parse(rise.at) < end.ms || gain > rise.gain) rise = { kind: 'rise', gain, at: end.at, strong: gain > 16, points: ordered.slice(j, i + 1) };
+        if (!rise || Date.parse(rise.at) < end.ms || gain > rise.gain) rise = { kind: 'rise', gain, at: end.at, strong: gain > 16, points: since.slice(j, i + 1) };
       }
     }
     // Compare consecutive runs with the same meter's history, normalized to a minute.
     // One isolated poor run must not lower the baseline for the very next run.
+    // A repair keeps that history, or a second fault would go unseen while it is learned again. What was read while the drip was
+    // broken, or may have been before a walk found it, is left out, and two weak runs count only when both came after the repair.
     let usual = [];
     let scale = null;
+    let seated = false;
     let first = null;
     let weak = null;
     for (const [i, r] of runs.entries()) {
@@ -1211,10 +1218,18 @@
         first = null;
         continue;
       }
-      if (scale !== before.scale) {
+      if (mended.some(m => before.ms <= m.end && after.at(-1).ms >= m.start - UNSEEN_MS)) {
+        first = null;
+        continue;
+      }
+      if (first && mended.some(m => first.ms < m.start && before.ms > m.end)) first = null;
+      // On other marks, or pushed into the soil anew, a meter answers differently.
+      const seat = seatedAt !== null && before.ms >= seatedAt;
+      if (scale !== before.scale || seat !== seated) {
         usual = [];
         first = null;
         scale = before.scale;
+        seated = seat;
       }
       const gain = Math.max(...after.map(p => p.value)) - before.value;
       const expected = median(usual) * r.minutes;
@@ -1255,7 +1270,7 @@
         scale = bands.markedOn + '|' + share;
       }
       if (!finite(value)) continue;
-      if (!series.has(p.id)) series.set(p.id, { placementId: p.id, zoneId: zone.id, bedId: p.bedId, spot: p.spot, deep: Q.isDeepMeter(p), depletion: opts.depletion?.[p.id], points: [] });
+      if (!series.has(p.id)) series.set(p.id, { placementId: p.id, zoneId: zone.id, bedId: p.bedId, spot: p.spot, deep: Q.isDeepMeter(p), depletion: opts.depletion?.[p.id], seatedAt: finite(Date.parse(p.steppedOutAt)) ? Date.parse(p.steppedOutAt) : null, points: [] });
       series.get(p.id).points.push({ at, ms, value, scale });
     }
     return [...series.values()];
@@ -1405,8 +1420,9 @@
         if (typeof opts.countedRain === 'function') return opts.countedRain(z, from, to) === 0;
         return opts.rainIn?.[farmDay(from)] === 0 && opts.rainIn?.[farmDay(to)] === 0;
       };
+      const mended = states[z.id].intervals.filter(i => finite(i.end) && farmDay(i.end) <= date);
       const signs = meters.filter(m => m.zoneId === z.id).flatMap(m =>
-        meterSigns(m.points.filter(p => p.ms > states[z.id].fixed), mine, dry).map(s => ({ ...s, bedId: m.bedId, spot: m.spot })));
+        meterSigns(m.points, mine, dry, mended, m.seatedAt).map(s => ({ ...s, bedId: m.bedId, spot: m.spot })));
       const d = D.sourceOfAll(book, (z.beds || []).map(id => eng.bedOf(id)))?.dosatron;
       if (!d || hasMeter) consider(z, drawSign(history, true, drawFloor(z.id, history, states[z.id].fixed)), signs, z.id, [z.id]);
       else {
@@ -5717,21 +5733,16 @@
       unusual ? 'Check the independent thermostat.' : null, 'The backup heater is not metered');
 
     const spread = points(d => finite(d.lowF) && finite(d.dewF) ? d.lowF - d.dewF : null);
-    function humidity(id, key, threshold, label) {
-      const p = points(d => d[key]);
-      const value = live ? p[0]?.value : count(p, x => x >= threshold);
-      if (future) {
-        add(id, spread, '°F', spread.length ? Math.min(...spread.map(x => x.value)) : null, '°F',
-          'Outside air only, with the smallest gap between low and dew point shown.', null, 'Humidity is not forecast inside');
-      } else {
-        add(id, p, 'h', value, live ? 'h' : 'days', live ? 'The current ' + label + ' run is ' + round(value || 0, 1) + ' h.' :
-          value + ' days reached the ' + label + ' threshold.', (live ? value >= (id === 'grey' ? 6 : threshold) : value > 0) ?
-            (id === 'grey' ? 'Check the lower canopy.' : 'Review a short purge while holding heat.') : null,
-          (id === 'leaf' ? '85% RH at 50–90 °F for 4 h' : '95% RH at 55–75 °F, 8 wet hours') + '. Exposure alone cannot diagnose disease');
-      }
+    // Leaf mold has one line, counted by the night (js/diseaserisk.js), so only gray mold is read from the day's hours here.
+    if (future) {
+      add('grey', spread, '°F', spread.length ? Math.min(...spread.map(x => x.value)) : null, '°F',
+        'Outside air only, with the smallest gap between low and dew point shown.', null, 'Humidity is not forecast inside');
+    } else {
+      const p = points(d => d[live ? 'grey' : 'gmwet']), value = live ? p[0]?.value : count(p, x => x >= 8);
+      add('grey', p, 'h', value, live ? 'h' : 'days', live ? 'The current grey mould run is ' + round(value || 0, 1) + ' h.' :
+        value + ' days reached the grey mould threshold.', (live ? value >= 6 : value > 0) ? 'Check the lower canopy.' : null,
+        '95% RH at 55–75 °F, 8 wet hours. Exposure alone cannot diagnose disease');
     }
-    humidity('leaf', live ? 'leaf' : 'lmrun', 4, 'leaf mould');
-    humidity('grey', live ? 'grey' : 'gmwet', 8, 'grey mould');
     const vpd = future ? [] : points(d => finite(d.vpdNight) ? d.vpdNight : C.vpd(d.night, d.rhnight));
     const wet = count(vpd, x => x < 0.3);
     add('night', vpd, 'kPa', live ? vpd[0]?.value : wet, live ? 'kPa' : 'nights',
