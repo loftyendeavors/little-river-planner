@@ -838,7 +838,7 @@ def run_header(context):
           min(fits.values()) >= 0 and there == {"phone": True, "view": "map", "sel": bed["id"]} and back == {"phone": True, "view": "sow", "more": False}, [fits, bed, there, back])
     # a page made for the phone opens there, not in the full planner
     found = {}
-    for view, words in (("timeline", "Timeline"), ("harvest", "Forecast")):
+    for view, words in (("timeline", "Timeline"), ("harvest", "Forecast"), ("pests", "Pests"), ("fields", "Fields"), ("sowings", "Successions")):
         more(page, "more-find")
         page.wait_for_timeout(150)
         page.keyboard.type(words)
@@ -847,7 +847,16 @@ def run_header(context):
         page.wait_for_timeout(400)
         found[view] = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view })")
         page.evaluate("LRFSowView.toPhone()"); page.wait_for_timeout(200)
-    check("on a phone Find opens the Timeline and the Forecast on the phone's own pages", all(x == {"phone": True, "view": v} for v, x in found.items()), found)
+    crop = page.evaluate("(e => { const c = e.crops().find(x => LRFApp.state.plan.plantings.some(p => p.cropId === x.id)); return { id: c.id, name: c.name }; })(LRFApp.state.engine)")
+    more(page, "more-find")
+    page.wait_for_timeout(150)
+    page.keyboard.type(crop["name"])
+    page.wait_for_timeout(200)
+    page.click(f'[data-hook="find-row"][data-kind="crop"][data-id="{crop["id"]}"]')
+    page.wait_for_timeout(400)
+    found["assume"] = page.evaluate("({ phone: document.body.classList.contains('phone'), view: LRFApp.state.view })")
+    page.evaluate("LRFSowView.toPhone()"); page.wait_for_timeout(200)
+    check("on a phone Find opens every page the phone has, and a crop, on the phone's own pages", all(x == {"phone": True, "view": v} for v, x in found.items()), found)
     # the Nursery's sheet: This week has no Print on a phone, so Find opens the Print window over it, and the next press on the page is not lost
     page.evaluate("(() => { window.__fdPrintCount = 0; window.print = () => { window.__fdPrintCount++; }; })()")
     page.evaluate("d => { LRFSowView.show(d); }", page.evaluate("LRFTrayMap.days(LRFSowView.figures().list)[0]"))
