@@ -66,6 +66,8 @@ service = {
     "weather": None,
     "season_before": None,
     "season_extra": {},
+    "vents": {"vent": 0, "ventC": 0, "ventD": 0},   # how far each is open in a reading; None: between two copies of the log
+    "log_to": 24,   # today's hours stop here, as the last copy of the log does
     "season_hot": False,   # the season's days also carry their hours over 90 °F, as the greenhouse service counts them (#1117)
 }
 PROG = {"dayst": "06:00", "daysp": 45, "nitst": "18:00", "nitsp": 45, "difst": "04:00", "difsp": 45}
@@ -251,7 +253,7 @@ def reply(route, path, query=""):
             if h == service["leave"]:
                 continue
             p = house_prog(h)
-            body[h] = {"name": h, "at": at, "readAt": at, "t": t, "rh": 0 if h == "glass" else 80, "setF": p["daysp"], "heat1": False, "heat2": False, "vent": 0, "cool": [False], "alarm": "NONE", "prog": p, "writes": True, "hold": service["hold"]}
+            body[h] = {"name": h, "at": at, "readAt": at, "t": t, "rh": 0 if h == "glass" else 80, "setF": p["daysp"], "heat1": False, "heat2": False, **service["vents"], "cool": [False], "alarm": "NONE", "prog": p, "writes": True, "hold": service["hold"]}
         if service.get("backup"):   # a greenhouse service that counts the backup says so with each reading of A and B (#1133)
             for h in ("a", "b"):
                 if h in body:
@@ -266,7 +268,7 @@ def reply(route, path, query=""):
         ref_day = service["now_at"] or NOW
         today_d = ref_day.strftime("%Y-%m-%d")
         past2_d = (ref_day - timedelta(days=2)).strftime("%Y-%m-%d")
-        n = 10 if ask["date"] == today_d else 24 if ask["date"] >= past2_d else 0
+        n = min(10, service["log_to"]) if ask["date"] == today_d else 24 if ask["date"] >= past2_d else 0
         sp = house_prog(ask["house"])["daysp"]
         body = [{"date": ask["date"], "hour": i, "n": 30, "t": TEMPS[ask["house"]] - 2, "tmin": 40, "tmax": 60, "rh": 80, "setF": sp, "heatPct": 50 if i < 4 else 0, "heat2Pct": 0, "vent": 0, "coolPct": 0, "outF": 30} for i in range(n)]
         if service["damp"]:
@@ -1175,6 +1177,36 @@ with sync_playwright() as pw:
     wait(page, "Read back.")
     check("the two vents are switched together, each with its own changed field, in the controller's terms", service["sent"] and service["sent"][0][1]["changes"] == [{"key": "vent3", "value": {"mode": "5-STEP"}}, {"key": "vent4", "value": {"mode": "5-STEP"}}] and service["sent"][1][0] == "/houses/approve", service["sent"])
     context.close()
+
+    # vents on Auto, and a reading that came between two copies of the log, without their position
+    service.update({"open": True, "vents": {"vent": None, "ventC": None, "ventD": None}, "log_to": 4})
+    context, page = opened()
+    show(page, "51°")
+    open_house(page)
+    row = page.evaluate("() => document.querySelector('.np-hs [data-thing=vent]').innerText")
+    lanes = page.evaluate("() => [...document.querySelectorAll('.np-hs [data-lane]')].map(g => [g.dataset.lane, [...g.querySelectorAll('[data-unread]')].length])")
+    press(page, "controls")
+    press(page, "controls")
+    until(page, "() => !!document.querySelector('.np-hs-board .cl-units')")
+    page.screenshot(path=str(shots / "vents-not-read-1280.png"))
+    unit = page.evaluate("() => { const u = document.querySelector('.np-hs .cl-unit[data-id=vent]'); return [u.querySelector('.cl-unit-s').textContent, u.querySelector('small').textContent.replace(/\\s/g, ' ')]; }")
+    check("a vent on Auto whose position was not read is never called closed, and it is said when it was last read", "Not known" in row and unit[0] == "Not known" and "last read 3 am" in unit[1] and "Closed" not in row, [row, unit])
+    check("the hours a vent was not read in are left open in the day's chart, not drawn as shut", ["Vents", 1] in lanes, lanes)
+    page.evaluate("() => { const f = [...document.querySelectorAll('.cl-fold-h')].find(b => b.textContent.includes('Vent steps')); f.click(); }")
+    page.locator("[data-at=faderp4]").scroll_into_view_if_needed()
+    at = page.locator("[data-at=faderp4]").bounding_box()
+    x, y = at["x"] + at["width"] / 2, at["y"]
+    page.mouse.move(x, y + at["height"] * 0.7)
+    page.mouse.down()
+    page.mouse.move(x, y + at["height"] * 0.4, steps=4)
+    page.clock.run_for(61000)   # the page draws itself again each minute
+    page.mouse.move(x, y + at["height"] * 0.3, steps=4)
+    page.mouse.up()
+    page.clock.run_for(1000)
+    slid = page.evaluate("() => [+document.querySelector('[data-at=faderp4]').value, document.querySelectorAll('.np-hs [data-held]').length, !!document.querySelector('.cl-foot .cl-move')]")
+    check("a vent slider in hand while the page draws itself again keeps its drag, and the change waits to be sent", slid[0] > 64 and slid[1:] == [0, True], slid)
+    context.close()
+    service.update({"open": False, "vents": {"vent": 0, "ventC": 0, "ventD": 0}, "log_to": 24})
 
     # a summer house: the louvers and the roof vent open at 78 by day and 75 at night, the heat comes on under 68 and 65
     vent = {"mode": "5-STEP", "man": 0, "st": 4, "p1": 7, "p2": 15, "p3": 25, "p4": 50, "p5": 99, "threshold": 1, "openTime": 90, "rainOR": 1, "wind1OR": 1, "wind2OR": 0}
