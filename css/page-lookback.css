@@ -9,10 +9,14 @@
 .np-lb-list h3 { margin: var(--np-space-16) 0 var(--np-space-4); color: var(--np-mut); font: 600 var(--np-type-15)/20px var(--np-face); }
 .np-lb-crop { display: flex; align-items: center; gap: var(--np-space-12); width: calc(100% + 24px); min-height: var(--np-key); margin: 0 -12px; padding: 0 var(--np-space-12); border: 0; border-radius: var(--np-corner-12); background: none; color: inherit; font: 400 var(--np-type-15)/20px var(--np-face); text-align: left; cursor: pointer; }
 .np-lb-crop b { flex: 1; min-width: 0; font-size: var(--np-type-16); font-weight: 600; }
-.np-lb-crop > span:last-child { color: var(--np-mut); white-space: nowrap; }
+:is(button.np-lb-crop > span:last-child, .np-lb-held > span) { color: var(--np-mut); white-space: nowrap; }
 .np-lb-crop > span[data-off="true"] { color: var(--np-ink); font-weight: 600; }
 .np-lb-crop[aria-current="true"] { background: var(--np-g1); }
-@media (hover: hover) { .np-lb-crop:not([aria-current="true"]):hover { background: var(--np-field); } }
+@media (hover: hover) { button.np-lb-crop:not([aria-current="true"]):hover { background: var(--np-field); } }
+/* a promise with no answer on the page: a line with its Undo */
+.np-lb-held { min-height: 56px; cursor: default; }
+.np-lb-early .np-lb-held { max-width: 60ch; }
+.np-lb-early h3 { margin-top: var(--np-space-24); font: 600 var(--np-type-15)/20px var(--np-face); }
 .np-lb .np-lb-foot { margin-top: auto; padding-top: var(--np-space-16); }
 :is(.np-lb-foot, .np-lb-top p, .np-lb-note, .np-lb-mut, .np-lb-keys p) { color: var(--np-mut); }
 
@@ -88,6 +92,10 @@
 .np-lb .np-lb-note { margin-top: var(--np-space-12); }
 .np-lb-keys { display: flex; align-items: center; gap: var(--np-space-12); padding-top: var(--np-space-16); }
 .np-lb-keys .np-key { flex: none; }
+.np-lb .np-lb-done { display: flex; align-items: center; gap: var(--np-space-8); color: var(--np-ink); font-weight: 600; }
+.np-lb-done svg { width: 20px; height: 20px; color: var(--np-g4); }
+.np-lb-crop > span svg { width: 16px; height: 16px; margin-right: var(--np-space-4); vertical-align: -3px; }
+.np-lb-one:has(.np-lb-ask, .np-lb-done) { --lb-tall: clamp(200px, 100vh - 512px - var(--np-subs, 0px), 480px); }   /* the keys' own row */
 @media (prefers-reduced-motion: reduce) { .np-lb-leads button > b, .np-lb-said, .np-lb-line { transition: none; } }
 
 /* ── before there is a season to look back on ── */
@@ -127,6 +135,7 @@
 .np-forecast[data-phone] .np-lb-week > div > i { left: 1px; right: 1px; }
 .np-forecast[data-phone] .np-lb-pin { font-size: var(--np-type-13); }
 .np-forecast[data-phone] .np-lb-keys { display: grid; }
+.np-forecast[data-phone] .np-lb-one:has(.np-lb-keys) { --lb-tall: clamp(212px, 100vh - 576px, 300px); }
 .np-forecast[data-phone] .np-lb-early .np-lb-photo { height: 160px; margin-bottom: var(--np-space-16); }
 /* as many sides as there are: where they don't fit a phone they are slid along */
 .np-fc-sides .np-seg { grid-auto-columns: minmax(max-content, 1fr); overflow-x: auto; scrollbar-width: none; }

@@ -10,6 +10,7 @@
   const node = typeof module === 'object' && module.exports;
   const F = node ? require('./forecast.js') : root.LRFForecast;
   const E = node ? require('./engine.js') : root.LRFEngine;
+  const Promised = node ? require('./promise.js') : root.LRFPromise;
   const Inbox = node ? require('./chefinbox.js') : root.LRFChefInbox;
   const SHORT = 0.8;   // a week with less than this share of what is asked is short; nearer than that is within what a forecast can tell
 
@@ -20,7 +21,8 @@
       color: crop ? eng.cropColor(crop) : undefined, days: none, value: none, total: 0, worth: 0, varieties: [], plantings: [] };
   }
   /**
-   * batches: the kitchens' plans as the chef links hold them, or none. today: 'YYYY-MM-DD'; a week that is over is never short.
+   * batches: the kitchens' plans as the chef links hold them, or none. today: 'YYYY-MM-DD'; a week that is over is never
+   * short, nor is one that is only likely to the kitchens.
    * Gives { rows, unread }: `unread`, the names of kitchens whose plan is not yet all in the saved orders, and in `rows`, by the
    * Forecast's own row key, { row, weeks, varieties, who, week }. `weeks` is by Monday: { from, to, asked, have, missing }, where
    * `missing` is 0 unless the week is short; `week` is the middle one of the amounts asked; `varieties` are the ids asked for by name.
@@ -49,9 +51,10 @@
       put(model.rows.find(r => r.key === x.product) || (rows.get(x.product) || {}).row || bare(model, eng, x), x.week, +x.amount || 0, [F.accountOf(plan.customers, x.buyerId, x.buyer)?.name || x.buyer], []);
     }
     for (const r of rows.values()) {
+      const ahead = Promised.ahead(plan, eng, r.row);
       for (const w of r.weeks.values()) {
         w.have = F.spanSupply(model, eng, r.row.key, w.from, w.to, { use: 'commercial' }).available;
-        w.missing = E.d2s(w.to) >= today && w.have < w.asked * SHORT ? w.asked - w.have : 0;
+        w.missing = E.d2s(w.to) >= today && !(w.have > 0 && Promised.likely(ahead, E.d2s(w.from), today)) && w.have < w.asked * SHORT ? w.asked - w.have : 0;
       }
       const amounts = [...r.weeks.values()].map(w => w.asked).sort((a, b) => a - b);
       r.week = amounts[Math.floor(amounts.length / 2)];
