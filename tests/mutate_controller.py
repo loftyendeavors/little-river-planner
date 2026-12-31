@@ -121,6 +121,7 @@ FAULTS = [
     ("houses: one not joined is an error on the status line", W, "    if (what === 'status') return json(200, { configured: false }, origin);\n", ""),
     ("history: a run closed on refresh is not written to D1", W, "    if (done.length) {\n      keptMonths.push(...await hwKeep(bucket, done));   // before the record: a run closed is in its month before the record forgets it was open\n    }", "    if (done.length) {\n      await hwKeep(bucket, done);\n    }"),
     ("history: a run stopped by command is not written to D1", W, "    if (done.length) {\n      keptMonths.push(...await hwKeep(env.PLAN, done));\n    }", "    if (done.length) {\n      await hwKeep(env.PLAN, done);\n    }"),
+    ("history: a run closed twice keeps another length in D1 than in the monthly file", W, "      runs: savedRuns.filter(run => ids.has(run.id)),", "      runs,"),
     ("history: duplicate runs fail instead of staying one row", W, "'INSERT OR IGNORE INTO waterings '", "'INSERT INTO waterings '"),
     ("history: a failing or full database breaks the clocks", W, "  } catch (_) {\n    // a missing, full, slow or failing database changes nothing for the plan, the clocks or the monthly file\n    return false;\n  }", "  } catch (error) {\n    throw error;\n  }"),
     ("history: a slow database is waited for forever", W, "    return await Promise.race([guarded, late]);", "    return await (late.catch(() => {}), guarded);"),

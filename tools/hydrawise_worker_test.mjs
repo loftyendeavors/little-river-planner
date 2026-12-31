@@ -705,6 +705,28 @@ const savePlan = async (inst, token, textBody, baseEtag) => {
     { byZoneId: byZoneId.data, byOffset: byOffset.data, statuses: [badFrom.status, badDay.status, floatingTs.status, inverted.status, wrongMethod.status, wrongBackfillMethod.status, wrongPath.status] });
 }
 
+// Two requests closing the same run can give it two lengths: the file keeps the first, and the database must hold that one
+{
+  clock = Date.UTC(2026, 6, 15, 10, 0, 0);
+  const two = makeWithHistory();
+  const twoTok = await login(two);
+  await status(two, twoTok);
+  const start = Math.floor(clock / 1000);
+  await command(two, twoTok, { action: 'run', controller: 11, zone: 101, seconds: 600 });
+  later(180);
+  const first = {
+    id: `11:101:${start}`, c: 11, cn: 'Field', relay: 1, zn: 'Garden 1', start: new Date(start * 1000).toISOString(),
+    seconds: 150, planned: 600, by: 'planner', confirmed: true
+  };
+  await two.bucket.put('hw/log/2026-07', JSON.stringify({ runs: [first] }));
+  await command(two, twoTok, { action: 'stop', controller: 11, zone: 101 });
+  const inFile = JSON.parse(await (await two.bucket.get('hw/log/2026-07')).text()).runs;
+  const inDb = (await historyGet(two, twoTok, 'zone=11:1')).data.waterings;
+  check('a run closed twice with two lengths has the length of the monthly file in D1',
+    inFile.length === 1 && inFile[0].seconds === 150 && inDb.length === 1 && inDb[0].seconds === 150,
+    { inFile, inDb });
+}
+
 // 3. Done-when 2: database MISSING changes nothing for plan, clocks, or monthly file; later run puts missed rows in
 {
   clock = Date.UTC(2026, 6, 15, 10, 0, 0);

@@ -662,7 +662,6 @@ async function hwKeep(bucket, done) {
     let put = null;
     let prevEtag = null;
     let savedRuns = null;
-    let added = null;
     for (let turn = 0; turn < 8 && !put; turn++) {
       const obj = await bucket.get(HW.log + month);
       let kept = [];
@@ -673,20 +672,21 @@ async function hwKeep(bucket, done) {
       if (!fresh.length) {
         put = obj || true;
         savedRuns = kept;
-        added = runs;
         break;
       }
       savedRuns = [...kept, ...fresh].slice(-HW.perMonth);
-      added = fresh;
       put = await putIf(bucket, HW.log + month, JSON.stringify({ runs: [...kept, ...fresh].slice(-HW.perMonth) }), obj ? obj.etag : null, { httpMetadata: { contentType: 'application/json' } });
     }
     if (!put) throw hwProblem(503, 'The controllers’ record is busy. Try again shortly.');
+    // the first version kept of a run is the one that counts: two requests closing the same run can give it two lengths,
+    // so what goes on to the database is what the file holds, not what this request brought
+    const ids = new Set(runs.map(run => run.id));
     written.push({
       month,
       prevEtag,
       etag: put && typeof put === 'object' && put.etag ? put.etag : prevEtag,
-      runs: added || runs,
-      allRuns: savedRuns || runs
+      runs: savedRuns.filter(run => ids.has(run.id)),
+      allRuns: savedRuns
     });
   }
   return written;
