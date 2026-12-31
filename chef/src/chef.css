@@ -1164,7 +1164,7 @@ html{scroll-padding-top:125px}
 .calendar .topKeys .reqKey{background:var(--forest);border-radius:12px;gap:8px}
 .calendar .topKeys .reqKey:hover{color:white;background:#24533d}
 .calendar .topKeys .textKey:hover{background:#e0e9df}
-.calendar .topKeys .reqKey .badge{background:#ffba88;color:#602300;font-weight:700}
+.calendar .topKeys .reqKey .badge{background:#cfe5ef;color:#0f3f59;font-weight:700}
 .calendar .titleRow .title h1{font-weight:670;letter-spacing:-.04em}
 .calendar .titleRow .title .itemTally{font-size:13px;color:#526354}
 .calendar .switch,.calendar .switch:before,.calendar .switch button{border-radius:12px}
@@ -1196,7 +1196,7 @@ html{scroll-padding-top:125px}
 .weekTable .weekColumn.atCapacity{background:#f4f6f2;box-shadow:inset 0 0 0 1px #e5eae2;color:#59665b}
 .monthKey{display:flex;align-items:center;gap:20px;font-size:14px;font-weight:610;letter-spacing:-.01em}
 .monthKey span{display:flex;gap:6px;align-items:center;color:#23603b;white-space:nowrap}
-.monthKey span+span{color:var(--rust)}
+.monthKey span+span{color:var(--want)}
 .monthKey svg{flex:none;stroke-width:2.1}
 .calendar .list .row{display:flow-root;border:0;border-radius:17px;background:white;box-shadow:var(--cardEdge);margin-bottom:12px}
 .calendar .list .row .head{border-radius:14px}
@@ -1538,7 +1538,7 @@ html{scroll-padding-top:125px}
 .calendar .seasonStrip button{font-variant-numeric:tabular-nums}
 .calendar .monthKey{font-weight:580}
 .monthKey i{height:10px;width:10px;background:#66a273;border-radius:3px;box-shadow:inset 0 0 0 1px #18552d16}
-.monthKey span+span i{background:#e67837}
+.monthKey span+span i{background:var(--want-line)}
 .calendar .list .suggestRow{color:#215438;gap:6px}
 .calendar .monthList .suggestRow>span{text-decoration:none}
 .weekTable .weekColumn:not(.off,.atCapacity){background:#dfefe0;box-shadow:inset 0 0 0 1px #d0e7d3}
@@ -1892,7 +1892,7 @@ html{scroll-padding-top:125px}
 .calendar .list .kitchenGroup{font-weight:630;margin:20px 1px 8px;color:#324f3b}
 .calendar .list .kitchenGroup:first-of-type{margin-top:3px}
 .calendar .monthList .row.month{--columns:minmax(0,1fr) 54%;--inset:16px;overflow:visible;border-radius:16px;box-shadow:0 0 0 1px #223d2112,0 3px 9px -6px #1e442129;background:white}
-.calendar .monthList .row.month.requested{box-shadow:0 0 0 1px #e3c8b4,0 3px 9px -6px #1e442129}
+.calendar .monthList .row.month.requested{box-shadow:0 0 0 1px #b4d0dd,0 3px 9px -6px #1e442129}
 .calendar .monthList .monthLine .monthCrop .head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;padding:0;min-width:0;align-items:center;min-height:50px}
 .calendar .monthList .monthCrop .head .thumb{width:72px;height:68px;border-radius:11px}
 .calendar .monthList .monthIdentity{gap:4px}
@@ -1916,14 +1916,16 @@ html{scroll-padding-top:125px}
 .dayName{font-size:14px;color:#345640;letter-spacing:-.015em;min-height:27px;padding-top:5px;background:#e6f2e4}
 .amountOpen{background:#e6f2e4;color:#1a5131;min-height:30px;padding:0 2px 5px;font-weight:650;font-size:16px;letter-spacing:-.015em}
 .amountOpen small,.amountField small{font-size:13px;font-weight:500;letter-spacing:0}
-.amountField{flex:1 0 auto;min-height:46px;background:#fffaf5;border-top:1px solid #d4e1d3;color:#895533;gap:3px}
-.amountField input{width:3ch;min-width:0;max-width:100%;appearance:none;border:0;border-radius:0;background:transparent;outline:none;box-shadow:none;font-size:17px;line-height:1.1;font-weight:650;padding:0;text-align:right;color:#8b330d;font-variant-numeric:tabular-nums}
-.amountField input::placeholder{color:#977557;opacity:1;font-weight:500}
-.amountField:has(input[placeholder="Ask"]:placeholder-shown),.amountField:has(input[placeholder="Skip"]:placeholder-shown){background:#f8f4ee}
+.amountField{flex:1 0 auto;min-height:46px;background:var(--want-pale);border-top:1px solid #d4e1d3;color:var(--want);gap:3px}
+.amountField input{width:3ch;min-width:0;max-width:100%;appearance:none;border:0;border-radius:0;background:transparent;outline:none;box-shadow:none;font-size:17px;line-height:1.1;font-weight:650;padding:0;text-align:right;color:var(--want);font-variant-numeric:tabular-nums}
+.amountField input::placeholder{color:#4f7a92;opacity:1;font-weight:500}
+.amountField:has(input[placeholder="Ask"]:placeholder-shown),.amountField:has(input[placeholder="Skip"]:placeholder-shown){background:#f1f5f7}
 .amountField input:is([placeholder="Ask"],[placeholder="Skip"]):placeholder-shown{width:100%;text-align:center}
-.amountField input:is([placeholder="Ask"],[placeholder="Skip"])::placeholder{font-size:14px;color:#765236}
-.dateCell.filled .amountField{background:#ffe3cd;color:#873703;box-shadow:inset 0 -2px #dd7d48}
-.dateCell.writing:after,.dateCell:focus-within:after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 2px #a35024;pointer-events:none}
+.amountField input:is([placeholder="Ask"],[placeholder="Skip"])::placeholder{font-size:14px;color:var(--want)}
+.dateCell.filled .amountField{background:var(--want-ground);color:var(--want)}
+.dateCell.filled+.dateCell.filled .amountField{border-left:1px solid #fff}
+.dateCell.filled .amountField input{font-size:19px;font-weight:700}
+.dateCell.writing:after,.dateCell:focus-within:after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 0 2px var(--want-line);pointer-events:none}
 .dateCell.writing:first-child:after,.dateCell:focus-within:first-child:after{border-radius:10px 0 0 10px}
 .dateCell.writing:last-child:after,.dateCell:focus-within:last-child:after{border-radius:0 10px 10px 0}
 .dateCell.writing .amountField{background:white}
@@ -2065,21 +2067,21 @@ html{scroll-padding-top:125px}
 }
 @media(hover:hover){
  .browseKey:hover,.choicesKey:hover,.findKey:hover,.textAction:hover{color:#aa491c}
- .dateCell:not(.isOff):hover .amountField{background:#ffe8d6}
+ .dateCell:not(.isOff):hover .amountField{background:#e2eff5}
  .planSummary:hover,.repeatMonth>div button:not([aria-pressed=true]):hover{background:#eef5ea}
 }
 /* The full-width band owns the date. Scroll padding already includes the sticky header. */
 .calendar .monthList .monthLine,.calendar .monthList .varWeek{scroll-margin-top:0}
 .calendar .monthKey svg{stroke-width:2.25}
-.calendar .calendarKey .monthKey span:nth-child(2){color:#994418}
+.calendar .calendarKey .monthKey span:nth-child(2){color:var(--want)}
 .amountField input{width:calc(var(--num) + .22ch);max-width:calc(100% - 16px);text-align:center}
-.amountField.unset{position:relative;gap:3px;color:#9b4c22}
+.amountField.unset{position:relative;gap:3px;color:var(--want)}
 .amountField.unset svg{pointer-events:none;flex:none}
 .dateBand .amountField.unset input:placeholder-shown{position:absolute;inset:0;width:100%;height:100%;max-width:none;cursor:text}
 .amountField.unset input::placeholder{color:transparent}
 .amountField.previous{flex-direction:column;gap:1px}
 .amountField.previous input:placeholder-shown{width:100%;text-align:center}
-.amountField.previous input::placeholder{color:#93461f;font-weight:630}
+.amountField.previous input::placeholder{color:var(--want);font-weight:630}
 .planQuestions>div .discard,.pastLine button{flex-shrink:0;white-space:nowrap}
 .planQuestions>div>span,.pastLine>span{min-width:0}
 .sheet .planQuestions>div{overflow-wrap:normal}
@@ -2130,9 +2132,9 @@ html{scroll-padding-top:125px}
 .mapSticky{position:sticky;top:calc(var(--topH,60px) - 1px);z-index:3;background:white;border-radius:15px 15px 0 0;box-shadow:0 1px #d9e5da,0 6px 9px -9px #153b2d70}
 .guideKey{justify-content:flex-end;gap:22px;color:#435947;padding:12px var(--gut) 6px;font-size:14px;font-weight:550}
 .guideKey span{gap:6px}
-.guideKey i{display:block;width:20px;height:11px;border-radius:4px;background:var(--sage)}
-.guideKey span:nth-child(2) i{background:var(--peak);height:15px}
-.guideKey span:last-child i{background:#cf581f;height:5px}
+.guideKey i{display:block;width:20px;height:12px;border-radius:6px;background:var(--sage)}
+.guideKey span:nth-child(2) i{background:var(--peak)}
+.guideKey span:last-child i{background:var(--want-line);height:3px}
 .mapLine{display:grid;grid-template-columns:var(--label) minmax(0,1fr);align-items:stretch;padding:0 var(--gut);width:100%;text-align:left;border-bottom:1px solid #e9eee8}
 .mapLine:last-child{border-bottom:0;border-radius:0 0 15px 15px}
 .mapLine.opened,.seasonRow:hover,.weekLine:has(.mapName:hover){background:#f3f7f1}
@@ -2148,16 +2150,14 @@ html{scroll-padding-top:125px}
 .mapName .thumb{width:38px;height:38px;border-radius:10px}
 .mapChunk{position:relative;display:flex;align-items:center}
 .mapChunk:after{content:'';position:absolute;inset:0;box-shadow:inset 1px 0 #1e463211;pointer-events:none}
-.mapMark{position:relative;flex:1;height:11px;background:#edf1eb}
-.mapMark.on{background:var(--sage)}
+.mapMark{position:relative;flex:1;height:4px;background:#edf1eb}
+/* One bar to a crop, one height. Color alone says peak, and the fade says likely. */
+.mapMark.on{background:var(--sage);height:18px}
 .mapMark.isPeak{background:var(--peak)}
-.mapMark.raised{height:16px}
 .weekAmounts .noSpot .mapMark{height:4px}
-.mapMark.on.starts{border-radius:5px 0 0 5px}
-.mapMark.on.ends{border-top-right-radius:5px;border-bottom-right-radius:5px}
-.mapMark.raised.peakStart{border-top-left-radius:4px;border-bottom-left-radius:4px}
-.mapMark.raised.peakEnd{border-top-right-radius:4px;border-bottom-right-radius:4px}
-.mapMark.hasPlan:after{content:'';background:#d35a21;position:absolute;left:0;right:0;top:calc(50% + 11px);height:5px;border-radius:1px}
+.mapMark.on.starts{border-radius:9px 0 0 9px}
+.mapMark.on.ends{border-top-right-radius:9px;border-bottom-right-radius:9px}
+.mapMark.hasPlan:after{content:'';background:var(--want-line);position:absolute;left:0;right:0;top:calc(50% + 12px);height:3px}
 .seasonMap .mapGroup{padding:7px var(--gut);background:#edf3eb;color:#42614b;font-size:14px;font-weight:650;letter-spacing:.005em}
 .mapZoom{gap:3px;display:flex;align-items:center;padding:4px var(--gut) 0;border-bottom:1px solid #e8eee7;font-size:15px}
 .mapZoom button{color:var(--peak);font-size:14px;font-weight:650;min-height:44px;min-width:44px;justify-content:center;gap:5px}
@@ -2171,7 +2171,7 @@ html{scroll-padding-top:125px}
 .mapInfo p{display:grid;grid-template-columns:80px 1fr;gap:7px;margin:7px 0;font-size:14px}
 .mapInfo p span{color:#486350}
 .mapInfo p b{font-weight:550}
-.mapInfo .infoOrder b{color:#994418}
+.mapInfo .infoOrder b{color:var(--want)}
 .mapInfo .openPlan{min-height:44px;font-weight:620;color:#125434;gap:7px}
 .mapInfo .varList{padding:0;gap:0;display:block}
 .mapInfo .variety{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid #d8e3d8;min-width:0;background:none}
@@ -2712,11 +2712,11 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .amountOpen .offer{font-size:13px;font-weight:450;color:#50705c;letter-spacing:-.01em;white-space:nowrap}
 .amountOpen .offer b{font-weight:500;font-size:14px}
 .addWord{font-size:15px;font-weight:650;line-height:1.1}
-.amountField.unset small{color:#80563a}
-.monthKey span:nth-child(2) i{background:#dd7d48}
+.amountField.unset small{color:var(--want)}
+.monthKey span:nth-child(2) i{background:var(--want-line)}
 .seasonRow .mapAmount,.seasonRow .mapAmount b{font-weight:450;color:#50705c}
 @media(max-width:359px){.amountOpen .offer,.amountOpen .offer b{font-size:12px}.addWord{font-size:14px}}
-.seasonRow .mine .mapAmount b,.seasonRow .mine .mapAmount span{font-weight:700;color:#a13c0c}
+.seasonRow .mine .mapAmount b,.seasonRow .mine .mapAmount span{font-weight:700;color:var(--want)}
 .calendar .fieldKeys>.textAction:only-child{margin-left:auto}
 
 /* Fewer things to read, bigger things to tap (owner, Dec 22, 2026, 12:08 pm). */
@@ -2761,8 +2761,8 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .steps li button,.steps .stepWord{display:flex;align-items:center;gap:6px;min-height:44px;font-size:15px;font-weight:560;color:#56695d;white-space:nowrap}
 .steps li i{flex:none;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;font-style:normal;font-size:13px;font-weight:700;line-height:1;background:#dde7da;color:#3b5a48}
 .steps li.did i{background:#cfe6cc;color:#1d5a39}
-.steps li.now button,.steps li.now .stepWord{color:#a13c0c;font-weight:700}
-.steps li.now i{background:#cf581f;color:#fff}
+.steps li.now button,.steps li.now .stepWord{color:#12382a;font-weight:700}
+.steps li.now i{background:#195839;color:#fff}
 .stepHelp{flex:none;display:grid;place-items:center;width:44px;height:44px;margin-right:-8px;color:#456052}
 .interview .steps{margin:0 4px 4px}
 .guide{list-style:none;margin:0 0 14px;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -2799,7 +2799,7 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 .guideCaption{flex-direction:column;align-items:flex-start;gap:3px}
 .guideCaption span{font-size:14px;color:#50705c}
 .ack>span b{display:block}.ack>span small{display:block;margin-top:2px;font-size:14px;font-weight:450;line-height:1.35}
-.seasonRow .mine .mapAmount{color:#a13c0c}
+.seasonRow .mine .mapAmount{color:var(--want)}
 @media(max-width:380px){.steps li button,.steps .stepWord{font-size:14px;gap:5px}.steps li+li:before{margin:0 5px}}
 .wishList .ack,.delivery .ack{text-align:left;padding:12px 14px;gap:11px}
 .ack svg{flex:none}
@@ -2834,3 +2834,43 @@ button.brand.kitchenAddress { position:relative; text-align:left; padding:0 24px
 @keyframes kindFly{from{transform:translate(var(--dx,0),-90px) scale(.22);opacity:0}45%{opacity:1}}
 @keyframes tickPop{from{transform:scale(.3)}}
 @media(prefers-reduced-motion:reduce){.kindDrawer,.kindDrawer.shut,.kindTile,.kindTile .kindPhoto i,.foldKey{animation:none;transition:none}}
+
+/* What a kitchen wants is sea blue. Orange is left for the week that needs an answer. */
+:root{--want:#17587a;--want-pale:#f3f8fa;--want-ground:#c6deea;--want-line:#2f7ea6}
+
+/* ---------- likely weeks: a harvest with no amount yet ---------- */
+.mapColumns{position:relative}
+.mapMark.on.maybe{background:transparent}
+.likelyBar{position:absolute;z-index:1;top:calc(50% + 7px);height:18px;transform:translateY(-50%);display:flex;align-items:center;border-radius:0 9px 9px 0;background:linear-gradient(90deg,#a7d5a3,#e1eedd);pointer-events:none}
+.likelyBar.alone{border-radius:9px}
+.likelyBar b{padding-left:10px;font-size:13px;line-height:18px;font-weight:650;color:#0f3826}
+.likelyBar.tight b{position:absolute;left:100%;padding-left:6px}
+.weekAmounts .likelyBar{top:calc(50% + 11px)}
+@media(max-width:700px){.seasonMap:not(.closeMap) .likelyBar{top:calc(50% + 11px)}}
+/* the band lies across its weeks and says so once */
+.dateCell.soon .amountOpen{position:relative}
+.dateCell.soon+.dateCell.soon :is(.dayName,.amountOpen){border:0}
+.soonWord{position:absolute;z-index:1;left:0;bottom:0;box-sizing:border-box;width:calc(var(--n)*100% + (var(--n) - 1)*1px);height:26px;padding-left:14px;display:flex;align-items:center;gap:8px;background:linear-gradient(90deg,#9fd19c,#d5e9d2);color:#0f3826;font-size:14px;letter-spacing:0;white-space:nowrap}
+.soonWord b{font-weight:650}
+.soonWord[data-n="1"]{justify-content:center;padding:0}
+.soonWhy{font-weight:500;font-size:13px}
+.soonWord[data-n="1"] .soonWhy{display:none}
+@media(max-width:700px){.soonWord:is([data-n="2"],[data-n="3"]) .soonWhy{display:none}}
+.bigAmount{display:block;font-size:34px;line-height:1;font-weight:680;letter-spacing:-.035em;color:#12382a;font-variant-numeric:tabular-nums}
+.bigAmount small{font-size:18px;font-weight:560;letter-spacing:-.01em}
+.weekAsk #weekFeedback .bigAmount{color:#12382a;font-weight:680}
+.weekAsk #weekFeedback .soonBy{margin-top:5px;font-weight:500;color:#4a6552}
+
+/* ---------- an amount that came in under what was asked ---------- */
+.dateCell.lower .amountOpen .offer :is(b,span){color:#0f3d28;font-weight:700}
+.dateCell.lower .amountField{background:#c9531f;color:#fff}
+.dateCell.lower .amountField :is(input,small){color:#fff}
+.calendar .dateBand .fieldActions{background:#eef4ee;border-radius:14px;padding:14px;margin-top:10px}
+.calendar .dateBand .lowerWeek{display:block;padding:16px}
+.lowerWeek p{display:flex;align-items:center;gap:14px;margin:0 0 14px}
+.lowerWeek p:last-child{margin:0}
+.lowerWeek .bigAmount{flex:none;font-size:38px}
+.lowerWords{font-size:15px;line-height:1.35;color:#3f5a49}
+.lowerWords b{display:block;color:#12382a;font-weight:650}
+.lowerWeek .fieldKeys .btn{max-width:none}
+@media(min-width:900px){.calendar .monthList .monthCrop:has(+.dateBand .fieldActions){align-self:start;padding-top:24px}}

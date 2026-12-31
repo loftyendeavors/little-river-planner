@@ -79,12 +79,19 @@ export function readPublished(payload:any,prior?:any) {
   const all=[...s.crops,...(s.trays?.mixes||[])]
   if(!all.every(r=>r&&id(r.id)&&name(r.name)&&Number.isFinite(r.price)&&r.price>0&&
     Array.isArray(r.weekly)&&r.weekly.length===s.mondays.length&&r.weekly.every((n:number)=>Number.isFinite(n)&&n>=0))||!unique(all))return
+  // A likely week has a harvest and no amount: the farm says it so many weeks ahead.
+  for(const r of all){
+    if(r.likely===undefined&&r.ahead===undefined)continue
+    if(!Number.isInteger(r.ahead)||r.ahead<1||r.ahead>53||!Array.isArray(r.likely)||
+      !r.likely.every((i:number,j:number)=>Number.isInteger(i)&&r.weekly[i]===0&&(!j||i>r.likely[j-1])))return
+  }
   for(const r of s.crops){
+    const open=(i:number)=>r.weekly[i]>0||!!r.likely?.includes(i)
     if((r.kind==='flower'?!['stem','bunch','each'].includes(r.unit):r.kind!=='veg'||!['lb','head','each','pint','oz','bunch'].includes(r.unit))||!(r.min>0)||!Number.isFinite(r.min))return
     if(!Array.isArray(r.varieties))return
     for(const v of r.varieties){
       if(!v||!id(v.id)||!name(v.name)||!Array.isArray(v.weeks)||!v.weeks.length||
-         !v.weeks.every((i:number,j:number)=>Number.isInteger(i)&&r.weekly[i]>0&&(!j||i>v.weeks[j-1])))return
+         !v.weeks.every((i:number,j:number)=>Number.isInteger(i)&&open(i)&&(!j||i>v.weeks[j-1])))return
       if(v.weekly!==undefined){
         const listed=new Set(v.weeks)
         if(!Array.isArray(v.weekly)||v.weekly.length!==s.mondays.length||

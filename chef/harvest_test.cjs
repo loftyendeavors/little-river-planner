@@ -28,6 +28,97 @@ const sheet = {
 }
 mount(readPublished({sheet}),[])
 {
+  // A crop promised two weeks ahead: later weeks are likely, hold no amount and take any ask.
+  const {answerLower,lowerWeeks,lowersTo,unsendable,nudge,everyWeek,coverage,deliveryOpen}=mod.exports
+  const year=new Date().getFullYear()+1
+  const mondays=Array.from({length:6},(_,i)=>new Date(Date.UTC(year,6,5)+i*604800000).toISOString().slice(0,10))
+  const cukes=(weekly,likely,varieties=[])=>({id:'cukes',name:'Cucumbers',kind:'veg',price:2,min:1,unit:'lb',photo:'',ahead:2,weekly,likely,varieties})
+  const at=(weekly,likely,varieties)=>{const s=readPublished({sheet:{...sheet,mondays,crops:[cukes(weekly,likely,varieties)]}});assert.ok(s);mount(s,[]);return rowById('cukes')}
+  const kinds=[{id:'long',name:'Long',photo:'',weeks:[0,5]},{id:'mini',name:'Mini',photo:'',weeks:[4,5]}]
+  const q=(id,weeks,amount,variant='')=>({id,row:'cukes',variant,product:'Cucumbers',unit:'lb',weeks,amount,state:'draft'})
+  const sent=(...lines)=>({id:'r',at:'2027-07-06',items:lines.map(x=>({kind:'amount',row:'cukes',variant:x.variant,unit:'lb',dates:x.weeks.map(i=>mondays[i]),amount:x.amount}))})
+  let r=at([80,60,50,0,0,0],[3,4,5],kinds)
+  assert.ok(fits({row:'cukes',variant:'',weeks:[5],amount:90},[]))
+  assert.ok(fits({row:'cukes',variant:'mini',weeks:[5],amount:90},[]))
+  assert.ok(!fits({row:'cukes',variant:'long',weeks:[4],amount:9},[]),'a variety is likely only in its own weeks')
+  assert.ok(!fits({row:'cukes',variant:'',weeks:[0],amount:90},[]),'a week with an amount keeps its cap')
+  assert.deepEqual(mixFor(r).weeks,[5])
+  assert.deepEqual(everyWeek(r,undefined,5,55,[]),{weeks:[0,1,3,4,5],short:1})
+  assert.equal(nudge(r,150,Infinity,1),155)
+  assert.equal(deliveryOpen(new Date(year,5,20)),false)
+  // The highest amount so far is a peak only once a lower week follows it.
+  assert.deepEqual(coverage(r,[]).map(w=>w.high),[true,false,false,false,false,false])
+  r=at([40,60,80,0,0,0],[3,4,5])
+  assert.ok(coverage(r,[]).every(w=>!w.high))
+  // The amount comes in at 77 under an ask of 90. The ask stands, and the kitchen answers.
+  r=at([80,60,50,77,0,0],[4,5])
+  const asked=[q('a',[2,3],50),q('b',[3],40)],one=[q('a',[2],50),q('b',[3],90)]
+  assert.deepEqual(reconcile({requests:one,receipt:sent(...one)}),{requests:one,receipt:sent(...one),changes:[]})
+  assert.deepEqual(lowerWeeks(r,one,[0,1,2,3,4,5]),[3])
+  const taken=answerLower(r,3,one,false),still=answerLower(r,3,one,true)
+  assert.deepEqual(taken.map(x=>[x.weeks,x.amount]),[[[2],50],[[3],77]])
+  assert.deepEqual([still[1].amount,still[2].more.desired,still[2].more.weeks],[77,90,[3]])
+  assert.deepEqual(lowerWeeks(r,taken,[3]),[])
+  // A larger ask the farm already holds is not lowered by asking again.
+  const more=desired=>({id:'e',state:'draft',row:null,variant:null,weeks:[],amount:0,unit:'lb',text:'Cukes extra',more:{row:'cukes',variant:'',weeks:[3],desired}})
+  assert.deepEqual(answerLower(r,3,[more(120),q('b',[3],100)],true).map(x=>x.more?x.more.desired:x.amount),[77,120])
+  // One answer leaves the same amount in the other weeks alone.
+  const run=[q('run',[3,4,5],90)]
+  assert.deepEqual(answerLower(r,3,run,false).map(x=>[x.weeks,x.amount]),[[[4,5],90],[[3],77]])
+  // Two lines share the week. The farm takes what it already holds, and nothing above it.
+  assert.deepEqual(lowerWeeks(r,asked,[3]),[3])
+  assert.equal(unsendable({requests:asked,receipt:sent(...asked)}).length,0)
+  assert.equal(unsendable({requests:asked}).length,1)
+  assert.equal(unsendable({requests:asked,receipt:sent(q('b',[3],40))}).length,1)
+  // With several lines each can go down by itself, though together they are still too much, and none can go up.
+  assert.deepEqual([25,40,41,40.5].map(n=>lowersTo(r,'',3,n,[q('a',[3],40),q('b',[3],60,'long')])),[true,true,false,false])
+  assert.equal(lowersTo(r,'',3,40,[q('a',[3],40)]),false,'a week that has enough keeps its own cap')
+  // A variety that leaves a likely week takes its ask along, as it does in any other week.
+  at([80,60,50,0,0,0],[3,4,5],kinds)
+  const gone=reconcile({requests:[q('l',[4,5],90,'long'),q('m',[4],90,'mini'),q('x',[4,5],90,'@mix')]})
+  assert.deepEqual(gone.requests.map(x=>[x.variant,x.weeks]),[['long',[5]],['mini',[4]],['@mix',[5]]])
+  assert.equal(gone.changes.length,2)
+  // A week that is over can't be answered: what the farm holds of it stays, and what was only typed goes.
+  {
+    const back=mondays.map(d=>new Date(Date.parse(d)-3*365*86400000-86400000*((new Date(Date.parse(d)-3*365*86400000).getUTCDay()+6)%7)).toISOString().slice(0,10))
+    const s=readPublished({sheet:{...sheet,mondays:back,crops:[cukes([80,60,50,77,60,60],[])]}})
+    assert.ok(s);mount(s,[])
+    const held=x=>({id:'r',at:'2024-07-06',items:x.map(y=>({kind:'amount',row:'cukes',variant:'',unit:'lb',dates:[back[3]],amount:y.amount}))})
+    const kept=(now,then)=>reconcile({requests:now,receipt:held(then)}).requests.map(x=>x.amount)
+    assert.deepEqual(kept([q('b',[3],90)],[q('b',[3],90)]),[90])
+    assert.deepEqual(kept([q('b',[3],90)],[q('b',[3],50)]),[])
+    assert.deepEqual(kept([q('a',[3],50),q('b',[3],40)],[q('a',[3],50)]),[50])
+    assert.deepEqual(kept([q('b',[3],90)],[]),[])
+  }
+  // The week ends with nothing: the ask stands until it is taken off.
+  r=at([80,60,50,0,0,0],[4,5])
+  assert.equal(reconcile({requests:one}).requests.length,2)
+  assert.deepEqual(answerLower(r,3,one,false),[one[0]])
+  // An extra the farm holds for it is part of the same question, and goes with the answer; one never sent has to be asked anew.
+  {
+    const extra=(desired,weeks)=>({id:'e'+desired,state:'draft',row:null,variant:null,weeks:[],amount:0,unit:'lb',text:'Cukes extra',more:{row:'cukes',variant:'',weeks,desired}})
+    const held=n=>({id:'r',at:'2027-07-06',items:[{kind:'more',row:'cukes',variant:'',unit:'lb',dates:[mondays[3]],amount:n}]})
+    const after=(n,then)=>reconcile({requests:[extra(n,[3])],receipt:then&&held(then)})
+    assert.deepEqual([after(90,90),after(91,90),after(90)].map(x=>[x.requests.length,x.changes.length]),[[1,0],[0,1],[0,1]])
+    assert.deepEqual(lowerWeeks(r,[extra(90,[3])],[3]),[3])
+    assert.deepEqual(unsendable({requests:[extra(90,[3])],receipt:held(90)}),[])
+    // The farm holds each line of such a week by itself: another variety can't stand in for the one it holds.
+    const line=(variant,n)=>({...held(n),items:[{...held(n).items[0],kind:'amount',variant}]})
+    assert.deepEqual(['mini',''].map(v=>unsendable({requests:[q('v',[3],90,v)],receipt:line('',90)}).length),[1,0])
+    assert.equal(unsendable({requests:[extra(90,[3])]}).length,1,'an extra brought back after it was sent without')
+    assert.deepEqual(answerLower(r,3,[...one,extra(90,[2,3])],false).map(x=>x.more?x.more.weeks:x.id),[one[0].id,[2]])
+  }
+  // Without a promise an ask above the amount leaves the plan, as ever.
+  mount(readPublished({sheet:{...sheet,mondays,crops:[{...cukes([80,60,50,77,0,0]),ahead:undefined,likely:undefined}]}}),[])
+  assert.equal(reconcile({requests:one}).changes.length,1)
+  // A sheet that gives a figure for a likely week, or a week that does not exist, is refused.
+  for(const [weekly,likely] of [[[80,60,50,7,0,0],[3]],[[80,60,50,0,0,0],[9]],[[80,60,50,0,0,0],[4,3]]])
+    assert.equal(readPublished({sheet:{...sheet,mondays,crops:[cukes(weekly,likely)]}}),undefined)
+  assert.equal(readPublished({sheet:{...sheet,mondays,crops:[{...cukes([80,0,0,0,0,0],[3]),ahead:0}]}}),undefined)
+  console.log('Likely weeks, lower amounts and their answers passed.')
+}
+mount(readPublished({sheet}),[])
+{
   // Plus and minus: small steps for a little, larger for a lot, never past the most or under the least.
   const {nudge,everyWeek}=mod.exports
   const basil={unit:'lb',min:.5}, head={unit:'head',min:2}
