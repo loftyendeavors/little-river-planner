@@ -1,0 +1,86 @@
+/* The drawing's own sheet. Sizes and colors are the planner's steps (css/parts.css). */
+.inv { padding: 0 var(--np-space-24) var(--np-space-24); min-height: 100%; }
+.inv h2 { margin: 0; font: 600 20px/24px var(--np-face); letter-spacing: -0.015em; }
+.inv .inv-head { display: flex; align-items: center; gap: var(--np-space-12); padding: var(--np-space-12) 0; }
+.inv-head h1 { margin: 0; font: 600 30px/36px var(--np-face); letter-spacing: -0.03em; }
+.inv-body { display: grid; align-items: start; gap: var(--np-space-12); }
+.inv-card { border-radius: var(--np-corner-18); background: var(--np-sheet); }
+.inv-side, .inv-do, .inv-col { display: grid; gap: var(--np-space-12); }
+.inv-do { padding: var(--np-space-24); }
+.inv-past { margin: 0; color: var(--np-mut); }
+.inv-made { display: flex; align-items: center; justify-content: center; gap: 8px; height: 56px; border-radius: 12px; background: var(--np-g1); color: var(--np-g4); font-size: 16px; }
+
+/* a photo, or the letter that stands in where there is none */
+.inv-pic { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 8px; background: var(--np-tray) center / cover; color: var(--np-mut); font: 600 16px/1 var(--np-face); }
+
+/* a name */
+.inv-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 0 8px; border: 0; border-radius: 12px; background: none; color: var(--np-ink); font: 400 15px/20px var(--np-face); text-align: left; }
+.inv-row { position: relative; }
+.inv-row + .inv-row::before { content: ""; position: absolute; inset: 0 8px auto; border-top: 1px solid var(--np-line); }
+.inv-row > span:not(.inv-pic) { flex: 1; min-width: 0; }
+.inv-row b { font: 600 16px/20px var(--np-face); }
+.inv-row small { display: block; color: var(--np-mut); font-size: 15px; }
+.inv-row > .np-icon { flex: none; width: 20px; height: 20px; color: var(--np-mut); }
+.inv-row[data-open] { background: var(--np-g1); }
+.inv-row label { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; }
+.inv .inv-row input { flex: 1; min-width: 0; width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--np-g3); border-radius: 8px; background: var(--np-white); font: 600 16px/20px var(--np-face); }
+.inv-cols { color: var(--np-mut); }
+
+/* the invoice */
+.inv-paper { padding: 32px; background: var(--np-white); box-shadow: 0 0 0 1px var(--np-line), 0 16px 40px rgba(19, 36, 28, 0.18); font: 400 16px/24px var(--np-face); }
+.inv-paper > header { display: flex; justify-content: space-between; margin-bottom: 16px; }
+.inv-paper > header b { font: 600 20px/24px var(--np-face); letter-spacing: -0.015em; }
+.inv-ln { display: grid; grid-template-columns: minmax(0, 1fr) 40px 56px 72px; min-height: 48px; align-items: center; padding: 8px 0; border-top: 1px solid var(--np-line); }
+.inv-ln.inv-cols { min-height: 0; border: 0; font-size: 15px; }
+.inv-ln > span + span { text-align: right; }
+.inv-ln b { font-weight: 600; }
+.inv-ln small { display: block; color: var(--np-mut); font-size: 15px; line-height: 20px; }
+.inv-paper > footer { display: flex; align-items: center; justify-content: space-between; padding-top: 16px; border-top: 2px solid var(--np-ink); }
+.inv-paper > footer strong { font: 600 30px/36px var(--np-face); letter-spacing: -0.03em; }
+.inv-paper[data-old]:not([data-old="false"]) { box-shadow: 0 0 0 1px var(--np-line); color: var(--np-mut); }
+
+/* 1: every name in one list */
+.inv[data-form="1"] .inv-body { grid-template-columns: minmax(0, 1fr) 460px; }
+.inv-list { padding: 8px 16px; }
+.inv-row[data-wide]:not([data-wide="false"]) { display: grid; grid-template-columns: 40px minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.8fr) 20px; }
+.inv-row[data-wide] > span:nth-of-type(n + 2) { color: var(--np-mut); }
+.inv-row.inv-cols { min-height: 44px; }
+/* 2: the invoice, today and from now on */
+.inv[data-form="2"] .inv-body { grid-template-columns: minmax(0, 1fr) 400px; }
+@media (min-width: 1400px) { .inv[data-form="2"] .inv-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 420px; } }
+.inv-col > h2 { padding: 4px 0; }
+.inv-col .np-seg { justify-self: start; }
+.inv[data-form="2"] .inv-row { min-height: 56px; }
+.inv-rows { margin: 0 -8px; }
+.inv-rows[data-all]:not([data-all="false"]) { max-height: 452px; overflow: auto; }
+.inv-more { justify-self: start; min-height: 48px; padding: 0; border: 0; background: none; color: var(--np-g4); font: 600 15px/20px var(--np-face); }
+/* 3: every crop as a tile */
+.inv-strip { background: var(--np-white); display: grid; grid-template-columns: minmax(0, 1fr) 420px; align-items: center; overflow: hidden; }
+.inv-strip .inv-paper { box-shadow: none; padding: 16px 24px; }
+.inv-strip .inv-paper > header { display: none; }
+.inv-strip .inv-do { padding: 16px 24px 16px 0; }
+.inv-edit { padding: 4px 8px; max-width: 560px; }
+.inv-group { display: grid; gap: 8px; margin-top: 8px; }
+.inv-group > h2 { font-size: 16px; line-height: 20px; }
+.inv-group > h2 small { margin-left: 8px; color: var(--np-mut-land); font: 400 15px/20px var(--np-face); }
+.inv-group > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; }
+.inv-tile { display: grid; align-content: start; padding: 0; border: 0; background: none; color: var(--np-ink); font: 400 15px/20px var(--np-face); text-align: left; }
+.inv-tile .inv-pic { width: 100%; height: auto; aspect-ratio: 1; margin-bottom: 4px; border-radius: 12px; font-size: 30px; }
+.inv-tile b { font-weight: 600; }
+.inv-tile small { color: var(--np-mut-land); font-size: 15px; }
+
+.phone .inv { padding: 12px 16px 16px; }
+.phone .inv .np-top { margin-bottom: 12px; padding-inline: 0; }
+.phone .inv[data-form="2"] .inv-do { padding-bottom: 24px; }
+.phone .inv .inv-body { grid-template-columns: minmax(0, 1fr) !important; }
+.phone .inv-do, .phone .inv-paper { padding: 16px; }
+.phone .inv-paper { border-radius: 18px; }
+.phone .inv-list { padding: 0 8px; }
+.phone .inv-list > .inv-cols { display: none; }
+.phone .inv[data-form="1"] .inv-side { order: -1; }
+.phone .inv-col .np-seg { justify-self: stretch; background: var(--np-tray); }
+.phone .inv-col .np-seg button { flex: 1; }
+.phone .inv-strip { grid-template-columns: minmax(0, 1fr); }
+.phone .inv-strip .inv-do { padding: 8px 16px 16px; }
+.phone .inv-strip .inv-paper { padding: 12px 16px 4px; }
+.phone .inv-group > div { grid-template-columns: repeat(3, minmax(0, 1fr)); }
