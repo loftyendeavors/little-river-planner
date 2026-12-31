@@ -43,15 +43,21 @@ LINK = """async () => { const A = LRFApp, S = A.state, w = ms => new Promise(r =
   if (!asked) return { asked }; document.querySelector('dialog[open] .btn.primary').click(); await until(() => S.undo.length > undo);
   const at = S.plan.gardens.find(x => x.id === g.id).onMap || {}, out = { asked, waited, clean, moved: at.x === 40 && at.y === 900 && at.name === 'Moved', named: S.plan.varieties.find(x => x.id === v.id).short === 'Shorty', else: rest() === before[0], kept: (await A.snapshots()).rows.length > kept };
   A.undo(); return { ...out, undone: marks() === before[1] && rest() === before[0] }; }"""
-# Water and Health (js/mapcare.js): what is not known never passes for fine. Which looks the grown beds have: before anything is written down, and after a look at two of them
+# Water, Fertility and Health (js/mapcare.js): what is not known never passes for fine. Which looks the grown beds have: before anything is written down, after one bed was fed all it is due and one a tenth of that, and after a look at two of them
 CARE = """async () => { const M = LRFMapPage, C = LRFMapCare, eng = LRFApp.state.engine, today = LRFApp.today(), date = LRFEngine.s2d(today), out = {};
   const beds = M.lay().gardens.filter(g => g.kind === 'beds').flatMap(g => g.beds).filter(b => eng.cropsAt(b.id, date).length), looks = ask => [...new Set(beds.map(b => C.bed(b, ask).care.look))].join();
-  M.setAsk('water'); out.water = [looks('water'), beds.some(b => C.bed(b, 'water').care.level != null)]; M.setAsk('health'); out.health = looks('health');
+  M.setAsk('water'); out.water = [looks('water'), beds.some(b => C.bed(b, 'water').care.level != null)]; M.setAsk('fertility'); out.fertility = [looks('fertility'), C.summary('fertility').marks.length];
+  const F = LRFCropFeed, W = LRFWaterFeed, goal = p => { const x = F.ofPlanting(eng, {}, p, today); return x?.goal && LRFCropTargets.due(eng, p, x.goal, today) > 40 ? x.goal.n : 0; };
+  const due = beds.map(b => ({ b, crops: eng.cropsAt(b.id, date).map(r => r.planting) })).filter(x => x.crops.length === 1 && goal(x.crops[0])).slice(0, 2).map(({ b, crops: [p] }, i) => ({ b, p, lb: goal(p) * (i ? 0.02 : 1) }));
+  let fed = {}; for (const { b, p, lb } of due) { const garden = eng.gardenOf(eng.bedOf(b.id)), at = LRFEngine.d2s(eng.calc(p).field) + 'T16:00:00.000Z', id = 'f' + b.id;
+    fed = W.put(fed, 'reports', { id, job: id, kind: 'spread', gardenId: garden.id, at, entered: at, label: 'Pellets', beds: [b.id], items: { x: { name: 'Pellets', lb: lb * W.bedBasis(eng, garden).areaOf(b.id) / 43560 / 0.1, n: 10, p: 0, k: 10 } } }); }
+  LRFApp.saveWaterFeed(fed, 'Fed'); C.changed('fertility'); out.fed = [due.map(x => C.bed(x.b, 'fertility').care.look).join(), C.summary('fertility').marks.length, C.name(M.lay().gardens.find(g => g.beds.some(b => b.id === due[1]?.b.id)), 'fertility')?.[0]];
+  M.setAsk('health'); out.health = looks('health');
   const [a, b] = beds, row = (id, x, more) => ({ id, kind: 'look', day: today, places: [{ gardenId: eng.gardenOf(eng.bedOf(x.id)).id, bedIds: [x.id] }], at: new Date().toISOString(), ...more });
   let book = LRFPestLog.save({}, row('t1', a, { none: true })); book = LRFPestLog.save(book, row('t2', b, { code: 'aphids', level: 'many' }));
   LRFApp.saveWaterFeed(book, 'Looked'); C.changed('health'); out.after = [a, b, beds[2]].map(x => C.bed(x, 'health').care.look).join();
   M.view().setDay(M.view().day + 9); await new Promise(r => setTimeout(r, 50)); out.ask = M.ask(); return out; }"""
-EXPECTED = {'water': ['none', False], 'health': 'unseen', 'after': 'fine,hot,unseen', 'ask': 'name'}
+EXPECTED = {'water': ['none', False], 'fertility': ['none', 0], 'fed': ['fed,hot', 1, 'Feed Now'], 'health': 'unseen', 'after': 'fine,hot,unseen', 'ask': 'name'}
 def clock(day): return "{const D=Date,at=+new D('%sT12:00:00'),t0=performance.now();globalThis.Date=class extends D{constructor(...a){a.length?super(...a):super(at+performance.now()-t0)}static now(){return at+performance.now()-t0}}}" % day
 NAMES = """() => { const v = LRFMapPage.view(), out = [], boxes = [...v.names.values()].filter(n => n.text).map(n => { const q = v.screen(n.g.sheet); return { t: n.text, x: q[0] + 1 + (n.aside || 0), y: q[1] - n.up, w: n.w, h: 16, q }; });
   boxes.forEach((a, i) => boxes.forEach((b, j) => { if (i === j) return; if (i < j && a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) out.push(a.t + ' over ' + b.t);
@@ -364,7 +370,7 @@ async def main():
         await worked(g, lambda data: page(f'{year}-06-20', data))
         check('no error', not g.errors, g.errors[:3]); await g.context.close()
         g = await page(f'{year}-06-20', plan); check('in season it opens on today', await g.evaluate("LRFEngine.d2s(LRFMapPage.say().dateOf[LRFMapPage.view().day])") == f'{year}-06-20'); await g.context.close()
-        g = await page(f'{year}-06-20', plan); told = await g.evaluate(CARE); check('a farm with no zone and no look written down has no bed told as wet or as fine, a bed looked at today is fine and one with many pests is not, and another day asks the first question again', told == EXPECTED, told); await g.context.close()
+        g = await page(f'{year}-06-20', plan); told = await g.evaluate(CARE); check('a farm with no zone, feeding or look written down has no bed told as wet, as fed or as fine, a bed fed its whole target is fed and one hardly fed needs feed now, a bed looked at today is fine and one with many pests is not, and another day asks the first question again', told == EXPECTED, told); await g.context.close()
         g = await page(f'{year}-06-20', plan); told = await g.evaluate(YEAR, [0, 80, 110, 140, 175, 204, 240, 275, 310, 350]); check('The Year counts and names the beds picked, growing and empty as the engine has them, and a key leaves only its beds lit', not told['bad'], told['bad'][:5])
         lit = "LRFMapYear.lit().chosen"; await g.mouse.click(*told['at']); await g.wait_for_timeout(300); one = await g.evaluate(lit); await g.keyboard.press('Escape'); await g.wait_for_timeout(100); none = await g.evaluate(lit)
         d0 = await g.evaluate(day); await g.focus('.np-year-hill'); await g.keyboard.press('ArrowRight'); await g.wait_for_timeout(100); d1 = await g.evaluate(day); await g.click('.np-year-play'); await g.wait_for_timeout(1500); await g.click('.np-year-play'); d2 = await g.evaluate(day)

@@ -328,6 +328,8 @@
   const offlineWords = (v, brief) => v.offline.map(c => c.name).join(' and ') + ' offline' + (!brief && v.offline.length === 1 && v.offline[0].since ? ` since ${clockTime(v.offline[0].since)}` : '') + (w => (w ? `, ${w} waiting` : ''))(v.offline.reduce((n, c) => n + c.waiting, 0));
   const offlineKey = (v, brief) => (v.offline.length ? key(offlineWords(v, brief), () => v.ctx.open('Clocks'), { hook: 'ww-offline', look: 'white' }) : null);
 
+  const autopilotKey = () => key('Autopilot', root.LRFAutopilotPage.open, { hook: 'ww-autopilot', look: 'pale' });
+
   // ── what stands under the gardens ──
   const HANDS = 3;
   function byHand(v) {
@@ -338,7 +340,7 @@
   }
   /** The pages that keep the waterings, soil readings, feed totals and lab tests, until each has its place in the new look. */
   const records = v => h('section.np-ww-row', { 'aria-label': 'Records' }, h('p', h('b', 'Records'), h('small', 'Waterings, soil readings, what each garden was fed, lab tests')),
-    h('div', key('Irrigation', () => v.ctx.open('Irrigation'), { hook: 'ww-irrigation' }), key('Fertility', () => v.ctx.open('Fertility'), { hook: 'ww-fertility' })));
+    h('div', v.phone ? autopilotKey() : null, key('Irrigation', () => v.ctx.open('Irrigation'), { hook: 'ww-irrigation' }), key('Fertility', () => v.ctx.open('Fertility'), { hook: 'ww-fertility' })));
   function resting(v) {
     const zones = v.zones.filter(rests), houses = F.houseIds(App.state.engine), inside = zones.filter(z => houses.includes(z.gardenId)).length, open = at.open.has('resting');
     if (!zones.length) return null;
@@ -385,7 +387,7 @@
   function draw(v) {
     const gardens = gardensOf(v), quiet = quietLines(v), notes = quiet.length ? h('section.np-ww-quiet', { 'aria-label': 'Checked' }, quiet) : null;
     const head = v.phone ? [P.phoneHead('Water', { note: `${weekday(v.day)}, ${monthDay(v.day)}`, keys: offlineKey(v, true) }), P.phoneTabs('Water page', TABS, 'This week', v.ctx.open)]
-      : P.head('Water', { tabs: TABS, view: 'This week', open: v.ctx.open, keys: [h('span', weekWords(v)), undoKey(v), offlineKey(v)] });
+      : P.head('Water', { tabs: TABS, view: 'This week', open: v.ctx.open, keys: [h('span', weekWords(v)), undoKey(v), offlineKey(v), autopilotKey()] });
     const foot = v.phone && weekWords(v) ? h('div.np-ww-end', h('p', weekWords(v)), undoKey(v)) : null;
     if (!gardens.length) return [shades(), head, h('div.np-ww-bare', v.zones.length ? restLand(v) : startLand(v), asksOf(v), resting(v), v.zones.length ? byHand(v) : null, records(v), notes), leakPressed(v) && !v.phone ? panel(v) : null, foot];
     const first = lead(v), asks = asksOf(v, first.ask);

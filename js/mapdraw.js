@@ -227,8 +227,8 @@
       const { a, b, ...tone } = CARE[look], pale = c => (dim ? mix(c, '#dfe8e3', 0.72) : c);
       return { ...tone, a: pale(a), b: pale(b), m: pale(b), d: pale(b) };
     }
-    const WATER = { water: ['#17608f', '#3d92c6'], 'soon-water': ['#5fa9cc', '#a3d6ea'], hot: ['#cf5019', '#f47c44'] };   // [at the foot, at the top]
-    /** Water: the bed as it is, and within it, a little slimmer, what is left in its soil. The bed shows all round, so that only the water has color. */
+    const WATER = { water: ['#17608f', '#3d92c6'], 'soon-water': ['#5fa9cc', '#a3d6ea'], fed: ['#358d50', '#8bcf88'], low: ['#9dac36', '#d8df74'], hot: ['#cf5019', '#f47c44'] };   // [at the foot, at the top]
+    /** Water and Fertility: the bed as it is, and within it, a little slimmer, what is in its soil. The bed shows all round, so that only that has color. */
     function pool(g, q, b, w, h) {
       const [x, y, W, H] = q, { look, level, dim } = b.care, D = pixels(g), edge = Math.max(1, Math.round(w * 0.17 * D)) / D, cut = Math.round((h - 2 * edge) * Math.max(level, 0.025) * D) / D, [foot, top] = WATER[look];
       const f = b.level ? [x + edge, y + edge, cut, H - 2 * edge] : [x + edge, y + H - edge - cut, W - 2 * edge, cut], l = b.level ? g.createLinearGradient(f[0], 0, f[0] + cut, 0) : g.createLinearGradient(0, f[1] + cut, 0, f[1]);

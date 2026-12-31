@@ -14,7 +14,7 @@ FAULTS = [
  ("the week starts on Sunday", L, "E.d2s(F.monday(date))", "E.d2s(F.monday(E.addDays(date, 1)))", "until Sunday night"),
  ("an order is asked for again", L, "Math.max(x.ask || 0, x.order || 0)", "(x.ask || 0) + (x.order || 0)", "count once"),
  ("a larger order is lost", L, "Math.max(x.ask || 0, x.order || 0)", "(x.ask || x.order || 0)", "ordered more than it asked for"),
- ("an order by name alone is another buyer's", L, "norm(y.name) === norm(x.buyer)", "false", "count once"),
+ ("an order by name alone is another buyer's", L, "F.accountOf(plan.customers, x.buyerId, x.buyer)", "F.accountOf(plan.customers, x.buyerId, '')", "count once"),
  ("orders by phone are left out", L, "if (!(+x.amount > 0)) continue;", "continue;", "came by phone"),
  ("a wish for more is dropped", L, "more: x.more || more, ", "", "a wish for more"),
  ("what the plan has is what one day has", L, "F.weekSupply(model, eng, key, monday, { use: 'commercial' })", "F.spanSupply(model, eng, key, E.s2d(monday), E.s2d(monday), { use: 'commercial' })", "a kitchen asks for 6 lb"),

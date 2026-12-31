@@ -12,7 +12,7 @@
   const tab = view => document.querySelector(`[data-view-btn="${view}"]`);
   /** The pages of a place that are switched on: a page whose part of the farm is off is hidden in the bar over the page too. */
   const pagesOf = place => PLACES[place].filter(view => !tab(view).hidden && (!Parts.SHARED.includes(view) || root.LRFWaterView.wordsNow().includes(place)) && (!['pests', 'seeds'].includes(view) || Parts.wordOf(view) === place));   // Pests stands under one of the two, and Seeds under Crops where the Nursery is left out
-  const isAt = place => (place === 'map' && ['towers', 'crates', 'short'].includes(App.state.view)) || pagesOf(place).includes(App.state.view) && (!Parts.SHARED.includes(App.state.view) || Parts.wordOf(App.state.view) === place);
+  const isAt = place => (App.state.view === 'autopilot' && place === root.LRFAutopilotPage.wordNow()) || (place === 'map' && ['towers', 'crates', 'short'].includes(App.state.view)) || pagesOf(place).includes(App.state.view) && (!Parts.SHARED.includes(App.state.view) || Parts.wordOf(App.state.view) === place);
   const keys = () => $('phoneBar').querySelectorAll(':scope > [data-place]');   // the drawer stands in the bar with them
   const underMore = () => UNDER_MORE.includes(App.state.view) || (App.state.view === 'seeds' && Parts.wordOf('seeds') !== 'nursery') || (NARROW.matches && isAt('nursery'));
   const isOpen = () => !$('morePage').hidden;

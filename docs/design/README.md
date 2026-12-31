@@ -28,14 +28,14 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 |---|---|---|---|
 | Home page | `library/home-page-4/` | Replaced by Today, kept 9:51 pm | None |
 | Map, with open ground, planting, moving, phone | mechanics: branch `design/motion-round-1`, `round-2`; look: `design/farm-drawing-round-1`, `film/` | Mechanics good, "can be smoother"; its look "very ugly" (10:41 pm). The set-up film's look is loved, but not its grass | Redraw the Map in the film's look, first job |
-| Water, Fertility and Health, three more ways to read the Map | `map-water-health/round-9/` | Approved (December 29, 2026: the page, round 3, 12:44 pm; how its beds look, round 8, 3:10 pm, with a last polish that is in round 9) | #1723: Water and Health; Fertility when it has figures |
+| Water, Fertility and Health, three more ways to read the Map | `map-water-health/round-9/` | Approved (December 29, 2026: the page, round 3, 12:44 pm; how its beds look, round 8, 3:10 pm, with a last polish that is in round 9; Fertility's season and week, December 31, 2026, with its polish in `round-10/`) | #1723: Water and Health; #1844: Fertility |
 | Bed card and crop card | `crop-card/round-10/` (#1192); branch `design/bed-card-round-11` | **Kept**, both (9:49 pm) | #1192, then round 11's states |
 | Drawing the farm: picture, satellite, scale, gardens, set-up with Scout | branch `design/farm-drawing-round-1` | Drawn, with a film; its look is loved (10:41 pm), not the grass | Another ground, then his word |
 | Timeline | `library/rating-board-3/round-3/tl4.webp` | **Kept** (9:54 pm) | #1303 |
 | The Map through the year: play or slide the date | `map-year/round-2/` | **Kept** (December 29, 2026, 3:59 pm), with a polish that is in round 2 | #1750 |
 | Successions, from a crop: beds, towers and crates | `successions/from-a-crop/`; earlier rounds on branch `design/successions-refresh` | Kept (December 29, 2026), and polished once more. Planning from a bed is in, on the Map (#1740) | To be built: #1305 |
 | Forecast: use your own yields next year? | `forecast-own-yields/round-1` | **Kept** | #1605 |
-| How good was the forecast? What it said each week beside what was picked and sold | `forecast-look-back/round-2/` | Round 1, as hills, sent back (December 29, 2026): "Shouldn't this be with a bar graph?"; round 2 is drawn as bars (book page 268) | An answer in the book; #1701 |
+| How good was the forecast? What it said each week beside what was picked and sold | `forecast-look-back/round-2/` | Round 1, as hills, sent back (December 29, 2026): "Shouldn't this be with a bar graph?"; round 2 is drawn as bars (book page 268) | Built (#1825), then polished: round 3; #1701 |
 | What got done each day, on Today: picked, watered, done and still waiting | `day-record/round-1/` | **Kept**, the day in photos (December 30, 2026, 7:04 pm) | Built: #1299 |
 | Forecast, with suggestions | `library/rating-board-3/round-3/fc3.webp` | **Kept** | #1281 |
 | Recorded harvest, buyer demand, "A list to send" (behind Forecast's keys) | none | Not started | With Orders |
@@ -54,6 +54,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | Seed count, by hand and by voice | `library/rating-board-3/count/` | **Kept** | #1261, #1262 |
 | The farm walk | branch `design/walk-round-12`, `round-13`, `round-14` | **Approved**; round 13 "the walk is nice"; stem size being simplified (10:31 pm) | The stem wheel; #1013 |
 | The chef's way through, orders, chef inbox, invoices | branch `design/chef-and-orders-round-1` | **Kept** (9:54 pm). Nothing changes before December 26 | #1308 |
+| A kitchen says where its invoices go, on its own page | `kitchen-invoice-card/round-2/` | Kept (Dec 31, 2026) | Not built yet; #1052 |
 | Print-outs: every sheet | branch `design/print-outs-round-1`, `round-3` | **Kept** (10:03 pm); the field sheet's table needs a clean-up and its own pages (10:36 pm) | Field sheet round 4, then #1310 |
 
 ## Houses, water, crop health, figures

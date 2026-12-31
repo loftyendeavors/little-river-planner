@@ -160,7 +160,7 @@
   const inch = n => `${num(n, 1)} in`;
   const halfNumber = n => num(Math.round(n * 2) / 2, 1);
   const cash = n => '$' + Number(n).toFixed(2).replace(/\.00$/, '');
-  const placeName = b => App.bedLabel(b).replace(' · ', ' ');
+  const placeName = b => UI.bedSaid(App.bedLabel(b));
 
   /** Show the quantity with enough decimals that shown amount × price agrees with the rounded dollars (the figure itself never moves). */
   function shownAmount(F, units, unit, price, personal) {

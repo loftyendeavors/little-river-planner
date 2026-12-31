@@ -47,6 +47,11 @@
     return rows;
   }
 
+  // a week the Forecast said nothing of, and something was picked in, was not foreseen: that is no promise that could have been made
+  const surprise = (w, k) => w.said[k] < LEAST && w.picked - w.said[k] >= LEAST;
+  /** Was a week as good as forecast, from what was said k + 1 weeks before? */
+  const cameIn = (w, k) => w.picked >= GOOD * w.said[k] - EPS && !surprise(w, k);
+
   /**
    * One crop's season, from what was said of it. weeks: [{ key, said: [one to seven weeks before; null where no record was made], picked, sold,
    * state }]. state: 'told' counts, 'unwritten' had something to pick and nobody wrote it down, 'none' says nothing either way.
@@ -54,10 +59,8 @@
   function judge(row, weeks) {
     const told = weeks.filter(w => w.state === 'told'), missing = weeks.filter(w => w.state === 'unwritten').length;
     const at = Array.from({ length: LEADS }, (_, k) => told.filter(w => w.said[k] !== null)), n = at.map(l => l.length);
-    // a week the Forecast said nothing of, and something was picked in, was not foreseen: that is no promise that could have been made
-    const surprise = (w, k) => w.said[k] < LEAST && w.picked - w.said[k] >= LEAST;
     const unseen = at.map((l, k) => l.filter(w => surprise(w, k)).length);
-    const held = at.map((l, k) => l.filter(w => w.picked >= GOOD * w.said[k] - EPS && !surprise(w, k)).length);
+    const held = at.map((l, k) => l.filter(w => cameIn(w, k)).length);
     // a yield shows in what a bed gave: a week with nothing picked is one of beds that were gone
     const gave = at.map(l => l.filter(w => w.picked > 0));
     const off = gave.map((l, k) => against(total(l, w => w.picked), total(l, w => w.said[k])));
@@ -125,7 +128,7 @@
     }
     return best;
   }
-  const api = { read, judge, LEADS, GOOD, MOST, STEADY };
+  const api = { read, judge, cameIn, LEADS, GOOD, MOST, STEADY };
   if (node) module.exports = api;
   else root.LRFLookBack = api;
 })(typeof window === 'undefined' ? globalThis : window);
