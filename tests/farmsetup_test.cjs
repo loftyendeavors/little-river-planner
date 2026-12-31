@@ -40,7 +40,11 @@ const Frost = js('frostdays.js'), Find = js('farmfind.js'), text = fs.readFileSy
   const road = await Find.look('Hollow Oak Rd., Dover, DE', 'a service');
   check('a road typed without a house number is no town either: only the town after it is sent', road.list.length === 1 && !/hollow/i.test(said.join()), said);
 
-  const roads = { '40 Hollow Oak Road, Dover': 'Hollow Oak Farm', '7 N. cedar hill ln': 'Cedar Hill Farm', '12 Main Street, Dover, DE': '', '1200 County Road 12': '', 'Dover, DE': '', '9 O\'Hara Way': 'O\'Hara Farm', 'Park Place': '' };
+  said.length = 0;
+  for (const town of ['Federal Way, WA', 'University Place, Washington 98466', 'Dover, DE 19901']) await Find.look(town, null);
+  check('a town whose name ends like a road is asked for by its whole name, in its state', said.length === 6 && ['FEDERAL+WAY', 'UNIVERSITY+PLACE', 'DOVER'].every((name, i) => said.slice(i * 2, i * 2 + 2).every(url => url.includes(name) && url.includes(`state_alpha='${i < 2 ? 'WA' : 'DE'}'`))), said);
+
+  const roads = { '40 Hollow Oak Road, Dover': 'Hollow Oak Farm', '7 N. cedar hill ln': 'Cedar Hill Farm', '12 Main Street, Dover, DE': '', '1200 County Road 12': '', 'Dover, DE': '', '9 O\'Hara Way': 'O\'Hara Farm', 'Park Place': '', 'Federal Way, WA': '' };
   const names = Object.keys(roads).filter(road => Find.farmOf(road) !== roads[road]).map(road => [road, Find.farmOf(road)]);
   check('a farm is named for its road, and not for a Main Street, a county road or a town', !names.length, names);
   console.log(JSON.stringify({ passed: of - failed.length, of, failed }));

@@ -54,9 +54,10 @@
   }
   function bar() {
     const on = step === 'where' || step === 'is' ? 'farm' : 'garden', undo = step === 'garden' || step === 'gardens';
-    const word = (id, name, done, press) => h('li', h('button', { type: 'button', 'aria-current': id === on ? 'step' : null, disabled: id !== on && !done, onclick: id === on ? null : press }, done && id !== on ? Parts.icon('check') : null, name));
+    const word = (id, name, done, press) => h('button', { type: 'button', 'aria-current': id === on ? 'step' : null, disabled: id !== on && (!done || waiting()), onclick: id === on ? null : press }, done && id !== on ? Parts.icon('check') : null, name);
+    parts.on = word('garden', 'Garden', started(), yes);
     return [h('b.np-setup-name', { 'data-own': true }, (started() ? settings().farm : cleaned(told.farm)) || 'Your farm'),
-      h('ol', { 'aria-label': 'Steps' }, word('farm', 'Farm', started(), () => leave(() => go('is'))), word('garden', 'Garden', started(), yes)),
+      h('ol', { 'aria-label': 'Steps' }, h('li', word('farm', 'Farm', started(), () => leave(() => go('is')))), h('li', parts.on)),
       undo ? key('Undo', () => $('undoBtn').click(), { icon: 'undo', look: 'quiet', shut: !canUndo(), hook: 'setup-undo' }) : null, key('Go on later', later, { look: 'quiet', hook: 'setup-later' }),
       silent() ? h('button.np-key.np-setup-scout', { type: 'button', 'data-look': 'quiet', dataset: { hook: 'setup-scout' }, onclick: () => hush(false) }, crest(), 'Scout, silent') : null];
   }
@@ -251,6 +252,14 @@
     return `${at}. Half of all years freeze after the one day or before the other, and low ground more often.`;
   }
   const answer = () => ({ farm: told.farm, year: told.year, frostLast: told.last, frostFirst: told.first });
+  /** The photo is moving, or the frosts of the place it came to rest on are being read: there is nothing to say yes to yet. */
+  const waiting = () => step === 'is' && (told.moving || told.reading);
+  /** The two keys that say yes to the farm, Garden in the bar among them: pressed only when what they would save is all read. */
+  function hold(ok = App.startPlanCheck(answer()).ok) {
+    if (!parts.go) return;
+    parts.go.disabled = busy || waiting() || !ok;
+    if (parts.on) parts.on.disabled = !started() || waiting();
+  }
   /** The panel, brought up to what is answered. Its boxes stay the same ones, so nothing typed is lost. */
   function tell() {
     if (step !== 'is' || !parts.go) return;
@@ -280,7 +289,7 @@
     parts.station.textContent = stationWords();
     parts.why.textContent = check.ok || (told.reading && check.key !== 'farm') ? '' : check.why;
     parts.why.hidden = !parts.why.textContent;
-    parts.go.disabled = busy || told.moving || !check.ok;
+    hold(!!check.ok);
     parts.tip.textContent = told.place ? 'Press your field to put the pin there' : 'Move the picture to your farm, or leave it';
   }
   function dayRow(which, name, dataset) {
@@ -311,8 +320,8 @@
     parts.tip = h('span.np-locate-tip');
     photo = Photo.create(parts.photo, () => {
       turn++;
-      Object.assign(told, { reading: false, moving: true });   // the place under the pin is known once the photo rests: until then there is nothing to say yes to
-      if (parts.go) parts.go.disabled = true;
+      Object.assign(told, { reading: false, moving: true });   // the place under the pin is known once the photo rests
+      hold();
     }, rested);
     parts.photo.append(pin, parts.tip, parts.by, h('div.np-locate-zoom', key('', () => photo.nearer(1), { icon: 'plus', look: 'white', label: 'Closer' }), key('', () => photo.nearer(-1), { icon: 'minus', look: 'white', label: 'Wider' })));
     // a press that is no drag puts the pin on the place pressed
@@ -367,7 +376,7 @@
       return;
     }
     const input = answer(), check = App.startPlanCheck(input), new_ = !started();
-    if (!check.ok) return;
+    if (!check.ok || waiting()) return;
     busy = true;
     tell();
     let ok = true;

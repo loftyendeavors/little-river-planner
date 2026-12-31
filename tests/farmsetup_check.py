@@ -317,6 +317,39 @@ def minds(browser, width):
     ctx.close()
 
 
+def waits(browser):
+    """A farm moved to another town: no yes, by either key, until the new place and its frosts are read."""
+    ctx, page = new_browser(browser, 1280)
+    opened(page)
+    dover(page, "DE", "Dover")
+    page.fill(hook("setup-farm"), "Two Dovers Farm")
+    page.click(hook("setup-yes"))
+    page.wait_for_selector("#gmKeep")
+    page.wait_for_function("() => document.getElementById('saveState').dataset.state === 'saved'")
+    held = []
+    page.route("**/readers/frosts.txt", held.append)   # a slow line: the stations come when they are let
+    page.reload()
+    page.wait_for_function("window.LRFApp?.state.ready")
+    page.evaluate("() => LRFFarmSetup.open()")
+    page.click('.np-setup-bar li button:has-text("Farm")')
+    page.click('.np-setup-line button:has-text("Look again")')
+    page.fill(hook("setup-box"), "Dover, NH")
+    page.click(hook("setup-find"))
+    page.wait_for_selector(hook("setup-yes"))
+    shut = "() => [document.querySelector('[data-hook=\"setup-yes\"]').disabled, [...document.querySelectorAll('.np-setup-bar li button')].find(b => b.textContent === 'Garden').disabled]"
+    first = page.evaluate(shut)
+    page.wait_for_function("""() => document.querySelector('[data-hook="setup-station"]').textContent.startsWith('Reading')""")
+    check("a farm that moved waits for its new place and that place's frosts before any yes, in the bar too", [first, page.evaluate(shut)] == [[True, True], [True, True]], [first, page.evaluate(shut)])
+    for route in held:
+        route.fulfill(body=FROSTS, content_type="text/plain")
+    page.wait_for_function("""() => document.querySelector('[data-hook="setup-station"]').textContent.startsWith('Durham')""")
+    page.click('.np-setup-bar li button:has-text("Garden")')
+    page.wait_for_selector("#gmKeep")
+    plan = page.evaluate(PLAN)
+    check("and Garden in the bar then keeps the move, with that town's frosts", [plan["place"]["name"], plan["last"], plan["first"]] == ["Dover, NH", "05-03", "10-10"], plan)
+    ctx.close()
+
+
 def turned(browser):
     """The garden's page when the window goes from a computer's width to a phone's and back, and the ways to leave it."""
     ctx, page = new_browser(browser, 1280)
@@ -375,7 +408,7 @@ def not_asked(browser):
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    for part, args in [(walk, (w,)) for w in WIDTHS] + [(left, (w,)) for w in WIDTHS if w in (1707, 390)] + [(minds, (w,)) for w in WIDTHS if w in (1707, 390)] + [(turned, ()), (not_asked, ())]:
+    for part, args in [(walk, (w,)) for w in WIDTHS] + [(left, (w,)) for w in WIDTHS if w in (1707, 390)] + [(minds, (w,)) for w in WIDTHS if w in (1707, 390)] + [(waits, ()), (turned, ()), (not_asked, ())]:
         try:
             part(browser, *args)
         except Exception as e:

@@ -12,9 +12,10 @@
   const STATES = 'AL Alabama|AK Alaska|AZ Arizona|AR Arkansas|CA California|CO Colorado|CT Connecticut|DE Delaware|FL Florida|GA Georgia|HI Hawaii|ID Idaho|IL Illinois|IN Indiana|IA Iowa|KS Kansas|KY Kentucky|LA Louisiana|ME Maine|MD Maryland|MA Massachusetts|MI Michigan|MN Minnesota|MS Mississippi|MO Missouri|MT Montana|NE Nebraska|NV Nevada|NH New Hampshire|NJ New Jersey|NM New Mexico|NY New York|NC North Carolina|ND North Dakota|OH Ohio|OK Oklahoma|OR Oregon|PA Pennsylvania|RI Rhode Island|SC South Carolina|SD South Dakota|TN Tennessee|TX Texas|UT Utah|VT Vermont|VA Virginia|WA Washington|WV West Virginia|WI Wisconsin|WY Wyoming|PR Puerto Rico'
     .split('|').map(s => [s.slice(0, 2), s.slice(3).toUpperCase()]).sort((a, b) => b[1].length - a[1].length);   // the longest first: West Virginia ends in Virginia
 
+  const ZIP = /[\s,]*\b\d{5}(-\d{4})?\s*$/;
   /** "burlington, vermont" as { name: "BURLINGTON", state: "VT" }; the state is '' where none is given. A word alone is a town: Washington is one too. */
   function townOf(text) {
-    const words = text.toUpperCase().replace(/[^\p{L}\d' .,-]/gu, '').replace(/\s+/g, ' ').trim(), comma = words.lastIndexOf(',');
+    const words = text.replace(ZIP, '').toUpperCase().replace(/[^\p{L}\d' .,-]/gu, '').replace(/\s+/g, ' ').trim(), comma = words.lastIndexOf(',');
     const tail = comma > 0 ? words.slice(comma + 1).trim() : '';
     const state = STATES.find(([short, long]) => (comma > 0 ? tail === short || tail === long : words.endsWith(` ${short}`) || words.endsWith(` ${long}`)));
     if (!state) return { name: words.replace(/,.*/, '').trim(), state: '' };
@@ -59,8 +60,13 @@
     return said.found;
   }
   const WAY = '(?:road|rd|street|st|lane|ln|avenue|ave|drive|dr|way|court|ct|circle|cir|trail|trl|place|pl|path|terrace|ter)';
-  /** A house number, or a road named before a comma: no town, so it is not sent to the list of towns. */
-  const isAddress = text => /^\s*\d+\S*\s+\S/.test(text) || new RegExp(`^[^,]*\\S\\s+${WAY}\\.?\\s*,`, 'i').test(text);
+  /** "Federal Way, WA": with nothing but a state after it, a name that ends like a road's is a town's. */
+  const onlyState = text => {
+    const after = text.slice(text.indexOf(',') + 1).replace(ZIP, '').trim().toUpperCase();
+    return STATES.some(state => state.includes(after));
+  };
+  /** A house number, or a road named before its town: no town, so it is not sent to the list of towns. */
+  const isAddress = text => /^\s*\d+\S*\s+\S/.test(text) || (new RegExp(`^[^,]*\\S\\s+${WAY}\\.?\\s*,`, 'i').test(text) && !onlyState(text));
 
   /**
    * What was typed, looked up: { list, street, why }. street: the places are addresses, or stand for one. Without the sync service a street
@@ -75,7 +81,7 @@
       const list = await address(text, service);
       return { list, street: true, why: list.length ? '' : 'Nothing by that address. Type your town, then move the photo.' };
     }
-    const town = text.split(',').slice(1).join(',').replace(/\b\d{5}(-\d{4})?\b/, '').trim().replace(/,$/, '');
+    const town = text.split(',').slice(1).join(',').replace(ZIP, '').trim();
     if (!town) return { list: [], street: false, why: 'Add your town and state after the street, as in 40 Oak Road, Dover, DE.' };
     const list = await towns(town);
     return { list, street: false, why: list.length ? '' : 'No town by that name. Add the state, as in Dover, DE.' };
