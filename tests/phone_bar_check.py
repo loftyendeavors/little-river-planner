@@ -130,7 +130,9 @@ with sync_playwright() as p:
         page.click("[data-hook=gw-save]"); page.locator(".np-w-garden[data-show=got]").wait_for()
         # measured with nothing to say about the save and with its line over the bar, in one breath: the plan's own save goes on meanwhile and is given its words back
         clear, said = page.evaluate("""async () => {
-          const state = document.getElementById('saveState'), own = [[...state.childNodes], state.dataset.state], seen = [];
+          const state = document.getElementById('saveState'), own = [[...state.childNodes], state.dataset.state], seen = [], wide = document.createElement('style');
+          wide.textContent = '#waterWeek * { letter-spacing: 1px !important; }';   // a phone whose letters are wider has the same rows of keys
+          document.head.append(wide);
           for (const [words, quiet] of [['Saved', true], ['Saved · cloud waiting', false]]) {
             state.replaceChildren(words); state.dataset.state = 'saved';
             await new Promise(done => queueMicrotask(done));
@@ -138,6 +140,7 @@ with sync_playwright() as p:
             seen.push([say.classList.contains('show') && state.hidden === quiet, say.getBoundingClientRect().bottom, key.getBoundingClientRect().top]);
           }
           state.replaceChildren(...own[0]); state.dataset.state = own[1];
+          wide.remove();
           return seen;
         }""")
         check(at + "the drawer is shut while a watering is written down, and the message after it leaves the page's keys free, also while the save has something to say", not open_there and page.locator("#pageDrawer").is_visible() and all(shown and foot <= key for shown, foot, key in (clear, said)), [open_there, clear, said])
