@@ -2543,6 +2543,46 @@ const STEER = { kind:'steering', asked:'House A', place:'House A', day:'Sunday, 
       const own = (await (await ask(s, base + 'me', { token })).json()).id, kept = await post(s, base + 'signin', { remove: own }, token);
       check('whoever started a farm can’t be taken off it, or nobody could open it again', kept.status === 409 && (await get(base + 'state', token)).status === 200, kept);
       check('a farm nobody made is answered as a wrong key', (await get('f/f-aaaaaaaaaaaa/state', token)).status === 401);
+
+      // a grower's own link, and pausing what it started
+      const list3 = async () => (await get('growers', phone)).growers, rowOf = async name => (await list3()).find(p => p.name === name), RUTH = 'ruth@third.example';
+      const ruth = (await post(s, 'growers', { invite: { name: 'Ruth' } }, phone)).growers.find(p => p.name === 'Ruth'), hers3 = { id: ruth.id, key: ruth.key };
+      const twin = await post(s, 'growers', { invite: { name: ' ruth ' } }, phone), blank = await post(s, 'growers', { invite: { name: ' ' } }, phone);
+      check('no two growers are asked under one name, nor one without', twin.status === 409 && blank.status === 400 && (await list3()).filter(p => p.name).length === 1, [twin, blank]);
+      const seen3 = await post(s, 'grower', hers3), wrongKey = await post(s, 'grower', { id: ruth.id, key: 'A'.repeat(43) });
+      check('a link says who it is for and who sent it, and the owner sees that it was opened', seen3.name === 'Ruth' && seen3.by === 'Joshua' && wrongKey.status === 401 && !ruth.opened && !!(await rowOf('Ruth')).opened && (await rowOf('Ruth')).key === ruth.key, [seen3, wrongKey]);
+      const lettersBefore = s.mail.length, noLink = await post(s, 'code', { email: RUTH, invite: { id: ruth.id, key: 'A'.repeat(43) } });
+      check('a guessed link mails nobody', noLink.error === 'invite' && s.mail.length === lettersBefore, noLink);
+      const withLink = async (email, link, name = 'Phone') => { const { ticket } = await post(s, 'code', { email, invite: link }), code = figures(s); return () => post(s, 'code/check', { ticket, code, name }); };
+      const ruthIn = await withLink(RUTH, hers3), thiefIn = await withLink('thief@third.example', hers3), hit = [await ruthIn(), await thiefIn()];
+      check('whoever proves an address first takes the place, and the next one nothing', !!hit[0].start && hit[0].farms.length === 0 && hit[1].error === 'invite' && (await rowOf('Ruth')).email === RUTH && !(await rowOf('Ruth')).key && (await post(s, 'grower', hers3)).status === 401, hit);
+      const again3 = await enter(RUTH, 'Laptop');
+      check('before the farm is there, the address alone is let on', !!again3.start, again3);
+      const ruthFarm = (await post(s, 'farm', { start: again3.start, name: '', agreed: '1', device: 'Laptop' })).farms[0], baseR = `f/${ruthFarm.farm}/`;
+      check('the farm is in the name on the link', (await get(baseR + 'me', ruthFarm.token)).name === 'Ruth' && (await rowOf('Ruth')).started === true);
+      const second3 = (await post(s, 'growers', { invite: { name: 'Ruth Two' } }, phone)).growers.find(p => p.name === 'Ruth Two'), known3 = await (await withLink(RUTH, { id: second3.id, key: second3.key }))();
+      check('an address that has a farm already opens it, and the link stays good', known3.farms?.length === 1 && known3.farms[0].farm === ruthFarm.farm && !!(await rowOf('Ruth Two')).key, known3);
+      later(7 * 86400 + 1);
+      const ownerToo = (await enter(NEW, 'Phone')).farms[0].token, listNow = async () => (await get('growers', ownerToo)).growers;
+      const dead3 = (await listNow()).find(p => p.name === 'Ruth Two'), deadLook = await post(s, 'grower', { id: second3.id, key: second3.key });
+      const renewed3 = (await post(s, 'growers', { invite: { name: 'Ruth Two' } }, ownerToo)).growers.filter(p => p.name === 'Ruth Two');
+      check('a link is over after a week, and a new one takes its place', !dead3.key && deadLook.error === 'invite' && renewed3.length === 1 && !!renewed3[0].key && renewed3[0].id !== second3.id, [dead3, deadLook.status]);
+      const offList = await post(s, 'growers', { cancel: renewed3[0].id }, ownerToo), keepsFarm = await post(s, 'growers', { cancel: ruth.id }, ownerToo);
+      check('a link shut off opens nothing, and a farm that was started is not taken away so', !offList.growers.some(p => p.name === 'Ruth Two') && (await post(s, 'grower', { id: renewed3[0].id, key: renewed3[0].key })).status === 401 && keepsFarm.status === 409, [offList, keepsFarm]);
+
+      const inR = (await enter(RUTH, 'Laptop')).farms[0].token, sleeve = { method: 'PUT', token: inR, body: 'PLAN', headers: { 'x-lrf-base': 'none', 'x-lrf-meta': metaHeader({ savedAt: new Date(clock).toISOString(), n: 1, m: 1 }) } };
+      const putR = await ask(s, baseR + 'plan', sleeve), friend = (await post(s, baseR + 'signin', { invite: { name: 'Gus', kind: 'farm' } }, inR)).invite, hand = (await post(s, baseR + 'crew', { name: 'Hal', kind: 'jobs' }, inR));
+      const paused = await post(s, 'growers', { pause: ruth.id }, ownerToo);
+      check('the owner sees which farm is paused, and since when', /^\d{4}-/.test(paused.growers.find(p => p.name === 'Ruth').paused) && !paused.growers.find(p => p.email === TRY).paused, paused.growers);
+      const knocks = await Promise.all([ask(s, baseR + 'state', { token: inR }), ask(s, baseR + 'plan', { token: inR }), ask(s, baseR + 'plan', sleeve), ask(s, baseR + 'crew/my', { token: 'c1.x.y' }), post(s, baseR + 'join', { id: friend.id, key: friend.key }), post(s, baseR + 'login', { key: 'x' })]);
+      check('a paused farm answers nothing, whoever asks and whatever they ask', knocks.every(x => x.status === 423), knocks.map(x => x.status));
+      check('in words that say who paused it', (await knocks[0].json()).error.startsWith('Joshua has paused this farm'));
+      const shutOut = await enter(RUTH, 'New Phone');
+      check('signing in says so too, and opens nothing', shutOut.farms.length === 0 && shutOut.paused === 'Joshua' && !shutOut.start, shutOut);
+      check('no other farm is touched by it', (await get('state', ownerToo)).status === 200 && (await enter(TRY, 'x')).farms.length === 1);
+      check('only the owner of the farm at the root pauses one', (await post(s, 'growers', { pause: ruth.id }, (await enter(TRY, 'x')).farms[0].token)).status === 401 && (await post(s, 'growers', { pause: 'nobody' }, ownerToo)).status === 404);
+      const back3 = await post(s, 'growers', { resume: ruth.id }, ownerToo), planBack = await ask(s, baseR + 'plan', { token: inR });
+      check('resumed, it opens with the same key and the same plan', putR.status === 200 && !back3.growers.find(p => p.name === 'Ruth').paused && planBack.status === 200 && await planBack.text() === 'PLAN', [putR.status, planBack.status, hand.status]);
       s.env.SIGNIN_OPEN = '0';
       check('switched off again, a farm already started stays open to its devices', (await get(base + 'state', token)).status === 200 && (await post(s, 'join', one)).status === 401);
       const far = open(); let let6 = 0;

@@ -215,7 +215,7 @@ async function findScope(pathname, env, farms) {
 }
 async function farmAt(env, farms, slug) {
   const scope = await findScope(slug ? '/f/' + slug : '/', env, farms);
-  return scope.unset || scope.error ? null : { slug: scope.slug, prefix: scope.prefix, key: scope.key };
+  return scope.unset || scope.error ? null : { slug: scope.slug, prefix: scope.prefix, key: scope.key, paused: scope.paused };
 }
 /** Where an unknown name's wrong passphrases are counted: one of UNSET.records shared records, picked by a hash of the name. */
 async function unsetPrefix(env, slug) {
@@ -3528,10 +3528,10 @@ async function signinTry(env, sent, now, purpose = '', who = null) {
 }
 const signinPage = inside => `<!doctype html><html lang="en"><body style="margin:0;padding:32px 20px;background:#d9e6dd;color:#13241c;font:16px/24px system-ui,-apple-system,'Segoe UI',sans-serif"><div style="max-width:420px;margin:auto;padding:28px;border-radius:20px;background:#f8f9f4">${inside}</div></body></html>`;
 const mailFailed = error => console.log(`signin: a code could not be sent (${Number(error.status) || 'no answer'})`);
-async function signinSend(env, farms, email, who, ticket, code, now) {
+async function signinSend(env, farms, email, who, ticket, code, now, asked) {
   const old = (await listAll(env.PLAN, SIGNIN.ask)).filter(o => o.uploaded instanceof Date && now - o.uploaded / 1000 > SIGNIN.life * 2).map(o => o.key);
   if (old.length) await env.PLAN.delete(old.slice(0, 1000));
-  if (!(await signinFarms(env, farms, who)).length && !(await growerWaiting(env, who))) return;
+  if (!asked && !(await signinFarms(env, farms, who)).length && !(await growerWaiting(env, who))) return;
   const shown = `${code.slice(0, 3)} ${code.slice(3)}`;
   // the button signs in the device it is pressed on. What it carries stands after the #, which a browser never sends, so no server's log keeps it;
   // and the page asks for a press of its own, because a mail scanner opens every link it finds
@@ -3542,7 +3542,7 @@ async function signinSend(env, farms, email, who, ticket, code, now) {
 }
 /** A person has shown who they are: a device is written down for them on each of `mine`, each with its `person`. @returns [{ farm, token, exp }] */
 async function signInto(env, mine, name, now, key) {
-  return (await Promise.all(mine.map(async farm => {
+  return (await Promise.all(mine.filter(farm => !farm.paused).map(async farm => {
     const bucket = scopeBucket(env.PLAN, farm.prefix), id = await deviceKeep(bucket, await deviceWho(farm, farm.person.id), name, now, key);
     // the list is read once more now that the device is written down: one taken off in between had no device yet to be signed out
     const { state } = await signinRead(bucket, SIGNIN.people, { people: [] });
@@ -3551,9 +3551,10 @@ async function signInto(env, mine, name, now, key) {
     return null;
   }))).filter(Boolean);
 }
-/** What an address opens: a token for each of `mine`, and for a grower who was asked to try the planner and has no farm yet, a pass to start one. */
+/** What an address opens: a token for each of `mine`, a pass to start one for a grower who was asked to try the planner and has no farm yet, and who paused it where that is all there is. */
 async function signinAnswer(env, mine, who, name, now) {
   const opened = await signInto(env, mine, name, now), start = await growerWaiting(env, who) ? await growerPass(env, who, now) : '';
+  if (!opened.length && !start && mine.some(farm => farm.paused)) return { farms: [], paused: await hostName(env) };
   return opened.length || start ? { farms: opened, ...(start ? { start } : {}) } : null;
 }
 /** POST /code { email } sends a code and answers with a ticket; POST /code/check { ticket, code } gives a token for each farm the address opens. */
@@ -3567,6 +3568,7 @@ async function signin(request, env, farms, origin, path, now, later) {
   try { sent = raw && JSON.parse(new TextDecoder().decode(raw)); } catch (_) { sent = null; }
   if (path.startsWith('/google')) return googleIn(env, farms, origin, path, sent, now);
   if (path === '/farm') return growerStart(env, origin, sent, now);
+  if (path === '/grower') return growerLook(env, origin, sent, now);
   if (path.startsWith('/passkey')) return passkeyIn(env, farms, origin, path, sent, now);
   const wait = until => json(429, { error: 'asks', until: new Date(until * 1000).toISOString(), wait: Math.max(1, until - now) }, origin, { 'retry-after': String(Math.max(1, until - now)) });
   if (path === '/code') {
@@ -3575,9 +3577,12 @@ async function signin(request, env, farms, origin, path, now, later) {
     const who = await signinWho(env, email), ip = request.headers.get('cf-connecting-ip');
     const full = await signinCount(env.PLAN, who, ip ? await sign(env.SYNC_KEY, 'signin from\n' + onePlace(ip)) : '', now);
     if (full) return wait(full);
-    const { code, ticket } = await signinAsk(env, who, now);
+    // with a grower's own link the address need not be known yet: the code proves it, and the place is theirs from then on
+    const asked = sent.invite ? await growerAsked(env, sent.invite, now) : null;
+    if (sent.invite && !asked) return json(401, { error: 'invite' }, origin);
+    const { code, ticket } = await signinAsk(env, who, now, asked ? { grower: asked.id, email } : {});
     // whether the address is a farm's is looked up after the answer has gone, so the time it takes tells nothing either
-    const mail = signinSend(env, farms, email, who, ticket, code, now).catch(error => mailFailed(error));
+    const mail = signinSend(env, farms, email, who, ticket, code, now, !!asked).catch(error => mailFailed(error));
     if (later) later(mail);
     else await mail;
     return json(200, { ticket, until: new Date((now + SIGNIN.life) * 1000).toISOString() }, origin);
@@ -3585,8 +3590,9 @@ async function signin(request, env, farms, origin, path, now, later) {
   const { state, ...no } = await signinTry(env, sent, now);
   if (!state) return json(no.status, no.say, origin);
   // looked up again: an address taken off the list in those ten minutes opens nothing
-  const answer = await signinAnswer(env, await signinFarms(env, farms, state.who), state.who, sent.name, now);
-  return answer ? json(200, answer, origin) : json(401, { error: 'old' }, origin);
+  const taken = !!state.grower && await growerTake(env, state.grower, state.email);
+  const answer = await signinAnswer(env, taken ? [] : await signinFarms(env, farms, state.who), state.who, sent.name, now);
+  return answer ? json(200, answer, origin) : json(401, { error: state.grower ? 'invite' : 'old' }, origin);
 }
 // ── the devices that are signed in ──
 // Each has a small record of its own, and its token is good only while that record is there: to sign one out is to delete its record.
@@ -3826,18 +3832,54 @@ async function inviteJoin(request, env, scope, bucket, origin, now) {
 }
 
 // ── a farm of its own for a grower who was asked to try the planner ──
-// The owner of the farm at the root names the growers. One of them who signs in with that address and has not started a farm yet is given a pass,
-// good for half an hour and for one farm. A farm made so has no passphrase anybody knows: its key only signs its tokens.
-const GROWER = { list: 'signin/growers', dir: 'signin/farm/', slug: /^f-[a-z0-9]{12}$/, most: 40, life: 1800 };
+// The owner of the farm at the root names the growers, and sends each a link of their own. Whoever opens it and signs in takes the place with that
+// address, and is given a pass, good for half an hour and for one farm; signing in again gives another until the farm is there. A farm made so has no
+// passphrase anybody knows: its key only signs its tokens. Paused by the owner, it is kept whole and answers nobody until it is resumed.
+const GROWER = { list: 'signin/growers', dir: 'signin/farm/', slug: /^f-[a-z0-9]{12}$/, most: 40, life: 1800, link: 7 * 86400 };
 async function madeFarm(env, slug) {
   if (!GROWER.slug.test(slug)) return null;
   const { state } = await signinRead(env.PLAN, GROWER.dir + slug, null);
-  return state && state.key ? { slug, prefix: `farms/${slug}/`, key: state.key } : null;
+  return state && state.key ? { slug, prefix: `farms/${slug}/`, key: state.key, paused: state.paused || '' } : null;
 }
 const madeFarms = async env => (await Promise.all((await listAll(env.PLAN, GROWER.dir)).map(o => madeFarm(env, o.key.slice(GROWER.dir.length))))).filter(Boolean);
 const growersRead = env => signinRead(env.PLAN, GROWER.list, { people: [] });
+const hostName = async env => ((await signinRead(env.PLAN, SIGNIN.people, { people: [] })).state.people[0] || {}).name || '';
+/** The secret half of a grower's link. It is worked out and not stored, so the owner can be shown the same link for as long as it waits. */
+const growerKey = (env, p) => sign(env.SYNC_KEY, `signin grower\n${p.id}\n${p.until}`);
+const linkWaits = (p, now) => !p.email && p.until > now;
+/** The place a link { id, key } is for, or null where it was used, shut off or has run out. */
+async function growerAsked(env, link, now) {
+  if (!isPlain(link) || typeof link.id !== 'string' || typeof link.key !== 'string' || link.key.length > 60) return null;
+  const p = (await growersRead(env)).state.people.find(x => x.id === link.id);
+  return p && linkWaits(p, now) && await same(link.key, await growerKey(env, p)) ? p : null;
+}
+/** The list of growers, changed unless somebody else did meanwhile. `change(people)` gives the new list, or null to leave it. @returns the list, or null where it stayed busy */
+async function growersChange(env, change) {
+  for (let turn = 0; turn < 8; turn++) {
+    const { state, etag } = await growersRead(env), people = change(state.people);
+    if (!people) return state.people;
+    if (await signinPut(env.PLAN, GROWER.list, { people }, etag)) return people;
+  }
+  return null;
+}
+/** The address that was proved takes the place, once. One that has a place already keeps that one, and the link stays good. */
+async function growerTake(env, id, email) {
+  let took = false;
+  const people = await growersChange(env, all => {
+    took = all.some(p => p.id === id && !p.email) && !all.some(p => p.email === email);
+    return took ? all.map(p => (p.id === id ? { ...p, email } : p)) : null;
+  });
+  return took && !!people;
+}
+/** POST /grower { id, key }: who a link is for and who sent it. Asked by the page once it runs in a browser, so that is when the link was opened. */
+async function growerLook(env, origin, sent, now) {
+  const p = await growerAsked(env, sent, now);
+  if (!p) return json(401, { error: 'invite' }, origin);
+  if (!p.opened) await growersChange(env, all => all.map(x => (x.id === p.id ? { ...x, opened: new Date(now * 1000).toISOString() } : x)));
+  return json(200, { name: p.name, by: await hostName(env) }, origin);
+}
 async function growerWaiting(env, who) {
-  for (const p of (await growersRead(env)).state.people) if (!p.farm && await signinWho(env, p.email) === who) return p;
+  for (const p of (await growersRead(env)).state.people) if (p.email && !p.farm && await signinWho(env, p.email) === who) return p;
   return null;
 }
 async function growerPass(env, who, now) {
@@ -3854,7 +3896,7 @@ async function growerStart(env, origin, sent, now) {
   const undo = async () => { await env.PLAN.delete(GROWER.dir + slug); await bucket.delete(SIGNIN.people); };
   const grower = await growerWaiting(env, m[3]);
   if (!grower) return fail(401, 'old');
-  farm.person = { id: newId(12), name: crewName(sent.name), email: grower.email, at };
+  farm.person = { id: newId(12), name: crewName(sent.name) || grower.name || '', email: grower.email, at };
   await signinPut(bucket, SIGNIN.people, { people: [farm.person] }, null);
   await signinPut(env.PLAN, GROWER.dir + slug, { key: farm.key, at, agreed: sent.agreed }, null);
   // the farm counts from the moment the list names it: of two presses at once, one makes a farm and the other's is taken away again
@@ -3866,26 +3908,50 @@ async function growerStart(env, origin, sent, now) {
   await undo();
   return fail(503, 'Try again.');
 }
-/** GET /growers, and POST { add } or { remove }: who may start a farm. One who has started theirs stays on the list, and their farm stays theirs. */
+/**
+ * GET /growers: who was asked, each with where they stand; the key of a link only while it waits. One who has started a farm stays on the list, and the farm stays theirs.
+ * POST { invite: { name } } makes a link for one grower, or a new one where theirs ran out; { cancel: id } takes off one who has no farm yet, link and all;
+ * { pause: id } and { resume: id } shut a started farm and open it again; { add } and { remove } do it by address, with no link.
+ */
 async function growers(request, env, scope, bucket, origin, now, device) {
-  const fail = (status, error) => json(status, { error }, origin);
+  const fail = (status, error) => json(status, { error }, origin), iso = s => new Date(s * 1000).toISOString();
   if (scope.slug || !(await signinOwner(scope, bucket, device)).owner) return fail(403, 'Only the owner can ask a grower to try the planner.');
-  const say = people => json(200, { growers: people.map(p => ({ email: p.email, at: p.at, started: !!p.farm })) }, origin);
+  const row = async p => ({ id: p.id || '', name: p.name || '', email: p.email || '', at: p.at, opened: p.opened || '', started: !!p.farm, paused: (p.farm && (await madeFarm(env, p.farm) || {}).paused) || '',
+    ...(p.email ? {} : { until: iso(p.until), ...(linkWaits(p, now) ? { key: await growerKey(env, p) } : {}) }) });
+  const say = async people => json(200, { growers: await Promise.all(people.map(row)) }, origin);
   if (request.method === 'GET') return say((await growersRead(env)).state.people);
   if (request.method !== 'POST') return fail(405, 'Use POST.');
   let sent = null;
   try { sent = await request.json(); } catch (_) { sent = null; }
-  const add = mailAddress(sent && sent.add), gone = mailAddress(sent && sent.remove);
-  if (!add === !gone) return fail(400, 'That is not an email address.');
-  for (let turn = 0; turn < 8; turn++) {
-    const { state, etag } = await growersRead(env), all = state.people, there = all.find(p => p.email === (add || gone));
-    if (add ? there : !there) return say(all);
-    if (there && there.farm) return fail(409, 'That grower has started a farm already.');
-    if (add && all.length >= GROWER.most) return fail(409, `The planner lets ${GROWER.most} growers try it.`);
-    const people = add ? [...all, { email: add, at: new Date(now * 1000).toISOString() }] : all.filter(p => p !== there);
-    if (await signinPut(env.PLAN, GROWER.list, { people }, etag)) return say(people);
+  if (!isPlain(sent)) return fail(400, 'Say who.');
+  const still = sent.pause || sent.resume;
+  if (still) {
+    const all = (await growersRead(env)).state.people, p = all.find(x => x.id === still && x.farm);
+    if (!p) return fail(404, 'That grower has no farm yet.');
+    for (let turn = 0; turn < 8; turn++) {
+      const { state, etag } = await signinRead(env.PLAN, GROWER.dir + p.farm, null), { paused, ...open } = state;
+      if (!paused === !sent.pause || await signinPut(env.PLAN, GROWER.dir + p.farm, sent.pause ? { ...open, paused: iso(now) } : open, etag)) return say(all);
+    }
+    return fail(503, 'Try again.');
   }
-  return fail(503, 'Try again.');
+  const named = isPlain(sent.invite) ? crewName(sent.invite.name) : '', add = mailAddress(sent.add), gone = mailAddress(sent.remove), id = typeof sent.cancel === 'string' ? sent.cancel : '';
+  if ([named, add, gone, id].filter(Boolean).length !== 1) return fail(400, isPlain(sent.invite) ? 'Write their name first.' : 'That is not an email address.');
+  let why = '';
+  const people = await growersChange(env, all => {
+    why = '';
+    if (gone || id) {
+      const there = all.find(p => (id ? p.id === id : p.email === gone));
+      if (there && there.farm) why = 'That grower has started a farm already.';
+      return there && !why ? all.filter(p => p !== there) : null;
+    }
+    // a link that ran out holds no place, and a new one under the same name takes over from it
+    const rest = named ? all.filter(p => p.email || p.until > now || p.name.toLowerCase() !== named.toLowerCase()) : all;
+    if (add && all.some(p => p.email === add)) return null;
+    if (named && rest.some(p => (p.name || '').toLowerCase() === named.toLowerCase())) why = 'That name is on the list. Add a last name.';
+    else if (rest.filter(p => p.email || p.until > now).length >= GROWER.most) why = `The planner lets ${GROWER.most} growers try it.`;
+    return why ? null : [...rest, { id: newId(12), name: named, email: add || '', at: iso(now), ...(named ? { until: now + GROWER.link } : {}) }];
+  });
+  return why ? fail(409, why) : people ? say(people) : fail(503, 'Try again.');
 }
 
 // ── signing in with Google ──
@@ -3920,9 +3986,10 @@ async function googleIn(env, farms, origin, path, sent, now) {
   // Google speaks for an address it runs itself. For any other it once saw it proved, and it may have changed hands: that one gets a mailed code.
   if (!email || who.email_verified !== true || !(email.endsWith('@gmail.com') || (typeof who.hd === 'string' && who.hd))) return no('mail');
   const mark = await signinWho(env, email), mine = [];
-  for (const farm of await signinFarms(env, farms, mark)) if (await googleSame(farm, scopeBucket(env.PLAN, farm.prefix), email, who.sub)) mine.push(farm);
+  const asked = sent.invite ? await growerAsked(env, sent.invite, now) : null, taken = !!asked && await growerTake(env, asked.id, email);
+  for (const farm of taken ? [] : await signinFarms(env, farms, mark)) if (await googleSame(farm, scopeBucket(env.PLAN, farm.prefix), email, who.sub)) mine.push(farm);
   const ways = await signinAnswer(env, mine, mark, sent.name, now);
-  return ways ? json(200, ways, origin) : no('nobody');   // only the holder of the address hears this, so it tells no one about another's
+  return ways ? json(200, ways, origin) : no(sent.invite ? 'invite' : 'nobody');   // only the holder of the address hears this, so it tells no one about another's
 }
 /** Whether this is the Google account that address first came in with. A company can give an old address to a new person, and Google's own number tells them apart. */
 async function googleSame(farm, bucket, email, sub) {
@@ -4003,6 +4070,7 @@ async function passkeyIn(env, farms, origin, path, sent, now) {
     await Promise.all(opened.map(o => scopeBucket(env.PLAN, farm.prefix).delete(DEVICE.dir + o.token.split('.')[2])));
     return no();
   }
+  if (person && farm.paused) return json(200, { farms: [], paused: await hostName(env) }, origin);
   return opened.length ? json(200, { farms: opened }, origin) : no();
 }
 /** For a device whose person is known: GET lists that grower's passkeys; POST { start }, then { add }, makes one here; POST { remove } takes one off. */
@@ -4136,7 +4204,7 @@ export default {
       // the page of jobs is asked for by Claude's servers, not by the planner: its own key is all that opens it, and an unknown farm's name is answered as a wrong key
       if (url.pathname.endsWith('/farmday/mcp')) {
         const farm = await findScope(url.pathname, env, farms);
-        if (farm.path === '/farmday/mcp') return await farmdayConnector(request, ready && farm.key && !farm.unset ? scopeBucket(env.PLAN, farm.prefix) : null, origin);
+        if (farm.path === '/farmday/mcp') return await farmdayConnector(request, ready && farm.key && !farm.unset && !farm.paused ? scopeBucket(env.PLAN, farm.prefix) : null, origin);
       }
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(origin) });
       if (url.pathname === '/' && request.method === 'GET') return new Response(`Little River plan sync is running (version ${VERSION}).\nBucket bound as PLAN: ${ready ? 'yes' : 'NO'}\nPassphrase set as SYNC_KEY: ${keyed ? 'yes' : 'NO'}\nExtra farms set in SYNC_FARMS: ${farms.invalid ? `${farms.count} (check SYNC_FARMS JSON)` : farms.count}\nHydrawise key set as HYDRAWISE_KEY: ${env && typeof env.HYDRAWISE_KEY === 'string' && env.HYDRAWISE_KEY ? 'yes' : 'no (irrigation controllers are off)'}\nHydrawise sign-in set for schedules: ${env && hsSet(env) ? 'yes' : 'no (schedules are not changed from here)'}\nHistory database bound as HISTORY: ${hasHistory(env) ? 'yes' : 'no (watering history is off)'}\nGreenhouse service bound as HOUSES: ${env && env.HOUSES ? 'yes' : 'no (greenhouse readings are off)'}\nGreenhouse changes bound as HOUSES_SEND: ${env && env.HOUSES_SEND ? 'yes' : 'no'}\nMessages to phones bound as MESSAGES: ${env && env.MESSAGES ? 'yes' : 'no'}\nScout's AI bound as RIVER_AI: ${env && env.RIVER_AI ? 'yes' : 'no (Scout answers inside the planner only)'}\n`, { headers: { 'content-type': 'text/plain; charset=utf-8', ...cors(origin) } });
@@ -4181,10 +4249,12 @@ export default {
       }
       if (!allowedOrigin(origin)) return json(403, { error: 'This service answers the planner only.' }, origin);
       if (!ready) return json(503, { error: 'No bucket is bound to this Worker under the name PLAN.' }, origin);
-      if (keyed && /^\/((code|google|passkey)(\/check)?|farm)$/.test(url.pathname))
+      if (keyed && /^\/((code|google|passkey)(\/check)?|farm|grower)$/.test(url.pathname))
         return await signin(request, env, farms, origin, url.pathname, now, ctx && typeof ctx.waitUntil === 'function' ? p => ctx.waitUntil(p) : null);
       const scope = await findScope(url.pathname, env, farms);
       if (scope.error) return json(scope.error, { error: scope.message }, origin);
+      // every way in and every request alike, in words that a planner shows as they are. Its name is random and known only to those on it, so this tells nobody else
+      if (scope.paused) return json(423, { error: `${await hostName(env) || 'Whoever asked you to try the planner'} has paused this farm in the cloud. What you have here stays on this device, and is sent once it is opened again.` }, origin);
       if (!scope.key && !scope.unset) return json(503, { error: 'No passphrase is set on this Worker (the secret SYNC_KEY).' }, origin);
       const prefix = scope.unset ? await unsetPrefix(env, scope.slug) : scope.prefix;
       const bucket = scopeBucket(env.PLAN, prefix);

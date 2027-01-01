@@ -1041,9 +1041,9 @@
       open: async at => (await byCode.ways(at)).open,
       /** @returns { open, google, passkey }: the ways in that the service offers this page. */
       ways: async at => { let said = {}; try { said = await call('GET', '/code', { at, token: null }) || {}; } catch (_) { said = {}; } return { open: said.open === true, google: said.google === true, passkey: said.passkey === true }; },
-      /** @returns { ticket, until }, the same whether or not a farm has named that address. */
-      send: (at, email) => call('POST', '/code', { at, token: null, body: JSON.stringify({ email }), headers: { 'content-type': 'application/json' } }),
-      /** @returns { farms, start }: the farms the code opens, [{ farm, token }], farm '' for the one at the service's own address; and a pass to start one, for a grower who was asked to. */
+      /** @returns { ticket, until }, the same whether or not a farm has named that address. `invite`: a grower's own link { id, key }, which the code takes up. */
+      send: (at, email, invite) => call('POST', '/code', { at, token: null, body: JSON.stringify({ email, invite }), headers: { 'content-type': 'application/json' } }),
+      /** @returns { farms, start }: the farms the code opens, [{ farm, token }], farm '' for the one at the service's own address; a pass to start one, for a grower who was asked to; and `paused`, who paused the farm, where that is why none opens. */
       check: (at, ticket, code, name) => post('/code/check', { ticket, code, name }, at),
       /** What a farm holds, for someone who opens several: its plan's note, or null. */
       about: async (at, farm) => { try { return ((await call('GET', '/state', { at: home(at, farm), token: farm.token })).plan || {}).meta || null; } catch (_) { return null; } },
@@ -1052,7 +1052,7 @@
     };
     const post = (path, sent, at) => call('POST', path, { ...(at ? { at, token: null } : {}), body: JSON.stringify(sent), headers: { 'content-type': 'application/json' } });
     /** Google, and what the device itself knows its owner by. Each `check` answers as byCode.check does, and byCode.enter takes it from there. */
-    const byGoogle = { ask: at => post('/google', {}, at), check: (at, ticket, code, name) => post('/google/check', { ticket, code, name }, at) };
+    const byGoogle = { ask: at => post('/google', {}, at), check: (at, ticket, code, name, invite) => post('/google/check', { ticket, code, name, invite }, at) };
     const byPasskey = { ask: at => post('/passkey', {}, at), check: (at, answer, name) => post('/passkey/check', { ...answer, name }, at) };
     const passkeys = { look: () => call('GET', '/passkeys'), start: () => post('/passkeys', { start: true }), add: made => post('/passkeys', { add: made }), remove: id => post('/passkeys', { remove: id }) };
     /** Who is on this farm, and the invitations that wait. */
@@ -1083,7 +1083,11 @@
     const joining = { look: (at, id, key) => post('/join', { id, key, look: true }, at), use: (at, id, key, name) => post('/join', { id, key, name }, at) };
     /** A farm of one's own, with the pass that signing in gave (`start`). @returns the farms, as byCode.check does */
     const startFarm = async (at, start, name, agreed, device) => (await post('/farm', { start, name, agreed, device }, at)).farms;
-    const growers = { look: () => call('GET', '/growers'), add: email => post('/growers', { add: email }), remove: email => post('/growers', { remove: email }) };
+    /** The growers asked to try the planner, for whoever asks them. Each answers with the whole list; `id` is a row's own. */
+    const growers = { look: () => call('GET', '/growers'), invite: name => post('/growers', { invite: { name } }), cancel: id => post('/growers', { cancel: id }), pause: id => post('/growers', { pause: id }), resume: id => post('/growers', { resume: id }),
+      add: email => post('/growers', { add: email }), remove: email => post('/growers', { remove: email }),
+      /** For the one who was asked: whose link this is, and who sent it. */
+      asked: (at, link) => post('/grower', link, at) };
     /** The devices signed in as this one is. */
     const devices = {
       look: () => call('GET', '/devices'),
