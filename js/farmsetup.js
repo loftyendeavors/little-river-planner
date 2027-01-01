@@ -8,6 +8,7 @@
  *   LRFFarmSetup.begin(from)  opened with the planner, where no plan is here or in the cloud
  *   LRFFarmSetup.open(farm)   opened by a press; farm: its name, where an invite gave one
  *   LRFFarmSetup.card()       Today's line for a setup left part way, or null
+ *   LRFFarmSetup.step()       the step it stands at, as the bar names it ('farm', 'garden', 'crops', 'plan' or 'job'), or '' while it is shut
  *
  * The garden is made by js/gardenmaker.js on the ground of Edit layout, or on its own page on a phone; this page stands over it. The crops,
  * the first plan and the first job are js/farmcrops.js.
@@ -53,8 +54,9 @@
     remember(SILENT, on ? 'yes' : '');
     draw();
   }
+  const wordOf = () => ({ where: 'farm', is: 'farm', gardens: 'garden' })[step] || step;
   function bar() {
-    const on = { where: 'farm', is: 'farm', garden: 'garden', gardens: 'garden' }[step] || step, undo = ['garden', 'gardens', 'job'].includes(step), planted = step === 'job';
+    const on = wordOf(), undo = ['garden', 'gardens', 'job'].includes(step), planted = step === 'job';
     parts.ahead = [];   // what leaves the farm's page by a yes to it: hold() shuts them while the farm is being read
     const word = (id, name, open, press, past = open && ORDER.indexOf(id) < ORDER.indexOf(on)) => {
       const button = h('button', { type: 'button', 'aria-current': id === on ? 'step' : null, disabled: id !== on && (!open || waiting()), onclick: id === on ? null : press }, past && id !== on ? Parts.icon('check') : null, name);
@@ -133,12 +135,14 @@
       got = await Find.look(text, App.linkService && App.linkService());
     } catch (error) {
       if (mine === turn) say(`${error.message} Try again, or go on without it.`);
+      App.emit('setup-trouble', 'The address could not be looked up');
       return;
     }
     if (mine !== turn) return;
     const { list: places, why, street } = got;
     if (why) {
       say(why);
+      App.emit('setup-trouble', 'Address not found');
       return;
     }
     Object.assign(told, { street: Find.isAddress(text) ? text : '', exact: street });   // exact: the pin is put on the address, and not on its town
@@ -618,5 +622,5 @@
     });
   });
 
-  root.LRFFarmSetup = { begin, open, card };
+  root.LRFFarmSetup = { begin, open, card, step: () => (el ? wordOf() : '') };
 })(window);

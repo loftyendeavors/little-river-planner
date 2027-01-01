@@ -2543,6 +2543,43 @@ const STEER = { kind:'steering', asked:'House A', place:'House A', day:'Sunday, 
       const own = (await (await ask(s, base + 'me', { token })).json()).id, kept = await post(s, base + 'signin', { remove: own }, token);
       check('whoever started a farm can’t be taken off it, or nobody could open it again', kept.status === 409 && (await get(base + 'state', token)).status === 200, kept);
       check('a farm nobody made is answered as a wrong key', (await get('f/f-aaaaaaaaaaaa/state', token)).status === 401);
+      // what a guest's planner tells of how they get on
+      {
+        const logOf = async () => (await get('growers', phone)).growers.find(g => g.email === TRY).log, tell = (batch, events, to = token) => post(s, base + 'guest', { batch, events }, to);
+        const is = await get(base + 'guest', token), isnt = await get('guest', phone);
+        check('a guest’s own planner is told that it is one, and by whom, and the owner’s is told that it isn’t', is.guest === true && is.by === 'Joshua' && isnt.guest === false && await logOf() === null, [is, isnt]);
+        await tell('batch-one-1', [{ k: 'step', v: 'farm', ago: 400 }, { k: 'time', p: 'farm', v: 120 }, { k: 'step', v: 'garden', ago: 200 }, { k: 'time', p: 'garden', v: 360 }]);
+        await tell('batch-one-1', [{ k: 'time', p: 'garden', v: 360 }]);
+        const began = await logOf();
+        check('the owner reads the step a guest is on and the time on each, and a batch sent twice counts once', began.step === 'garden' && began.secs.farm === 120 && began.secs.garden === 360 && began.last - began.stepAt === 200, began);
+        await tell('batch-two-2', [{ k: 'page', v: 'map' }, { k: 'page', v: 'map' }, { k: 'page', v: 'sow' }, { k: 'error', v: 'Address not found', p: 'farm' }]);
+        const stuck = await logOf();
+        await tell('batch-thr-3', [{ k: 'time', p: 'crops', v: 5 }, { k: 'ask', v: 'Do I make a garden for each?', p: 'garden' }]);
+        const wrote = await logOf();
+        await tell('batch-fou-4', [{ k: 'page', v: 'map' }]);
+        const on = await logOf();
+        check('the pages are counted, and an error ends the visit until the guest opens another page', stuck.pages.map.n === 2 && stuck.pages.sow.n === 1 && stuck.stopped && wrote.stopped && !on.stopped && on.pages.map.n === 3 && on.errors[0].text === 'Address not found' && on.errors[0].page === 'farm', [stuck, on]);
+        check('what they write arrives word for word, with its page', wrote.asks.length === 1 && wrote.asks[0].text === 'Do I make a garden for each?' && wrote.asks[0].page === 'garden', wrote.asks);
+        await tell('batch-fiv-5', [{ k: 'plan', v: 'twelve beds' }, { k: 'step', v: 'beds' }, { k: 'page', v: 'Bed 7, 40 lb' }, { k: 'time', p: 'farm', v: 1e9 }, { k: 'ask', v: 'x'.repeat(5000) }, null, ...Array.from({ length: 50 }, (_, i) => ({ k: 'error', v: 'e' + i }))]);
+        const most = await logOf(), text = JSON.stringify(most);
+        check('nothing else is taken, and all of it stays short', !text.includes('twelve') && !text.includes('Bed 7') && most.step === 'garden' && most.secs.farm === 1920 && most.asks[1].text.length === 2000 && most.errors.length === 20 && most.wrong === 51 && !text.includes('batch-'), text.slice(0, 300));
+        const wide = await tell('batch-six-6', Array.from({ length: 61 }, () => ({ k: 'page', v: 'map' }))), nameless = await tell('x', []);
+        check('a batch too long, or with no name, is refused whole', wide.status === 400 && nameless.status === 400 && (await logOf()).pages.map.n === 3, [wide, nameless]);
+        const help = (await post(s, base + 'signin', { invite: { name: 'Hal', kind: 'farm', farm: 'G' } }, token)).invite, hal = (await post(s, base + 'join', { id: help.id, key: help.key, name: 'Hal' })).farms[0].token;
+        const halIs = await get(base + 'guest', hal), halSends = await tell('batch-sev-7', [{ k: 'page', v: 'map' }], hal), owns = await post(s, 'guest', { batch: 'batch-eig-8', events: [{ k: 'page', v: 'map' }] }, phone);
+        check('whoever a guest lets in is not recorded, and neither is the owner’s own farm', halIs.guest === false && halSends.status === 403 && owns.status === 403 && (await logOf()).pages.map.n === 3, [halIs, halSends, owns]);
+        check('a guest reads nobody’s record, their own among them', (await get(base + 'growers', token)).status === 403 && !JSON.stringify(await get(base + 'guest', token)).includes('pages') && (await ask(s, base + 'guest')).status === 401);
+        // each read is held for a moment, so that both have read before either writes
+        const reads = s.env.PLAN.get;
+        s.env.PLAN.get = async function (key, ...more) {
+          const found = await reads.call(this, key, ...more);
+          if (key.startsWith('signin/guest/')) await new Promise(done => { setTimeout(done, 20); });
+          return found;
+        };
+        const both = await Promise.all(Array.from({ length: 5 }, (_, i) => tell('at-once-' + i, [{ k: 'page', v: 'map' }])));
+        check('two of a guest’s devices at once lose nothing', both.every(x => x.status === 200) && (await logOf()).pages.map.n === 8, [both, (await logOf()).pages]);
+        s.env.PLAN.get = reads;
+      }
 
       // a grower's own link, and pausing what it started
       const list3 = async () => (await get('growers', phone)).growers, rowOf = async name => (await list3()).find(p => p.name === name), RUTH = 'ruth@third.example';

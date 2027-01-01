@@ -3917,7 +3917,7 @@ async function growers(request, env, scope, bucket, origin, now, device) {
   const fail = (status, error) => json(status, { error }, origin), iso = s => new Date(s * 1000).toISOString();
   if (scope.slug || !(await signinOwner(scope, bucket, device)).owner) return fail(403, 'Only the owner can ask a grower to try the planner.');
   const row = async p => ({ id: p.id || '', name: p.name || '', email: p.email || '', at: p.at, opened: p.opened || '', started: !!p.farm, paused: (p.farm && (await madeFarm(env, p.farm) || {}).paused) || '',
-    ...(p.email ? {} : { until: iso(p.until), ...(linkWaits(p, now) ? { key: await growerKey(env, p) } : {}) }) });
+    ...(p.farm ? { log: await guestSaid(env, p.farm) } : {}), ...(p.email ? {} : { until: iso(p.until), ...(linkWaits(p, now) ? { key: await growerKey(env, p) } : {}) }) });
   const say = async people => json(200, { growers: await Promise.all(people.map(row)) }, origin);
   if (request.method === 'GET') return say((await growersRead(env)).state.people);
   if (request.method !== 'POST') return fail(405, 'Use POST.');
@@ -3952,6 +3952,69 @@ async function growers(request, env, scope, bucket, origin, now, device) {
     return why ? null : [...rest, { id: newId(12), name: named, email: add || '', at: iso(now), ...(named ? { until: now + GROWER.link } : {}) }];
   });
   return why ? fail(409, why) : people ? say(people) : fail(503, 'Try again.');
+}
+
+// ── how a guest gets on ──
+// A grower who was asked to try the planner is told that whoever asked sees the pages they open, where they stop, any errors and what they write to
+// them. Their own planner sends that here, and it is kept beside the list of growers, apart from their farm. Nothing of their plan is taken: a page
+// and a step are words of this list's own kind, and only an error and a question hold free text, both cut short. Nobody else's farm is recorded,
+// nor anyone a guest lets in on theirs, since only the guest was told.
+const GUEST = { dir: 'signin/guest/', steps: ['farm', 'garden', 'crops', 'plan', 'job', 'done'], most: 60, bytes: 30000, pages: 40, keep: 20, error: 160, ask: 2000, batches: 20, slow: 1800, late: 7 * 86400 };
+const guestNew = now => ({ first: now, last: now, step: '', stepAt: now, secs: {}, pages: {}, errors: [], wrong: 0, stopped: false, asks: [], got: [] });
+/** What was sent, put into the record: each thing is { k, v, p, ago }: its kind, what it says, the page it was on, and how many seconds ago. */
+function guestTake(was, sent, now) {
+  const log = JSON.parse(JSON.stringify(was)), word = v => (typeof v === 'string' && /^[a-z]{2,20}$/.test(v) ? v : ''), text = (v, n) => [...(typeof v === 'string' ? v : '').replace(/[^\P{C}\n]/gu, '').trim()].slice(0, n).join('');
+  for (const one of sent) {
+    if (!isPlain(one)) continue;
+    const ago = Number.isFinite(one.ago) ? Math.min(GUEST.late, Math.max(0, Math.round(one.ago))) : 0, at = now - ago, page = word(one.p), v = word(one.v);
+    if (one.k === 'step' && GUEST.steps.includes(v)) {
+      if (v !== log.step) { log.step = v; log.stepAt = at; }
+    } else if (one.k === 'time' && GUEST.steps.includes(page) && one.v > 0) {
+      log.secs[page] = Math.min(864000, (log.secs[page] || 0) + Math.min(GUEST.slow, Math.round(one.v)));
+      continue;   // time passing on a page is not the guest doing something
+    } else if (one.k === 'page' && v && (Object.hasOwn(log.pages, v) || Object.keys(log.pages).length < GUEST.pages)) {
+      log.pages[v] = { n: ((log.pages[v] || {}).n || 0) + 1, at };
+    } else if (one.k === 'error' && text(one.v, GUEST.error)) {
+      log.errors = [...log.errors, { at, page, text: text(one.v, GUEST.error) }].slice(-GUEST.keep);
+      log.wrong += 1;
+      log.stopped = true;
+      continue;
+    } else if (one.k === 'ask' && text(one.v, GUEST.ask)) {
+      log.asks = [...log.asks, { at, page, text: text(one.v, GUEST.ask) }].slice(-GUEST.keep);
+      continue;
+    } else continue;
+    log.stopped = false;   // they went on after it
+  }
+  log.last = now;
+  return log;
+}
+/** GET /guest: whether this is a guest's own planner, which is then to send, and who asked them. POST { batch, events } takes what it sends; one batch sent twice counts once. */
+async function guestLog(request, env, scope, bucket, origin, now, device) {
+  const fail = (status, error) => json(status, { error }, origin);
+  if (request.method !== 'GET' && request.method !== 'POST') return fail(405, 'Use POST.');
+  const mine = GROWER.slug.test(scope.slug || '') && !!device && (await signinOwner(scope, bucket, device)).owner && (await growersRead(env)).state.people.some(p => p.farm === scope.slug);
+  if (request.method === 'GET') {
+    const [host] = mine ? (await signinRead(env.PLAN, SIGNIN.people, { people: [] })).state.people : [];
+    return json(200, { guest: mine, ...(mine ? { by: (host && host.name) || '' } : {}) }, origin);
+  }
+  if (!mine) return fail(403, 'Nothing of this farm is recorded.');
+  let sent = null;
+  try { sent = JSON.parse(new TextDecoder().decode(await body(request, GUEST.bytes))); } catch (_) { sent = null; }
+  if (!sent || !Array.isArray(sent.events) || sent.events.length > GUEST.most || typeof sent.batch !== 'string' || !/^[a-z0-9-]{8,40}$/.test(sent.batch)) return fail(400, 'Send what happened.');
+  const key = GUEST.dir + scope.slug;
+  for (let turn = 0; turn < 8; turn++) {
+    const { state, etag } = await signinRead(env.PLAN, key, null), was = state || guestNew(now);
+    if (was.got.includes(sent.batch)) return json(200, { ok: true }, origin);
+    if (await signinPut(env.PLAN, key, { ...guestTake(was, sent.events, now), got: [...was.got, sent.batch].slice(-GUEST.batches) }, etag)) return json(200, { ok: true }, origin);
+  }
+  return fail(503, 'Try again.');
+}
+/** What the list of growers says of one who has started, or null where nothing has come yet. */
+async function guestSaid(env, slug) {
+  const { state } = await signinRead(env.PLAN, GUEST.dir + slug, null);
+  if (!state) return null;
+  const { got, ...said } = state;
+  return said;
 }
 
 // ── signing in with Google ──
@@ -4151,6 +4214,7 @@ async function route(request, env, bucket, origin, url, path, now, seen, scope, 
   if (path === '/farmday' || path.startsWith('/farmday/')) return farmdayOwner(request, bucket, origin, path, now);
   if (path === '/signin') return signinPeople(request, env, scope, bucket, origin, now, device);
   if (path === '/me') return signinMe(request, env, scope, bucket, origin, now, device, seen);
+  if (path === '/guest') return guestLog(request, env, scope, bucket, origin, now, device);
   if (path === '/growers') return growers(request, env, scope, bucket, origin, now, device);
   if (path === '/devices') return signinDevices(request, env, scope, bucket, origin, now, device);
   if (path === '/passkeys') return passkeys(request, env, scope, bucket, origin, now, device);

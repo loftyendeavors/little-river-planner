@@ -106,6 +106,7 @@ crewcopy
 crewwalk
 crewphone
 signin
+guests
 farmweek
 waterneed
 cropguide
@@ -256,6 +257,7 @@ script() {
     crewtake) SCRIPT=$T/mutate_crewtake.py; ARGS="$APP $F $T $PLAN" ;;   # #482: what the crew recorded, taken into the plan: once each, by the owner's own rules, with who and when (node)
     kitchenasks) SCRIPT=$T/mutate_kitchenasks.py; ARGS="$APP $F $T $PLAN" ;;   # #1308: what kitchens ask, and the answers saved for them (node)
     crewcopy) SCRIPT=$T/mutate_crewcopy.py; ARGS="$APP $F $T $PLAN" ;;   # #482: the plan as the crew may see it: nothing private in it, and the same jobs from it (node)
+    guests) SCRIPT=$T/mutate_guests.py; ARGS="$APP $REPO $F $T" ;;   # #1927: what is told of a guest (node, page)
     signin) SCRIPT=$T/mutate_signin.py; ARGS="$APP $REPO $F $T" ;;   # #1796: the sign-in page and People and Devices (page)
     crewwalk) SCRIPT=$T/mutate_crewwalk.py; ARGS="$APP $F $T $PLAN" ;;   # #482: a helper's farm walk: their readings, taken in by the walk's own rules, and the house that waits for its move (node)
     crewphone) SCRIPT=$T/mutate_crewphone.py; ARGS="$APP $F $T $PLAN" ;;   # #482: a helper's own phone: its link, what waits for a signal, and what is left when the link ends (node)

@@ -409,7 +409,7 @@
           not.length ? h('p.help', { id: 'shareAskNot' }, `${not.join('; ').replace(/^./, c => c.toUpperCase())}.`) : null);
         document.body.append(box);
         // beside the bed where it is drawn; in the middle of the page where it is not (a drop on the Timeline)
-        const at = root.LRFMapPage.boxOf(bed.id), w = box.offsetWidth, hgt = box.offsetHeight, vw = root.innerWidth, vh = root.innerHeight;
+        const at = root.LRFMapPage.boxOf(bed.id), w = box.offsetWidth, hgt = box.offsetHeight, vw = root.innerWidth, vh = UI.high();
         const left = at ? (at.right + 14 + w <= vw - 8 ? at.right + 14 : at.left - 14 - w >= 8 ? at.left - 14 - w : Math.max(8, vw - w - 8)) : (vw - w) / 2, top = at ? Math.min(Math.max(60, at.top), Math.max(60, vh - hgt - 8)) : Math.max(60, (vh - hgt) / 3);
         box.style.left = `${Math.round(left)}px`; box.style.top = `${Math.round(top)}px`;
         asking = done;
