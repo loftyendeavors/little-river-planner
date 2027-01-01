@@ -1,11 +1,63 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacy — Planner</title>
-<style>body{font:16px/1.55 system-ui,sans-serif;max-width:42rem;margin:3rem auto;padding:0 1.25rem;color:#1d2a20}h1{font-size:1.5rem}</style></head>
-<body><h1>Privacy — Planner and Order Import</h1>
-<p>Planner and its order import service are private tools used by one farm, Little River Farm. They are not offered to the public.</p>
-<p><strong>Gmail access.</strong> With the farm's consent, the order import service reads the farm's own Gmail mailboxes with read-only access to find seed, plant and supply order emails. It never sends, deletes or changes mail.</p>
-<p><strong>What is kept.</strong> Only order details (vendor, order number, date, items, quantities, prices, status) are stored, in the farm's own Cloudflare account. Billing details such as card digits and addresses are discarded. Email content is sent to Anthropic's API only to read the order, and is not kept there for training.</p>
-<p><strong>When the planner itself fails.</strong> The page tells the farm's own Cloudflare account which build and page it was, what kind of fault, where in the code, and which kind of browser. Nothing of the plan and no names are sent. The service keeps each fault with how often it came and when it was first and last seen; it neither reads nor keeps the network address it came from, and a fault goes 90 days after it was last seen.</p>
-<p><strong>Signing in.</strong> A farm keeps the name and email address of each person on it, the name of each device that is signed in and when it was last used. The address is given to Resend, a mail service, to send a sign-in email. With Continue with Google, Google tells the planner your email address and that it is yours, and nothing else is asked for. Face ID and fingerprints stay on your device: the planner keeps only a public key. Taking a person or a device off the farm deletes its record.</p>
-<p><strong>Sharing.</strong> No data is sold or shared with anyone else. Access can be revoked at any time from the Google account's security settings.</p>
-<p>Contact: thelittleriverfarmcapecod@gmail.com</p></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><title>Terms and Privacy — Planner</title>
+<style>
+:root{--ink:#1d2a20;--said:#55655a;--rule:#d9dfd6;--page:#fbfbf8;--go:#1f6b43}
+@media (prefers-color-scheme:dark){:root{--ink:#e9efe8;--said:#a9b7ab;--rule:#34423a;--page:#131a16;--go:#8fd6a8}}
+body{font:16px/1.6 system-ui,sans-serif;max-width:42rem;margin:0 auto;padding:3rem 1.25rem 5rem;color:var(--ink);background:var(--page);overflow-wrap:break-word}
+h1{font-size:2rem;line-height:1.15;margin:0 0 .5rem}h2{font-size:1.5rem;line-height:1.2;margin:3.5rem 0 1rem;scroll-margin-top:1.5rem}h3{font-size:1.0625rem;margin:2rem 0 .5rem}
+a{color:var(--go)}.said{color:var(--said)}li{margin:.6rem 0}ol,ul{padding-left:1.4rem}
+table{width:100%;border-collapse:collapse;font-size:.9375rem;line-height:1.45}th,td{text-align:left;vertical-align:top;padding:.65rem .75rem .65rem 0;border-bottom:1px solid var(--rule)}th{color:var(--said);font-weight:600}
+</style></head>
+<body>
+<h1>Terms and Privacy</h1>
+<p class="said">Planner, January 1, 2027. For private testers. “We” means The Little River Farm, which makes Planner.</p>
+<p><a href="#terms">Test terms</a> · <a href="#privacy">Privacy</a></p>
+
+<h2 id="terms">Test terms</h2>
+<p>You were invited to try Planner, a farm planner, before it is finished. By starting a farm in it you agree to this.</p>
+<ol>
+<li><strong>It is a test.</strong> It is free. It can have mistakes, change, lose something you typed or stop working. Keep your own copy of anything you can’t afford to lose.</li>
+<li><strong>You decide on your farm.</strong> Dates, amounts, yields, watering, feeding, greenhouse and pest advice are suggestions. Check them before you act. Where a product has a label, follow the label.</li>
+<li><strong>No promises.</strong> Planner comes as it is, with no warranty. As far as the law allows, we are not liable for lost crops, lost sales or other losses from using it or from not being able to use it. Nothing here limits what the law doesn’t let anyone limit.</li>
+<li><strong>Your farm stays yours.</strong> What you put in belongs to you. We may store and handle it only to run Planner, fix it and help you.</li>
+<li><strong>Keep private things out.</strong> Don’t put in card or bank numbers, health details, government ID numbers or passwords.</li>
+<li><strong>Your sign-in is yours.</strong> Invite only people you trust: whoever you invite to the whole farm can change the plan.</li>
+<li><strong>How you get on is watched.</strong> We see where you get stuck, so that it can be made better. <a href="#privacy">Privacy</a> says exactly what is seen.</li>
+<li><strong>Either of us can stop.</strong> Write to ask for your farm to be deleted and it will be, within 30 days. We may close the test, and will give you 30 days to copy your plan first. If there is misuse or a safety problem, we may pause your farm at once: it stops reaching the cloud, and the copy on your own device stays with you.</li>
+<li><strong>These terms can change.</strong> You will be asked again before new ones count.</li>
+</ol>
+<p>Massachusetts law applies. You must be 18 or older to start a farm.</p>
+<p>Questions: <a href="mailto:thelittleriverfarmcapecod@gmail.com">thelittleriverfarmcapecod@gmail.com</a></p>
+
+<h2 id="privacy">Privacy</h2>
+<p>Nothing is sold, and there are no ads.</p>
+<h3>What is kept</h3>
+<p>Your plan and its photos, the name and email address of each person on your farm, the name of each device that is signed in and when it was last used, and when you agreed to the terms. It is kept in our account at Cloudflare. Each farm is stored apart, and no other farm can open yours. We run the storage and could technically open your plan, and will only do so when you ask for help or to fix a fault.</p>
+<h3>What we see of how you get on, while this is a test</h3>
+<ul>
+<li>The step of the setup you are on, and how many minutes each took</li>
+<li>When you open Planner, on what kind of device (phone, tablet or computer), which pages you opened, how often and when last</li>
+<li>Errors: Planner’s own message, the page and the time</li>
+<li>What you write under “Something’s Confusing”, and the page you were on</li>
+</ul>
+<p>Your plan, your address, your location and anything typed elsewhere are not part of that.</p>
+<h3>Who else gets something, and what</h3>
+<table>
+<tr><th>Who</th><th>What they get</th><th>When</th></tr>
+<tr><td>Resend</td><td>Your email address and the sign-in mail</td><td>You sign in by email</td></tr>
+<tr><td>Google</td><td>That you are signing in to Planner. Google tells us your email address and that it is yours, and nothing else is asked for.</td><td>You press Continue with Google</td></tr>
+<tr><td>US Census Bureau</td><td>The address you type</td><td>You look up your farm by street</td></tr>
+<tr><td>US Geological Survey</td><td>The town you type, or the exact place of your farm’s pin or of your device</td><td>You type a town, press Use Where I Am, or place or move your farm</td></tr>
+<tr><td>US Geological Survey, and Esri for Massachusetts</td><td>Which piece of map your screen shows</td><td>The Map or the setup shows an air photo</td></tr>
+<tr><td>Amazon, which holds the Geological Survey’s heights</td><td>Which piece of land around your farm is read</td><td>The heights of your land are shown</td></tr>
+<tr><td>Cloudflare and the AI makers it passes things to (Anthropic, Google, ElevenLabs)</td><td>What you ask Scout, with the parts of your plan the answer needs, and the words Scout says aloud</td><td>You ask or talk to Scout (not open on test farms yet)</td></tr>
+<tr><td>Anthropic</td><td>Up to three photos of a plant, with its crop</td><td>You press Send to Scout (not open on test farms yet)</td></tr>
+</table>
+<p>Face ID, fingerprints and Windows Hello stay on your device. Planner keeps only a public key.</p>
+<h3>When Planner itself fails</h3>
+<p>The page tells our account at Cloudflare which build and page it was, what kind of fault, where in the code, and which kind of browser. Nothing of the plan and no names are sent. Each fault is kept with how often it came and when it was first and last seen. The network address it came from is neither read nor kept, and a fault goes 90 days after it was last seen.</p>
+<h3>Getting it back or deleted</h3>
+<p>You can download your plan at any time. Taking a person or a device off a farm deletes its record. Write to <a href="mailto:thelittleriverfarmcapecod@gmail.com">thelittleriverfarmcapecod@gmail.com</a> to have your farm deleted, and it will be within 30 days.</p>
+<h3>Little River Farm’s own order mail</h3>
+<p>This part is for Little River Farm alone and is not offered to anyone else. With the farm’s consent, its order import service reads the farm’s own Gmail mailboxes with read-only access to find seed, plant and supply order emails. It never sends, deletes or changes mail. Only order details (vendor, order number, date, items, quantities, prices, status) are stored, in the farm’s own Cloudflare account. Billing details such as card digits and addresses are discarded. Email content is sent to Anthropic’s API only to read the order, and is not kept there for training. Access can be revoked at any time from the Google account’s security settings.</p>
+</body></html>

@@ -66,9 +66,9 @@ def serve(route):
         return
     with open(file, 'rb') as f:
         body = f.read()
-    if path == 'js/signin.js' and terms['on']:
-        body = body.replace(b"const TERMS = { version: '', page: '' };", b"const TERMS = { version: '1', page: 'terms.html' };")
-        assert b"version: '1'" in body
+    if path == 'js/signin.js' and not terms['on']:
+        body, n = re.subn(rb"const TERMS = \{ version: '[^']+', page: '[^']+' \};", b"const TERMS = { version: '', page: '' };", body)
+        assert n == 1
     route.fulfill(status=200, body=body, content_type=mimetypes.guess_type(path)[0] or 'application/octet-stream')
 def pass_on(route):
     r = route.request
@@ -342,10 +342,22 @@ with sync_playwright() as pw:
         new.by_code('new@example.com')
         check('a new grower is asked where their farm is', new.title('Where Is Your Farm?'), new.say())
         new.shot('where-laptop')
+        check('and told what is seen of them before the farm is made', 'will see the pages you open' in new.page.locator('.np-si-fine').inner_text() and new.page.locator('.np-si-fine a').get_attribute('href') == 'privacy.html#terms')
         new.page.get_by_role('button', name='Use Where I Am').click()
         new.page.wait_for_function("!document.querySelector('.np-si') && document.querySelector('.np-setup')")
         check('their farm is made, theirs, and set up from there', new.page.evaluate('LRFApp.sync().me.look()')['owner'] and '/f/f-' in new.page.evaluate('LRFApp.syncInfo().url'), new.page.evaluate('LRFApp.syncInfo()'))
         new.shot('setup-laptop')
+        offline['on'] = True
+        new.page.evaluate("LRFApp.sync().run('focus')")
+        new.page.wait_for_function("LRFApp.syncInfo().status === 'waiting'")
+        check('a moment without signal leaves their setup open', new.page.locator('.np-setup').count() == 1 and new.page.evaluate('LRFApp.canStartPlan()'), new.page.evaluate('LRFApp.syncInfo()'))
+        new.hook('setup-farm').fill('New Farm')
+        new.hook('setup-yes').click()
+        new.page.wait_for_function('!LRFApp.isSample()')
+        offline['on'] = False
+        new.page.evaluate("LRFApp.sync().run('focus')")
+        new.page.wait_for_function("LRFApp.syncInfo().status === 'in-step' && LRFApp.syncInfo().cloud")
+        check('and the farm named without it goes up when it is back', new.page.evaluate('!LRFApp.isSample()'))
 
         # ── a grower's own link, in a text message ──
         def ask_grower(name):
@@ -369,6 +381,7 @@ with sync_playwright() as pw:
         shared = Device(PHONE).open(ruth_link)
         shared.title('A Farm of Your Own to Try')
         ruth.by_code('ruth@example.com')
+        ruth.shot('where-phone')
         check('the address goes straight on to where the farm is', ruth.title('Where Is Your Farm?'), ruth.say())
         ruth.page.get_by_role('button', name='Use Where I Am').click()
         ruth.page.wait_for_function("!document.querySelector('.np-si') && document.querySelector('.np-setup')")

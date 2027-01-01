@@ -29,7 +29,7 @@
   const SERVICE = 'https://lrf-plan-sync.thelittleriverfarmcapecod.workers.dev';
   const at = root.location.origin === HOME ? SERVICE : '';
   // What a grower who starts a farm agrees to: the version kept with their farm, and where it stands. No new farm is started while there is none.
-  const TERMS = { version: '', page: '' };
+  const TERMS = { version: '1', page: 'privacy.html#terms' };
   const KNOWN = 'lrf-next:way';   // this device's owner and farm, and whether the device knows them: what the greeting says
   const ASKED = 'lrf-next:way-asked';   // the offer to know its owner was answered here
   const MAILED = 'lrf-next:mailed';   // the last code asked for on this device, and for which address: the button in the mail names it
@@ -226,13 +226,12 @@
       return;
     }
     const rows = doors(now);
-    const agree = TERMS.page ? h('span', 'By continuing you agree to the ', h('a', { href: TERMS.page, target: '_blank', rel: 'noopener' }, 'terms'), '.') : null;
     if (page.back) rows.push(key('Back', leave));
     if (page.closed) {
       // a window that may not write can't keep a sign-in
       if (App.windowState()) rows.splice(0, rows.length, key('Sign In Here', () => App.useThisWindow(), { look: 'main', hook: 'signin-window' }));
-      show('Signed Out', `This ${device()} was signed out of ${farmName()}. Sign in to open it again. What it had not sent yet is kept until then.`, rows, agree);
-    } else show('See the Season Coming', PLAN, rows, agree);
+      show('Signed Out', `This ${device()} was signed out of ${farmName()}. Sign in to open it again. What it had not sent yet is kept until then.`, rows);
+    } else show('See the Season Coming', PLAN, rows);
   }
   function doors(now) {
     const mail = key('Use Email', address, { look: now.google ? 'side' : 'main', hook: 'signin-email' });
@@ -356,6 +355,8 @@
     if (pass && TERMS.version) rows.push(key('Start My Own', () => where(pass), { hook: 'signin-own' }));
     show('Which Farm?', rows.length > farms.length ? 'Open one you are on, or start your own.' : 'Your address opens more than one.', [h('div.np-si-farms', rows)]);
   }
+  /** What a grower agrees to by going on, said wherever a farm can be started: one who was asked by address meets no link's page. */
+  const seen = by => h('span', `${by} will see the pages you open, when and on what kind of device, where you stop, any errors and what you write to them. Your plan isn’t shown. Going on agrees to the `, h('a', { href: TERMS.page, target: '_blank', rel: 'noopener' }, 'test terms'), '.');
   /** Where it is, and the setup goes on from there. The farm is made with the yes to this page, once. */
   function where(pass) {
     let made = null;
@@ -366,7 +367,7 @@
       await into(made[0]);
     });
     show('Where Is Your Farm?', 'Scout finds your frosts, then draws your first beds with you.',
-      [line(box, 'Find it', () => (box.value.trim() ? go({ look: box.value.trim() }) : box.focus())), key('Use Where I Am', () => go({ here: true }))]);
+      [line(box, 'Find it', () => (box.value.trim() ? go({ look: box.value.trim() }) : box.focus())), key('Use Where I Am', () => go({ here: true }))], seen('Whoever asked you to try the planner'));
   }
   /** This device was signed out of one farm and somebody signs in to another: the first is never mixed into the second. */
   function another() {
@@ -506,7 +507,7 @@
       hold(null);   // or somebody else's ordinary sign-in on this browser would take the place
       start();
     }, { hook: 'signin-not' })],
-      h('span', `${by} will see the pages you open, where you stop, any errors and what you write to them. Your plan isn’t shown. Going on agrees to the `, h('a', { href: TERMS.page, target: '_blank', rel: 'noopener' }, 'test terms'), '.'));
+      seen(by));
   }
   const notYet = () => show('Not Open Yet', 'The planner doesn’t take new farms yet. Whoever asked you to try it will say when.', [key('Back', start)]);
   /** The mail's own key. It waits for a press here, because a mail scanner opens every link it finds. */
