@@ -65,4 +65,4 @@
 @media (min-width: 760px) and (max-height: 640px) { .np-si-dock { gap: var(--np-space-12); padding: 80px 56px var(--np-space-16); } }
 @media (prefers-reduced-motion: reduce) { .np-si, .np-si * { transition: none; } }
 @media print { .np-si, .np-si-next { display: none; } }
-@media print { body:has(> .np-si[data-hook="signin"]) > * { display: none !important; } }
+@media print { body:has(> .np-si > .np-si-dock) > * { display: none !important; } }
