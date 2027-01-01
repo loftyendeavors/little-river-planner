@@ -18,7 +18,7 @@
   - **One key at the top:** Share Their Link; once something is changed, Save, which lists every change before their page is updated, and says so when only the share went through; Make Their Page for a kitchen that has none. Text It and Copy leave the sending to the grower. Turn Off Their Page asks first.
   - **New Kitchen** takes a name and goes on to this page.
 - **A kitchen can text the farm from its page** (#1386). The number is typed once, under Phone on Your Farm, and goes out with every kitchen's page. While it is empty the page shows no key for it. Only this number is shared: no other setting of the farm leaves with a page. Loading a plan file never replaces a number typed here, so kitchens are not sent an old one. A downloaded copy holds it, as it holds everything, to put the farm back on a new device. With Restaurants left out its line is not on the farm's page; the number is kept, and the kitchens' pages that stay open still show it.
-- **A kitchen says where its invoices go, on its own page** (kept Dec 31, 2026; #1052; `docs/design/kitchen-invoice-card/round-2`). Not built yet.
+- **A kitchen says where its invoices go, on its own page** (kept Dec 31, 2026; #1052; `docs/design/kitchen-invoice-card/round-2`). In since Jan 1, 2027 (#1893, #1901).
   - **One card:** the email large, the address under it, and two keys, Change and Yes. After Yes it folds to one line. It stands on Live Harvest and on Season Planning.
   - **A change waits for the grower.** Orders shows the new one above the old. Until the grower answers, invoices use the old one and the kitchen's page says so; a No is told to the kitchen.
   - **Someone else pays:** the chef sends that person a link that opens this card and nothing else: no harvest, orders or prices.
