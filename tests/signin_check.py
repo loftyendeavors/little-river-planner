@@ -411,6 +411,21 @@ with sync_playwright() as pw:
         check('a second window with no farm asks for the sign-in, not for a file', pair.title('See the Season Coming'), pair.say())
         pair.end()
 
+        # a farm signed out from elsewhere, and the mail's button opens a second window over it
+        gone = Device(LAPTOP).open('/?passphrase')
+        gone.page.evaluate("([at, key]) => LRFApp.sync().connect(at, key, 'Laptop')", [AT, KEY])   # a code is mailed six times a day to one address, and no more
+        gone.inside()
+        mine.page.evaluate("async () => { const got = await LRFApp.sync().devices.look(); for (const d of (got.devices || got)) if (!d.here) await LRFApp.sync().devices.out(d.id); }")
+        gone.page.evaluate("LRFApp.sync().run('look').then(() => 0, () => 0)")
+        check('the device is signed out', gone.title('Signed Out'), gone.say())
+        link = re.search(r'#in=[\w-]{43}\.\d{6}', json.dumps(gone.mail_in('owner@example.com'))).group(0)
+        gone.page = gone.ctx.new_page()
+        gone.page.goto(HOME + '/' + link)
+        gone.title('Your Farm Is Ready')
+        gone.hook('signin-mailed').click()
+        check('a second window keeps the sign-in of a farm that was signed out', gone.inside() and gone.page.evaluate('!LRFApp.windowState() && !LRFApp.syncInfo().out'), gone.say())
+        gone.end()
+
         # ── the older address ──
         was = Device(LAPTOP)
         was.page.goto(OLD + '/')

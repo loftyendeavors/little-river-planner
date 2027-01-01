@@ -215,6 +215,8 @@
     const agree = TERMS.page ? h('span', 'By continuing you agree to the ', h('a', { href: TERMS.page, target: '_blank', rel: 'noopener' }, 'terms'), '.') : null;
     if (page.back) rows.push(key('Back', leave));
     if (page.closed) {
+      // a window that may not write can't keep a sign-in
+      if (App.windowState()) rows.splice(0, rows.length, key('Sign In Here', () => App.useThisWindow(), { look: 'main', hook: 'signin-window' }));
       show('Signed Out', `This ${device()} was signed out of ${farmName()}. Sign in to open it again. What it had not sent yet is kept until then.`, rows, agree);
     } else show('See the Season Coming', PLAN, rows, agree);
   }
@@ -522,14 +524,19 @@
   let asked = false;
   const ranOut = () => !!at && !asked && App.syncInfo().status === 'signin' && !!read('localStorage', KNOWN);
   // ── two windows, and the older address ──
-  /** Two windows of a browser with no farm: the newest one signs in, as the button in the mail opens a new one. What came with it waits out the reload. */
+  /** Of two windows the newest one signs in, as the button in the mail opens a new one. What came with it waits out the reload. */
   async function take() {
     write('sessionStorage', CAME, arrival);
     await App.useThisWindow();
     await new Promise(() => {});
   }
+  /** Has the farm named an address, so that somebody could sign in to it at the new one? A device that came in by the passphrase has none of its own. */
+  async function named() {
+    const me = await sync().me.look();
+    return !!me.email || (me.owner && (await sync().people.look()).people.some(p => p.email));
+  }
   const bare = () => App.isSample() && !App.state.unreadable && !App.syncInfo().configured;
-  /** At the older address: a browser that holds nothing goes straight to the new one, and one whose farm is safe in the cloud is shown the way. */
+  /** At the older address: a browser that holds nothing goes straight to the new one, and one whose farm is safe in the cloud is shown the way, once somebody could sign in there. */
   async function moved() {
     const today = new Date().toDateString();
     const home = apart();
@@ -541,14 +548,36 @@
     }
     if (read('localStorage', MOVED) === today) return;
     let bar = null;
-    const tellWay = () => {
-      if (bar || App.syncInfo().status !== 'in-step') return;
-      const go = h('button', { type: 'button', dataset: { hook: 'moved-go' }, onclick: () => (home ? root.open(HOME, '_blank') : root.location.assign(HOME)) }, 'Open It');
+    let way = 'The planner has moved to planner.farmerjosh.com. Sign in there once; your farm is waiting.';
+    if (home) way = 'The planner has moved. Open planner.farmerjosh.com in your browser and add that one to your Home Screen.';
+    /** What was changed a moment ago goes to the cloud first, or the farm would open there without it. */
+    async function leaveFor(words) {
+      if (!sync().chefBase()) await sync().run('change');
+      if (!sync().chefBase()) words.textContent = 'Your last change has not been sent yet. Try again in a moment.';
+      else if (home) root.open(HOME, '_blank');
+      else root.location.assign(HOME);
+    }
+    let known = null;
+    const tellWay = async () => {
+      const safe = App.syncInfo().status === 'in-step';
+      if (bar) {
+        bar.hidden = !safe && App.syncInfo().status !== 'sending';
+        return;
+      }
+      if (!safe || known) return;
+      known = named().catch(() => null);
+      const yes = await known;
+      if (!yes) {
+        if (yes === null) known = null;   // no answer is asked for again
+        return;
+      }
+      const words = h('span', way);
+      const go = h('button', { type: 'button', dataset: { hook: 'moved-go' }, onclick: () => leaveFor(words) }, 'Open It');
       const no = h('button', { type: 'button', onclick: () => {
         write('localStorage', MOVED, today);
         bar.remove();
       } }, 'Not Today');
-      bar = h('div.np-si-next', { role: 'status', dataset: { hook: 'moved' } }, h('span', home ? 'The planner has moved. Open planner.farmerjosh.com in your browser and add that one to your Home Screen.' : 'The planner has moved to planner.farmerjosh.com. Sign in there once; your farm is waiting.'), go, no);
+      bar = h('div.np-si-next', { role: 'status', dataset: { hook: 'moved' } }, words, go, no);
       document.body.append(bar);
     };
     tellWay();
@@ -560,14 +589,16 @@
       await moved();
       return null;
     }
+    const plain = new URLSearchParams(root.location.search).has('passphrase');
+    // a window that may not write can't keep a sign-in, and would use up the code or the invitation it came with
+    if (App.windowState() === 'window' && (out() ? arrival : !plain && (bare() || (arrival && !App.syncInfo().configured))) && (await asking()).open) await take();
     if (out()) return open({ closed: true });
-    if (new URLSearchParams(root.location.search).has('passphrase')) return null;
+    if (plain) return null;
     if (arrival && App.syncInfo().configured) {
       arrival = null;
       UI.toast('This browser has a farm open already, so the link was not used.');
       return null;
     }
-    if (App.windowState() === 'window' && bare() && (await asking()).open) await take();
     if (!arrival && !App.canStartPlan()) return null;
     return (await asking()).open ? open() : null;
   }
