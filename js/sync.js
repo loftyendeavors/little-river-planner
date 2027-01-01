@@ -293,10 +293,10 @@
       if (!cfg.base || cfg.base !== st.cloud?.etag || host.key() !== cfg.key) return null;
       return cfg.base;
     }
-    async function call(method, path, { body, headers, raw, at, token } = {}) {
+    async function call(method, path, { body, headers, raw, at, token, keepalive } = {}) {
       const ctl = typeof AbortController === 'function' ? new AbortController() : null, t = later(() => ctl && ctl.abort(), timing.timeout), bearer = token === undefined ? cfg.token : token;
       let res;
-      try { res = await doFetch((at || cfg.url) + path, { method, body, headers: { ...(bearer ? { authorization: 'Bearer ' + bearer } : {}), ...(headers || {}) }, signal: ctl ? ctl.signal : undefined, cache: 'no-store' }); }
+      try { res = await doFetch((at || cfg.url) + path, { method, body, headers: { ...(bearer ? { authorization: 'Bearer ' + bearer } : {}), ...(headers || {}) }, signal: ctl ? ctl.signal : undefined, cache: 'no-store', ...(keepalive ? { keepalive } : {}) }); }
       catch (_) { throw problem('offline', 'The cloud could not be reached.'); }
       finally { cancel(t); }
       const renewed = res.headers.get('x-lrf-token');
@@ -1084,6 +1084,8 @@
     /** A farm of one's own, with the pass that signing in gave (`start`). @returns the farms, as byCode.check does */
     const startFarm = async (at, start, name, agreed, device) => (await post('/farm', { start, name, agreed, device }, at)).farms;
     const growers = { look: () => call('GET', '/growers'), add: email => post('/growers', { add: email }), remove: email => post('/growers', { remove: email }) };
+    /** What a guest's own planner tells whoever asked them to try it (js/guestlog.js). `look` says whether this is one: { guest, by }. */
+    const guest = { look: () => call('GET', '/guest'), send: (batch, events) => call('POST', '/guest', { body: JSON.stringify({ batch, events }), headers: { 'content-type': 'application/json' }, keepalive: true }) };
     /** The devices signed in as this one is. */
     const devices = {
       look: () => call('GET', '/devices'),
@@ -1192,7 +1194,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, inStep, historyEnded: () => historyOut.ended(), linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, byCode, byGoogle, byPasskey, passkeys, people, me, joining, startFarm, growers, devices, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew, farmday };
+    return { info, inStep, historyEnded: () => historyOut.ended(), linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, byCode, byGoogle, byPasskey, passkeys, people, me, joining, startFarm, growers, guest, devices, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew, farmday };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };
