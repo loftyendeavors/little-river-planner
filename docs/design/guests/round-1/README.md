@@ -1,6 +1,6 @@
 # Guests: three rough forms (January 1, 2027)
 
-Drawn, waiting for the owner's pick. Nothing is built. A page where the owner invites growers one by one to a farm of their own, and follows how each gets on.
+**Form 1, the list of names, picked** January 1, 2027, 11:31 am; drawn in full in `../round-2/`. Nothing is built. A page where the owner invites growers one by one to a farm of their own, and follows how each gets on.
 
 1. **Names.** A list, whoever is stuck first, each with what they wrote.
 2. **Where they stop.** The steps of the setup side by side, each guest under the one they reached.
