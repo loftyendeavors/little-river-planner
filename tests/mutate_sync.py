@@ -99,7 +99,7 @@ NODE = [
   ("worker: growers: a used link gives its place away", 'worker/lrf-plan-sync.js', "took = all.some(p => p.id === id && !p.email) &&", "took =", 'worker'),
   ("worker: growers: an address takes a second place", 'worker/lrf-plan-sync.js', " && !all.some(p => p.email === email);", ";", 'worker'),
   ("worker: growers: a started farm is taken off with its link", 'worker/lrf-plan-sync.js', "if (there && there.farm) why =", "if (false) why =", 'worker'),
-  ("worker: growers: a paused farm still answers", 'worker/lrf-plan-sync.js', "if (scope.paused) return json(423", "if (false) return json(423", 'worker'),
+  ("worker: growers: a paused farm still answers", 'worker/lrf-plan-sync.js', "if (scope.paused) {", "if (false) {", 'worker'),
   ("worker: growers: signing in to a paused farm gives a token", 'worker/lrf-plan-sync.js', "mine.filter(farm => !farm.paused).map(", "mine.map(", 'worker'),
   ("worker: growers: resuming makes the farm another key", 'worker/lrf-plan-sync.js', "{ paused, ...open } = state;", "{ paused, ...was } = state, open = { ...was, key: was.key + 'x' };", 'worker'),
   ('worker: people: somebody invited to a farm with no owner becomes it', 'worker/lrf-plan-sync.js', 'return full || none ? null : [...all, person];', 'return full ? null : [...all, person];', 'worker'),

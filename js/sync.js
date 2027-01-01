@@ -183,7 +183,7 @@
       else if (cfg.failedAt && ['waiting', 'in-step', 'newer', 'joining', 'conflict', 'empty', 'signin'].includes(status)) keep({ failedAt: null });
     };
     /** `unfit`: the service answered, and this browser could not store the plan joined with what it sent. So it stays while that is tried again. */
-    const set = (status, error, unfit) => { failing(unfit ? 'joining' : status); if (unfit || !['checking', 'sending', 'receiving', 'joining'].includes(status)) st.unfit = !!unfit; st.status = status; st.error = error || ''; if (status === 'in-step' || status === 'conflict') st.waitFrom = 0; emit(); };
+    const set = (status, error, unfit) => { failing(unfit ? 'joining' : status); if (unfit || !['checking', 'sending', 'receiving', 'joining'].includes(status)) { st.unfit = !!unfit; if (status !== 'error') st.paused = null; } st.status = status; st.error = error || ''; if (status === 'in-step' || status === 'conflict') st.waitFrom = 0; emit(); };
     const configured = () => !!(cfg.url && cfg.token);
     /** Does this farm save itself? As the service last said, so a device that starts with no signal knows. */
     const itself = () => cfg.itself >= 1;
@@ -228,7 +228,7 @@
     }
     function info() {
       return { supported: env.supported !== undefined ? !!env.supported : supported(), configured: configured(), url: cfg.url || '', label: cfg.label || '', status: st.status, out: !!cfg.out, cloud: st.cloud, first: st.first, error: st.error, until: st.until,
-        savedAt: cfg.savedAt || null, failedAt: cfg.failedAt || null, unfit: !!st.unfit, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
+        savedAt: cfg.savedAt || null, failedAt: cfg.failedAt || null, unfit: !!st.unfit, paused: st.paused ?? null, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
         kept: !!cfg.base && st.kept === cfg.base, keptNote: st.keptNote, holdFirst: !!cfg.holdFirst,
         join: joins(), itself: itself(), canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, crewNote: st.crewNote || st.crewSendNote || '', crew: (st.crew && st.crew.people) || 0, day: st.day ?? null, dayNote: st.dayNote || '', historyNote: st.historyNote, cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
     }
@@ -319,6 +319,7 @@
       if (res.status === 429 && said.error === 'asks') throw problem('asks', `No more codes can be sent until ${when(said.until)}.`, said);
       if (res.status === 401 && said.out) throw problem('signin', 'This device was signed out. Sign in again to go on.', said);
       if (res.status === 401) throw problem('signin', 'The cloud needs the passphrase again.');
+      if (res.status === 423) throw problem('paused', said.error, said);
       if (res.status === 429) throw problem('locked', `Too many wrong passphrases have been tried. The service takes no passphrase until ${clock(said.until)}.`, said);
       if (res.status === 412) throw problem('changed', 'The cloud holds a different plan.', said);
       if (res.status === 409 && said.plan && typeof said.error === 'string') throw problem('older', said.error, said);   // the plan stored was written by a planner that knows more
@@ -928,6 +929,7 @@
 
     function failed(error) {
       const kind = error && error.kind;
+      if (kind === 'paused') st.paused = String(error.detail.paused || '');
       if (kind === 'offline') { st.tries += 1; set('waiting', error.message); schedule('retry', Math.min(timing.retry * 2 ** (st.tries - 1), timing.retryMost)); return; }
       if (kind === 'signin') { keep({ token: null, out: (error.detail && error.detail.out) || null }); set('signin', error.message); return; }   // out: somebody signed this device out, and it stays closed until it is let in again
       if (kind === 'changed') {

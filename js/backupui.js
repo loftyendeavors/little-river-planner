@@ -224,7 +224,7 @@
     } else if ((App.isSample() || App.state.unreadable) && c.cloud) {
       act.push(h('button.np-key', { type: 'button', 'data-look': 'go', 'data-big': true, id: 'syncOpen', disabled: busy, onclick: openCloud }, 'Open the plan from the cloud'));
     } else if (c.status === 'waiting') note = h('p.np-sync-note', { id: 'syncNote2' }, h('b', 'The cloud could not be reached.'), ' The plan is saved in this browser and is sent when there is a connection.');
-    else if (c.status === 'error') note = h('p.np-sync-note', { id: 'syncNote2' }, h('b', 'Cloud sync failed.'), ' ', c.error);
+    else if (c.status === 'error') note = h('p.np-sync-note', { id: 'syncNote2' }, h('b', c.paused === null ? 'Cloud sync failed.' : 'This farm is paused.'), ' ', c.error);
     else if (c.status === 'empty' && c.holdFirst) {
       note = h('p.np-sync-note', { id: 'syncNote2' }, h('b', 'Nothing was sent yet.'), ' This browser joined an empty farm while holding a plan of its own. Disconnect to leave it alone, or send this plan if it belongs to this farm.');
       act.push(h('button.np-key', { type: 'button', 'data-big': true, id: 'syncKeep', disabled: busy, onclick: sendHeldPlan }, 'Send this plan to the cloud'));

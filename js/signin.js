@@ -33,6 +33,7 @@
   const KNOWN = 'lrf-next:way';   // this device's owner and farm, and whether the device knows them: what the greeting says
   const ASKED = 'lrf-next:way-asked';   // the offer to know its owner was answered here
   const MAILED = 'lrf-next:mailed';   // the last code asked for on this device, and for which address: the button in the mail names it
+  const GIFT = 'lrf-next:gift';   // the grower's own link this browser was opened by, until an address has taken it up: { id, key, name, by }
   const GOOGLE = 'lrf-next:google';   // what goes with the answer Google sends back; only as long as the tab
   const CAME = 'lrf-next:came';   // what came in the address, kept over the one reload that hands the plan to this window; only as long as the tab
   const MOVED = 'lrf-next:moved';   // the day the way to the new address was put off
@@ -88,7 +89,7 @@
     const kept = read('sessionStorage', GOOGLE);
     write('sessionStorage', GOOGLE, null);
     // an answer to somebody else's asking would sign this browser in to their farm
-    return { google: { ...(kept && kept.state === asked.get('state') && asked.get('code') ? { ticket: kept.ticket, code: asked.get('code') } : { stopped: true }), gift: kept && kept.gift } };
+    return { google: kept && kept.state === asked.get('state') && asked.get('code') ? { ticket: kept.ticket, code: asked.get('code') } : { stopped: true } };
   }
   const link = (base, invite) => {
     const farm = /\/f\/([a-z0-9-]+)$/.exec(base);
@@ -168,7 +169,12 @@
 
   // ── the page ──
   let page = null;   // { el, shut, say, act, fine, done, back }
-  let gift = null;   // the grower's own link this page was opened by, until an address has taken it up: { id, key, name, by }
+  // kept over a reload: a phone drops the page while the mail is read, and the button in the mail opens another window
+  let gift = null;
+  const hold = link => {
+    gift = link;
+    write('localStorage', GIFT, link);
+  };
   let from = null;   // what a new farm's setup begins with
   const sync = () => App.sync();
   const key = (label, press, { look: is = 'side', icon, hook } = {}) => h('button.np-si-key', { type: 'button', dataset: { look: is, hook }, onclick: press }, icon, label);
@@ -198,7 +204,8 @@
     try {
       await work(() => !!page && page.turn === turn);
     } catch (error) {
-      if (page && page.turn === turn) (failed || (e => tell(why(e))))(error);
+      if (page && page.turn === turn && gift && error.kind === 'invite') ended(error);
+      else if (page && page.turn === turn) (failed || (e => tell(why(e))))(error);
     } finally {
       if (page) {
         page.busy = false;
@@ -237,7 +244,7 @@
     run(async mine => {
       const { ticket, state, url } = await sync().byGoogle.ask(at);
       if (!mine() || !String(url).startsWith('https://accounts.google.com/')) return;
-      write('sessionStorage', GOOGLE, { ticket, state, gift });
+      write('sessionStorage', GOOGLE, { ticket, state });
       root.location.assign(url);
       await new Promise(() => {});   // the keys stay shut until the page has gone
     });
@@ -304,12 +311,12 @@
   /** The answer to any way in: the farms it opens, and a pass for a grower who may start one. */
   async function opened({ farms, start: pass, paused }) {
     write('localStorage', MAILED, null);
-    gift = null;
+    hold(null);
     if (paused !== undefined) {
       show('This Farm Is Paused', `${paused || 'Whoever asked you to try the planner'} has paused it. Its plan is kept. Write to ${paused || 'them'} to have it opened again.`, [key('Back', start)]);
       return;
     }
-    if (farms.length > 1) await which(farms);
+    if (farms.length > 1 || (farms.length && pass && TERMS.version)) await which(farms, pass);
     else if (farms.length) await into(farms[0]);
     else if (!TERMS.version) notYet();
     else where(pass);
@@ -341,10 +348,13 @@
     if (me) write('localStorage', KNOWN, { ...known, name: me.name || '', farm: App.isSample() ? '' : (App.state.plan.settings || {}).farm || '' });
     return me;
   }
-  async function which(farms) {
+  /** `pass`: somebody on another's farm who was asked to start their own, and hasn't yet. */
+  async function which(farms, pass) {
     const notes = await Promise.all(farms.map(farm => sync().byCode.about(at, farm)));
     const said = note => (note ? `${UI.num(note.plantings)} plantings, saved ${UI.day(new Date(note.savedAt))}` : 'Nothing planted yet');
-    show('Which Farm?', 'Your address opens more than one.', [h('div.np-si-farms', farms.map((farm, i) => key(said(notes[i]), () => run(() => into(farm)), { look: i ? 'side' : 'main', hook: 'signin-farm' })))]);
+    const rows = farms.map((farm, i) => key(said(notes[i]), () => run(() => into(farm)), { look: i ? 'side' : 'main', hook: 'signin-farm' }));
+    if (pass && TERMS.version) rows.push(key('Start My Own', () => where(pass), { hook: 'signin-own' }));
+    show('Which Farm?', rows.length > farms.length ? 'Open one you are on, or start your own.' : 'Your address opens more than one.', [h('div.np-si-farms', rows)]);
   }
   /** Where it is, and the setup goes on from there. The farm is made with the yes to this page, once. */
   function where(pass) {
@@ -466,8 +476,10 @@
   }
   // ── a grower's own link ──
   async function grower(link) {
-    if (!App.isSample() && out()) {   // said before the link is used up
-      another();
+    // said before the link is used up: a new farm is not opened over a plan
+    if (!App.isSample()) {
+      if (out()) another();
+      else show('A Plan Is Here Already', `This ${device()} holds a farm plan. Open the link in another browser, or on another device.`, [key('Close', leave, { look: 'main' })]);
       return;
     }
     if (!TERMS.version) {
@@ -475,13 +487,17 @@
       return;
     }
     try {
-      gift = { ...link, ...await sync().growers.asked(at, link) };
+      hold({ ...link, ...await sync().growers.asked(at, link) });
     } catch (error) {
-      gift = null;
-      show(error.kind === 'offline' ? 'No Connection' : 'This Invitation Has Ended', why(error), [error.kind === 'offline' ? key('Try Again', () => grower(link), { look: 'main' }) : key('Sign In Instead', start, { look: 'main' })]);
+      if (error.kind === 'invite') ended(error);
+      else show('No Connection', why(error), [key('Try Again', () => grower(link), { look: 'main' })]);
       return;
     }
     if (page) await start();
+  }
+  function ended(error) {
+    hold(null);
+    show('This Invitation Has Ended', `${why(error)} If it was you who used it, sign in.`, [key('Sign In Instead', start, { look: 'main' })]);
   }
   function gifted(now) {
     const by = gift.by || 'Whoever asked you';
@@ -500,8 +516,7 @@
       page.act.replaceChildren(key('Send a New One', address, { look: 'main' }));
     }), { look: 'go', hook: 'signin-mailed' }), key('Someone Else', start)]);
   }
-  async function backFromGoogle({ stopped, ticket, code, gift: kept }) {
-    gift = kept || null;
+  async function backFromGoogle({ stopped, ticket, code }) {
     if (stopped) {
       await start();
       tell('Google did not sign you in. Try again, or use your email.');
@@ -538,6 +553,7 @@
     page = { el, shut, say, act, fine, closed, back, turn: 0, busy: false };
     page.over = new Promise(done => (page.done = done));
     from = null;
+    gift = TERMS.version && App.isSample() ? read('localStorage', GIFT) : null;
     asking();
     if (closed) write('localStorage', KNOWN, { ...read('localStorage', KNOWN), key: false });   // its passkey went with it
     if (arrival) meet();

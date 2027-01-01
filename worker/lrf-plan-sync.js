@@ -3449,7 +3449,7 @@ const mailAddress = value => {
   return text.length <= 254 && /^[^\s@<>",;:()[\]\\]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(text) ? text : '';
 };
 const signinOpen = env => String(env.SIGNIN_OPEN || '').trim() === '1' && typeof env.RESEND_KEY === 'string' && !!env.RESEND_KEY && !!mailAddress(env.SIGNIN_FROM);
-/** What stands for an address in the count and in a code's record, so that neither names who is signing in. */
+/** What stands for an address in the count and in a code's record, so that neither names who is signing in. Only a code asked for with a grower's link keeps the address itself, which the list of growers is to have. */
 const signinWho = (env, email) => sign(env.SYNC_KEY, 'signin who\n' + email);
 /** The same in a device's record, made with the farm's own passphrase as its tokens are, so that a new passphrase ends both together. A person is known by an id, which stays when their address changes; none is the passphrase itself. */
 const deviceWho = (scope, person) => sign(scope.key, 'signin device\n' + person);
@@ -4254,7 +4254,10 @@ export default {
       const scope = await findScope(url.pathname, env, farms);
       if (scope.error) return json(scope.error, { error: scope.message }, origin);
       // every way in and every request alike, in words that a planner shows as they are. Its name is random and known only to those on it, so this tells nobody else
-      if (scope.paused) return json(423, { error: `${await hostName(env) || 'Whoever asked you to try the planner'} has paused this farm in the cloud. What you have here stays on this device, and is sent once it is opened again.` }, origin);
+      if (scope.paused) {
+        const by = await hostName(env);
+        return json(423, { paused: by, error: `${by || 'Whoever asked you to try the planner'} has paused this farm in the cloud. What you have here stays on this device, and is sent once it is opened again.` }, origin);
+      }
       if (!scope.key && !scope.unset) return json(503, { error: 'No passphrase is set on this Worker (the secret SYNC_KEY).' }, origin);
       const prefix = scope.unset ? await unsetPrefix(env, scope.slug) : scope.prefix;
       const bucket = scopeBucket(env.PLAN, prefix);

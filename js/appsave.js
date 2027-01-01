@@ -1362,8 +1362,9 @@
       if (c.status === 'conflict') return null;
       if (c.status === 'signin') return { text: 'You’re signed out here', short: 'Signed out', key: 'Sign in', ask: 'cloud', title: 'What you change stays on this device until you sign in.' };
       if (c.unfit && !isSample()) return { text: 'Another device’s changes aren’t saved here', short: 'Not saved here', key: 'Try again', title: c.error };
-      if (!unreached || isSample()) return { quiet: true };
       const kept = st.state === 'saved' ? ' · kept on this device' : '';
+      if (c.paused !== null) return { text: `${c.paused ? `${c.paused} paused this farm` : 'This farm is paused'}${kept}`, short: 'Paused', title: c.error };
+      if (!unreached || isSample()) return { quiet: true };
       if (Date.now() - Date.parse(c.failedAt || '') >= DAY) return { text: `Not reaching your account${kept}`, short: 'Not sent', key: 'Try again', title: c.error || 'It has not answered for a day.' };
       return { text: `No signal${kept}`, title: 'What you change is sent when there is a connection.' };
     }
