@@ -25,13 +25,17 @@
   const Parts = root.LRFParts;
   const { h, s } = UI;
   const HOME = 'https://planner.farmerjosh.com';
-  const at = root.location.origin === HOME ? 'https://lrf-plan-sync.thelittleriverfarmcapecod.workers.dev' : '';
+  const OLD = 'https://loftyendeavors.github.io';   // where the planner was before. What a browser keeps there can't be read at HOME, so a device signs in once more
+  const SERVICE = 'https://lrf-plan-sync.thelittleriverfarmcapecod.workers.dev';
+  const at = root.location.origin === HOME ? SERVICE : '';
   // What a grower who starts a farm agrees to: the version kept with their farm, and where it stands. No new farm is started while there is none.
   const TERMS = { version: '', page: '' };
   const KNOWN = 'lrf-next:way';   // this device's owner and farm, and whether the device knows them: what the greeting says
   const ASKED = 'lrf-next:way-asked';   // the offer to know its owner was answered here
   const MAILED = 'lrf-next:mailed';   // the last code asked for on this device, and for which address: the button in the mail names it
   const GOOGLE = 'lrf-next:google';   // what goes with the answer Google sends back; only as long as the tab
+  const CAME = 'lrf-next:came';   // what came in the address, kept over the one reload that hands the plan to this window; only as long as the tab
+  const MOVED = 'lrf-next:moved';   // the day the way to the new address was put off
   const PLAN = 'Plan the beds, work the day, sell the harvest.';
   const calm = root.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -88,11 +92,15 @@
     const farm = /\/f\/([a-z0-9-]+)$/.exec(base);
     return `${HOME}/#join=${farm ? farm[1] : '-'}.${invite.id}.${invite.key}`;
   };
-  let arrival = arrived();
+  let arrival = arrived() || (at && read('sessionStorage', CAME));
+  write('sessionStorage', CAME, null);
   const note = read('localStorage', 'lrf-next:sync') || {};
-  // asked as the page loads, so that the answer is there by the time the planner is
+  // asked as the page loads, so that the answer is there by the time the planner is. No answer, as without a signal, is asked for again
   const NONE = { open: false, google: false, passkey: false };
-  const look = () => fetch(`${at}/code`, { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then(r => (r.ok ? r.json() : NONE)).then(said => ({ open: said.open === true, google: said.google === true, passkey: said.passkey === true }), () => NONE);
+  const look = () => fetch(`${SERVICE}/code`, { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then(r => (r.ok ? r.json() : NONE)).then(said => ({ open: said.open === true, google: said.google === true, passkey: said.passkey === true }), () => {
+    ways = null;
+    return NONE;
+  });
   let ways = at && (arrival || note.out || !note.token) && !read('localStorage', 'lrf-crew') ? look() : null;
   const asking = () => ways || (ways = look());
   const offered = async () => !!at && (await asking()).open;
@@ -207,6 +215,8 @@
     const agree = TERMS.page ? h('span', 'By continuing you agree to the ', h('a', { href: TERMS.page, target: '_blank', rel: 'noopener' }, 'terms'), '.') : null;
     if (page.back) rows.push(key('Back', leave));
     if (page.closed) {
+      // a window that may not write can't keep a sign-in
+      if (App.windowState()) rows.splice(0, rows.length, key('Sign In Here', () => App.useThisWindow(), { look: 'main', hook: 'signin-window' }));
       show('Signed Out', `This ${device()} was signed out of ${farmName()}. Sign in to open it again. What it had not sent yet is kept until then.`, rows, agree);
     } else show('See the Season Coming', PLAN, rows, agree);
   }
@@ -273,7 +283,7 @@
       tell('Sent again. Only the newest one works.', false);
       box.focus({ preventScroll: true });
     });
-    show('Check Your Email', h('span', 'Sent to ', h('b', email), apart() ? '. Type the six numbers in it.' : '. Press the button in it, or type its numbers.'),
+    show('Check Your Email', h('span', 'If a farm knows ', h('b', email), apart() ? ', it has mail. Type the six numbers in it.' : ', it has mail. Press the button in it, or type its numbers.'),
       [h('label.np-si-code', cells, box), h('div.np-si-pair', key('Send Again', again, { hook: 'signin-again' }), key('Change Email', address))]);
     fill();
   }
@@ -286,6 +296,10 @@
     else if (farms.length) await into(farms[0]);
     else if (!TERMS.version) show('Not Open Yet', 'The planner doesn’t take new farms yet. Whoever asked you to try it will say when.', [key('Back', start)]);
     else where(pass);
+  }
+  /** Google said who it is, and no farm has named that address. */
+  function nobody() {
+    show('No Farm Yet', 'No farm knows that address. Try another one you use, or ask whoever runs the farm to invite you.', [key('Use Another Google Account', toGoogle, { look: 'main', icon: google(), hook: 'signin-google' }), key('Use Email', address, { hook: 'signin-email' })]);
   }
   async function into(farm) {
     let info;
@@ -455,6 +469,10 @@
       const answer = await sync().byGoogle.check(at, ticket, code, device());
       if (mine()) await opened(answer);
     }, async error => {
+      if (error.kind === 'nobody') {
+        nobody();
+        return;
+      }
       if (error.kind === 'mail') address();
       else await start();
       tell(why(error));
@@ -505,10 +523,77 @@
   /** The sign-in this page once made has run out. The farm is still here and can be worked on, so it is asked once and a key goes back. */
   let asked = false;
   const ranOut = () => !!at && !asked && App.syncInfo().status === 'signin' && !!read('localStorage', KNOWN);
+  // ── two windows, and the older address ──
+  /** Of two windows the newest one signs in, as the button in the mail opens a new one. What came with it waits out the reload. */
+  async function take() {
+    write('sessionStorage', CAME, arrival);
+    await App.useThisWindow();
+    await new Promise(() => {});
+  }
+  /** Has the farm named an address, so that somebody could sign in to it at the new one? A device that came in by the passphrase has none of its own. */
+  async function named() {
+    const me = await sync().me.look();
+    return !!me.email || (me.owner && (await sync().people.look()).people.some(p => p.email));
+  }
+  const bare = () => App.isSample() && !App.state.unreadable && !App.syncInfo().configured;
+  /** At the older address: a browser that holds nothing goes straight to the new one, and one whose farm is safe in the cloud is shown the way, once somebody could sign in there. */
+  async function moved() {
+    const today = new Date().toDateString();
+    const home = apart();
+    if (root.location.origin !== OLD || App.windowState() || !(await asking()).open) return;
+    if (bare()) {
+      if (home || root.location.hash || root.location.search) return;   // an older invitation is opened where it was sent to
+      root.location.replace(`${HOME}/`);
+      await new Promise(() => {});
+    }
+    if (read('localStorage', MOVED) === today) return;
+    let bar = null;
+    let way = 'The planner has moved to planner.farmerjosh.com. Sign in there once; your farm is waiting.';
+    if (home) way = 'The planner has moved. Open planner.farmerjosh.com in your browser and add that one to your Home Screen.';
+    /** What was changed a moment ago goes to the cloud first, or the farm would open there without it. */
+    async function leaveFor(words) {
+      if (!sync().chefBase()) await sync().run('change');
+      if (!sync().chefBase()) words.textContent = 'Your last change has not been sent yet. Try again in a moment.';
+      else if (home) root.open(HOME, '_blank');
+      else root.location.assign(HOME);
+    }
+    let known = null;
+    const tellWay = async () => {
+      const safe = App.syncInfo().status === 'in-step';
+      if (bar) {
+        bar.hidden = !safe && App.syncInfo().status !== 'sending';
+        return;
+      }
+      if (!safe || known) return;
+      known = named().catch(() => null);
+      const yes = await known;
+      if (!yes) {
+        if (yes === null) known = null;   // no answer is asked for again
+        return;
+      }
+      const words = h('span', way);
+      const go = h('button', { type: 'button', dataset: { hook: 'moved-go' }, onclick: () => leaveFor(words) }, 'Open It');
+      const no = h('button', { type: 'button', onclick: () => {
+        write('localStorage', MOVED, today);
+        bar.remove();
+      } }, 'Not Today');
+      bar = h('div.np-si-next', { role: 'status', dataset: { hook: 'moved' } }, words, go, no);
+      document.body.append(bar);
+    };
+    tellWay();
+    App.on('sync', tellWay);
+  }
   async function begin() {
-    if (!at || App.crew || root.LRFPutAway.on) return null;
+    if (App.crew || root.LRFPutAway.on) return null;
+    if (!at) {
+      await moved();
+      return null;
+    }
+    const plain = new URLSearchParams(root.location.search).has('passphrase');
+    // a window that may not write can't keep a sign-in, and would use up the code or the invitation it came with
+    if (App.windowState() === 'window' && (out() ? arrival : !plain && (bare() || (arrival && !App.syncInfo().configured))) && (await asking()).open) await take();
     if (out()) return open({ closed: true });
-    if (new URLSearchParams(root.location.search).has('passphrase')) return null;
+    if (plain) return null;
     if (arrival && App.syncInfo().configured) {
       arrival = null;
       UI.toast('This browser has a farm open already, so the link was not used.');
@@ -534,6 +619,10 @@
         asked = true;
         offered().then(yes => yes && !page && open({ back: true }));
       }
+    });
+    // a newer window took the sign-in over: this one could only open a farm it may not change
+    App.on('window', () => {
+      if (page && App.windowState()) show('Open in Another Window', 'You can close this one.', [key('Use This Window', () => App.useThisWindow(), { hook: 'signin-window' })]);
     });
     // a link pressed where the planner is open already changes only the end of the address
     root.addEventListener('hashchange', () => {
