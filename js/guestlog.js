@@ -162,12 +162,12 @@
     } catch (_) { /* it is asked again the next time */ }
   };
   function be(now) {
+    if (guest && (!now || now.url !== guest.url)) [events, secs, sending, step, page] = [[], {}, null, '', ''];   // what waits is of the farm that was left
     guest = now;
     document.body.classList.toggle('np-guested', !!now);
     if (!now && strip) {
       strip.remove();
       strip = null;
-      [events, secs, sending, step, page] = [[], {}, null, '', ''];
     }
     if (now && !strip) {
       strip = h('button.np-guest-strip', { type: 'button', dataset: { hook: 'guest-strip' }, onclick: ask }, 'Something’s Confusing');
