@@ -25,13 +25,17 @@
   const Parts = root.LRFParts;
   const { h, s } = UI;
   const HOME = 'https://planner.farmerjosh.com';
-  const at = root.location.origin === HOME ? 'https://lrf-plan-sync.thelittleriverfarmcapecod.workers.dev' : '';
+  const OLD = 'https://loftyendeavors.github.io';   // where the planner was before. What a browser keeps there can't be read at HOME, so a device signs in once more
+  const SERVICE = 'https://lrf-plan-sync.thelittleriverfarmcapecod.workers.dev';
+  const at = root.location.origin === HOME ? SERVICE : '';
   // What a grower who starts a farm agrees to: the version kept with their farm, and where it stands. No new farm is started while there is none.
   const TERMS = { version: '', page: '' };
   const KNOWN = 'lrf-next:way';   // this device's owner and farm, and whether the device knows them: what the greeting says
   const ASKED = 'lrf-next:way-asked';   // the offer to know its owner was answered here
   const MAILED = 'lrf-next:mailed';   // the last code asked for on this device, and for which address: the button in the mail names it
   const GOOGLE = 'lrf-next:google';   // what goes with the answer Google sends back; only as long as the tab
+  const CAME = 'lrf-next:came';   // what came in the address, kept over the one reload that hands the plan to this window; only as long as the tab
+  const MOVED = 'lrf-next:moved';   // the day the way to the new address was put off
   const PLAN = 'Plan the beds, work the day, sell the harvest.';
   const calm = root.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -88,11 +92,15 @@
     const farm = /\/f\/([a-z0-9-]+)$/.exec(base);
     return `${HOME}/#join=${farm ? farm[1] : '-'}.${invite.id}.${invite.key}`;
   };
-  let arrival = arrived();
+  let arrival = arrived() || (at && read('sessionStorage', CAME));
+  write('sessionStorage', CAME, null);
   const note = read('localStorage', 'lrf-next:sync') || {};
-  // asked as the page loads, so that the answer is there by the time the planner is
+  // asked as the page loads, so that the answer is there by the time the planner is. No answer, as without a signal, is asked for again
   const NONE = { open: false, google: false, passkey: false };
-  const look = () => fetch(`${at}/code`, { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then(r => (r.ok ? r.json() : NONE)).then(said => ({ open: said.open === true, google: said.google === true, passkey: said.passkey === true }), () => NONE);
+  const look = () => fetch(`${SERVICE}/code`, { cache: 'no-store', signal: AbortSignal.timeout(8000) }).then(r => (r.ok ? r.json() : NONE)).then(said => ({ open: said.open === true, google: said.google === true, passkey: said.passkey === true }), () => {
+    ways = null;
+    return NONE;
+  });
   let ways = at && (arrival || note.out || !note.token) && !read('localStorage', 'lrf-crew') ? look() : null;
   const asking = () => ways || (ways = look());
   const offered = async () => !!at && (await asking()).open;
@@ -273,7 +281,7 @@
       tell('Sent again. Only the newest one works.', false);
       box.focus({ preventScroll: true });
     });
-    show('Check Your Email', h('span', 'Sent to ', h('b', email), apart() ? '. Type the six numbers in it.' : '. Press the button in it, or type its numbers.'),
+    show('Check Your Email', h('span', 'If a farm knows ', h('b', email), apart() ? ', it has mail. Type the six numbers in it.' : ', it has mail. Press the button in it, or type its numbers.'),
       [h('label.np-si-code', cells, box), h('div.np-si-pair', key('Send Again', again, { hook: 'signin-again' }), key('Change Email', address))]);
     fill();
   }
@@ -286,6 +294,10 @@
     else if (farms.length) await into(farms[0]);
     else if (!TERMS.version) show('Not Open Yet', 'The planner doesn’t take new farms yet. Whoever asked you to try it will say when.', [key('Back', start)]);
     else where(pass);
+  }
+  /** Google said who it is, and no farm has named that address. */
+  function nobody() {
+    show('No Farm Yet', 'No farm knows that address. Try another one you use, or ask whoever runs the farm to invite you.', [key('Use Another Google Account', toGoogle, { look: 'main', icon: google(), hook: 'signin-google' }), key('Use Email', address, { hook: 'signin-email' })]);
   }
   async function into(farm) {
     let info;
@@ -455,6 +467,10 @@
       const answer = await sync().byGoogle.check(at, ticket, code, device());
       if (mine()) await opened(answer);
     }, async error => {
+      if (error.kind === 'nobody') {
+        nobody();
+        return;
+      }
       if (error.kind === 'mail') address();
       else await start();
       tell(why(error));
@@ -505,8 +521,45 @@
   /** The sign-in this page once made has run out. The farm is still here and can be worked on, so it is asked once and a key goes back. */
   let asked = false;
   const ranOut = () => !!at && !asked && App.syncInfo().status === 'signin' && !!read('localStorage', KNOWN);
+  // ── two windows, and the older address ──
+  /** Two windows of a browser with no farm: the newest one signs in, as the button in the mail opens a new one. What came with it waits out the reload. */
+  async function take() {
+    write('sessionStorage', CAME, arrival);
+    await App.useThisWindow();
+    await new Promise(() => {});
+  }
+  const bare = () => App.isSample() && !App.state.unreadable && !App.syncInfo().configured;
+  /** At the older address: a browser that holds nothing goes straight to the new one, and one whose farm is safe in the cloud is shown the way. */
+  async function moved() {
+    const today = new Date().toDateString();
+    const home = apart();
+    if (root.location.origin !== OLD || App.windowState() || !(await asking()).open) return;
+    if (bare()) {
+      if (home || root.location.hash || root.location.search) return;   // an older invitation is opened where it was sent to
+      root.location.replace(`${HOME}/`);
+      await new Promise(() => {});
+    }
+    if (read('localStorage', MOVED) === today) return;
+    let bar = null;
+    const tellWay = () => {
+      if (bar || App.syncInfo().status !== 'in-step') return;
+      const go = h('button', { type: 'button', dataset: { hook: 'moved-go' }, onclick: () => (home ? root.open(HOME, '_blank') : root.location.assign(HOME)) }, 'Open It');
+      const no = h('button', { type: 'button', onclick: () => {
+        write('localStorage', MOVED, today);
+        bar.remove();
+      } }, 'Not Today');
+      bar = h('div.np-si-next', { role: 'status', dataset: { hook: 'moved' } }, h('span', home ? 'The planner has moved. Open planner.farmerjosh.com in your browser and add that one to your Home Screen.' : 'The planner has moved to planner.farmerjosh.com. Sign in there once; your farm is waiting.'), go, no);
+      document.body.append(bar);
+    };
+    tellWay();
+    App.on('sync', tellWay);
+  }
   async function begin() {
-    if (!at || App.crew || root.LRFPutAway.on) return null;
+    if (App.crew || root.LRFPutAway.on) return null;
+    if (!at) {
+      await moved();
+      return null;
+    }
     if (out()) return open({ closed: true });
     if (new URLSearchParams(root.location.search).has('passphrase')) return null;
     if (arrival && App.syncInfo().configured) {
@@ -514,6 +567,7 @@
       UI.toast('This browser has a farm open already, so the link was not used.');
       return null;
     }
+    if (App.windowState() === 'window' && bare() && (await asking()).open) await take();
     if (!arrival && !App.canStartPlan()) return null;
     return (await asking()).open ? open() : null;
   }
@@ -534,6 +588,10 @@
         asked = true;
         offered().then(yes => yes && !page && open({ back: true }));
       }
+    });
+    // a newer window took the sign-in over: this one could only open a farm it may not change
+    App.on('window', () => {
+      if (page && App.windowState()) show('Open in Another Window', 'You can close this one.', [key('Use This Window', () => App.useThisWindow(), { hook: 'signin-window' })]);
     });
     // a link pressed where the planner is open already changes only the end of the address
     root.addEventListener('hashchange', () => {
