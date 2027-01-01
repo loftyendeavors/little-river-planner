@@ -213,6 +213,7 @@
       remember(HAD, 'yes');
       shut();
       $('firstLoad').focus();
+      root.LRFSignIn.begin().then(way => way && begin(way));   // where the service didn't answer as the page opened, it may now
     }, { hook: 'setup-had' }))), picture()];
   }
 

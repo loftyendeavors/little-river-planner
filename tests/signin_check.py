@@ -23,6 +23,7 @@ shots = sys.argv[3] if len(sys.argv) > 3 else None
 if shots:
     os.makedirs(shots, exist_ok=True)
 KEY = 'two words twice two words twice'
+OLD = 'https://loftyendeavors.github.io'
 HOME, AT = 'https://planner.farmerjosh.com', 'https://lrf-plan-sync.thelittleriverfarmcapecod.workers.dev'
 PHONE = {'viewport': {'width': 390, 'height': 844}, 'has_touch': True, 'is_mobile': True, 'user_agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'}
 LAPTOP = {'viewport': {'width': 1440, 'height': 900}}
@@ -73,7 +74,7 @@ def pass_on(route):
     if offline['on']:
         route.abort()
         return
-    status, headers, body = ask(SYNC + r.url[len(AT):], r.method, r.post_data_buffer, {k: v for k, v in r.headers.items() if k not in ('host', 'content-length')} | {'origin': HOME})
+    status, headers, body = ask(SYNC + r.url[len(AT):], r.method, r.post_data_buffer, {k: v for k, v in r.headers.items() if k not in ('host', 'content-length')} | {'origin': r.headers.get('origin', HOME)})
     route.fulfill(status=status, body=body, headers={k: v for k, v in headers.items() if k.lower() not in ('content-length', 'transfer-encoding', 'connection')})
 
 STARTED = "window.LRFApp && LRFApp.state.ready"
@@ -87,6 +88,7 @@ with sync_playwright() as pw:
             self.ctx = browser.new_context(service_workers='block', reduced_motion='reduce', permissions=['clipboard-read', 'clipboard-write', 'geolocation'], geolocation={'latitude': 41.70, 'longitude': -70.30}, **size)
             self.ctx.route(re.compile('.*'), lambda route: route.abort())
             self.ctx.route(HOME + '/**', serve)
+            self.ctx.route(OLD + '/**', serve)
             self.ctx.route(AT + '/**', pass_on)
             self.google = None
             self.ctx.route('https://accounts.google.com/**', self.asked)
@@ -385,6 +387,69 @@ with sync_playwright() as pw:
         for d in (press, tab, again):
             d.end()
 
+        # ── the button in the mail, pressed on the computer that asked: it opens a second window ──
+        one = Device(LAPTOP).open()
+        one.title('See the Season Coming')
+        link = re.search(r'#in=[\w-]{43}\.\d{6}', json.dumps(one.mail_in('owner@example.com'))).group(0)
+        first, one.page = one.page, one.ctx.new_page()
+        one.page.goto(HOME + '/' + link)
+        check('a second window goes on from the mail', one.title('Your Farm Is Ready'), one.say())
+        one.hook('signin-mailed').click()
+        check('and opens the farm, which can be changed there', one.inside() and one.page.evaluate('!LRFApp.windowState()'), [one.say(), one.page.evaluate('LRFApp.windowState()')])
+        two, one.page = one.page, first
+        check('the window that asked says where the farm is', one.title('Open in Another Window'), one.say())
+        one.shot('another-window')
+        with one.page.expect_navigation():
+            one.hook('signin-window').click()
+        one.page.wait_for_function(STARTED)
+        check('and can have it back', one.inside() and one.page.evaluate('!LRFApp.windowState()'), one.say())
+        one.end()
+        pair = Device(LAPTOP).open()
+        pair.title('See the Season Coming')
+        pair.page = pair.ctx.new_page()
+        pair.page.goto(HOME + '/')
+        check('a second window with no farm asks for the sign-in, not for a file', pair.title('See the Season Coming'), pair.say())
+        pair.end()
+
+        # a farm signed out from elsewhere, and the mail's button opens a second window over it
+        gone = Device(LAPTOP).open('/?passphrase')
+        gone.page.evaluate("([at, key]) => LRFApp.sync().connect(at, key, 'Laptop')", [AT, KEY])   # a code is mailed six times a day to one address, and no more
+        gone.inside()
+        mine.page.evaluate("async () => { const got = await LRFApp.sync().devices.look(); for (const d of (got.devices || got)) if (!d.here) await LRFApp.sync().devices.out(d.id); }")
+        gone.page.evaluate("LRFApp.sync().run('look').then(() => 0, () => 0)")
+        check('the device is signed out', gone.title('Signed Out'), gone.say())
+        link = re.search(r'#in=[\w-]{43}\.\d{6}', json.dumps(gone.mail_in('owner@example.com'))).group(0)
+        gone.page = gone.ctx.new_page()
+        gone.page.goto(HOME + '/' + link)
+        gone.title('Your Farm Is Ready')
+        gone.hook('signin-mailed').click()
+        check('a second window keeps the sign-in of a farm that was signed out', gone.inside() and gone.page.evaluate('!LRFApp.windowState() && !LRFApp.syncInfo().out'), gone.say())
+        gone.end()
+
+        # ── the older address ──
+        was = Device(LAPTOP)
+        was.page.goto(OLD + '/')
+        check('a browser with no farm goes on to the new address', was.title('See the Season Coming') and was.page.url == HOME + '/', was.page.url)
+        was.end()
+        was = Device(LAPTOP)
+        ships['on'] = True
+        was.page.goto(OLD + '/')
+        was.page.wait_for_function(STARTED)
+        ships['on'] = False
+        check('a farm that is only in this browser is not sent away from it', was.hook('moved').count() == 0 and was.page.url == OLD + '/')
+        was.end()
+        was = Device(LAPTOP)
+        was.page.goto(OLD + '/?passphrase')
+        was.page.wait_for_function(STARTED)
+        was.page.evaluate("([at, key]) => LRFApp.sync().connect(at, key, 'Laptop')", [AT, KEY])
+        was.inside()
+        was.page.goto(OLD + '/')
+        was.hook('moved').wait_for()
+        was.shot('moved')
+        was.hook('moved-go').click()
+        check('one that is safe in the cloud is shown the way', was.title('See the Season Coming'), was.page.url)
+        was.end()
+
         # ── Google ──
         dev(google={})
         by = Device(LAPTOP).open()
@@ -402,6 +467,16 @@ with sync_playwright() as pw:
         dev(google={'good': {'iss': 'https://accounts.google.com', 'aud': went['client_id'], 'exp': 4102444800, 'sub': '1', 'email': 'owner@example.com', 'email_verified': True, 'hd': 'example.com', 'nonce': went['nonce']}})
         by.open('/?' + urllib.parse.urlencode({'state': went['state'], 'code': 'good', 'scope': 'openid'}))
         check('Google’s own answer opens the farm', by.inside() and '?' not in by.page.url, by.say())
+        by.end()
+        by = Device(LAPTOP).open()
+        by.hook('signin-google').click()
+        by.page.wait_for_url('https://accounts.google.com/**')
+        went = by.google
+        dev(google={'good': {'iss': 'https://accounts.google.com', 'aud': went['client_id'], 'exp': 4102444800, 'sub': '9', 'email': 'nobody@example.com', 'email_verified': True, 'hd': 'example.com', 'nonce': went['nonce']}})
+        by.open('/?' + urllib.parse.urlencode({'state': went['state'], 'code': 'good'}))
+        by.title('No Farm Yet')
+        by.shot('no-farm')
+        check('an account no farm has named is offered another', by.title('No Farm Yet') and by.hook('signin-google').is_visible() and by.hook('signin-email').is_visible(), by.say())
         by.end()
 
         # ── the invited ──
