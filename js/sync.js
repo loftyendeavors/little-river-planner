@@ -1029,7 +1029,7 @@
     function enter(at, token, label, options) {
       const sameHome = cfg.url === at;
       if (cfg.out && !sameHome && host.mode() !== 'sample') throw problem('other', 'This device still holds another farm.');   // one that was closed is never sent to a second farm
-      if (!sameHome) { st.paused = null; st.day = null; st.chefOrigin = ''; st.river = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
+      if (!sameHome) { st.cloud = null; st.checkedAt = 0; st.paused = null; st.day = null; st.chefOrigin = ''; st.river = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
       keep({ url: at, token, out: null, label: String(label == null ? cfg.label || '' : label).trim().slice(0, 40) });
       const holds = sameHome ? cfg.holdFirst : options && options.invite && host.mode() === 'plan';   // signing in again to the same farm doesn't let go a plan that waits for a word
       keep({ holdFirst: holds ? true : null });

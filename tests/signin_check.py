@@ -346,6 +346,17 @@ with sync_playwright() as pw:
         new.page.wait_for_function("!document.querySelector('.np-si') && document.querySelector('.np-setup')")
         check('their farm is made, theirs, and set up from there', new.page.evaluate('LRFApp.sync().me.look()')['owner'] and '/f/f-' in new.page.evaluate('LRFApp.syncInfo().url'), new.page.evaluate('LRFApp.syncInfo()'))
         new.shot('setup-laptop')
+        offline['on'] = True
+        new.page.evaluate("LRFApp.sync().run('focus')")
+        new.page.wait_for_function("LRFApp.syncInfo().status === 'waiting'")
+        check('a moment without signal leaves their setup open', new.page.locator('.np-setup').count() == 1 and new.page.evaluate('LRFApp.canStartPlan()'), new.page.evaluate('LRFApp.syncInfo()'))
+        new.hook('setup-farm').fill('New Farm')
+        new.hook('setup-yes').click()
+        new.page.wait_for_function('!LRFApp.isSample()')
+        offline['on'] = False
+        new.page.evaluate("LRFApp.sync().run('focus')")
+        new.page.wait_for_function("LRFApp.syncInfo().status === 'in-step' && LRFApp.syncInfo().cloud")
+        check('and the farm named without it goes up when it is back', new.page.evaluate('!LRFApp.isSample()'))
 
         # ── a grower's own link, in a text message ──
         def ask_grower(name):

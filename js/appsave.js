@@ -1447,10 +1447,14 @@
     /**
      * Is this device set up for Cloud sync with a cloud that holds a plan, or that has not yet said? Before sync has started, the
      * note it keeps in this browser answers (a service's address and its key are there); once it has, only a cloud it has found
-     * empty says no.
+     * empty says no. One found empty stays so while the next look can't reach it: a new farm is started with no signal too, and
+     * the first save goes up only if no plan is there by then.
      */
     function cloudMayHoldPlan() {
-      if (sync) { const c = sync.info(); return !!c.configured && c.status !== 'empty'; }
+      if (sync) {
+        const c = sync.info(), unheard = c.status === 'waiting' || (c.status === 'error' && c.paused === null);
+        return !!c.configured && c.status !== 'empty' && !(unheard && c.checkedAt && !c.cloud);
+      }
       const note = syncNote();
       return !!(note.url && note.token);
     }
