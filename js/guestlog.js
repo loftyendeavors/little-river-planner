@@ -12,6 +12,7 @@
   const App = root.LRFApp;
   const UI = root.LRFUI;
   const Parts = root.LRFParts;
+  const In = root.LRFSignIn;
   const { h } = UI;
   const GUEST = 'lrf-next:guest';   // the farm this browser was told is a guest's, and who asked: so the strip is there with no signal
   const FARM = /\/f\/f-[a-z0-9]{12}$/;
@@ -28,6 +29,7 @@
   let sending = null;   // { batch, events }: sent again under the same name, so that it counts once
   let busy = false;
   let step = '';
+  let day = '';   // the last day they were here, by their own clock
   let page = '';
   let touched = 0;
   let sentAt = 0;
@@ -50,6 +52,9 @@
   /** Where they are now: a step or a page they have come to, and the time on a step. */
   function look() {
     if (!guest || document.hidden) return;
+    if (!day) add('open', /phone/i.test(In.device()) ? 'phone' : /iPad|tablet/i.test(In.device()) ? 'tablet' : 'computer', '');
+    const today = root.LRFEngine.d2s(new Date());
+    if (today !== day) add('day', day = today, '');
     const on = setup() || (!App.isSample() && App.state.plan.plantings.length ? 'done' : '');
     if (on && on !== step) {
       wrong = '';
@@ -86,7 +91,8 @@
       sending = null;
       return true;
     } catch (error) {
-      if (error.kind !== 'offline' && !(error.detail && error.detail.status >= 500)) sending = null;   // refused: the same again would be refused too
+      // a paused farm takes it once it is opened again; anything else refused would be refused again
+      if (error.kind !== 'offline' && error.kind !== 'paused' && !(error.detail && error.detail.status >= 500)) sending = null;
       return false;
     } finally {
       busy = false;
@@ -162,7 +168,7 @@
     } catch (_) { /* it is asked again the next time */ }
   };
   function be(now) {
-    if (guest && (!now || now.url !== guest.url)) [events, secs, sending, step, page] = [[], {}, null, '', ''];   // what waits is of the farm that was left
+    if (guest && (!now || now.url !== guest.url)) [events, secs, sending, step, page, day] = [[], {}, null, '', '', ''];   // what waits is of the farm that was left
     guest = now;
     document.body.classList.toggle('np-guested', !!now);
     if (!now && strip) {

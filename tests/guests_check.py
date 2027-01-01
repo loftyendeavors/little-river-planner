@@ -168,6 +168,8 @@ with sync_playwright() as pw:
         idle = log()['secs']['farm']
         check('a page left open with nobody at it is not time spent', idle <= 150, idle)
 
+        check('the owner reads what it was opened on, and the day by the guest’s own clock', got['opens'] == {'computer': 1} and got['days'] == [ruth.evaluate('LRFEngine.d2s(new Date())')], [got['opens'], got['days']])
+
         # ── what they write ──
         strip.click()
         sheet = ruth.locator('[data-hook="guest-sheet"]')
@@ -207,12 +209,28 @@ with sync_playwright() as pw:
         ruth.keyboard.press('Escape')
         pass_time(ruth, 40)   # the pages opened are sent while the service can't take them, and again when it can
         sick['on'] = False
+        ruth.wait_for_timeout(300)
+        pass_time(ruth, 40)
+        ruth.wait_for_timeout(300)
+        got = log()
+        check('the pages opened are counted, though the service could not take them at first', got['pages'].get('map', {}).get('n', 0) >= 1 and 'sow' in got['pages'] and 'assume' in got['pages'], got['pages'])
+        # while the farm is paused nothing is taken, and what happened then comes once it is opened again
+        again = "what => LRFApp.sync().growers.look().then(x => LRFApp.sync().growers[what](x.growers[0].id)).then(() => 0)"
+        pass_time(ruth, 40)
+        owner.evaluate(again, 'pause')
+        ruth.evaluate("LRFApp.setView('orders')")
+        pass_time(ruth, 70)
+        shut = 'orders' in log()['pages']
+        owner.evaluate(again, 'resume')
+        pass_time(ruth, 70)
+        ruth.wait_for_timeout(300)
+        check('what happened while the farm was paused comes once it is opened again', not shut and 'orders' in log()['pages'], [shut, log()['pages']])
+        ruth.evaluate("LRFApp.setView('assume')")
         before = log()['wrong']
         ruth.evaluate("""() => { for (let n = 0; n < 30; n++) Promise.reject(new Error('made up: “Bed 7” is not in the "Ruth Farm" plan, and can\\'t be \\'Bed 8\\'')); }""")
         pass_time(ruth, 40)
         ruth.wait_for_timeout(300)
         got = log()
-        check('the pages opened are counted, though the service could not take them at first', got['pages'].get('map', {}).get('n', 0) >= 1 and 'sow' in got['pages'] and 'assume' in got['pages'], got['pages'])
         check('an error that comes over and over is told once', got['wrong'] == before + 1, [before, got['wrong']])
         check('an error is told without what it quotes', got['errors'][-1]['text'] == "made up: … is not in the … plan, and can't be …" and got['errors'][-1]['page'] == 'assume', got['errors'])
         whole = ' '.join(said for _, said in sent)

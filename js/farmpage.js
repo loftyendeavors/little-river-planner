@@ -184,6 +184,7 @@
     doors = {
       sync: door('Devices and sync', 'devices', () => root.LRFBackupUI.openSync(), 'syncBtn', { hook: 'sync-open' }),
       people: door('People and Devices', 'list', () => root.LRFPeoplePage.open(), 'peopleBtn', { hook: 'people-open' }),
+      guests: door('Guests', 'list', () => root.LRFGuestsPage.open(), 'guestsBtn', { hook: 'guests-open' }),
       jobs: door('Jobs on your iPhone', 'phone', () => root.LRFPhoneJobs.open(), 'phoneJobsBtn', { hook: 'phone-jobs-open' }),
       snaps: door('Earlier versions', 'clock', () => root.LRFBackupUI.openSnaps(), 'snapBtn', { hook: 'snaps-open' }),
       copy: door('Take a copy', 'file', openCopy, 'copyBtn', { hook: 'copy-open' }),
@@ -200,6 +201,7 @@
       card('Your farm', frostFree, h('div', farmRows()), 'farm-dates'), root.LRFCrewFarm.el,
       card('Your plan', h('div.np-farm-said', { id: 'saveSaid', dataset: { hook: 'save-said' } }), h('div', Object.values(doors).map(d => d.el), h('div.np-farm-keys', root.LRFInvite.keys())), 'farm-plan'));
     doors.people.el.hidden = true;
+    doors.guests.el.hidden = true;
     $('saveSaid').addEventListener('click', e => {
       if (!e.target.closest('[data-save-act]')) return;
       if ($('saveState').dataset.ask === 'cloud') root.LRFBackupUI.openSync();
@@ -214,6 +216,7 @@
     Does.draw();
     drawPlan();
     root.LRFPeoplePage.offered().then(yes => (doors.people.el.hidden = !yes));
+    root.LRFGuestsPage.offered().then(yes => (doors.guests.el.hidden = !yes));
     root.LRFCrewFarm.draw();
   }
   const open = () => root.LRFSowView.openPage('farm');

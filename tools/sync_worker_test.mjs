@@ -2563,6 +2563,10 @@ const STEER = { kind:'steering', asked:'House A', place:'House A', day:'Sunday, 
         await tell('batch-fiv-5', [{ k: 'plan', v: 'twelve beds' }, { k: 'step', v: 'beds' }, { k: 'page', v: 'Bed 7, 40 lb' }, { k: 'time', p: 'farm', v: 1e9 }, { k: 'ask', v: 'x'.repeat(5000) }, null, ...Array.from({ length: 50 }, (_, i) => ({ k: 'error', v: 'e' + i }))]);
         const most = await logOf(), text = JSON.stringify(most);
         check('nothing else is taken, and all of it stays short', !text.includes('twelve') && !text.includes('Bed 7') && most.step === 'garden' && most.secs.farm === 1920 && most.asks[1].text.length === 2000 && most.errors.length === 20 && most.wrong === 51 && !text.includes('batch-'), text.slice(0, 300));
+        const today = new Date(clock).toISOString().slice(0, 10), before = new Date(clock - 86400000).toISOString().slice(0, 10);
+        await tell('batch-day-1', [{ k: 'open', v: 'phone' }, { k: 'day', v: today }, { k: 'open', v: 'phone' }, { k: 'day', v: before }, { k: 'day', v: today }, { k: 'open', v: 'fridge' }, { k: 'day', v: '2019-01-01' }, { k: 'day', v: 'Bed 7' }]);
+        const came = await logOf();
+        check('how often it was opened, on what, and the days they came are kept, and no day far from now', came.opens.phone === 2 && Object.keys(came.opens).length === 1 && came.days.join() === [before, today].join(), [came.opens, came.days]);
         const wide = await tell('batch-six-6', Array.from({ length: 61 }, () => ({ k: 'page', v: 'map' }))), nameless = await tell('x', []);
         check('a batch too long, or with no name, is refused whole', wide.status === 400 && nameless.status === 400 && (await logOf()).pages.map.n === 3, [wide, nameless]);
         const help = (await post(s, base + 'signin', { invite: { name: 'Hal', kind: 'farm', farm: 'G' } }, token)).invite, hal = (await post(s, base + 'join', { id: help.id, key: help.key, name: 'Hal' })).farms[0].token;
