@@ -2562,7 +2562,9 @@ const STEER = { kind:'steering', asked:'House A', place:'House A', day:'Sunday, 
       const said = await (await ask(torn, 'me', { token: (await login(torn)).token })).text();
       check('a list that can’t be read says nothing of what is in it', !said.includes('secret') && said.includes('could not be read'), said);
     }
-    const off = open({}, { SIGNIN_OPEN: '0' });
+    const off = open({}, { SIGNIN_OPEN: '0' }), known = open({}, { SIGNIN_OPEN: '0', GOOGLE_CLIENT: 'planner-client', GOOGLE_SECRET: 'google secret' });
+    const told = await (await ask(known, 'code')).json(), doors = await Promise.all(['google', 'google/check'].map(async path => (await post(known, path, { ticket: 'a'.repeat(43), code: 'c' })).status));
+    check('with Google set up and the switch off, Google is neither offered nor answered', told.open === false && told.google === false && doors.every(s => s === 404), [told, doors]);
     check('with the switch off a passphrase gives the token it always did, and nothing is written down', (await login(off)).token.startsWith('v1.') && ![...off.store.keys()].some(k => k.startsWith('signin/')));
   }
   await m.bucket.put('signin/people', 'not json');
