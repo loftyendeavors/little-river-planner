@@ -1,0 +1,58 @@
+/* Where a kitchen's invoices go (bills.tsx): one quiet card with one large email, and a single band on a laptop. */
+.wCard,.wRow{background:var(--plate);border-radius:16px;box-shadow:var(--ring);margin:8px 0 12px}
+.wCard{padding:16px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.wBit{display:inline-block;max-width:100%;overflow-wrap:anywhere}
+.wCard h2{font-size:15px;font-weight:500;line-height:1.3;letter-spacing:0;color:#4a5f52}
+.wCard:is(.editing,.told) h2{font-size:20px;font-weight:650;letter-spacing:-.02em;color:var(--ink)}
+.wMail{display:grid;gap:2px;margin:3px 0 5px}
+.wMail b{font-size:23px;font-weight:650;letter-spacing:-.025em;line-height:1.2;color:var(--forest);overflow-wrap:anywhere}
+.wMail.many b{font-size:20px}
+.wCard p{font-size:15px;line-height:1.4;color:#4a5f52;text-wrap:pretty}
+.wCard.told{gap:4px}.wCard.told .wKeys{margin-top:10px}
+.wCard.told p b{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+.wKeys{display:flex;gap:8px}
+.wKeys .btn{flex:1;min-height:48px;border-radius:11px;font-size:16px}
+.wKeys .btn.main,.wShare .btn.main{background:var(--forest);font-size:16px;min-height:48px}
+.wKeys .btn.main{flex:1.6}
+.wKeys .btn.isSaved{background:#cfe6cc;color:#174a30}
+.wKeys .btn:disabled{opacity:.45}
+.wMails,.wPlace{display:grid;gap:10px}
+.wCard label small{display:block;font-size:14px;color:#4a5f52;margin-bottom:4px}
+.wCard input{width:100%;min-height:48px;padding:0 12px;border:1px solid #b9c9b8;border-radius:11px;background:#fbfcfa;font-size:17px;font-weight:600;color:var(--ink)}
+.wCard input::placeholder{font-weight:400;color:#6c7d71}
+.wCard input:focus{outline:2px solid var(--forest);outline-offset:-1px}
+.wPlace{grid-template-columns:1fr 64px 96px;gap:10px 8px}
+.wf-business,.wf-street{grid-column:1/-1}
+.wLink{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:15px;font-weight:600;color:#1f5a3c;justify-self:start}
+.wCard>.wLink{margin:-6px 0 -8px;justify-self:center}
+.wMails .wLink{margin:-4px 0 -6px}
+.wRow{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:8px 14px;text-align:left}
+.wRow i{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--forest);color:#fff}
+.wRow span{flex:1;min-width:0}.wRow small{display:block;font-size:14px;color:#4a5f52}.wRow b{display:block;font-size:16px;font-weight:600;line-height:1.25;overflow-wrap:anywhere}
+.wRow>svg{flex:none;color:var(--mute)}
+.wShare{display:grid;gap:14px}.wShare p{font-size:16px;line-height:1.45;color:#3f5846}
+.wShare blockquote{padding:14px 16px;border-radius:14px;background:#e6efe4;font-size:16px;line-height:1.45;color:var(--ink)}
+@media(min-width:900px){
+  .wCard:not(.payer *,.editing){grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 32px;padding:16px 20px}
+  .wCard.told:not(.payer *) h2{grid-column:1}.wCard.told:not(.payer *) p{grid-column:1}
+  .wCard.told:not(.payer *) .wKeys{grid-column:2;grid-row:1/3;margin:0}
+  .wCard:not(.payer *) .wMail{display:flex;flex-wrap:wrap;gap:2px 20px}
+  .wCard:not(.payer *,.editing) .wKeys .btn{min-width:128px}
+  .wCard.editing:not(.payer *){grid-template-columns:1fr 1.35fr;gap:14px 28px;padding:20px}
+  .wCard.editing:not(.payer *) :is(h2){grid-column:1/-1}
+  .wCard.editing:not(.payer *) .wKeys{grid-column:2;justify-content:flex-end}.wCard.editing:not(.payer *) .wKeys .btn{flex:none;min-width:140px}
+  .wCard.editing:not(.payer *)>.wLink{grid-column:1;grid-row:3;justify-self:start;margin:0}
+  .wMails{align-content:start}
+}
+
+.wShare blockquote{margin:0}
+.wCard.told .wMail{margin:6px 0 4px}
+@media(min-width:900px){
+  .wCard.told:not(.payer *) .wMail,.wCard.told:not(.payer *) p{grid-column:1}.wCard.told:not(.payer *) .wKeys{grid-row:1/4}
+  .wCard.editing.first:not(.payer *){grid-template-columns:minmax(0,420px) 140px 1fr;gap:10px;align-items:end}
+  .wCard.editing.first:not(.payer *) .wKeys{grid-column:2;grid-row:2}
+}
+.wCard .wBad{color:#9e3007;font-weight:600}.wShare .wBad{color:#9e3007;font-weight:600}
+.wShare blockquote{overflow-wrap:anywhere}.wShare blockquote span{color:#56695d}
+.payer{max-width:520px;margin:0 auto;padding:8px 16px}.payer .top{padding:8px 0}
+@media(min-width:900px){.wCard.editing:not(.payer *)>.wBad{grid-column:2}}

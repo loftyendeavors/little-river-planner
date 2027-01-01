@@ -10,6 +10,8 @@ import React, { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createPortal } from 'react-dom'
 import { Minus, Pointer, Link2, Flower2, CalendarRange, ChartNoAxesGantt, ZoomIn, CircleHelp, CalendarDays, Check, CircleAlert, Leaf, Sprout, Search, ArrowRight, ChevronDown, ChevronLeft, ChevronRight, Copy, Heart, ShoppingBasket, MessageCircle, MessageSquareText, Repeat2, Plus, X } from 'lucide-react'
+import { BillsCard, PayerPage, kitchenBills } from './bills'
+import { PAYER } from './where.js'
 import type { Answer, Req as StoredRequest, Saved as StoredData } from './store'
 type Req = StoredRequest & {missingDate?:string,variant?:string,more?:More,section?:Row['kind'],product?:string,unit?:string}
 type Saved = Omit<StoredData,'requests'> & {requests:Req[],retaking?:boolean,receipt?:Receipt,conflict?:Receipt,changes?:string[],calendar?:{kind:Row['kind'],mode:ViewMode,month:string,scope?:Scope,focus?:number}}
@@ -2045,6 +2047,7 @@ function Calendar({ data, set, redo, durable }: { data: Saved, set: (f: (d: Save
     {!!data.changes?.length&&<button className="changedAlert" onClick={()=>changeSheet('review')}>Harvest changed · Review {data.changes.length} {data.changes.length===1?'date':'dates'}<ChevronRight size={16}/></button>}
     {allLower(data.requests).slice(0,1).map(({r,i})=><button key={r.id} className="changedAlert" onClick={()=>visit({r,i})}>
       {foodName(r)} · {md(i)} came in lower<ChevronRight size={16}/></button>)}
+    <InvoicesTo/>
     <Steps at={plan.count?waiting?2:-1:1} done={[0,...(plan.count?[1]:[]),...(plan.count&&!waiting?[2]:[])]} steps={[
       {name:'Pick',go:()=>redo(true),label:'Pick. Change your crops'},
       {name:'Amounts',go:()=>navigate('Season'),label:'Amounts. See the season'},
@@ -2169,6 +2172,12 @@ function FarmNotes({close}:{close:()=>void}){
   </Sheet>
 }
 
+// The kitchen's own card for where its invoices go, on the calendar and on Season Planning.
+function InvoicesTo(){
+  const [asking,ask]=useState(false)
+  return <><BillsCard bills={shelf.bills||null} farm={SNAP.farm.name} Sheet={Sheet} notes={shelf.sendNote?()=>ask(true):undefined}/>
+    {asking&&createPortal(<FarmNotes close={()=>ask(false)}/>,document.body)}</>
+}
 function NotesButton({only}:{only?:'reply'}){
   const [open,setOpen]=useState(false)
   const last=shelf.notes?.[shelf.notes.length-1]
@@ -2331,6 +2340,7 @@ function Planning(){
       {count>0&&<button className="btn reqKey" onClick={()=>look(true)} aria-label={'My list, '+count+(count===1?' crop':' crops')+(waiting?', not sent yet':', sent')}>
         My list<span className={'badge'+(waiting?'':' isSent')}>{waiting?count:<Check size={13} strokeWidth={3}/>}</span></button>}</div></header>
     <main>
+      <InvoicesTo/>
       <h1>What should we grow for you in {harvestYear()}?</h1>
       <Steps at={count?waiting?2:-1:0} done={[...(count?[0]:[]),...(sized.length?[1]:[]),...(list.sent&&!waiting&&count?[2]:[])]} steps={[
         {name:'Pick'},{name:'Amounts',go:count?()=>choose(mine.find(c=>!sized.includes(c))||mine[0]):undefined,label:'Amounts. Set the next crop'},
@@ -2588,6 +2598,11 @@ function display(raw:any,batch?:Receipt){
   root.render(<Page first={data} durable={durable} key={++release}/>)
 }
 async function boot(){
+  const pays=location.pathname.match(PAYER)
+  if(pays){
+    root.render(<PayerPage link={pays[1]} Mark={Mark}/>)
+    return
+  }
   const kitchen=await resolveKitchen(location.pathname)
   if(!kitchen){
     root.render(<Plain text="Open the private invitation from the farm on this browser. Tap the kitchen name to remember your short link."/>)
@@ -2596,6 +2611,8 @@ async function boot(){
   shelf.kitchen=kitchen
   localKey=kitchen.id
   const {endpoint,credentials}=kitchen
+  // A farm of its own under /f/ has no order service, so it has no card.
+  if(!endpoint.startsWith('/f/'))shelf.bills=kitchenBills(endpoint,credentials)
   let version=''
   let submitted=0
   // One write at a time. Each moves the link's version on, so two at once would refuse each other.

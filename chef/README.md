@@ -34,6 +34,10 @@ After the interview the calendar opens on Season with the crops the chef said Ye
 
 When a chef finishes the interview, the answers and favorite varieties go to the farm as preferences and show in Chef inbox. They are never demand and hold no amounts. A new browser starts from the kitchen's last answers. Only sending from Review writes amounts to the farm. Sending again replaces that restaurant’s previous plan. Withdrawing clears demand without disabling the link. Requests and extra amounts are for planning and require the grower’s review.
 
+## Where invoices go
+
+A card above the steps, on the calendar and on Season Planning, shows the kitchen the email and address the farm has checked. Yes confirms them. A change waits until the grower answers it in Orders, and the old details are used until then. "Someone else pays" makes a link, `/i/<key>`, for whoever pays: it opens this one card for 30 days, and no harvest, order or price. The page asks `/api/s/<token>/bills` or `/api/i/<key>/bills`, which the plan sync service passes to the order service. When that does not answer, no card is shown. What the card shows and sends is in `src/where.js`, and the card in `src/bills.tsx`.
+
 ## Season planning
 
 A link set to Season planning shows every crop the farm picked in Chef links as a picture. One tap puts a crop on the kitchen's list; months, a weekly amount, varieties and a word to the farm are optional. The list stays on that phone until it is sent, and goes to the farm as one planning note, or several if it is long. Another phone or laptop that opens the link starts from the list the farm holds, read back from those notes (`startList` in `src/wish.js`). Picks that browser made before it ever sent are added to it. A list changed there after sending stands, and replaces it. Sending again says that it replaces the earlier list. It holds no harvest and never becomes demand by itself.

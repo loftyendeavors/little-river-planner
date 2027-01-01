@@ -8,6 +8,7 @@ fs.mkdirSync(dist, { recursive: true });
 fs.copyFileSync(path.join(here, 'src', 'index.html'), path.join(dist, 'index.html'));
 fs.copyFileSync(path.join(here, 'src', 'icon.png'), path.join(dist, 'icon.png'));
 fs.copyFileSync(path.join(here, 'src', 'chef.css'), path.join(dist, 'chef.css'));
+fs.copyFileSync(path.join(here, 'src', 'bills.css'), path.join(dist, 'bills.css'));
 fs.copyFileSync(path.join(here, '..', 'fonts', 'instrument-sans-latin-standard-normal.woff2'), path.join(dist, 'font.woff2'));
 // Live links can use these approved originals even when the
 // catalog lacks a full-size photo. No supplier request on a chef's device.
