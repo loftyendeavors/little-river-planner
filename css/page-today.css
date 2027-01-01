@@ -447,7 +447,7 @@
 .np-under { display: flex; flex-wrap: wrap; gap: var(--np-space-8); }
 .np-under > :first-child { flex: 1; }
 .np-veil { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; justify-content: flex-end; background: color-mix(in srgb, var(--np-ink) 40%, transparent); }
-.np-veil > .np-job-card { max-height: calc(100dvh - 48px); overflow: auto; padding: var(--np-space-16) var(--np-space-16) calc(var(--np-space-16) + env(safe-area-inset-bottom, 0px)); border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; }
+.np-veil > .np-job-card { max-height: calc(100dvh - 48px - var(--np-guest, 0px)); overflow: auto; padding: var(--np-space-16) var(--np-space-16) calc(var(--np-space-16) + env(safe-area-inset-bottom, 0px)); border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; }
 
 /* the whole week on a phone: a card a day */
 .np-today[data-phone] .np-soon { padding: var(--np-space-16); }

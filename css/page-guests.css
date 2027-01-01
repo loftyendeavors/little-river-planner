@@ -1,0 +1,17 @@
+/* A guest's planner keeps a strip of its own under every page (js/guestlog.js). The page is made shorter by it, and holds what stands fixed on the screen,
+   so that nothing of the planner lies under the strip. */
+body.np-guested { --np-guest: calc(56px + env(safe-area-inset-bottom, 0px)); height: calc(100% - var(--np-guest)); transform: translateZ(0); }
+.np-guest-strip { position: fixed; z-index: 120; inset: 100% 0 auto; height: var(--np-guest); padding: 0 var(--np-space-16) env(safe-area-inset-bottom, 0px); border: 0; box-shadow: none; background: #071f1e; color: #fff; font: 600 var(--np-type-16)/20px var(--np-face); cursor: pointer; }
+.np-guest-strip:focus-visible { outline: 3px solid #fff; outline-offset: -6px; }
+/* what css/app.css measures by the window ends above the strip too */
+body.np-guested .menu-pop { max-height: calc(100vh - 84px - var(--np-guest)); }
+body.np-guested .card-cal { max-height: calc(100dvh - var(--np-space-16) - var(--np-guest)); }
+body.np-guested:not(.phone) #pocket { max-height: calc(100dvh - 92px - var(--np-guest)); }
+body.np-guested.phone .toast { margin-bottom: var(--np-guest); }   /* it stands over the page, counted from the foot of the screen */
+.np-guest-ask { display: grid; gap: var(--np-space-12); }
+.np-guest-ask > textarea { box-sizing: border-box; width: 100%; padding: var(--np-space-12); border: 1px solid var(--np-line); border-radius: var(--np-corner-12); background: var(--np-white); color: var(--np-ink); font: 400 var(--np-type-16)/24px var(--np-face); resize: none; }
+.np-guest-ask > textarea:focus { border-color: var(--np-g4); outline: 2px solid var(--np-g4); outline-offset: -2px; box-shadow: none; }
+.np-guest-ask > p { margin: 0; color: var(--np-mut); font: 400 var(--np-type-16)/24px var(--np-face); }
+.np-guest-ask > .np-key { min-height: 56px; justify-content: center; }
+.phone .np-guest-sheet { width: 100%; max-width: none; margin: auto 0 0; padding-bottom: calc(var(--np-space-16) + env(safe-area-inset-bottom, 0px)); border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; }
+@media print { .np-guest-strip { display: none; } body.np-guested { height: auto; transform: none; } }

@@ -167,7 +167,7 @@
     light.hidden = true;
   }
   function place() {
-    const W = innerWidth, H = innerHeight, all = lifted ? lifted.getBoundingClientRect() : aim.box;
+    const W = innerWidth, H = root.LRFUI.high(), all = lifted ? lifted.getBoundingClientRect() : aim.box;
     const x = Math.max(8, all.left), box = new DOMRect(x, all.top, Math.max(0, Math.min(W - 8, all.right) - x), all.height);   // a row of the season runs past both sides of the page
     const said = lifted && lifted.closest('.np-toast'), foot = lifted && lifted.closest('.np-foot'), pad = foot ? -3 : !lifted ? 4 : lifted.matches('.np-do') && phone() ? 6 : 0;
     light.hidden = !!said;   // the note after a tick is in the browser's top layer, over the light: its key carries the light itself
@@ -196,7 +196,7 @@
     if (!got.box) {
       lifted = stop.row ? stop.row(got) : got;
       lifted.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      if (phone() && !lifted.closest('.np-foot, .np-toast') && lifted.getBoundingClientRect().bottom > innerHeight - footHigh() - card.offsetHeight - 8) lifted.scrollIntoView({ block: 'center', inline: 'nearest' });
+      if (phone() && !lifted.closest('.np-foot, .np-toast') && lifted.getBoundingClientRect().bottom > root.LRFUI.high() - footHigh() - card.offsetHeight - 8) lifted.scrollIntoView({ block: 'center', inline: 'nearest' });
       lifted.classList.add('np-tour-lift');
     }
     place();

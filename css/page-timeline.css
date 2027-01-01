@@ -325,7 +325,7 @@ body[data-view="timeline"] .np-timeline { display: grid; grid-template: auto min
   .np-tl-frost:last-child { transform: translateX(-100%); }
   .np-tl-today { z-index: 4; }
   .np-timeline .np-head h1 { display: none; }
-  .np-tl-menu { width: calc(100vw - 24px); max-height: calc(100dvh - 160px); overflow: auto; }
+  .np-tl-menu { width: calc(100vw - 24px); max-height: calc(100dvh - 160px - var(--np-guest, 0px)); overflow: auto; }
   .np-tl-corner { font-size: 0; }
   .np-tl-month { overflow: clip; }
   .np-tl-month span { padding: var(--np-space-4) var(--np-space-4) 0; }

@@ -129,7 +129,7 @@
     document.body.append(pop);
     const size = pop.getBoundingClientRect();
     if (size.right > root.innerWidth - 8) pop.style.left = root.innerWidth - 8 - size.width + 'px';
-    if (size.bottom > root.innerHeight - 8) pop.style.maxHeight = root.innerHeight - 8 - size.top + 'px';
+    if (size.bottom > UI.high() - 8) pop.style.maxHeight = UI.high() - 8 - size.top + 'px';
     const first = pop.querySelector('[aria-checked="true"]') || pop.querySelector('button');
     first.focus({ preventScroll: true });
     return null;

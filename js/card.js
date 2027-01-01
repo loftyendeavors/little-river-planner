@@ -121,7 +121,7 @@
     const s = stage.getBoundingClientRect();
     const c = card.getBoundingClientRect();
     const v = view.getBoundingClientRect();
-    const foot = (fullHeight() ? root.innerHeight : v.bottom - 4) - 8 - s.top;
+    const foot = (fullHeight() ? UI.high() : v.bottom - 4) - 8 - s.top;
     const hgt = saidEl.offsetHeight;
     // a card at full height reaches the window's foot: it ends above the answer for as long as that stands, so no figure is under it
     if (fullHeight() && !docked()) card.style.maxHeight = Math.max(160, Math.round(foot - (c.top - s.top) - hgt - 8)) + 'px';
@@ -1142,7 +1142,7 @@
     // floating: under the view's tools, so nothing of them is under it
     const s = stage.getBoundingClientRect(), v = view.getBoundingClientRect(), t = tools ? tools.getBoundingClientRect() : v;
     const top = Math.round(Math.max(v.top, t.bottom) - s.top + 8);
-    const foot = (fullHeight() ? root.innerHeight : v.bottom - 4) - 8;
+    const foot = (fullHeight() ? UI.high() : v.bottom - 4) - 8;
     card.style.top = top + 'px';
     card.style.maxHeight = Math.max(160, Math.round(foot - s.top - top)) + 'px';
     placeSaid();
@@ -1281,7 +1281,7 @@
     if (!el.isConnected) document.body.append(el);
     const w = el.offsetWidth, hgt = el.offsetHeight;
     el.style.left = Math.round(Math.max(8, Math.min(x, root.innerWidth - w - 8))) + 'px';
-    el.style.top = Math.round(Math.max(8, Math.min(y, root.innerHeight - hgt - 8))) + 'px';
+    el.style.top = Math.round(Math.max(8, Math.min(y, UI.high() - hgt - 8))) + 'px';
   }
   function openMenu(spec, anchor, at) {
     const again = menu && anchor && menu.lrfAnchor === anchor;
@@ -1379,7 +1379,7 @@
       if (!cal.isConnected) return;
       const r = cal.getBoundingClientRect();
       if (above) { const t = anchor.getBoundingClientRect().top - 6 - r.height; if (Math.abs(r.top - t) > 0.5) popAt(cal, r.left, t); return; }   // it grows upward, clear of its anchor
-      if (r.bottom > root.innerHeight - 8) popAt(cal, r.left, r.top);
+      if (r.bottom > UI.high() - 8) popAt(cal, r.left, r.top);
     };
     says.addEventListener('toggle', keepInView, true);
     const tell = value => {
@@ -1440,7 +1440,7 @@
       ...e.dateWarnings(p, r).map(w => h('p.card-cal-warn', { dataset: { hook: 'card-hint-warn', kind: w.k } }, UI.plainDays(w.t))),
       h('p.card-hint-foot', 'Click to open · right-click for more'));
     document.body.append(hint);
-    const b = bar.getBoundingClientRect(), w = hint.offsetWidth, below = b.bottom + 8 + hint.offsetHeight <= root.innerHeight - 8;
+    const b = bar.getBoundingClientRect(), w = hint.offsetWidth, below = b.bottom + 8 + hint.offsetHeight <= UI.high() - 8;
     hint.style.left = Math.round(Math.max(8, Math.min(b.left, root.innerWidth - w - 8))) + 'px';
     hint.style.top = Math.round(below ? b.bottom + 8 : Math.max(8, b.top - 8 - hint.offsetHeight)) + 'px';
   }

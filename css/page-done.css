@@ -100,7 +100,7 @@
 [data-phone] .np-got > :is(span, small):not(.np-shot) { overflow: visible; white-space: normal; }
 [data-phone] .np-wait:not([data-plain]) { grid-template-columns: 56px minmax(0, 1fr) var(--np-key); }
 [data-phone] .np-wait > .np-ring { order: 1; margin: 0; }
-.np-veil > .np-rec-one { max-height: calc(100dvh - 24px); overflow: auto; padding: var(--np-space-16) var(--np-space-16) calc(var(--np-space-16) + env(safe-area-inset-bottom, 0px)); border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; }
+.np-veil > .np-rec-one { max-height: calc(100dvh - 24px - var(--np-guest, 0px)); overflow: auto; padding: var(--np-space-16) var(--np-space-16) calc(var(--np-space-16) + env(safe-area-inset-bottom, 0px)); border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; }
 .np-veil > .np-rec-one > .np-shot { height: 128px; }
 .np-veil > .np-rec-one > header .np-key { margin: calc(-1 * var(--np-space-8)) calc(-1 * var(--np-space-8)) 0 0; }
 body.phone .np-rec-n input { font-size: var(--np-type-64) !important; }   /* over the size every box on a phone is given (css/app.css) */

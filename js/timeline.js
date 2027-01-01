@@ -1377,7 +1377,7 @@
       h('p.np-tl-rh-foot', 'Click to plant it here · Undo follows'));
     hint.hidden = false;
     const at = bar.getBoundingClientRect(), box = hint.getBoundingClientRect(), left = Math.max(8, Math.min(at.left, innerWidth - box.width - 8));
-    const below = at.bottom + 8, top = below + box.height > innerHeight - 8 ? Math.max(8, at.top - box.height - 8) : below;
+    const below = at.bottom + 8, top = below + box.height > UI.high() - 8 ? Math.max(8, at.top - box.height - 8) : below;
     hint.style.left = Math.round(left) + 'px'; hint.style.top = Math.round(top) + 'px';
   }
 

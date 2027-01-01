@@ -160,7 +160,7 @@
 .phone .np-kt-kitchen > header > .np-key { align-self: center; margin: 0 0 0 auto; padding: 0 var(--np-space-12); }
 .phone .np-kt-asks { grid-template-columns: minmax(0, 1fr); gap: var(--np-space-4); }
 .phone .np-kt-face { grid-template-columns: 72px minmax(0, 1fr); }
-.phone .np-kt-open { grid-template-columns: minmax(0, 1fr); position: fixed; inset: auto 0 var(--np-foot); z-index: 51; width: auto; max-height: calc(100dvh - var(--np-foot) - 48px); overflow-y: auto; border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; box-shadow: none; }
+.phone .np-kt-open { grid-template-columns: minmax(0, 1fr); position: fixed; inset: auto 0 var(--np-foot); z-index: 51; width: auto; max-height: calc(100dvh - var(--np-foot) - 48px - var(--np-guest, 0px)); overflow-y: auto; border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; box-shadow: none; }
 .phone .np-kt-open footer .np-key { padding-inline: var(--np-space-12); }
 .phone .np-kt-open h3 { min-width: 0; overflow-wrap: anywhere; hyphens: auto; }
 @media (max-width: 389px) {   /* the amount goes under the crop's name */

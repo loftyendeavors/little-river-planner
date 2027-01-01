@@ -23,6 +23,8 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       bed-add \
       map-place \
       mapgeo \
+      signin \
+      guests \
       ;;
     app2) sh $T/b.sh \
       successions \
@@ -81,7 +83,6 @@ for part in ${@:-build node app1 app2 app3 app4 app5 app6 app7 app8 app9 site1 s
       itself \
       crew \
       crewwalk \
-      signin \
       phone-jobs \
       phone-switch \
       cleanup \

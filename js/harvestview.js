@@ -1122,7 +1122,7 @@
     $('hvWrap').append(box);
     const at = key.getBoundingClientRect(), high = box.offsetHeight, wide = box.offsetWidth;
     box.style.left = Math.max(8, Math.min(at.left, innerWidth - wide - 8)) + 'px';
-    const under = innerHeight - 8 - high, top = ($('hvScroll') || $('hvWrap')).getBoundingClientRect().top;
+    const under = UI.high() - 8 - high, top = ($('hvScroll') || $('hvWrap')).getBoundingClientRect().top;
     box.style.top = (at.bottom + 4 <= under ? at.bottom + 4 : at.top - 4 - high >= top ? at.top - 4 - high : Math.max(top, under)) + 'px';
     key.setAttribute('aria-expanded', 'true');
     rowMenu = { box, key };
