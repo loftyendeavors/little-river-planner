@@ -506,7 +506,7 @@
       hold(null);   // or somebody else's ordinary sign-in on this browser would take the place
       start();
     }, { hook: 'signin-not' })],
-      h('span', `${by} will see the pages you open, when and on what kind of device, where you stop, any errors and what you write to them. Your plan isn’t shown. Going on agrees to the `, h('a', { href: TERMS.page, target: '_blank', rel: 'noopener' }, 'test terms'), '.'));
+      h('span', `${by} will see the pages you open, where you stop, any errors and what you write to them. Your plan isn’t shown. Going on agrees to the `, h('a', { href: TERMS.page, target: '_blank', rel: 'noopener' }, 'test terms'), '.'));
   }
   const notYet = () => show('Not Open Yet', 'The planner doesn’t take new farms yet. Whoever asked you to try it will say when.', [key('Back', start)]);
   /** The mail's own key. It waits for a press here, because a mail scanner opens every link it finds. */

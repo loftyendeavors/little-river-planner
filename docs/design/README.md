@@ -22,7 +22,7 @@ December 23, 2026, 9:55 pm. All drawings together: branch `design/all-together`.
 | The phone in bright sun, with wet or gloved hands | `bright-sun/round-3/` | **Kept** (December 29, 2026, 5:00 pm): one job at a time, without the row of beds | Built, #1759 |
 | Signing in and making an account | `sign-in/round-5/` | **Kept** (December 31, 2026, 4:45 pm) | #1796 |
 | People and Devices: inviting, taking off, signing a device out | `sign-in/people-1/` | **Kept** with one polish (December 31, 2026, 4:50 pm) | #1796 |
-| Guests: inviting growers to farms of their own, and how each gets on | `guests/round-2/` | The list of names, **kept** (January 1, 2027, 11:40 am) | None; built (#1927) |
+| Guests: inviting growers to farms of their own, and how each gets on | `guests/round-4/` | The list of names, **kept** (January 1, 2027, 11:40 am) and polished the same day | None; built (#1927) |
 | Starting: no plan yet, and a button that starts an assisted farm set-up with Scout (his word, 9:11 pm: "important eventually") | the walk with Scout is kept (Dec 22, #1162, #1163) | The button and the screens before it not started | After sign-in is kept |
 | Sowings never done, on one line on Today | `late-line/round-1/` | **Kept** (Dec 28, 2026) | Built, #1626 |
 

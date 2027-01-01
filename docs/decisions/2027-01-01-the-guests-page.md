@@ -14,6 +14,8 @@
 - An unused link can be shut off. A guest who has started a farm keeps it, and can't be taken off.
 - The picture beside a guest is a sample of the page they were last on, never their own screen.
 
+**Polished** the same day, at 1:38 pm: "guests drawn in full selected but needs a polish". Nothing more was named, so these are Claude's choices: whoever is stuck stands on a ground of their own, with their step and one key under it; the others are smaller. An opened guest shows the page they are on, as it looks on a phone, in place of a laptop's page too small to read. Someone past the setup shows the seven days and which of them they came. Figures are said in words, in place of a table.
+
 **Nobody joins** until the owner has read the test terms.
 
-Drawings: `docs/design/guests/round-2/`. It changes `docs/product/shell.md`.
+Drawings: `docs/design/guests/round-2/`, and the polish in `round-4/`. It changes `docs/product/shell.md`.

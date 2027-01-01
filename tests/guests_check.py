@@ -209,6 +209,11 @@ with sync_playwright() as pw:
         ruth.keyboard.press('Escape')
         pass_time(ruth, 40)   # the pages opened are sent while the service can't take them, and again when it can
         sick['on'] = False
+        ruth.wait_for_timeout(300)
+        pass_time(ruth, 40)
+        ruth.wait_for_timeout(300)
+        got = log()
+        check('the pages opened are counted, though the service could not take them at first', got['pages'].get('map', {}).get('n', 0) >= 1 and 'sow' in got['pages'] and 'assume' in got['pages'], got['pages'])
         # while the farm is paused nothing is taken, and what happened then comes once it is opened again
         again = "what => LRFApp.sync().growers.look().then(x => LRFApp.sync().growers[what](x.growers[0].id)).then(() => 0)"
         pass_time(ruth, 40)
@@ -226,7 +231,6 @@ with sync_playwright() as pw:
         pass_time(ruth, 40)
         ruth.wait_for_timeout(300)
         got = log()
-        check('the pages opened are counted, though the service could not take them at first', got['pages'].get('map', {}).get('n', 0) >= 1 and 'sow' in got['pages'] and 'assume' in got['pages'], got['pages'])
         check('an error that comes over and over is told once', got['wrong'] == before + 1, [before, got['wrong']])
         check('an error is told without what it quotes', got['errors'][-1]['text'] == "made up: … is not in the … plan, and can't be …" and got['errors'][-1]['page'] == 'assume', got['errors'])
         whole = ' '.join(said for _, said in sent)

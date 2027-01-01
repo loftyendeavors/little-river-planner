@@ -214,9 +214,9 @@ with sync_playwright() as pw:
                 check(f'{name}, opened, fits on a {size}', not fits['wide'] and not fits['low'], fits)
                 text = row.inner_text()
                 if name == 'Ruth':
-                    check(f'the step they stopped at is marked, on a {size}', row.locator('.np-gs-way [data-at="stuck"]').inner_text().startswith('Farm') and 'Errors' in text and '2, the last: Address not found' in text and row.locator('img').evaluate('el => el.decode().then(() => el.naturalWidth > 0)'), text)
+                    check(f'the step they stopped at is marked, on a {size}', row.locator('.np-gs-way [data-at="stuck"]').inner_text().startswith('Farm') and '2 errors\nThe last: Address not found' in text and row.locator('img').evaluate('el => el.decode().then(() => el.naturalWidth > 0)'), text)
                 if name == 'Ines':
-                    check(f'a finished setup shows what they open and never opened, on a {size}', row.locator('.np-gs-way [data-at="did"]').count() == 5 and '4 times, phone and computer' in text and 'Map, then ' in text and 'Never Opened' in text and row.locator('img').count() == 0, text)
+                    check(f'a finished setup shows what they open and never opened, on a {size}', row.locator('.np-gs-week [data-came="yes"]').count() == 4 and 'Opened 4 times\nOn a phone and a computer' in text and 'Mostly Map\nThen ' in text and 'Not opened yet' in text and row.locator('.np-gs-way').count() == 0 and row.locator('img').count() == 0, text)
                 if name == 'Maya':
                     apart = page.evaluate("() => { const card = document.querySelector('[data-hook=guests-card]'), range = document.createRange(); range.selectNodeContents(card.querySelector('strong')); const name = range.getBoundingClientRect(), code = card.querySelector('.np-pp-code').getBoundingClientRect(); return name.bottom <= code.top || name.right <= code.left; }")
                     check(f'an invitation opens to its card, and a long name leaves its code free, on a {size}', row.locator('[data-hook="guests-card"] svg').count() == 1 and apart, text)

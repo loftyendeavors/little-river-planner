@@ -1,5 +1,5 @@
 /* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
-/* Guests (#1927, docs/design/guests/round-2): who was asked to try the planner on a farm of their own, and how each gets on, whoever is stuck first.
+/* Guests (#1927, docs/design/guests/round-4): who was asked to try the planner on a farm of their own, and how each gets on, whoever is stuck first.
  * It stands on the ground of the sign-in page, as People and Devices does. The sync service holds all of it; nothing here is part of the plan.
  *
  *   LRFGuestsPage.open()
@@ -25,6 +25,7 @@
   let page = null;   // { el, shut, body, title, under, go }
   let rows = null;
   let opened = '';   // the row that is open
+  let fresh = '';   // the row that was opened just now, which comes in as it opens
   let sure = '';   // the link that is asked about before it is shut off
   let making = null;   // the invitation being made: { name, row }
   let asks = { url: '', yes: false };   // whether the farm open here asks growers, as last heard
@@ -100,11 +101,12 @@
 
   /** The card a camera is pointed at, and the ways to send its link. */
   function card(row) {
+    const phone = /phone/i.test(In.device());   // one way leads: a text from a phone, a letter from a computer
     const link = In.growerLink(row), cells = root.LRFQR.make(link), wide = cells.length + 2;   // with the white of the card, the edge a camera needs
     const square = s('svg', { viewBox: `-1 -1 ${wide} ${wide}`, role: 'img', 'aria-label': 'A code to scan' }, s('path', { d: cells.flatMap((line, y) => line.map((dark, x) => (dark ? `M${x} ${y}h1v1h-1z` : ''))).join('') }));
     const words = `${row.name}, this opens a farm of your own in the planner, to try it.`, text = encodeURIComponent(`${words} ${link}`);
     return [h('div.np-pp-card', { 'data-long': row.name.split(/\s+/).some(part => part.length > 6) ? '' : null, dataset: { hook: 'guests-card' } }, h('img', { alt: '', src: 'pictures/signin-card.webp' }), h('small', 'A farm of your own to try'), h('strong', row.name), h('div.np-pp-code', square)),
-      h('div.np-gs-three', key('Text', () => send(`sms:?&body=${text}`), { go: true, hook: 'guests-text' }), key('Email', () => send(`mailto:?subject=${encodeURIComponent('A farm of your own to try')}&body=${text}`), { go: true, hook: 'guests-email' }),
+      h('div.np-gs-three', key('Text', () => send(`sms:?&body=${text}`), { go: phone, hook: 'guests-text' }), key('Email', () => send(`mailto:?subject=${encodeURIComponent('A farm of your own to try')}&body=${text}`), { go: !phone, hook: 'guests-email' }),
         key('Copy', e => waits(e, async () => {
           await root.navigator.clipboard.writeText(link);
           UI.toast('Link copied.');
@@ -127,41 +129,51 @@
       draw();
     }), { go: true, hook: 'guests-again' }), off);
   }
-  function facts(row) {
-    const { log } = row, out = [];
-    const pages = Object.entries(log.pages).sort((a, b) => b[1].n - a[1].n).map(([id]) => id);
-    if (log.opens) {
-      const on = ['phone', 'tablet', 'computer'].filter(x => log.opens[x]), n = on.reduce((sum, x) => sum + log.opens[x], 0);
-      if (n) out.push(['Opened', `${n === 1 ? 'Once' : n === 2 ? 'Twice' : `${n} times`}, ${on.join(' and ')}`]);
-    }
-    if (pages.length) out.push(['Opens Most', pages.slice(0, 2).map(nameOf).join(', then ')]);
-    if (log.step === 'done') {
-      const never = [...document.querySelectorAll('[data-view-btn]')].map(b => b.dataset.viewBtn).filter((id, i, all) => all.indexOf(id) === i && !log.pages[id]).map(nameOf).filter(Boolean);
-      if (never.length) out.push(['Never Opened', never.slice(0, 3).join(', ')]);
-    }
-    const last = log.errors[log.errors.length - 1];
-    out.push(['Errors', last ? `${log.wrong}, the last: ${last.text}` : 'None']);
-    out.push(['Signed In As', row.email]);
-    return h('ul.np-gs-facts', out.map(([name, text]) => h('li', h('b', name), h('span', text))));
+  const fact = (big, small) => h('li', h('b', big), small ? h('span', small) : null);
+  /** The step a guest has come to, on a setup of five; a finished one is past them all. */
+  const stepOf = log => (log.step === 'done' ? STEPS.length : Math.max(0, STEPS.indexOf(log.step)));
+  const way = x => {
+    const { log } = x.row, at = stepOf(log);
+    return h('ol.np-gs-way', { 'aria-label': `Setup, at ${said[STEPS[at]]}` }, STEPS.map((id, i) => h('li', { dataset: { at: i < at ? 'did' : i === at ? (x.stuck ? 'stuck' : 'now') : 'ahead' } }, said[id])));
+  };
+  /** Each of the last seven days, and whether they came. */
+  function week(log) {
+    const now = nowS();
+    const days = Array.from({ length: 7 }, (_, i) => new Date(midnight(now - (6 - i) * DAY)));
+    const came = new Set(log.days || []);
+    return h('ol.np-gs-week', { 'aria-label': `Came on ${lately(log, now)} of the last 7 days` }, days.map(d => h('li', { dataset: { came: came.has(root.LRFEngine.d2s(d)) ? 'yes' : 'no' } }, d.toLocaleDateString('en-US', { weekday: 'short' }))));
   }
+  function opens(log) {
+    const on = ['phone', 'tablet', 'computer'].filter(x => (log.opens || {})[x]), n = on.reduce((sum, x) => sum + log.opens[x], 0);
+    return n ? fact(n === 1 ? 'Opened once' : n === 2 ? 'Opened twice' : `Opened ${n} times`, `On a ${on.join(' and a ')}`) : null;
+  }
+  const errorsOf = log => {
+    const last = log.errors[log.errors.length - 1];
+    return last ? fact(many(log.wrong, 'error', 'errors'), `The last: ${last.text}`) : fact('No errors');
+  };
   function more(x) {
-    const { row } = x, { log } = row, at = log && log.step !== 'done' ? Math.max(0, STEPS.indexOf(log.step)) : STEPS.length;
+    const { row } = x, { log } = row;
     if (!row.started) return waiting(row);
-    const mail = x.writes ? null : key(`Write to ${called(row)}`, () => write(row), { hook: 'guests-write' });
-    if (!log) return h('div.np-gs-more', mail);
-    return h('div.np-gs-more', h('ol.np-gs-way', { 'aria-label': 'How far through the setup' }, STEPS.map((id, i) => {
-      const mins = Math.round((log.secs[id] || 0) / 60);
-      return h('li', { dataset: { at: i < at ? 'did' : i === at ? (x.stuck ? 'stuck' : 'now') : null } }, h('b', said[id]), log.secs[id] ? `${Math.max(1, mins)} min` : '');
-    })), at < STEPS.length ? h('img.np-gs-last', { alt: `A sample of the page ${called(row)} was last on, ${said[STEPS[at]]}`, src: `pictures/guest-at-${STEPS[at]}.webp` }) : null, facts(row), mail);
+    if (!log) return h('div.np-gs-more', h('small', row.email));
+    if (log.step === 'done') {
+      const pages = Object.entries(log.pages).sort((a, b) => b[1].n - a[1].n).map(([id]) => nameOf(id));
+      const never = [...document.querySelectorAll('[data-view-btn]')].map(b => b.dataset.viewBtn).filter((id, i, all) => all.indexOf(id) === i && !log.pages[id]).map(nameOf).filter(Boolean);
+      return h('div.np-gs-more', week(log), h('ul.np-gs-facts', pages.length ? fact(`Mostly ${pages[0]}`, pages[1] ? `Then ${pages[1]}` : '') : null, never.length ? fact('Not opened yet', never.slice(0, 3).join(', ')) : null, opens(log), errorsOf(log)), h('small', row.email));
+    }
+    const at = STEPS[stepOf(log)];
+    return h('div.np-gs-more', h('div.np-gs-at', h('figure', h('span.np-pp-screen', { 'data-kind': 'phone' }, h('img', { alt: `The page at ${said[at]}`, src: `pictures/guest-at-${at}.webp` })), h('figcaption', 'A sample page')),
+      h('ul.np-gs-facts', fact(`${Math.max(1, Math.round((log.secs[at] || 0) / 60))} min`, `At ${said[at]}`), errorsOf(log), opens(log))), h('small', row.email));
   }
   function rowOf(x) {
-    const { row } = x, q = question(row, nowS()), on = opened === row.id;
-    return h('section.np-gs-row', { dataset: { hook: 'guests-row' } }, h('div.np-gs-top', h('button.np-gs-who', { type: 'button', 'aria-expanded': String(on), dataset: { who: row.id }, onclick: () => {
+    const { row } = x, q = question(row, nowS()), on = opened === row.id, setting = row.started && row.log && row.log.step !== 'done' && !row.paused;
+    return h('section.np-gs-row', { 'data-needs': x.writes ? '' : null, dataset: { hook: 'guests-row' } }, h('button.np-gs-who', { type: 'button', 'aria-expanded': String(on), dataset: { who: row.id }, onclick: () => {
       opened = on ? '' : row.id;
+      fresh = opened;
       sure = '';
       draw(`[data-who="${row.id}"]`);
     } }, h('span', h('b', called(row)), h('small', { 'data-stuck': x.stuck ? '' : null }, x.line)), Parts.icon('down')),
-    x.writes ? key('Write', () => write(row), { go: true, named: `Write to ${called(row)}`, hook: 'guests-write' }) : null), q ? h('q', q.text) : null, on ? more(x) : null);
+    setting && (x.stuck || on) ? way(x) : null, q ? h('q', q.text) : null, on ? more(x) : null,
+    x.writes || (on && row.started) ? key(`Write to ${called(row)}`, () => write(row), { go: x.writes, hook: 'guests-write' }) : null);
   }
 
   // ── an invitation ──
@@ -212,6 +224,9 @@
     const at = page.body.scrollTop;
     page.body.replaceChildren(...[making ? invite() : !all.length ? first() : [h('div.np-pp-top', h('h2', 'Guests'), h('span.np-gs-count', `${rows.filter(r => r.email || r.key).length} of ${PLACES}`)), h('div', all.map(rowOf))]].flat());
     page.body.scrollTop = at;
+    const came = fresh && page.body.querySelector(`[data-who="${fresh}"]`);
+    if (came) came.parentElement.querySelector('.np-gs-more')?.setAttribute('data-in', '');
+    fresh = '';
     const on = focus && page.el.querySelector(focus);
     if (on) on.focus({ preventScroll: !making });
   }
