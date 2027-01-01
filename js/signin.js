@@ -29,7 +29,7 @@
   const SERVICE = 'https://lrf-plan-sync.thelittleriverfarmcapecod.workers.dev';
   const at = root.location.origin === HOME ? SERVICE : '';
   // What a grower who starts a farm agrees to: the version kept with their farm, and where it stands. No new farm is started while there is none.
-  const TERMS = { version: '', page: '' };
+  const TERMS = { version: '1', page: 'privacy.html#terms' };
   const KNOWN = 'lrf-next:way';   // this device's owner and farm, and whether the device knows them: what the greeting says
   const ASKED = 'lrf-next:way-asked';   // the offer to know its owner was answered here
   const MAILED = 'lrf-next:mailed';   // the last code asked for on this device, and for which address: the button in the mail names it
@@ -226,13 +226,12 @@
       return;
     }
     const rows = doors(now);
-    const agree = TERMS.page ? h('span', 'By continuing you agree to the ', h('a', { href: TERMS.page, target: '_blank', rel: 'noopener' }, 'terms'), '.') : null;
     if (page.back) rows.push(key('Back', leave));
     if (page.closed) {
       // a window that may not write can't keep a sign-in
       if (App.windowState()) rows.splice(0, rows.length, key('Sign In Here', () => App.useThisWindow(), { look: 'main', hook: 'signin-window' }));
-      show('Signed Out', `This ${device()} was signed out of ${farmName()}. Sign in to open it again. What it had not sent yet is kept until then.`, rows, agree);
-    } else show('See the Season Coming', PLAN, rows, agree);
+      show('Signed Out', `This ${device()} was signed out of ${farmName()}. Sign in to open it again. What it had not sent yet is kept until then.`, rows);
+    } else show('See the Season Coming', PLAN, rows);
   }
   function doors(now) {
     const mail = key('Use Email', address, { look: now.google ? 'side' : 'main', hook: 'signin-email' });
