@@ -1,0 +1,36 @@
+/* Little River Farm Planner. Created by Joshua Schiff. Copyright (c) 2026. All rights reserved. See LICENSE. */
+/* What this page adds to css/page-fail.css: the ground in a choice, the years, and the strip over a finished year. */
+.ny2 .np-fp-opt { row-gap: 0; }
+.ny2-shows { grid-column: 1 / -1; display: grid; gap: 8px; margin-top: 12px; }
+.ny2-ground { display: grid; gap: 3px; padding: 4px; border-radius: 8px; background: #2f6a4e; }
+.np-fp-opt:has(:checked) .ny2-ground, .np-fp-opt:has(:checked) .ny2-plot { background: #0f3d29; }
+.ny2-named { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; font: 400 13px/16px var(--np-face); color: var(--np-mut); }
+.np-fp-opt:has(:checked) .ny2-named { color: #dbead9; }
+.ny2-bed { display: flex; flex-direction: column; gap: 2px; min-width: 0; min-height: 0; padding: 2px; overflow: hidden; border-radius: 4px; background: #cfe6d3; }
+.ny2-bed[data-is="again"] { background: #e3b64f; }
+.ny2-bed[data-is="open"] { background: #f1f5ee; }
+.ny2-pic { flex: none; display: grid; place-items: center; width: 100%; aspect-ratio: 1; border-radius: 3px; background: var(--np-g1) center/cover; color: var(--np-g4); font: 600 11px/1 var(--np-face); }
+[data-page="1"] .ny2-bed { height: 56px; box-sizing: border-box; }
+[data-page="2"] .ny2-bed { height: 40px; box-sizing: border-box; padding: 3px; }
+[data-page="2"] .ny2-pic { width: 34px; height: 34px; aspect-ratio: auto; }
+.ny2-farm { position: relative; display: block; width: 100%; aspect-ratio: 1030 / 570; }
+.ny2-plot { position: absolute; display: grid; gap: 1px; box-sizing: border-box; padding: 2px; border-radius: 4px; background: #2f6a4e; }
+.ny2-plot[data-house] { border-radius: 8px 8px 4px 4px; }
+.ny2-plot .ny2-bed { gap: 0; padding: 0; border-radius: 2px; flex-direction: row; }
+.ny2-plot .ny2-pic { flex: 1; width: auto; aspect-ratio: auto; border-radius: 0; font-size: 0; }
+.ny2-years { display: grid; gap: 8px; }
+.ny2-year { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; min-height: 80px; padding: 12px 16px; border: 0; border-radius: 18px; background: var(--np-sheet); color: var(--np-ink); text-align: left; cursor: pointer; }
+.ny2-year b { font: 600 20px/24px var(--np-face); }
+.ny2-year small { grid-row: 2; font: 400 15px/20px var(--np-face); color: var(--np-mut); }
+.ny2-year svg { grid-area: 1 / 2 / 3 / 3; }
+.ny2-year[aria-current] { background: var(--np-g4); color: #fff; }
+.ny2-year[aria-current] small { color: #dbead9; }
+/* The strip has a row of its own over the bar, so that it covers nothing. */
+.ny2-strip { position: fixed; z-index: 60; inset: 0 0 auto; display: flex; align-items: center; justify-content: center; gap: 24px; height: 64px; box-sizing: border-box; padding: 8px 16px; background: #0d2a20; color: #fff; font: 400 16px/22px var(--np-face); }
+.ny2-strip b { font-weight: 600; }
+.phone .ny2-strip { justify-content: space-between; font-size: 15px; line-height: 20px; }
+.phone .ny2-strip b { display: block; }
+.ny2-under { position: fixed; z-index: 59; inset: 64px 0 auto; width: 100%; }
+@media (min-width: 700px) {
+  .np-fp-opts[data-page="0"] { grid-template-columns: 1fr 1fr; }
+}
