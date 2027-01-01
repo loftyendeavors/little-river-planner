@@ -236,9 +236,11 @@ test('planner session and restaurant link reach different actions, paused or wit
   const fake = await login('f/test/',JSON.parse(env.SYNC_FARMS).test);
   assert.ok(fake);
   const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'America/New_York'}).format(new Date());
+  // a link's year is its week's Monday's, as the service files it: in the first days of January that is still the year before
+  const year = monday(today).slice(0,4);
   const current = {...sheet('a'),mondays:[monday(today)]};
   const stock = harvest.map(s=>({...s,week:monday(today)}));
-  const put = (extra={})=>bucket.put(path,JSON.stringify(current),{customMetadata:{account:'a',year:today.slice(0,4),base:stamp,...extra}});
+  const put = (extra={})=>bucket.put(path,JSON.stringify(current),{customMetadata:{account:'a',year,base:stamp,...extra}});
   await put();
   const readSheet = async e => (await worker.fetch(new Request("https://sync/chef/s/"+link),e)).json();
   assert.equal((await readSheet(env)).ordersEnabled,true);
@@ -257,7 +259,7 @@ test('planner session and restaurant link reach different actions, paused or wit
   const view = await (await post('orders',list,owner)).json();
   assert.equal(view.orders[0].buyer,'a');
   assert.deepEqual(await (await bucket.get(path)).json(),current);
-  const decision = {input:{action:'reserve',buyer:'a',year:today.slice(0,4),revision:view.revision,key:view.orders[0].key},harvest:stock};
+  const decision = {input:{action:'reserve',buyer:'a',year,revision:view.revision,key:view.orders[0].key},harvest:stock};
   const reserve = await post('orders',decision,owner);
   assert.equal(reserve.status,200);
   assert.equal((await reserve.json()).stock[0].held,12000);
@@ -299,7 +301,7 @@ test('planner session and restaurant link reach different actions, paused or wit
   assert.equal((await state.json()).orders,true);
   const other = 'chef/links/'+'b'.repeat(43)+'.json';
   const putOther = extra=>bucket.put(other,JSON.stringify({...sheet('b'),mondays:[monday(today)]}),
-    {customMetadata:{account:'b',year:today.slice(0,4),base:stamp,...extra}});
+    {customMetadata:{account:'b',year,base:stamp,...extra}});
   await putOther({});
   const second = await post('chef/s/'+'b'.repeat(43)+'/orders',{input:{...cart(item(5000)),day:today}});
   assert.equal(second.status,200);

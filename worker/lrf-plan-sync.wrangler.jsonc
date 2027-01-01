@@ -26,8 +26,14 @@
   // whether the farm at the root address saves itself, as every farm at an address of its own does: "1" joins two devices' changes with nobody
   // asked, "0" goes back to asking. Written out as "0", never left out: a deploy keeps a variable this file no longer names.
   // SIGNIN_OPEN: whether a new device can sign in with an emailed code. It also needs the secret RESEND_KEY, which may only send from the address below.
-  // Google as a way in needs GOOGLE_CLIENT here (it is no secret) beside the secret GOOGLE_SECRET.
-  "vars": { "OWN_FARM_SAVES_ITSELF": "0", "SIGNIN_OPEN": "0", "SIGNIN_FROM": "code@planner.farmerjosh.com" },
+  // GOOGLE_CLIENT: the planner's name at Google, for signing in with Google. It is no secret (every sign-in shows it in the address bar); GOOGLE_SECRET beside it is.
+  // Neither opens anything while SIGNIN_OPEN is "0".
+  "vars": {
+    "OWN_FARM_SAVES_ITSELF": "0",
+    "SIGNIN_OPEN": "0",
+    "SIGNIN_FROM": "code@planner.farmerjosh.com",
+    "GOOGLE_CLIENT": "102606018167-149j48pcgbu09nce2ujsboqu72sbfcde.apps.googleusercontent.com"
+  },
   "ai": { "binding": "RIVER_AI" },
   // the plan itself
   "r2_buckets": [{ "binding": "PLAN", "bucket_name": "lrf-plan" }],
