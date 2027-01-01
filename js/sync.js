@@ -183,7 +183,7 @@
       else if (cfg.failedAt && ['waiting', 'in-step', 'newer', 'joining', 'conflict', 'empty', 'signin'].includes(status)) keep({ failedAt: null });
     };
     /** `unfit`: the service answered, and this browser could not store the plan joined with what it sent. So it stays while that is tried again. */
-    const set = (status, error, unfit) => { failing(unfit ? 'joining' : status); if (unfit || !['checking', 'sending', 'receiving', 'joining'].includes(status)) st.unfit = !!unfit; st.status = status; st.error = error || ''; if (status === 'in-step' || status === 'conflict') st.waitFrom = 0; emit(); };
+    const set = (status, error, unfit) => { failing(unfit ? 'joining' : status); if (unfit || !['checking', 'sending', 'receiving', 'joining'].includes(status)) { st.unfit = !!unfit; if (status !== 'error') st.paused = null; } st.status = status; st.error = error || ''; if (status === 'in-step' || status === 'conflict') st.waitFrom = 0; emit(); };
     const configured = () => !!(cfg.url && cfg.token);
     /** Does this farm save itself? As the service last said, so a device that starts with no signal knows. */
     const itself = () => cfg.itself >= 1;
@@ -228,7 +228,7 @@
     }
     function info() {
       return { supported: env.supported !== undefined ? !!env.supported : supported(), configured: configured(), url: cfg.url || '', label: cfg.label || '', status: st.status, out: !!cfg.out, cloud: st.cloud, first: st.first, error: st.error, until: st.until,
-        savedAt: cfg.savedAt || null, failedAt: cfg.failedAt || null, unfit: !!st.unfit, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
+        savedAt: cfg.savedAt || null, failedAt: cfg.failedAt || null, unfit: !!st.unfit, paused: st.paused ?? null, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
         kept: !!cfg.base && st.kept === cfg.base, keptNote: st.keptNote, holdFirst: !!cfg.holdFirst,
         join: joins(), itself: itself(), canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, crewNote: st.crewNote || st.crewSendNote || '', crew: (st.crew && st.crew.people) || 0, day: st.day ?? null, dayNote: st.dayNote || '', historyNote: st.historyNote, cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
     }
@@ -319,6 +319,7 @@
       if (res.status === 429 && said.error === 'asks') throw problem('asks', `No more codes can be sent until ${when(said.until)}.`, said);
       if (res.status === 401 && said.out) throw problem('signin', 'This device was signed out. Sign in again to go on.', said);
       if (res.status === 401) throw problem('signin', 'The cloud needs the passphrase again.');
+      if (res.status === 423) throw problem('paused', said.error, said);
       if (res.status === 429) throw problem('locked', `Too many wrong passphrases have been tried. The service takes no passphrase until ${clock(said.until)}.`, said);
       if (res.status === 412) throw problem('changed', 'The cloud holds a different plan.', said);
       if (res.status === 409 && said.plan && typeof said.error === 'string') throw problem('older', said.error, said);   // the plan stored was written by a planner that knows more
@@ -928,6 +929,7 @@
 
     function failed(error) {
       const kind = error && error.kind;
+      st.paused = kind === 'paused' ? String(error.detail.paused || '') : null;
       if (kind === 'offline') { st.tries += 1; set('waiting', error.message); schedule('retry', Math.min(timing.retry * 2 ** (st.tries - 1), timing.retryMost)); return; }
       if (kind === 'signin') { keep({ token: null, out: (error.detail && error.detail.out) || null }); set('signin', error.message); return; }   // out: somebody signed this device out, and it stays closed until it is let in again
       if (kind === 'changed') {
@@ -1027,7 +1029,7 @@
     function enter(at, token, label, options) {
       const sameHome = cfg.url === at;
       if (cfg.out && !sameHome && host.mode() !== 'sample') throw problem('other', 'This device still holds another farm.');   // one that was closed is never sent to a second farm
-      if (!sameHome) { st.day = null; st.chefOrigin = ''; st.river = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
+      if (!sameHome) { st.paused = null; st.day = null; st.chefOrigin = ''; st.river = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
       keep({ url: at, token, out: null, label: String(label == null ? cfg.label || '' : label).trim().slice(0, 40) });
       const holds = sameHome ? cfg.holdFirst : options && options.invite && host.mode() === 'plan';   // signing in again to the same farm doesn't let go a plan that waits for a word
       keep({ holdFirst: holds ? true : null });
@@ -1041,9 +1043,9 @@
       open: async at => (await byCode.ways(at)).open,
       /** @returns { open, google, passkey }: the ways in that the service offers this page. */
       ways: async at => { let said = {}; try { said = await call('GET', '/code', { at, token: null }) || {}; } catch (_) { said = {}; } return { open: said.open === true, google: said.google === true, passkey: said.passkey === true }; },
-      /** @returns { ticket, until }, the same whether or not a farm has named that address. */
-      send: (at, email) => call('POST', '/code', { at, token: null, body: JSON.stringify({ email }), headers: { 'content-type': 'application/json' } }),
-      /** @returns { farms, start }: the farms the code opens, [{ farm, token }], farm '' for the one at the service's own address; and a pass to start one, for a grower who was asked to. */
+      /** @returns { ticket, until }, the same whether or not a farm has named that address. `invite`: a grower's own link { id, key }, which the code takes up. */
+      send: (at, email, invite) => call('POST', '/code', { at, token: null, body: JSON.stringify({ email, invite }), headers: { 'content-type': 'application/json' } }),
+      /** @returns { farms, start }: the farms the code opens, [{ farm, token }], farm '' for the one at the service's own address; a pass to start one, for a grower who was asked to; and `paused`, who paused the farm, where that is why none opens. */
       check: (at, ticket, code, name) => post('/code/check', { ticket, code, name }, at),
       /** What a farm holds, for someone who opens several: its plan's note, or null. */
       about: async (at, farm) => { try { return ((await call('GET', '/state', { at: home(at, farm), token: farm.token })).plan || {}).meta || null; } catch (_) { return null; } },
@@ -1052,7 +1054,7 @@
     };
     const post = (path, sent, at) => call('POST', path, { ...(at ? { at, token: null } : {}), body: JSON.stringify(sent), headers: { 'content-type': 'application/json' } });
     /** Google, and what the device itself knows its owner by. Each `check` answers as byCode.check does, and byCode.enter takes it from there. */
-    const byGoogle = { ask: at => post('/google', {}, at), check: (at, ticket, code, name) => post('/google/check', { ticket, code, name }, at) };
+    const byGoogle = { ask: at => post('/google', {}, at), check: (at, ticket, code, name, invite) => post('/google/check', { ticket, code, name, invite }, at) };
     const byPasskey = { ask: at => post('/passkey', {}, at), check: (at, answer, name) => post('/passkey/check', { ...answer, name }, at) };
     const passkeys = { look: () => call('GET', '/passkeys'), start: () => post('/passkeys', { start: true }), add: made => post('/passkeys', { add: made }), remove: id => post('/passkeys', { remove: id }) };
     /** Who is on this farm, and the invitations that wait. */
@@ -1083,7 +1085,11 @@
     const joining = { look: (at, id, key) => post('/join', { id, key, look: true }, at), use: (at, id, key, name) => post('/join', { id, key, name }, at) };
     /** A farm of one's own, with the pass that signing in gave (`start`). @returns the farms, as byCode.check does */
     const startFarm = async (at, start, name, agreed, device) => (await post('/farm', { start, name, agreed, device }, at)).farms;
-    const growers = { look: () => call('GET', '/growers'), add: email => post('/growers', { add: email }), remove: email => post('/growers', { remove: email }) };
+    /** The growers asked to try the planner, for whoever asks them. Each answers with the whole list; `id` is a row's own. */
+    const growers = { look: () => call('GET', '/growers'), invite: name => post('/growers', { invite: { name } }), cancel: id => post('/growers', { cancel: id }), pause: id => post('/growers', { pause: id }), resume: id => post('/growers', { resume: id }),
+      add: email => post('/growers', { add: email }), remove: email => post('/growers', { remove: email }),
+      /** For the one who was asked: whose link this is, and who sent it. */
+      asked: (at, link) => post('/grower', link, at) };
     /** What a guest's own planner tells whoever asked them to try it (js/guestlog.js). `look` says whether this is one: { guest, by }. */
     const guest = { look: () => call('GET', '/guest'), send: (batch, events) => call('POST', '/guest', { body: JSON.stringify({ batch, events }), headers: { 'content-type': 'application/json' }, keepalive: true }) };
     /** The devices signed in as this one is. */
@@ -1092,7 +1098,7 @@
       out: id => call('POST', '/devices', { body: JSON.stringify({ out: id }), headers: { 'content-type': 'application/json' } }),
       rename: name => call('POST', '/devices', { body: JSON.stringify({ name }), headers: { 'content-type': 'application/json' } })
     };
-    function disconnect() { st.chefOrigin = ''; cancel(timer); timer = null; cfg = {}; if (!quiet()) store.set(null); behind = false; noted = false; forget(); Object.assign(st, { status: 'off', cloud: null, files: null, first: false, error: '', snoozed: null, tries: 0, day: null, dayNote: '' }); emit(); }
+    function disconnect() { st.chefOrigin = ''; st.paused = null; cancel(timer); timer = null; cfg = {}; if (!quiet()) store.set(null); behind = false; noted = false; forget(); Object.assign(st, { status: 'off', cloud: null, files: null, first: false, error: '', snoozed: null, tries: 0, day: null, dayNote: '' }); emit(); }
     const rename = label => { keep({ label: String(label || '').trim().slice(0, 40) }); emit(); };
     /** The user's answer to "which plan": the cloud's. */
     function openCloud() {

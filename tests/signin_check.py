@@ -12,7 +12,8 @@ The rules under test:
   - the farm's owner is whoever named an address first, and is never somebody invited;
   - an invitation opens the whole farm, or a helper's own page, once;
   - a device signed out from another shows no plan, keeps it, and opens again; another farm's never mixes with it;
-  - a new grower starts one farm of their own, once there are terms to agree to.
+  - a new grower starts one farm of their own, once there are terms to agree to, by a link that works once;
+  - a farm that is paused says who paused it, and goes on when it is resumed.
 """
 import json, mimetypes, os, re, socket, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from urllib.parse import urlsplit, parse_qs
@@ -346,6 +347,90 @@ with sync_playwright() as pw:
         check('their farm is made, theirs, and set up from there', new.page.evaluate('LRFApp.sync().me.look()')['owner'] and '/f/f-' in new.page.evaluate('LRFApp.syncInfo().url'), new.page.evaluate('LRFApp.syncInfo()'))
         new.shot('setup-laptop')
 
+        # ── a grower's own link, in a text message ──
+        def ask_grower(name):
+            return mine.page.evaluate("name => LRFApp.sync().growers.invite(name).then(({ growers }) => LRFSignIn.growerLink(growers.find(p => p.name === name)))", name)[len(HOME):]
+        ruth_link = ask_grower('Ruth')
+        terms['on'] = False
+        early = Device(PHONE).open(ruth_link)
+        check('a link opens no farm while there are no terms, and is not used up', early.title('Not Open Yet') and not mine.page.evaluate("LRFApp.sync().growers.look()")['growers'][-1]['opened'], early.say())
+        early.end()
+        terms['on'] = True
+        ruth = Device(PHONE).open(ruth_link)
+        check('a grower’s link says who asked them, and what is seen of them', ruth.title('A Farm of Your Own to Try') and 'Alex asked you to try the planner, Ruth.' in ruth.say() and 'Alex will see' in ruth.page.locator('.np-si-fine').inner_text() and '#' not in ruth.page.url, ruth.say())
+        ruth.shot('grower-phone')
+        check('all of it fits on the phone', ruth.page.evaluate("(() => { const r = document.querySelector('.np-si-fine').getBoundingClientRect(); return r.bottom <= innerHeight && document.querySelector('.np-si-say h1').getBoundingClientRect().top >= 0; })()"))
+        ruth.hook('signin-email').click()
+        ruth.page.get_by_role('button', name='Back').click()
+        check('going back from the address is to the invitation', ruth.title('A Farm of Your Own to Try'), ruth.say())
+        ruth.mail_in('ruth@example.com')
+        ruth.open()
+        check('a page that reloads while the mail is read still has the invitation', ruth.title('A Farm of Your Own to Try'), ruth.say())
+        shared = Device(PHONE).open(ruth_link)
+        shared.title('A Farm of Your Own to Try')
+        ruth.by_code('ruth@example.com')
+        check('the address goes straight on to where the farm is', ruth.title('Where Is Your Farm?'), ruth.say())
+        ruth.page.get_by_role('button', name='Use Where I Am').click()
+        ruth.page.wait_for_function("!document.querySelector('.np-si') && document.querySelector('.np-setup')")
+        her = ruth.page.evaluate('LRFApp.sync().me.look()')
+        check('the farm is theirs, in the name on the link', her['owner'] and her['name'] == 'Ruth' and '/f/f-' in ruth.page.evaluate('LRFApp.syncInfo().url'), her)
+        shared.hook('signin-email').click()
+        shared.hook('signin-address').fill('other@example.com')
+        shared.page.keyboard.press('Enter')
+        check('a page left open on another phone says that the link was used, and lets its user sign in', shared.title('This Invitation Has Ended'), shared.say())
+        shared.end()
+        late = Device(PHONE).open(ruth_link)
+        check('the link works once', late.title('This Invitation Has Ended'), late.say())
+        late.page.get_by_role('button', name='Sign In Instead').click()
+        late.by_code('ruth@example.com')
+        late.page.wait_for_function("!document.querySelector('.np-si')")
+        check('and whoever used it signs in with their address', late.page.evaluate('LRFApp.syncInfo().url') == ruth.page.evaluate('LRFApp.syncInfo().url'))
+        late.end()
+
+        # ── another person's ordinary sign-in, where a link was opened ──
+        spare = Device(PHONE).open(ask_grower('Kit'))
+        spare.title('A Farm of Your Own to Try')
+        spare.open()
+        spare.hook('signin-not').click()
+        check('somebody else puts the link aside', spare.title('See the Season Coming'), spare.say())
+        spare.by_code('ruth@example.com')
+        spare.page.wait_for_function("!document.querySelector('.np-si')")
+        check('and signs in to their own farm, with the link still good', spare.page.evaluate('LRFApp.syncInfo().url') == ruth.page.evaluate('LRFApp.syncInfo().url') and any(p['name'] == 'Kit' and p.get('key') for p in mine.page.evaluate("LRFApp.sync().growers.look()")['growers']))
+        spare.end()
+
+        # ── somebody on the owner's farm is asked to start their own ──
+        pat = Device(LAPTOP).open(ask_grower('Pat'))
+        pat.title('A Farm of Your Own to Try')
+        mine.page.evaluate("LRFApp.sync().people.add('pat@example.com')")
+        pat.by_code('pat@example.com')
+        check('their link leads to their own farm, not to the one they are on', pat.title('Where Is Your Farm?'), pat.say())
+        pat.open()
+        pat.by_code('pat@example.com')
+        check('left there, they are still offered it beside the one they are on', pat.title('Which Farm?') and pat.hook('signin-own').is_visible() and pat.hook('signin-farm').count() == 1, pat.say())
+        pat.hook('signin-own').click()
+        check('and it goes on from there', pat.title('Where Is Your Farm?'), pat.say())
+        pat.end()
+
+        # ── their farm is paused ──
+        mine.page.evaluate("async () => { const { growers } = await LRFApp.sync().growers.look(); await LRFApp.sync().growers.pause(growers.find(p => p.name === 'Ruth').id); }")
+        ruth.page.evaluate("LRFApp.sync().run('look').then(() => 0, () => 0)")
+        told = ruth.page.evaluate('LRFApp.syncInfo()')
+        check('a grower whose farm is paused is told who did it, and keeps working on their device', told['error'].startswith('Alex has paused this farm') and 'Alex paused this farm' in ruth.page.locator('#saveState').text_content() and not told['out'] and ruth.page.locator('.np-si').count() == 0, [ruth.page.locator('#saveState').text_content(), told])
+        shut = Device(PHONE).open()
+        shut.by_code('ruth@example.com')
+        check('and on a new device too', shut.title('This Farm Is Paused') and 'Alex' in shut.say(), shut.say())
+        shut.shot('paused-phone')
+        shut.end()
+        mine.page.evaluate("async () => { const { growers } = await LRFApp.sync().growers.look(); await LRFApp.sync().growers.resume(growers.find(p => p.name === 'Ruth').id); }")
+        ruth.page.evaluate("LRFApp.sync().run('look').then(() => 0, () => 0)")
+        check('resumed, it goes on', ruth.page.evaluate('LRFApp.syncInfo().error') == '', ruth.page.evaluate('LRFApp.syncInfo()'))
+        ruth.ctx.add_init_script("window.barSaid = []; new MutationObserver(() => { const el = document.getElementById('saveState'); if (el && barSaid.at(-1) !== el.textContent) barSaid.push(el.textContent); }).observe(document, { subtree: true, childList: true, characterData: true });")
+        ruth.open()
+        ruth.page.wait_for_function("LRFApp.syncInfo().checkedAt > 0 && !LRFApp.syncInfo().busy")
+        bar = ruth.page.evaluate('barSaid')
+        check('and as it opens nothing calls it paused', len(bar) > 0 and not any('paused' in said for said in bar), bar)
+        ruth.end()
+
         # ── the closed phone and another farm ──
         new.page.evaluate("LRFApp.sync().people.add('both@example.com')")
         mine.page.evaluate("LRFApp.sync().people.add('both@example.com')")
@@ -477,6 +562,31 @@ with sync_playwright() as pw:
         by.title('No Farm Yet')
         by.shot('no-farm')
         check('an account no farm has named is offered another', by.title('No Farm Yet') and by.hook('signin-google').is_visible() and by.hook('signin-email').is_visible(), by.say())
+        by.end()
+
+        link = ask_grower('Sam')
+        small = Device({**PHONE, 'viewport': {'width': 375, 'height': 667}}).open(link)
+        small.title('A Farm of Your Own to Try')
+        small.hook('signin-google').wait_for()
+        small.shot('grower-small')
+        fits = small.page.evaluate("(() => { const top = el => document.querySelector(el).getBoundingClientRect(); return [top('.np-si-say h1').top, top('[data-hook=signin-not]').bottom, top('.np-si-fine').bottom, innerHeight]; })()")
+        check('its three keys fit on a small phone', fits[0] >= 0 and fits[1] <= fits[3] and fits[2] <= fits[3], fits)
+        small.end()
+        by = Device(LAPTOP).open(link)
+        by.title('A Farm of Your Own to Try')
+        by.shot('grower-laptop')
+        by.hook('signin-google').click()
+        by.page.wait_for_url('https://accounts.google.com/**')
+        went = by.google
+        dev(google={'good': {'iss': 'https://accounts.google.com', 'aud': went['client_id'], 'exp': 4102444800, 'sub': '77', 'email': 'sam@example.com', 'email_verified': True, 'hd': 'example.com', 'nonce': went['nonce']}})
+        by.open('/?' + urllib.parse.urlencode({'state': went['state'], 'error': 'access_denied'}))
+        check('stopped at Google, the grower is back at their invitation', by.title('A Farm of Your Own to Try'), by.say())
+        by.hook('signin-google').click()
+        by.page.wait_for_url('https://accounts.google.com/**')
+        went = by.google
+        dev(google={'good': {'iss': 'https://accounts.google.com', 'aud': went['client_id'], 'exp': 4102444800, 'sub': '77', 'email': 'sam@example.com', 'email_verified': True, 'hd': 'example.com', 'nonce': went['nonce']}})
+        by.open('/?' + urllib.parse.urlencode({'state': went['state'], 'code': 'good'}))
+        check('with Google a link takes one press to the new farm', by.title('Where Is Your Farm?'), by.say())
         by.end()
 
         # ── the invited ──
