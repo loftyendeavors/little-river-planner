@@ -1,0 +1,10 @@
+const {chromium}=require('playwright');(async()=>{const [,,file,dir]=process.argv,b=await chromium.launch();
+await Promise.all([[390,780,'phone'],[1440,900,'laptop'],[1000,640,'small']].map(async([w,h,k])=>{const p=await b.newPage({viewport:{width:w,height:h},deviceScaleFactor:2});p.on('pageerror',e=>console.log('ERR',k,e.message));
+const s=async n=>{await p.waitForTimeout(250);const o=await p.evaluate(()=>{const o=[];if(document.documentElement.scrollWidth>innerWidth)o.push('wide');for(const e of document.querySelectorAll('#all button,#all b,#all h1,#all h2,#all small,#all .name')){const r=e.getBoundingClientRect();if(!r.height||e.closest('.pick'))continue;if(r.left<0||r.right>innerWidth+1)o.push('out '+e.textContent.slice(0,20));if(e.matches('button')&&r.height<44&&!e.closest('.ph'))o.push('small '+e.textContent);if(e.scrollWidth>e.clientWidth+1&&e.matches('button'))o.push('cut '+e.textContent)}
+const h=document.querySelector('#all h1')?.getBoundingClientRect(),hd=document.querySelector('#all>header')?.getBoundingClientRect();if(hd&&(h.right>hd.right+1||h.top<hd.top+50))o.push('h1 over');return o});if(o.length)console.log(k,n,o.join('; '));await p.screenshot({path:`${dir}/${k}-${n}.png`})};
+await p.goto('file://'+file+'#names');await p.evaluate(()=>document.fonts.ready);await s('names');
+await p.click('[data-open=Ines]');if(k=='phone')await p.evaluate(()=>document.querySelector('#all').scrollTop=420);await s('names-open');
+await p.click('[data-inv]');await p.fill('#nm','Maya');await s('invite');await p.click('[data-make]');await s('link');await p.click('[data-close]');
+await p.click('[data-ask=Tess]');await p.click('[data-off=Tess]');if(await p.locator('b:text-is("Tess")').count())console.log('Tess still there');
+await p.goto('file://'+file+'#x');await p.reload();for(const v of ['setup','page','guest']){await p.click(`[data-v=${v}]`);await s(v);if(v!='guest'){await p.click('[data-inv]');await p.fill('#nm','Maya');await p.click('[data-make]');await s(v+'-link');await p.click('[data-close]')}if(k=='phone'){await p.evaluate(()=>document.querySelector('#all').scrollTop=9999);await s(v+'-end')}}
+}));await b.close()})()
