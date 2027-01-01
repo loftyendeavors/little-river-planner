@@ -24,7 +24,15 @@
   'use strict';
   const KEY = 'practice', JULY = 'july', PLAN = 'lrf-next:plan', SYNC = 'lrf-next:sync', HEARS = ['/say', '/hear', '/listen'];
   const doc = root.document, RealDate = root.Date;
-  const here = new URL(root.location.href), on = here.searchParams.has(KEY);
+  /** A device that was signed out shows no farm, so no copy of one either: the page goes on as itself, and js/signin.js, which stands only at the planner's own address, closes it. */
+  const shutOut = () => {
+    try {
+      return root.location.origin === 'https://planner.farmerjosh.com' && !!JSON.parse(root.localStorage.getItem(SYNC) || '{}').out;
+    } catch (_) {
+      return false;
+    }
+  };
+  const here = new URL(root.location.href), on = here.searchParams.has(KEY) && !shutOut();
   const iso = d => [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-');
   const real = iso(new RealDate());                    // the real day, whatever the copy's clock says
   const isDay = text => /^20\d\d-\d\d-\d\d$/.test(text) && iso(new RealDate(text + 'T12:00')) === text;

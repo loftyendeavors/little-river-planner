@@ -361,5 +361,11 @@
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && numberBox(e.target)) e.preventDefault();
   }, true);
 
-  App.start().then(() => root.LRFPutAway.ready()).then(() => root.LRFTour.begin()).then(() => root.LRFFarmSetup.begin()).then(dropStartWatch, failStart);
+  App.start().then(() => root.LRFPutAway.ready()).then(() => {
+    dropStartWatch();   // the planner has started: what follows may wait for the grower
+    return root.LRFSignIn.begin();
+  }).then(async from => {
+    await root.LRFTour.begin();
+    root.LRFFarmSetup.begin(from);
+  }).catch(failStart);
 })(window);

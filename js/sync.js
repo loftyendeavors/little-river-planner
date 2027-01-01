@@ -227,7 +227,7 @@
       if (!before) noted = true;
     }
     function info() {
-      return { supported: env.supported !== undefined ? !!env.supported : supported(), configured: configured(), url: cfg.url || '', label: cfg.label || '', status: st.status, cloud: st.cloud, first: st.first, error: st.error, until: st.until,
+      return { supported: env.supported !== undefined ? !!env.supported : supported(), configured: configured(), url: cfg.url || '', label: cfg.label || '', status: st.status, out: !!cfg.out, cloud: st.cloud, first: st.first, error: st.error, until: st.until,
         savedAt: cfg.savedAt || null, failedAt: cfg.failedAt || null, unfit: !!st.unfit, busy: st.busy, checkedAt: st.checkedAt, offer: st.status === 'newer' && !!st.cloud && st.cloud.etag !== st.snoozed, photoNote: st.photoNote,
         kept: !!cfg.base && st.kept === cfg.base, keptNote: st.keptNote, holdFirst: !!cfg.holdFirst,
         join: joins(), itself: itself(), canJoin: (cfg.v || 0) >= 3, joinNote: st.joinNote, crewNote: st.crewNote || st.crewSendNote || '', crew: (st.crew && st.crew.people) || 0, day: st.day ?? null, dayNote: st.dayNote || '', historyNote: st.historyNote, cloudJoined: !!(st.cloud && st.cloud.meta && st.cloud.meta.merged) };
@@ -281,7 +281,7 @@
       st.orders = remote?.orders === true;
       st.day = remote?.farmday === true;
       st.history = remote?.history === true;
-      st.crew = Number.isInteger(remote?.crew?.seq) ? { people: remote.crew.people || 0, seq: remote.crew.seq } : null;
+      st.crew = Number.isInteger(remote?.crew?.seq) ? { people: remote.crew.people || 0, seq: remote.crew.seq, asked: remote.crew.asked === true } : null;
       st.river = remote?.river === true && from === cfg.url ? from : '';
     };
     const ordersEnabled = () => !!chefOrigin() && st.orders === true;
@@ -674,7 +674,7 @@
      */
     async function sendCrew(now) {
       if (!host.crew || !host.crew.copies || !st.crew) return;
-      if (!st.crew.people) {   // the service keeps no copy while nobody is let in
+      if (!st.crew.people && !st.crew.asked) {   // the service takes no copy while nobody is let in, and no invitation waits
         st.crewSendNote = '';
         if (cfg.crewSent) keep({ crewSent: null });
         return;
@@ -929,7 +929,7 @@
     function failed(error) {
       const kind = error && error.kind;
       if (kind === 'offline') { st.tries += 1; set('waiting', error.message); schedule('retry', Math.min(timing.retry * 2 ** (st.tries - 1), timing.retryMost)); return; }
-      if (kind === 'signin') { keep({ token: null }); set('signin', error.message); return; }
+      if (kind === 'signin') { keep({ token: null, out: (error.detail && error.detail.out) || null }); set('signin', error.message); return; }   // out: somebody signed this device out, and it stays closed until it is let in again
       if (kind === 'changed') {
         // the cloud moved between this browser's last look and its write: nothing was stored. Look again and say what is there.
         st.cloud = (error.detail && error.detail.plan) || null;
@@ -1026,12 +1026,15 @@
     /** This browser holds a token for a farm: it is kept with the farm's address, and the plan there is looked at. */
     function enter(at, token, label, options) {
       const sameHome = cfg.url === at;
+      if (cfg.out && !sameHome && host.mode() !== 'sample') throw problem('other', 'This device still holds another farm.');   // one that was closed is never sent to a second farm
       if (!sameHome) { st.day = null; st.chefOrigin = ''; st.river = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
-      keep({ url: at, token, label: String(label == null ? cfg.label || '' : label).trim().slice(0, 40) });
-      keep({ holdFirst: options && options.invite && host.mode() === 'plan' ? true : null });
+      keep({ url: at, token, out: null, label: String(label == null ? cfg.label || '' : label).trim().slice(0, 40) });
+      const holds = sameHome ? cfg.holdFirst : options && options.invite && host.mode() === 'plan';   // signing in again to the same farm doesn't let go a plan that waits for a word
+      keep({ holdFirst: holds ? true : null });
       st.until = null; st.status = 'checking'; st.loads = host.loads();
       return run('connect');
     }
+    const home = (at, farm) => (farm.farm ? `${at}/f/${farm.farm}` : at);
     /** Signing in with a mailed code, at the address of the service and not of one farm. `at` is that address. */
     const byCode = {
       /** Whether the service can mail a code. One that can't be asked, or is older than this page, can't. */
@@ -1042,7 +1045,10 @@
       send: (at, email) => call('POST', '/code', { at, token: null, body: JSON.stringify({ email }), headers: { 'content-type': 'application/json' } }),
       /** @returns { farms, start }: the farms the code opens, [{ farm, token }], farm '' for the one at the service's own address; and a pass to start one, for a grower who was asked to. */
       check: (at, ticket, code, name) => post('/code/check', { ticket, code, name }, at),
-      enter: (at, farm, label) => enter(farm.farm ? `${at}/f/${farm.farm}` : at, farm.token, label)
+      /** What a farm holds, for someone who opens several: its plan's note, or null. */
+      about: async (at, farm) => { try { return ((await call('GET', '/state', { at: home(at, farm), token: farm.token })).plan || {}).meta || null; } catch (_) { return null; } },
+      /** A farm that has been opened. A plan of this browser's own is not sent there by itself. */
+      enter: async (at, farm, label) => enter(home(at, farm), farm.token, label, { invite: true })
     };
     const post = (path, sent, at) => call('POST', path, { ...(at ? { at, token: null } : {}), body: JSON.stringify(sent), headers: { 'content-type': 'application/json' } });
     /** Google, and what the device itself knows its owner by. Each `check` answers as byCode.check does, and byCode.enter takes it from there. */
@@ -1055,11 +1061,24 @@
       add: email => post('/signin', { add: email }),
       remove: who => post('/signin', { remove: who }),
       /** `kind`: 'farm' for the whole farm, or a helper's 'jobs' or 'walk'. @returns the list with `invite`: { id, key }, the key told this once */
-      invite: (name, kind, farm) => post('/signin', { invite: { name, kind, farm } }),
+      async invite(name, kind, farm, by) {
+        const list = await post('/signin', { invite: { name, kind, farm, by } });
+        if (kind !== 'farm') {   // the day's jobs are there before the phone that opens them
+          keep({ crewSent: null });
+          await lookNow();
+        }
+        return list;
+      },
       cancel: id => post('/signin', { cancel: id })
     };
     /** Whose device this is. A new address is theirs once the code mailed to it is typed. */
-    const me = { look: () => call('GET', '/me'), name: name => post('/me', { name }), address: email => post('/me', { email }), confirm: (email, ticket, code, name) => post('/me', { email, ticket, code, name }) };
+    const me = { look: () => call('GET', '/me'), name: name => post('/me', { name }), address: email => post('/me', { email }),
+      async confirm(email, ticket, code, name) {
+        const { url } = cfg, { token, ...said } = await post('/me', { email, ticket, code, name, device: cfg.label || '' });
+        if (token && cfg.url === url) keep({ token });   // this sign-in was older than the records of devices
+        return said;
+      }
+    };
     /** An invitation, at the address of the farm it is to: whose it is, and using it, which works once. @returns { farms } or, for a helper, { crew: { id, key } } */
     const joining = { look: (at, id, key) => post('/join', { id, key, look: true }, at), use: (at, id, key, name) => post('/join', { id, key, name }, at) };
     /** A farm of one's own, with the pass that signing in gave (`start`). @returns the farms, as byCode.check does */

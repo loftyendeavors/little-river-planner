@@ -19,7 +19,7 @@ for (const sheet of fs.readdirSync(path.join(REPO, 'css')))
 for (const script of fs.readdirSync(path.join(REPO, 'js')))
   for (const m of read('js/' + script).matchAll(/['"`]((?:pictures|icons|fonts|css|js)\/[\w./-]+\.\w+)['"`]/g)) ask(m[1], 'js/' + script);
 for (const m of read('sw.js').matchAll(/["']((?:\.\/)?(?:[\w-]+\/)*[\w.-]+\.(?:html|js|css|png|webp|woff2|webmanifest))["']/g)) ask(m[1].replace(/^\.\//, ''), 'sw.js');
-for (const file of require(path.join(REPO, 'tools/walk_pictures.cjs'))) ask(file, 'tools/walk_pictures.cjs');
+for (const list of ['tools/walk_pictures.cjs', 'tools/signin_pictures.cjs']) for (const file of require(path.join(REPO, list))) ask(file, list);
 
 const failed = [];
 for (const [file, by] of asked) {

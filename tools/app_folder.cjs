@@ -32,5 +32,6 @@ fs.mkdirSync(path.join(OUT, 'pictures'), { recursive: true });
 for (const file of require('./walk_pictures.cjs')) {
   fs.copyFileSync(path.join(REPO, file), path.join(OUT, file));
 }
+for (const file of require('./signin_pictures.cjs')) fs.copyFileSync(path.join(REPO, file), path.join(OUT, file));
 fs.cpSync(path.join(REPO, 'readers'), path.join(OUT, 'readers'), { recursive: true });
 console.log(JSON.stringify({ out: OUT, scripts: scripts.length, page: 'index.html', styles: sheets.join(', ') }));

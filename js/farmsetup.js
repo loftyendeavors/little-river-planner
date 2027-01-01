@@ -5,7 +5,7 @@
  * (App.startPlan), and a garden is in it once it is saved; nothing before that. So whatever is left part way is kept as far as it was
  * agreed to, and the setup goes on from there: the step it opens at is read from the plan, never stored.
  *
- *   LRFFarmSetup.begin()      opened with the planner, where no plan is here or in the cloud
+ *   LRFFarmSetup.begin(from)  opened with the planner, where no plan is here or in the cloud
  *   LRFFarmSetup.open(farm)   opened by a press; farm: its name, where an invite gave one
  *   LRFFarmSetup.card()       Today's line for a setup left part way, or null
  *
@@ -570,8 +570,16 @@
     else if (started()) toGarden();
     else go('where');
   }
-  function begin() {
-    if (!root.LRFPutAway.on && App.canStartPlan() && !recall(HAD)) open();
+  /** from: where the farm is, as it was answered on the way in (js/signin.js): { look: an address } or { here: true } */
+  function begin(from) {
+    if (root.LRFPutAway.on || !App.canStartPlan() || (recall(HAD) && !from)) return;
+    open();
+    if (!from || step !== 'where') return;
+    if (from.here) here();
+    else {
+      parts.box.value = from.look;
+      search();
+    }
   }
   function card() {
     const day = root.LRFEngine.d2s(new Date());

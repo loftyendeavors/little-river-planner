@@ -56,6 +56,7 @@ const MARKS = [
 const SIZED = [
   '.np-lay-ground .garden-label', '.np-lay-ground .bed-tag', '.np-lay-ground .bed-crop', '.thumb.none span', '.thumb.fill.none span',
   '.np-out-job .np-out-figure',           // the one figure of a job outdoors, read at arm's length in full sun
+  '.np-si-say > h1', '.np-pp > header > h1',   // the few words of the way in and of People and Devices, as large as the picture they stand on
 ];
 // Animations that are not an arrival or a press: a wait, a flash that draws the eye, the flourish of a tick. Left as they were.
 const WAITS = ['insp-said 8s', 'wait-flash 0.9s', 'tk-pop 0.5s', 'tk-rise 0.5s'];
