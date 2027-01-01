@@ -51,6 +51,8 @@ def dev(**what):
 
 
 offline = {'on': False}
+lost = {'on': False}   # the service takes what is sent, and its answer never arrives
+sick = {'on': False}   # the service answers that it can't just now
 sent = []   # what went to /guest: the address, and what was said without the batch's own id, whose letters are chance
 
 
@@ -69,9 +71,15 @@ def pass_on(route):
     if offline['on']:
         route.abort()
         return
+    if sick['on'] and r.url.endswith('/guest'):
+        route.fulfill(status=503, body='{"error":"Try again."}', content_type='application/json')
+        return
     if r.method == 'POST' and r.url.endswith('/guest'):
         sent.append((r.url, json.dumps(json.loads(r.post_data)['events'], ensure_ascii=False)))
     status, headers, body = ask(SYNC + r.url[len(AT):], r.method, r.post_data_buffer, {k: v for k, v in r.headers.items() if k not in ('host', 'content-length')} | {'origin': HOME})
+    if lost['on']:
+        route.abort()
+        return
     route.fulfill(status=status, body=body, headers={k: v for k, v in headers.items() if k.lower() not in ('content-length', 'transfer-encoding', 'connection')})
 
 
@@ -163,17 +171,17 @@ with sync_playwright() as pw:
         check('the sheet says who reads it, and from which page', 'Goes to Joshua' in sheet.inner_text() and 'Farm' in sheet.inner_text(), sheet.inner_text())
         ruth.locator('[data-hook="guest-words"]').fill('Is my road an address?')
         shot(ruth, 'ask-laptop')
-        offline['on'] = True
+        lost['on'] = True
         ruth.locator('[data-hook="guest-send"]').click()
         ruth.wait_for_function("/no connection/.test(document.querySelector('[data-hook=guest-sheet]').textContent)")
         sheet.get_by_role('button', name='Close').click()
         strip.click()
         check('words that could not be sent are still in the box', ruth.locator('[data-hook="guest-words"]').input_value() == 'Is my road an address?')
-        offline['on'] = False
+        lost['on'] = False
         ruth.locator('[data-hook="guest-send"]').click()
         sheet.wait_for(state='detached')
         got = log()
-        check('what they write arrives once, with its page', [(a['text'], a['page']) for a in got['asks']] == [('Is my road an address?', 'farm')], got['asks'])
+        check('what they write arrives once, with its page, though the first answer was lost', [(a['text'], a['page']) for a in got['asks']] == [('Is my road an address?', 'farm')], got['asks'])
 
         # ── the planner behind the setup ──
         ruth.evaluate("LRFApp.startPlan({ farm: 'Ruth Farm', year: 2027, frostLast: '04-20', frostFirst: '10-20' })")
@@ -181,19 +189,31 @@ with sync_playwright() as pw:
         ruth.goto(HOME + '/?passphrase')
         ruth.wait_for_function('window.LRFApp && LRFApp.state.ready && !document.querySelector(".np-setup")')
         strip.wait_for()
+        sick['on'] = True
         for view in ('map', 'sow', 'assume'):
             ruth.evaluate('view => LRFApp.setView(view)', view)
             room = ruth.evaluate(ROOM)
             check(f'the strip has room of its own under {view}', roomy(room), room)
             shot(ruth, view + '-laptop')
-        ruth.evaluate("""() => { Promise.reject(new Error('made up: “Bed 7” is not in the "Ruth Farm" plan')); }""")
+        # a menu opened at the foot of the page: its last line is on the page and takes the press
+        low = ruth.evaluate("""() => { const key = Object.assign(document.createElement('button'), { style: 'position: fixed; bottom: 4px; left: 600px' }); document.body.append(key);
+          LRFCard.menu({ title: 'Bed 7', items: [['a', 'One', () => {}], ['b', 'Two', () => {}], ['c', 'Three', () => {}]] }, key);
+          const last = [...document.querySelectorAll('[data-hook="card-menu-item"]')].pop(), b = last.getBoundingClientRect(), hit = document.elementFromPoint(b.left + 20, b.bottom - 3);
+          key.remove(); return [last.contains(hit), b.bottom, document.querySelector('.np-guest-strip').getBoundingClientRect().top]; }""")
+        check('a menu opened low on the page ends above the strip', low[0] and low[1] <= low[2], low)
+        ruth.keyboard.press('Escape')
+        pass_time(ruth, 40)   # the pages opened are sent while the service can't take them, and again when it can
+        sick['on'] = False
+        before = log()['wrong']
+        ruth.evaluate("""() => { for (let n = 0; n < 30; n++) Promise.reject(new Error('made up: “Bed 7” is not in the "Ruth Farm" plan, and can\\'t be \\'Bed 8\\'')); }""")
         pass_time(ruth, 40)
         ruth.wait_for_timeout(300)
         got = log()
-        check('the pages opened are counted', got['pages'].get('map', {}).get('n', 0) >= 1 and 'sow' in got['pages'] and 'assume' in got['pages'], got['pages'])
-        check('an error is told without what it quotes', got['errors'][-1]['text'] == 'made up: … is not in the … plan' and got['errors'][-1]['page'] == 'assume', got['errors'])
+        check('the pages opened are counted, though the service could not take them at first', got['pages'].get('map', {}).get('n', 0) >= 1 and 'sow' in got['pages'] and 'assume' in got['pages'], got['pages'])
+        check('an error that comes over and over is told once', got['wrong'] == before + 1, [before, got['wrong']])
+        check('an error is told without what it quotes', got['errors'][-1]['text'] == "made up: … is not in the … plan, and can't be …" and got['errors'][-1]['page'] == 'assume', got['errors'])
         whole = ' '.join(said for _, said in sent)
-        told = [w for w in ('Ruth Farm', 'Bed 7', '12 Nowhere', '04-20') if w in whole]
+        told = [w for w in ('Ruth Farm', 'Bed 7', 'Bed 8', '12 Nowhere', '04-20') if w in whole]
         check('nothing of the plan is sent', not told, [(w, whole[max(0, whole.index(w) - 120):whole.index(w) + 80]) for w in told])
 
         # ── a phone ──

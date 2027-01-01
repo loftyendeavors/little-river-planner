@@ -323,7 +323,7 @@
       if (res.status === 412) throw problem('changed', 'The cloud holds a different plan.', said);
       if (res.status === 409 && said.plan && typeof said.error === 'string') throw problem('older', said.error, said);   // the plan stored was written by a planner that knows more
       if (res.status === 404 && typeof said.error === 'string' && /stored here/.test(said.error)) throw problem('missing', said.error, said);
-      throw problem('server', typeof said.error === 'string' && said.error !== 'signin' ? said.error : res.status === 404 || res.status === 405 ? 'That address did not answer like the plan sync service.' : `The sync service answered with an error (${res.status}).`, said);
+      throw problem('server', typeof said.error === 'string' && said.error !== 'signin' ? said.error : res.status === 404 || res.status === 405 ? 'That address did not answer like the plan sync service.' : `The sync service answered with an error (${res.status}).`, { ...said, status: res.status });
     }
     const clock = iso => { const d = new Date(iso); return Number.isFinite(+d) ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'later'; };
     const metaHeader = meta => encodeURIComponent(JSON.stringify(meta));

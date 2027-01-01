@@ -33,6 +33,9 @@
   let sentAt = 0;
   let strip = null;
   let typed = '';
+  let words = null;   // { text, batch }: the same words sent again go under the same name, so that they arrive once
+  let wrong = '';   // the last error, until they go on: one that comes over and over is told once
+  let soon = false;   // an error waits to be sent
 
   const nameOf = id => {
     const tab = document.querySelector(`[data-view-btn="${id}"]`);
@@ -48,15 +51,21 @@
   function look() {
     if (!guest || document.hidden) return;
     const on = setup() || (!App.isSample() && App.state.plan.plantings.length ? 'done' : '');
-    if (on && on !== step) add('step', step = on, '');
+    if (on && on !== step) {
+      wrong = '';
+      add('step', step = on, '');
+    }
     if (setup()) page = '';
-    else if (App.state.ready && App.state.view !== page) add('page', page = App.state.view, '');
+    else if (App.state.ready && App.state.view !== page) {
+      wrong = '';
+      add('page', page = App.state.view, '');
+    }
   }
   function tick() {
     if (!guest || document.hidden) return;
     look();
     if (setup() && Date.now() - touched < IDLE) secs[setup()] = (secs[setup()] || 0) + TICK;
-    if (Date.now() - sentAt >= SEND) send();
+    if (soon || Date.now() - sentAt >= SEND) send();
   }
   async function send() {
     if (!guest || busy) return false;
@@ -69,6 +78,7 @@
       secs = {};
     }
     busy = true;
+    soon = false;
     sentAt = Date.now();
     const now = Date.now();
     try {
@@ -76,7 +86,7 @@
       sending = null;
       return true;
     } catch (error) {
-      if (error.kind !== 'offline') sending = null;   // refused: the same again would be refused too
+      if (error.kind !== 'offline' && !(error.detail && error.detail.status >= 500)) sending = null;   // refused: the same again would be refused too
       return false;
     } finally {
       busy = false;
@@ -85,13 +95,16 @@
 
   // ── errors ──
   /** The words of an error without what it quotes, which may be the grower's own: a bed, a variety, an address. */
-  const plain = text => String(text || '').split('\n')[0].replace(/https?:\S+/g, '…').replace(/“[^”]*”|"[^"]*"|'[^']*'|`[^`]*`/g, '…').slice(0, 160);
+  const plain = text => String(text || '').split('\n')[0].replace(/https?:\S+/g, '…').replace(/“.*”|".*"|`.*`/g, '…').replace(/(^|\W)'.*'/g, '$1…').slice(0, 160);
   function broke(error) {
     const text = plain(error && error.message);
     if (!guest || !text || /^(ResizeObserver loop|Script error)/.test(text)) return;
     look();
+    if (text === wrong) return;
+    wrong = text;
     add('error', text);
-    send();
+    soon = true;
+    if (Date.now() - sentAt >= TICK * 1000) send();
   }
   root.addEventListener('error', e => broke(e.error || e));
   root.addEventListener('unhandledrejection', e => broke(e.reason));
@@ -116,9 +129,11 @@
         return;
       }
       go.disabled = true;
+      if (!words || words.text !== text) words = { text, batch: App.uid() };
       try {
-        await App.sync().guest.send(App.uid(), [{ k: 'ask', v: text, p: from, ago: 0 }]);
+        await App.sync().guest.send(words.batch, [{ k: 'ask', v: text, p: from, ago: 0 }]);
         typed = '';
+        words = null;
         close();
         UI.toast(`Sent to ${guest.by || 'whoever asked you'}.`);
       } catch (error) {

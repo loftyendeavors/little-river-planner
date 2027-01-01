@@ -1640,7 +1640,7 @@
     if (isPhone()) return;
     const row = p.key ? rowOf(p.key) : p.keys ? rowOf(p.keys[0]) : null, box = row && p.key && ui.day && ui.open === p.key ? cardOf() || row : row, does = box && box.dataset.card ? 'done' : 'tick', anchor = (p.key && box && box.querySelector(`[data-act="${p.mode === 'delay' ? 'delay' : does}"]`)) || (p.anchor && $(p.anchor)) || (box && box.querySelector('[data-act="tick"]')) || $(onNursery() ? 'nuDate' : 'tkDate');
     if (!anchor) return;
-    const r = anchor.getBoundingClientRect(), card = ((box && box.closest('.tk-list, .np-day-col')) || anchor).getBoundingClientRect(), w = pop.offsetWidth, ht = pop.offsetHeight, W = root.innerWidth, H = root.innerHeight;
+    const r = anchor.getBoundingClientRect(), card = ((box && box.closest('.tk-list, .np-day-col')) || anchor).getBoundingClientRect(), w = pop.offsetWidth, ht = pop.offsetHeight, W = root.innerWidth, H = UI.high();
     let left = null, top;
     if (row) { if (card.right + 12 + w <= W - 12) left = card.right + 12; else if (card.left - 12 - w >= 12) left = card.left - 12 - w; }
     if (left != null) top = Math.max(12, Math.min(r.top + r.height / 2 - 100, H - ht - 12));

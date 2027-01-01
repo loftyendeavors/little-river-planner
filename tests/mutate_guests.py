@@ -22,13 +22,17 @@ NODE = [
  ("a guest reads the record", W, "return json(200, { guest: mine, ...(mine", "return json(200, { guest: mine, log: await guestSaid(env, scope.slug), ...(mine", "a guest reads nobody"),
 ]
 PAGE = [
+ ("a menu opened low goes under the strip", "js/ui.js", "return root.innerHeight - (strip ? strip.offsetHeight : 0);", "return root.innerHeight;", "a menu opened low"),
+ ("the same words sent again count twice", G, "send(words.batch, ", "send(App.uid(), ", "though the first answer was lost"),
+ ("what the service could not take is dropped", G, " && !(error.detail && error.detail.status >= 500)", "", "could not take them at first"),
+ ("an error is told each time it comes", G, "    if (text === wrong) return;\n", "", "over and over is told once"),
  ("the strip lies over the page", C, " height: calc(100% - var(--np-guest));", "", "room of its own"),
  ("what stands fixed goes under the strip", C, " transform: translateZ(0); }\n.np-guest-strip", " }\n.np-guest-strip", "room of its own"),
- ("an error is told with what it quotes", G, ".replace(/“[^”]*”|\"[^\"]*\"|'[^']*'|`[^`]*`/g, '…')", "", "without what it quotes"),
+ ("an error is told with what it quotes", G, ".replace(/“.*”|\".*\"|`.*`/g, '…')", "", "without what it quotes"),
  ("time goes on with nobody there", G, "if (setup() && Date.now() - touched < IDLE)", "if (setup())", "nobody at it"),
- ("words are lost when they can't be sent", G, "      go.disabled = true;\n      try {", "      go.disabled = true;\n      typed = '';\n      try {", "still in the box"),
+ ("words are lost when they can't be sent", G, "      go.disabled = true;\n", "      go.disabled = true;\n      typed = '';\n", "still in the box"),
  ("every farm is told of, and has the strip", G, "    if (!FARM.test(url || '') || out) {\n      if (guest) be(null);\n      return;\n    }\n", "    if (url) {\n      be({ url, by: '' });\n      return;\n    }\n", "the owner’s own planner"),
- ("the pages are not counted", G, "    else if (App.state.ready && App.state.view !== page) add('page', page = App.state.view, '');\n", "", "pages opened are counted"),
+ ("the pages are not counted", G, "      add('page', page = App.state.view, '');\n", "      page = App.state.view;\n", "pages opened are counted"),
 ]
 if mode == "list": print(json.dumps({"node": len(NODE), "page": len(PAGE)})); sys.exit(0)
 faults = [f for f in (NODE if mode == "node" else PAGE) if not words or any(w in f[0].lower() for w in words)]

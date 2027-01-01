@@ -322,7 +322,7 @@
       const r = btn.getBoundingClientRect();
       const w = box.offsetWidth;
       const bh = box.offsetHeight;
-      const below = root.innerHeight - r.bottom - 18;
+      const below = high() - r.bottom - 18;
       const above = r.top - 18;
       box.style.left = Math.round(Math.max(12, Math.min(r.left, root.innerWidth - w - 12))) + 'px';
       if (below < Math.min(bh, 180) && above > below) {
@@ -331,7 +331,7 @@
         box.style.top = Math.round(Math.max(12, r.top - Math.min(bh, maxH) - 6)) + 'px';
       } else {
         box.style.top = Math.round(r.bottom + 6) + 'px';
-        box.style.maxHeight = Math.round(Math.max(120, root.innerHeight - r.bottom - 24)) + 'px';
+        box.style.maxHeight = Math.round(Math.max(120, high() - r.bottom - 24)) + 'px';
       }
       btn.setAttribute('aria-expanded', 'true');
       hintOpen = close;
@@ -370,7 +370,7 @@
       const r = el.getBoundingClientRect(), w = tip.offsetWidth, ht = tip.offsetHeight;
       if (tag) { tip.style.left = Math.round(Math.max(12, Math.min((r.left + r.right - w) / 2, root.innerWidth - w - 12))) + 'px'; tip.style.top = Math.round(r.top - ht - 6) + 'px'; return; }
       tip.style.left = Math.round(Math.max(12, Math.min(r.left, root.innerWidth - w - 12))) + 'px';
-      tip.style.top = Math.round(r.bottom + 6 + ht > root.innerHeight - 12 ? Math.max(12, r.top - ht - 6) : r.bottom + 6) + 'px';
+      tip.style.top = Math.round(r.bottom + 6 + ht > high() - 12 ? Math.max(12, r.top - ht - 6) : r.bottom + 6) + 'px';
     }, soon || el.hasAttribute('data-tag') ? 0 : 250);
   }
   const tipTarget = t => { const el = t && t.closest ? t.closest('[title]') : null; return el && el.closest(TIP_IN) && !el.closest(TIP_NOT) ? el : null; };
@@ -414,5 +414,10 @@
     return [...words, one || last].join(' ');
   }
 
-  root.LRFUI = { $, h, s, clear, add, day, dayLong, plainDays, bedSaid, span, num, feet, units, own, named, dollars, cropName, cropOne, dateTyped, isoWeek, inkOn, toast, hideToast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
+  /** How far down the window the planner reaches. A guest's ends where the strip under it begins (js/guestlog.js), and what is placed by the window is kept above it. */
+  function high() {
+    const strip = document.querySelector('.np-guest-strip');
+    return root.innerHeight - (strip ? strip.offsetHeight : 0);
+  }
+  root.LRFUI = { $, high, h, s, clear, add, day, dayLong, plainDays, bedSaid, span, num, feet, units, own, named, dollars, cropName, cropOne, dateTyped, isoWeek, inkOn, toast, hideToast, toastFor, syncToast, answerHere: fn => { answerers.push(fn); }, confirm, help, MONTHS, DAYS };
 })(window);
