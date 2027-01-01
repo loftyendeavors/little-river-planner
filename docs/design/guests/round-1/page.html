@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Guests, three rough forms</title>
+<meta name="claude:search" content="Three rough drawings of a page where a farm planner's owner invites guests by link and follows how each is getting on: a list of names, the setup steps with names under them, and one guest at a time. Large white words over a picture of a farm at dusk. Also shows what a guest sees.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+@font-face{font-family:"Instrument Sans";font-weight:400 700;src:url(data:font/woff2;base64,@FONT@) format("woff2")}
+:root{color-scheme:dark;--water:#071f1e;--pale:#fcfdfa;--ink:#13241c;--soft:#cfe0d8;--head:#a9cfc0;--line:#ffffff2b;--hot:#ffb38a;--strip:calc(68px + env(safe-area-inset-bottom))}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}[hidden]{display:none!important}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:var(--water);color:#fff;font:400 16px/24px "Instrument Sans",system-ui,sans-serif}
+button,input,textarea{font:inherit;color:inherit}button{cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+h1,h2,p,ol,ul{margin:0;padding:0;list-style:none}
+:focus-visible{outline:3px solid #9fe07a;outline-offset:2px}
+#page{position:fixed;inset:0 0 var(--strip);overflow:hidden}
+#back{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#page::before{content:"";position:absolute;z-index:1;inset:0;pointer-events:none}
+#all{position:absolute;z-index:2;inset:0}
+.bk{display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 16px 0 0;border:0;background:none;font-weight:600}
+.bk::before{content:"";width:9px;height:9px;border:solid;border-width:0 0 2px 2px;rotate:45deg;margin:0 2px 0 4px}
+h1{font-weight:600;letter-spacing:-.05em;line-height:.96;text-wrap:balance;text-shadow:0 1px 40px #04141a66}
+.sub{color:#eaf3ec;text-shadow:0 1px 12px #04140fb0;max-width:30em;text-wrap:pretty}
+.key{flex:none;height:48px;padding:0 16px;border:0;border-radius:12px;background:#ffffff24;color:#fff;font-weight:600;white-space:nowrap;transition:transform .12s}
+.key:active{transform:scale(.98)}.key.go{background:var(--pale);color:var(--ink)}.key.big{height:56px;padding:0 24px}
+h2{font:600 16px/24px "Instrument Sans";color:var(--head)}
+small{display:block;font-size:16px;line-height:22px;color:var(--soft)}
+.hot{color:var(--hot)}
+q{quotes:"“" "”"}
+/* form 1: names */
+.row{border-top:1px solid var(--line)}
+.row>.top{display:flex;align-items:center;gap:16px;padding:14px 0;min-height:88px}
+.row .who{flex:1;display:block;padding:0;border:0;background:none;text-align:left;cursor:pointer}
+.row b{display:block;font:600 30px/34px "Instrument Sans";letter-spacing:-.035em}
+.row small{margin-top:3px}
+.row q{display:block;padding:0 0 16px;font-size:20px;line-height:28px;letter-spacing:-.01em}
+.more{display:grid;gap:10px;padding:0 0 20px}.more li{display:flex;justify-content:space-between;gap:16px;color:var(--soft)}.more li b{font:600 16px/24px "Instrument Sans";letter-spacing:0;color:#fff}
+/* form 2: the setup */
+.steps{display:grid}
+.step h2{color:#fff;font-size:20px;letter-spacing:-.02em}
+.step .pic{display:block;width:100%;border-radius:12px;object-fit:cover;object-position:top}
+.nm{display:block;width:100%;padding:12px 0;border:0;border-top:1px solid var(--line);background:none;text-align:left}
+.nm b{display:block;font:600 26px/30px "Instrument Sans";letter-spacing:-.035em}
+/* form 3: one at a time */
+.one .shot{position:relative;overflow:hidden;border-radius:18px;box-shadow:0 12px 30px #0006;background:#d9e6dd}
+.one .shot img{display:block;width:100%;aspect-ratio:644/316;object-fit:cover;object-position:top}.one .txt{position:relative;display:grid;grid-template-columns:1fr auto;gap:12px 24px;align-items:end}.one .txt>:is(q,small){grid-column:1/-1}.three{position:relative}
+.one .name{font:600 48px/50px "Instrument Sans";letter-spacing:-.05em}
+.one q{display:block;font-size:24px;line-height:32px;letter-spacing:-.02em;text-wrap:pretty}
+.pick{display:flex;gap:8px;overflow:auto hidden;scrollbar-width:none}.pick .key[aria-pressed=true]{background:var(--pale);color:var(--ink)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+/* the invitation */
+.inv{display:grid;gap:16px;padding-bottom:28px}
+.inv input{width:100%;height:76px;padding:0;border:0;border-bottom:2px solid #ffffff80;border-radius:0;background:none;outline:none;caret-color:#9fe07a;font:600 44px/56px "Instrument Sans";letter-spacing:-.045em}.inv input:focus{border-color:#fff}.inv input::placeholder{color:#ffffff8c}
+.card{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template:auto 1fr/1fr auto;height:320px;padding:24px;border-radius:18px;box-shadow:0 12px 30px #0006}
+.card img{position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover}.card::before{content:"";position:absolute;z-index:-1;inset:0;background:linear-gradient(#04141a8c,#04141a00 40%,#04140fc7)}
+.card small{grid-column:1/-1;color:#fff;font-weight:600}.card strong{align-self:end;font:600 48px/46px "Instrument Sans";letter-spacing:-.05em;overflow-wrap:anywhere}
+.code{align-self:end;padding:12px;border-radius:12px;background:#fff}.code svg{display:block;width:140px;height:140px;fill:#13241c;shape-rendering:crispEdges}
+.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.hd{display:flex;align-items:center;justify-content:space-between;min-height:60px;padding-bottom:12px}
+/* what a guest sees */
+.guest{display:flex;gap:48px;align-items:center;justify-content:center;height:100%;padding:20px 24px;overflow:auto}
+.ph{position:relative;flex:none;width:350px;height:720px;overflow:hidden;border:7px solid #0b1512;border-radius:44px;background:#0c2b2e;box-shadow:0 0 0 1px #ffffff52,0 24px 60px #0009}
+.ph>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ph .in{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:12px;padding:24px 20px 20px;background:linear-gradient(#04141a59,#04141a00 30%,#04140fe6 70%)}
+.ph h1{font-size:46px}.ph .in .key{width:100%}.fine{font-size:14px;line-height:20px;color:#eaf3ec}
+.ask{position:absolute;inset:auto 0 0;display:grid;gap:12px;padding:20px;border-radius:24px 24px 0 0;background:#f8f9f4;color:var(--ink);box-shadow:0 -12px 50px #0b1f1666}
+.ask b{font:600 24px/30px "Instrument Sans";letter-spacing:-.03em}.ask textarea{width:100%;height:96px;padding:12px;border:1px solid #b9c7bf;border-radius:12px;background:#fcfdfa;resize:none}.ask p{font-size:14px;line-height:20px;color:#4d5f55}.ask .key{background:#1f6b41}.ask .key.q{background:#e3ebe4;color:var(--ink)}
+.cap{position:absolute;left:0;right:0;top:0}
+#say{position:fixed;z-index:9;left:50%;bottom:calc(var(--strip) + 16px);translate:-50% 0;width:max-content;max-width:calc(100% - 32px);padding:12px 18px;border-radius:14px;background:var(--pale);color:var(--ink);box-shadow:0 12px 40px #0009}
+#strip{position:fixed;z-index:5;inset:auto 0 0;height:var(--strip);padding:10px 16px env(safe-area-inset-bottom);display:flex;align-items:flex-start;gap:4px;overflow:auto hidden;scrollbar-width:none;background:#0f1a15}
+#strip button{flex:none;height:48px;padding:0 14px;border:0;border-radius:12px;background:none;color:#c6d4cc;white-space:nowrap}#strip button[aria-pressed=true]{background:var(--pale);color:var(--ink);font-weight:600}
+#strip i{flex:1}
+@media(max-width:759px){
+ #all{overflow:hidden auto;scrollbar-width:none}
+ #back{height:440px}#page::before{height:440px;background:linear-gradient(#04141a99,#04141a00 28%,#071f1e66 52%,#071f1e)}
+ #all>header{display:flex;flex-direction:column;min-height:390px;padding:12px 24px 20px}#all>header>.say{margin-top:auto;display:grid;gap:12px}
+ h1{font-size:54px}.tell{position:relative;min-height:60%;padding:0 24px 32px;background:var(--water)}.tell::before{content:"";position:absolute;z-index:-1;inset:-240px 0 100%;background:linear-gradient(#071f1e00,#071f1e80 48%,#071f1e)}
+ .step{display:grid;grid-template-columns:96px 1fr;gap:0 16px;padding:16px 0;border-top:1px solid var(--line)}.step .pic{height:64px;grid-row:1/9}.step .nm{border:0;padding:6px 0 0;grid-column:2}.step h2{line-height:24px}.step>small{grid-column:2}
+ .one{display:grid;gap:16px}.three{grid-template-columns:1fr 1fr 1fr}.three .key{padding:0 6px}
+ .ph{width:100%;max-width:350px;height:660px}.guest{gap:24px;padding:12px 20px;flex-direction:column;justify-content:flex-start;height:auto;min-height:100%}
+ body[data-v=guest] #back{height:100%}
+}
+@media(min-width:760px){
+ #page::before{background:radial-gradient(34% 34% at 0 0,#04141a99,#04141a00),linear-gradient(90deg,#071f1e00 22%,#071f1e4d 38%,#071f1e99 46%,#071f1ed6 53%,#071f1ef5 60%,#071f1e 68%),radial-gradient(70% 62% at 0 100%,#04140fd9,#04140f80 45%,#04140f00)}
+ h1{font-size:clamp(60px,min(7.2vw,13vh),130px)}
+ #all{display:grid;grid-template-columns:minmax(0,1fr) minmax(460px,41%)}
+ #all>header{display:flex;flex-direction:column;padding:24px 40px 44px 56px}#all>header>.say{margin-top:auto;display:grid;gap:20px;justify-items:start}.sub{font-size:20px;line-height:30px}
+ .tell{overflow:hidden auto;scrollbar-width:none;padding:28px 56px 40px 0}
+ body[data-v=setup] #page::before{background:linear-gradient(#04141a73,#071f1e00 24%,#071f1e8c 46%,#071f1e 66%),linear-gradient(90deg,#04140fa6,#04140f00 60%)}
+ body[data-v=setup] #all{grid-template:46% 1fr/1fr}body[data-v=setup] #all>header{padding-bottom:16px}body[data-v=setup] h1{font-size:clamp(48px,min(5.4vw,9.6vh),100px)}
+ body[data-v=setup] .say{width:100%;grid-template-columns:1fr auto;align-items:end;gap:12px 24px!important}body[data-v=setup] .say h1{grid-column:1/-1}
+ body[data-v=setup] .tell{padding:12px 56px 24px}
+ body[data-v=setup] .card{height:220px}body[data-v=setup] .inv{gap:12px;padding:0}body[data-v=setup] .inv .hd{min-height:48px;padding:0}body[data-v=setup] .inv+.steps{display:none}body[data-v=setup] .code svg{width:120px;height:120px}
+ .steps{grid-template-columns:repeat(6,1fr);gap:20px}.step .pic{height:min(17vh,150px);margin-bottom:16px}.inv{max-width:560px}.nm b{font-size:30px;line-height:34px}.step>small{min-height:22px;margin-bottom:12px}
+ body[data-v=page] #all{grid-template-columns:36% 1fr}body[data-v=page] h1{font-size:clamp(54px,min(6vw,11vh),108px)}
+ body[data-v=page] #page::before{background:linear-gradient(90deg,#071f1e33,#071f1e8c 24%,#071f1e 46%),linear-gradient(#04141a80,#04141a00 30%,#04140fb0)}
+ .one{display:grid;align-content:center;gap:24px;min-height:100%}
+ body[data-v=guest] #all,body[data-v=guest] #all{display:block}
+ body[data-v=guest] #page::before{background:#071f1ecc}
+}
+@media(min-width:760px) and (max-height:760px){.ph{zoom:.8}}
+body[data-v=guest] #page::before{height:auto;background:#071f1ecc}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<div id="page"><picture><source media="(max-width:759px)" srcset="@TALL@"><img id="back" alt="" src="@WIDE@"></picture><div id="all"></div></div>
+<div id="say" role="status" hidden></div><nav id="strip" aria-label="Drawings"></nav>
+<script>@QR@</script>
+<script>{
+const $=s=>document.querySelector(s),P=@PICS@,esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const S=['Farm','Garden','Crops','First Plan','First Job','Using It'];
+// made-up guests, on a made-up January 12
+let G=[
+ {n:'Ruth',at:1,hot:1,line:'Stopped at Garden, 2 days ago',short:'2 days ago, after 14 minutes',q:'My beds are three widths. Do I make a garden for each?',log:[['Farm','2 minutes'],['Garden','14 minutes, not saved'],['Opened','2 times, on a phone'],['Signed In As','ruth@example.com']]},
+ {n:'Ben',at:0,hot:1,line:'Address not found, yesterday',short:'Address not found, twice',err:'The address search found nothing, twice. Ben left after that.',log:[['Farm','6 minutes, address not found twice'],['Opened','1 time, on a laptop'],['Signed In As','ben@example.com']]},
+ {n:'Owen',at:2,line:'Choosing crops, 20 minutes ago',short:'20 minutes ago',log:[['Farm','3 minutes'],['Garden','5 minutes'],['Crops','4 minutes so far'],['Opened','1 time, on a laptop'],['Signed In As','owen@example.com']]},
+ {n:'Ines',at:5,line:'Using it, 6 of the last 7 days',short:'6 of the last 7 days',log:[['Setup','Done in 19 minutes'],['Opens Most','Today, then Map'],['Never Opened','Nursery, Houses'],['Errors','None'],['Signed In As','ines@example.com']]},
+ {n:'Tess',at:-1,line:'Link not opened, 3 days left',short:'Link not opened'}];
+let v='names',open='',who='Ruth',inv=0,name='',sure='';
+const key=g=>g.at<0?(sure===g.n?`<button class="key go" data-off="${esc(g.n)}">Yes, Shut It</button>`:`<button class="key" data-ask="${esc(g.n)}">Shut Off</button>`):g.hot?`<button class="key go" data-write="${esc(g.n)}">Write</button>`:`<button class="key" data-write="${esc(g.n)}">Write</button>`;
+const qr=()=>{const r=LRFQR.make('https://planner.farmerjosh.com/drawing-only'),n=r.length;let d='';r.forEach((a,y)=>a.forEach((on,x)=>{if(on)d+=`M${x} ${y}h1v1h-1z`}));return `<svg viewBox="0 0 ${n} ${n}" aria-label="Square to scan"><path d="${d}"/></svg>`};
+const invite=()=>inv===1?`<div class="inv"><div class="hd"><h2>Invite a Guest</h2><button class="key" data-close>Cancel</button></div><input id="nm" aria-label="Their name" placeholder="Their Name" autocomplete="off" value="${esc(name)}"><small>They get a farm of their own, never yours.</small><button class="key go big" data-make>Make the Link</button></div>`:
+ inv===2?`<div class="inv"><div class="hd"><h2>Ready to Send</h2><button class="key" data-close>Done</button></div><div class="card"><img alt="" src="${P.card}"><small>A farm of your own to try</small><strong>${esc(name)}</strong><span class="code">${qr()}</span></div><div class="three"><button class="key go" data-t="Opens a text with the link in it.">Text</button><button class="key go" data-t="Opens an email with the link in it.">Email</button><button class="key" data-t="Link copied.">Copy</button></div><small>Works once, until January 19. Whoever opens it first takes the place.</small></div>`:'';
+const head=()=>{const h=G.filter(g=>g.hot);return h.length?(h.map(g=>g.n).join(' and ')+(h.length>1?' Are':' Is')+' Stuck'):'Nobody Is Stuck'};
+const sub=()=>`${G.filter(g=>g.at===5).length} is using it, ${G.filter(g=>!g.hot&&g.at>=0&&g.at<5).length} is setting up, ${G.filter(g=>g.at<0).length} ${G.filter(g=>g.at<0).length===1?'hasn’t':'haven’t'} opened the link.`;
+const top=()=>`<header><div><button class="bk" data-t="Goes back to the Farm page.">Farm</button></div><div class="say"><h1>${head()}</h1><p class="sub">${sub()}</p><button class="key go big" data-inv>Invite a Guest</button></div></header>`;
+const F={
+ names:()=>top()+`<main class="tell">${invite()}<div class="hd"><h2>Guests</h2><span style="color:var(--soft)">${G.length} of 40</span></div>${G.map(g=>`<section class="row"><div class="top"><button class="who" data-open="${esc(g.n)}" aria-expanded="${open===g.n}"><b>${esc(g.n)}</b><small class="${g.hot?'hot':''}">${g.line}</small></button>${key(g)}</div>${g.q?`<q>${g.q}</q>`:''}${open===g.n&&g.log?`<ul class="more">${g.log.map(l=>`<li><b>${l[0]}</b><span>${l[1]}</span></li>`).join('')}</ul>`:''}</section>`).join('')}</main>`,
+ setup:()=>top()+`<main class="tell">${invite()}<div class="steps">${S.map((s,i)=>{const at=G.filter(g=>g.at===i);return `<section class="step"><img class="pic" alt="" src="${P['s'+i]}"><h2>${s}</h2>${at.length?'':'<small>Nobody here</small>'}${at.map(g=>`<button class="nm" data-one="${esc(g.n)}"><b>${esc(g.n)}</b><small class="${g.hot?'hot':''}">${g.short}</small>${g.q?`<small style="margin-top:8px;color:#fff"><q>${g.q}</q></small>`:''}</button>`).join('')}</section>`}).join('')}</div></main>`,
+ page:()=>{const g=G.find(x=>x.n===who)||G[0];return top()+`<main class="tell">${invite()}<div class="one"${inv?' hidden':''}><div class="pick">${G.map(x=>`<button class="key" data-who="${esc(x.n)}" aria-pressed="${x===g}">${esc(x.n)}</button>`).join('')}</div><div class="shot"><img alt="${g.at<0?'':'The page '+esc(g.n)+' was last on'}" src="${g.at<0?P.card:P['s'+g.at]}"></div><div class="txt"><div><div class="name">${esc(g.n)}</div><small class="${g.hot?'hot':''}">${g.line}</small></div><div class="acts">${key(g)}</div>${g.q?`<q>${g.q}</q>`:g.err?`<small>${g.err}</small>`:''}</div></div></main>`},
+ guest:()=>`<div class="guest"><div class="ph"><img alt="" src="@TALL@"><div class="in"><h1>A Farm of Your Own to Try</h1><p>Joshua asked you to try the planner, Ruth.</p><button class="key go big">Continue With Google</button><button class="key">Use Email</button><p class="fine">Joshua will see the pages you open, where you stop, any errors and what you write to them. Your plan isn’t shown. Going on agrees to the <u>test terms</u>.</p></div></div>
+ <div class="ph"><img alt="" src="${P.garden}"><div class="ask"><b>What’s Confusing?</b><textarea id="cf" aria-label="What’s confusing">My beds are three widths. Do I make a garden for each?</textarea><p>Goes to Joshua with the page you’re on, Garden.</p><button class="key" data-t="Sent to Joshua.">Send</button></div></div></div>`};
+const V=[['names','1 Names'],['setup','2 Where They Stop'],['page','3 One at a Time'],['guest','What a Guest Sees']];
+const draw=()=>{document.body.dataset.v=v;$('#all').innerHTML=F[v]();$('#strip').innerHTML=V.map(([k,t])=>`<button data-v="${k}" aria-pressed="${k===v}">${t}</button>`).join('')+'<i></i>'};
+let tm;const say=t=>{const e=$('#say');e.textContent=t;e.hidden=false;clearTimeout(tm);tm=setTimeout(()=>e.hidden=true,2600)};
+const go=k=>{v=F[k]?k:'names';inv=0;sure='';draw();$('#all').scrollTop=0};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.v){go(d.v);history.replaceState(null,'','#'+d.v)}
+ else if(d.t)say(d.t);
+ else if(d.write){const g=G.find(x=>x.n===d.write);say(`Opens an email to ${g.n}${g.q?', with the question in it':''}.`)}
+ else if('inv' in d){inv=1;name='';draw();const n=$('#nm');n.scrollIntoView({block:'center'});n.focus({preventScroll:true})}
+ else if('make' in d){name=$('#nm').value.trim();if(!name){$('#nm').focus();return say('Write a name first.')}if(!G.some(g=>g.n===name))G.push({n:name,at:-1,line:'Link not opened, 7 days left',short:'Link not opened'});inv=2;draw();$('.inv').scrollIntoView({block:'start'})}
+ else if('close' in d){inv=0;draw()}
+ else if(d.ask){sure=d.ask;draw()}
+ else if(d.off){G=G.filter(g=>g.n!==d.off);sure='';if(who===d.off)who='Ruth';draw();say('The link no longer works.')}
+ else if(d.open){open=open===d.open?'':d.open;draw()}
+ else if(d.who){who=d.who;draw()}
+ else if(d.one){who=d.one;go('page');history.replaceState(null,'','#page')}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='nm')$('[data-make]').click()});
+addEventListener('hashchange',()=>go(location.hash.slice(1)));
+go(location.hash.slice(1));
+}</script></body></html>
