@@ -449,6 +449,7 @@
   // ── an invitation ──
   async function invited({ farm, id, key: secret }) {
     const base = farm ? `${at}/f/${farm}` : at;
+    gift = null;   // another invitation than the grower's own link, which stays kept
     let who;
     try {
       who = await sync().joining.look(base, id, secret);
@@ -501,7 +502,10 @@
   }
   function gifted(now) {
     const by = gift.by || 'Whoever asked you';
-    show('A Farm of Your Own to Try', `${gift.by || 'Somebody'} asked you to try the planner, ${gift.name}.`, doors(now),
+    show('A Farm of Your Own to Try', `${gift.by || 'Somebody'} asked you to try the planner, ${gift.name}.`, [...doors(now), key(`I’m Not ${gift.name}`, () => {
+      hold(null);   // or somebody else's ordinary sign-in on this browser would take the place
+      start();
+    }, { hook: 'signin-not' })],
       h('span', `${by} will see the pages you open, where you stop, any errors and what you write to them. Your plan isn’t shown. Going on agrees to the `, h('a', { href: TERMS.page, target: '_blank', rel: 'noopener' }, 'test terms'), '.'));
   }
   const notYet = () => show('Not Open Yet', 'The planner doesn’t take new farms yet. Whoever asked you to try it will say when.', [key('Back', start)]);

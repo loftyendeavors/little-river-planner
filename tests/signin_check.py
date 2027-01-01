@@ -387,6 +387,17 @@ with sync_playwright() as pw:
         check('and whoever used it signs in with their address', late.page.evaluate('LRFApp.syncInfo().url') == ruth.page.evaluate('LRFApp.syncInfo().url'))
         late.end()
 
+        # ── another person's ordinary sign-in, where a link was opened ──
+        spare = Device(PHONE).open(ask_grower('Kit'))
+        spare.title('A Farm of Your Own to Try')
+        spare.open()
+        spare.hook('signin-not').click()
+        check('somebody else puts the link aside', spare.title('See the Season Coming'), spare.say())
+        spare.by_code('ruth@example.com')
+        spare.page.wait_for_function("!document.querySelector('.np-si')")
+        check('and signs in to their own farm, with the link still good', spare.page.evaluate('LRFApp.syncInfo().url') == ruth.page.evaluate('LRFApp.syncInfo().url') and any(p['name'] == 'Kit' and p.get('key') for p in mine.page.evaluate("LRFApp.sync().growers.look()")['growers']))
+        spare.end()
+
         # ── somebody on the owner's farm is asked to start their own ──
         pat = Device(LAPTOP).open(ask_grower('Pat'))
         pat.title('A Farm of Your Own to Try')
@@ -413,6 +424,11 @@ with sync_playwright() as pw:
         mine.page.evaluate("async () => { const { growers } = await LRFApp.sync().growers.look(); await LRFApp.sync().growers.resume(growers.find(p => p.name === 'Ruth').id); }")
         ruth.page.evaluate("LRFApp.sync().run('look').then(() => 0, () => 0)")
         check('resumed, it goes on', ruth.page.evaluate('LRFApp.syncInfo().error') == '', ruth.page.evaluate('LRFApp.syncInfo()'))
+        ruth.ctx.add_init_script("window.barSaid = []; new MutationObserver(() => { const el = document.getElementById('saveState'); if (el && barSaid.at(-1) !== el.textContent) barSaid.push(el.textContent); }).observe(document, { subtree: true, childList: true, characterData: true });")
+        ruth.open()
+        ruth.page.wait_for_function("LRFApp.syncInfo().checkedAt > 0 && !LRFApp.syncInfo().busy")
+        bar = ruth.page.evaluate('barSaid')
+        check('and as it opens nothing calls it paused', len(bar) > 0 and not any('paused' in said for said in bar), bar)
         ruth.end()
 
         # ── the closed phone and another farm ──

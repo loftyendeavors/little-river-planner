@@ -1311,7 +1311,7 @@
       // the photos are counted into what is sent: wait until the ones kept here have been read
       Promise.resolve(photosReady).catch(() => {}).then(() => sync.start());
     }
-    const syncInfo = () => (sync ? sync.info() : { supported: false, configured: false, status: 'off', url: '', label: '' });
+    const syncInfo = () => (sync ? sync.info() : { supported: false, configured: false, status: 'off', url: '', label: '', paused: null });
 
     // Browser storage running out (js/store.js): said once a session as the plan nears the room a browser gives a site, and once
     // when a save is refused for room, with the way out. Not a standing notice (DESIGN.md rule 1).

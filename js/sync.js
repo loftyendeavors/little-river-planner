@@ -929,7 +929,7 @@
 
     function failed(error) {
       const kind = error && error.kind;
-      if (kind === 'paused') st.paused = String(error.detail.paused || '');
+      st.paused = kind === 'paused' ? String(error.detail.paused || '') : null;
       if (kind === 'offline') { st.tries += 1; set('waiting', error.message); schedule('retry', Math.min(timing.retry * 2 ** (st.tries - 1), timing.retryMost)); return; }
       if (kind === 'signin') { keep({ token: null, out: (error.detail && error.detail.out) || null }); set('signin', error.message); return; }   // out: somebody signed this device out, and it stays closed until it is let in again
       if (kind === 'changed') {
@@ -1029,7 +1029,7 @@
     function enter(at, token, label, options) {
       const sameHome = cfg.url === at;
       if (cfg.out && !sameHome && host.mode() !== 'sample') throw problem('other', 'This device still holds another farm.');   // one that was closed is never sent to a second farm
-      if (!sameHome) { st.day = null; st.chefOrigin = ''; st.river = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
+      if (!sameHome) { st.paused = null; st.day = null; st.chefOrigin = ''; st.river = ''; cfg = {}; behind = false; noted = false; }   // a plan kept for the other service stays under its own stamp, which is no longer the note's, until the next one replaces it
       keep({ url: at, token, out: null, label: String(label == null ? cfg.label || '' : label).trim().slice(0, 40) });
       const holds = sameHome ? cfg.holdFirst : options && options.invite && host.mode() === 'plan';   // signing in again to the same farm doesn't let go a plan that waits for a word
       keep({ holdFirst: holds ? true : null });
@@ -1096,7 +1096,7 @@
       out: id => call('POST', '/devices', { body: JSON.stringify({ out: id }), headers: { 'content-type': 'application/json' } }),
       rename: name => call('POST', '/devices', { body: JSON.stringify({ name }), headers: { 'content-type': 'application/json' } })
     };
-    function disconnect() { st.chefOrigin = ''; cancel(timer); timer = null; cfg = {}; if (!quiet()) store.set(null); behind = false; noted = false; forget(); Object.assign(st, { status: 'off', cloud: null, files: null, first: false, error: '', snoozed: null, tries: 0, day: null, dayNote: '' }); emit(); }
+    function disconnect() { st.chefOrigin = ''; st.paused = null; cancel(timer); timer = null; cfg = {}; if (!quiet()) store.set(null); behind = false; noted = false; forget(); Object.assign(st, { status: 'off', cloud: null, files: null, first: false, error: '', snoozed: null, tries: 0, day: null, dayNote: '' }); emit(); }
     const rename = label => { keep({ label: String(label || '').trim().slice(0, 40) }); emit(); };
     /** The user's answer to "which plan": the cloud's. */
     function openCloud() {
