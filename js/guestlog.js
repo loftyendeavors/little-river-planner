@@ -91,7 +91,8 @@
       sending = null;
       return true;
     } catch (error) {
-      if (error.kind !== 'offline' && !(error.detail && error.detail.status >= 500)) sending = null;   // refused: the same again would be refused too
+      // a paused farm takes it once it is opened again; anything else refused would be refused again
+      if (error.kind !== 'offline' && error.kind !== 'paused' && !(error.detail && error.detail.status >= 500)) sending = null;
       return false;
     } finally {
       busy = false;

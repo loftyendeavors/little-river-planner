@@ -209,6 +209,18 @@ with sync_playwright() as pw:
         ruth.keyboard.press('Escape')
         pass_time(ruth, 40)   # the pages opened are sent while the service can't take them, and again when it can
         sick['on'] = False
+        # while the farm is paused nothing is taken, and what happened then comes once it is opened again
+        again = "what => LRFApp.sync().growers.look().then(x => LRFApp.sync().growers[what](x.growers[0].id)).then(() => 0)"
+        pass_time(ruth, 40)
+        owner.evaluate(again, 'pause')
+        ruth.evaluate("LRFApp.setView('orders')")
+        pass_time(ruth, 70)
+        shut = 'orders' in log()['pages']
+        owner.evaluate(again, 'resume')
+        pass_time(ruth, 70)
+        ruth.wait_for_timeout(300)
+        check('what happened while the farm was paused comes once it is opened again', not shut and 'orders' in log()['pages'], [shut, log()['pages']])
+        ruth.evaluate("LRFApp.setView('assume')")
         before = log()['wrong']
         ruth.evaluate("""() => { for (let n = 0; n < 30; n++) Promise.reject(new Error('made up: “Bed 7” is not in the "Ruth Farm" plan, and can\\'t be \\'Bed 8\\'')); }""")
         pass_time(ruth, 40)

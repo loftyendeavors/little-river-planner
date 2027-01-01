@@ -27,6 +27,7 @@ PAGE = [
  ("a menu opened low goes under the strip", "js/ui.js", "return root.innerHeight - (strip ? strip.offsetHeight : 0);", "return root.innerHeight;", "a menu opened low"),
  ("the same words sent again count twice", G, "send(words.batch, ", "send(App.uid(), ", "though the first answer was lost"),
  ("what the service could not take is dropped", G, " && !(error.detail && error.detail.status >= 500)", "", "could not take them at first"),
+ ("what happened during a pause is dropped", G, " && error.kind !== 'paused'", "", "while the farm was paused"),
  ("an error is told each time it comes", G, "    if (text === wrong) return;\n", "", "over and over is told once"),
  ("the strip lies over the page", C, " height: calc(100% - var(--np-guest));", "", "room of its own"),
  ("what stands fixed goes under the strip", C, " transform: translateZ(0); }\n.np-guest-strip", " }\n.np-guest-strip", "room of its own"),
