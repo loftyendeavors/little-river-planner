@@ -117,7 +117,7 @@
         UI.toast(`${name} is signed out.`);
       });
     }
-    return row(screen(name), name, d.here ? 'In use now' : first(when(d.seen)), d.here ? null : key('Sign Out', () => ask(id), { named: `Sign out ${name}` }));
+    return row(screen(name), name, d.here ? 'In use now' : first(when(d.seen)), d.here ? key('Sign Out', In.signOut, { hook: 'people-out-here' }) : key('Sign Out', () => ask(id), { named: `Sign out ${name}` }));
   }
 
   /** The address, and the six numbers that prove a new one before the old one goes. */

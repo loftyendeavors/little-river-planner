@@ -243,6 +243,7 @@
   $('firstFolder').addEventListener('click', () => App.openMyFolder());
   $('firstStored').addEventListener('click', () => App.downloadStored());
   $('firstUse').addEventListener('click', () => App.useShown());
+  $('signOutBtn').addEventListener('click', () => root.LRFSignIn.signOut());
   $('undoBtn').addEventListener('click', () => undo());
   $('redoBtn').addEventListener('click', () => redo());
   // A press on the save's words, while the bar shows them: with a plan folder it writes the file now; with trouble it retries, or opens
