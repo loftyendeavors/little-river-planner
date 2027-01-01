@@ -94,6 +94,11 @@ THREE = """() => {
   LRFApp.saveWaterFeed(add(add(add({}, 'mold', 'leafMold', 'house-a-3'), 'spots', 'septoria', 'house-a-4'), 'what', 'unknown', 'house-a-1', { photos: ['walk-1111'] }), 'Three finds last Monday');
 }"""
 
+# Scout has looked at the photos of the one without a name.
+GUESSED = """() => {
+  const at = '2027-06-28T12:00:00.000Z', names = ['leafMold', 'lateBlight'].map(code => ({ code, likely: 'less likely', why: 'Seen.' }));
+  LRFApp.saveWaterFeed(LRFWalkLog.suggest(LRFApp.state.plan.lrfNext.waterFeed, 'g-house-a', '2027-06-21', { find: 'what', state: 'answered', askedAt: at, at, names, check: 'Look again.' }), 'Scout looked');
+}"""
 # Two samples are back from the lab: a leaf for its figures, and one for its name.
 SAMPLES = """() => {
   const K = LRFWalkLog, at = '2027-06-21T12:00:00.000Z', find = (b, id, code, kind) => K.sample(K.problem(b, 'g-house-a', '2027-06-21', { id, code, places: [{ bedId: 'house-a-3', spot: 'middle' }], severity: 'few', at }), 'g-house-a', '2027-06-21', { find: id, kind, at });
@@ -292,6 +297,14 @@ def nothing_unsaid(chrome):
     check('A problem that is almost gone is asked again, and "No, it’s worse" is said of the one that is asked about', 'Sorry' in heard[0] and heard[2].startswith('Worse. You had something unnamed'), heard)
     phone.press('button:text-is("Name it")')
     named = phone.says()
+    guesses = Phone(chrome, before=f"() => {{ ({THREE})(); ({GUESSED})(); }}")
+    guesses.press('[data-garden="g-house-a"] [data-hook="walk-name"]')
+    asked = guesses.start()
+    guesses.say('leaf mold')
+    guesses.page.wait_for_timeout(300)
+    taken = [x.get('namedBy') for x in guesses.page.evaluate("LRFWalkLog.walks(LRFApp.state.plan.lrfNext.waterFeed, 'g-house-a').flatMap(w => Object.values(w.problems || {}))") if x['code'] == 'leafMold']
+    check('Scout’s guesses are asked about aloud, late blight with a word of the lab, and the one that is said is the name', 'Have a lab confirm' in asked and 'scout' in taken, [asked, taken])
+    guesses.page.close()
     check('A problem said earlier is not given to last week’s photos as their name', named.startswith('What is it?') and phone.at().startswith('names:'), named)
     heard = phone.talk('leave it unknown', 'better', 'a few', 'south', 'Actually, I see aphids too, in bed 3', 'a few', 'south', 'nothing')
     finds = lambda: sorted((x['code'], [(s['bedId'], s['spot']) for s in x['places']]) for x in record()['problems'])

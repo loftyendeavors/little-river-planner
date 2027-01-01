@@ -17,6 +17,8 @@
   const { h, num } = UI;
 
   const book = () => F.waterFeedOf(App.state.engine);
+  /** The book with the guesses Scout has sent back that the plan does not hold yet. */
+  const heard = (of = book()) => (root.LRFScoutLook ? root.LRFScoutLook.settle(of) : of);
   const zoneTime = () => Q.farmTimeZone(App.state.plan);
   const today = () => Q.farmDayOf(Date.now(), zoneTime());
   const stamp = () => new Date().toISOString();
@@ -214,7 +216,8 @@
       word: n => n + ' photos',
       line: 'You can name it later, or leave it unknown.',
       keep: 'Keep the photos',
-      today: { ask: 'Not named yet', word: 'Your photos', line: 'Press one to change it.', key: 'Take new photos' }
+      send: 'Send to Scout',
+      today: { ask: 'Not named yet', word: 'Your photos', line: 'Press one to change it.', guessed: 'Press it for Scout’s guesses.', key: 'Take new photos' }
     },
     names: {
       open: 'Name the photos',
@@ -224,7 +227,30 @@
       word: 'What is it?',
       line: 'Press where you saw it.',
       leave: 'Leave it unknown',
-      key: 'Name it that'
+      key: 'Name it that',
+      scout: {
+        looking: 'Scout is looking at your photos.',
+        queued: 'Waiting for signal. They go to Scout by themselves.',
+        away: 'Sent to Scout. No answer has come yet.',
+        answered: 'Scout has guesses for your photos.',
+        see: 'See the guesses',
+        most: name => 'Scout: ' + name,
+        short: { looking: 'Scout is looking', queued: 'Waiting for signal', failed: 'Scout couldn’t say' }
+      }
+    },
+    guess: {
+      word: 'Scout’s best guesses',
+      line: 'Nothing is named until you press “That’s it”.',
+      yours: 'Your photos',
+      change: 'Change the photos or the bed',
+      made: 'The pictures beside the names are illustrations.',
+      check: 'Check',
+      photo: 'Send Scout another photo',
+      fruit: 'Send Scout a green fruit',
+      other: 'Another name',
+      leave: 'Keep it unknown',
+      off: 'Press a name above',
+      key: 'That’s it'
     },
     new: { ask: 'Press where you see it', word: 'Anything new?', more: 'Anything else?', line: 'Pests, spots, a leak, a dry spot.', outside: 'A leak, a dry spot, a puddle.' },
     lowered: {
@@ -755,7 +781,7 @@
     return held.length ? h('p.np-walk-held', { dataset: { hook: 'walk-held' } }, outWords(held)) : null;
   };
   /** Pages answered without going in. */
-  const FROM_AFAR = ['lab', 'names', 'end'];
+  const FROM_AFAR = ['lab', 'names', 'guess', 'end'];
 
   let active;
   function open(gardenId, item) {
@@ -903,9 +929,9 @@
       if (day !== today()) return fail('A new farm day has started. Reopen the walk to record this check.');
       try {
         const next = atHouse ? withPassed(atHouse, make()) : make();
-        const before = App.state.undo.at(-1);
+        const before = App.state.undo.at(-1), raw = book(), was = heard(raw);
         committing = true;
-        if (!App.saveWaterFeed(next, label)) return;
+        if (!App.saveWaterFeed(next, label, was === raw ? undefined : was)) return;
         plan = App.state.plan;
         saved = App.state.undo.at(-1);
         if (saved !== before) made.push(saved);
@@ -948,7 +974,7 @@
       const had = new Set(passedOf(stop));
       if (day !== today() || ![...session.passed].some(name => session.reopen || !had.has(name))) return;
       if ([...session.passed].every(name => had.has(name))) return;
-      save(() => book(), session.passed.has('finish') ? stop.name + ' walked' : 'Walk in ' + stop.name, () => {});
+      save(() => heard(), session.passed.has('finish') ? stop.name + ' walked' : 'Walk in ' + stop.name, () => {});
     }
 
     /** Puts a page on the screen. way: 1 from the right, -1 from the left, 0 with no movement. */
@@ -1035,10 +1061,10 @@
         day,
         dialog,
         get walk() {
-          return kept(stop);
+          return heard().walks?.[K.keyOf(stop.gardenId, day)];
         },
         get book() {
-          return book();
+          return heard();
         },
         get engine() {
           return App.state.engine;
@@ -1488,7 +1514,7 @@
         const names = state.at || App.crew ? '' : kit.namesAt?.(makeContext(stop));   // naming a find from its photos is the grower's
         return h('section.np-walk-house', { dataset: { garden: stop.gardenId } },
           h('img', { src: pictureSrc('pictures/walk-house-' + (main.tomato ? 'tomato' : 'cucumber') + '.webp'), alt: '' }),
-          h('div', h('h2', { 'data-own': true, 'data-long': stop.name.length > 12 }, stop.name), out, state.lines.map(line => h('p', line)),
+          h('div', h('h2', { 'data-own': true, 'data-long': stop.name.length > 12 }, stop.name), out, state.lines.map(line => h('p', line)), names && kit.scoutSays?.(makeContext(stop)) ? h('p', kit.scoutSays(makeContext(stop))) : null,
             tagged(P.key(state.done ? 'Change an answer' : state.at ? 'Carry on' : UI.own(stop.name, 'Walk '), () => walkHouse(stop), { look: lead ? 'go' : 'white', big: true }), { hook: 'walk-house', does: 'walk' }),
             // Not on a house half walked: its own pages ask about the photos still to come.
             names ? tagged(P.key(ASK.names.open, () => openWalk(stop, names, { single: true, onExit: () => housesPage(route(day, gardenId).filter(isHouse), back) }), { look: 'white', big: true }), { hook: 'walk-name' }) : null));
@@ -1505,7 +1531,7 @@
     }
 
     function taskRow(task, again) {
-      const done = () => save(() => K.tick(book(), task.id, day, stamp()), 'To do finished', again);
+      const done = () => save(() => K.tick(heard(), task.id, day, stamp()), 'To do finished', again);
       return h('div.np-walk-line', { dataset: { task: task.id } }, h('p', h('b', task.text), h('small', bed(task.bedId))), P.key('Mark done', done));
     }
 
@@ -1538,7 +1564,7 @@
       const uri = Thumbs.get(row.photo);
       const another = row.fixedAt && F.leakReport(App.state.engine, day).states[row.zoneId]?.open;
       const garden = App.state.engine.gardenOf(App.state.engine.bedOf(row.bedId));
-      const fix = () => save(() => K.fixLeak(book(), row.id, day, stamp()), 'Leak marked fixed', next => {
+      const fix = () => save(() => K.fixLeak(heard(), row.id, day, stamp()), 'Leak marked fixed', next => {
         todo(K.walks(next).find(w => w.leaks?.[row.id]).leaks[row.id], back);
       });
       cardsPage({ name: 'To do', part: row.fixedAt ? 'Fixed' : 'Leak found', back }, P.card({
@@ -1593,5 +1619,5 @@
     paintStrip, glider, plantBox, stillMotion, lookFromWalk, stemFromWalk, lastWalkLook, isStemDue, pickStemTarget, stemHintOf, signsFor, leakReason, middayReason
   };
 
-  root.LRFWalkView = { open, asks, houses, register, has, names, kit };
+  root.LRFWalkView = { open, isOpen: () => Boolean(active), asks, houses, register, has, names, kit };
 })(window);
