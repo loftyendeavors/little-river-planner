@@ -1093,7 +1093,7 @@ def run_touch_actions(context):
 
 
 def on_a_day(context):
-    """The same day on every run: what the Nursery's sheet holds turns on the date, and the first weeks of a year have nothing to sow."""
+    """The same day on every run, in the year before the farm's plan: the planner then opens on the plan's first day of sowing, so the Nursery's sheet has trays."""
     context.clock.install(time="2026-12-30T12:00:00")
     return context
 

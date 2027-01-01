@@ -31,6 +31,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     def open_page(width, height=900):
         ctx = browser.new_context(viewport={"width": width, "height": height}, color_scheme="light")
+        ctx.clock.install(time="2026-12-30T12:00:00")   # the year before the plan's, so no week of it is past and a week's heading has its year
         page = ctx.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
@@ -63,16 +64,16 @@ with sync_playwright() as pw:
     check('it opens on today, by its date, and the whole week is one press away', t0['where']['day'] == t0['today'] and t0['print'] == 'Print' and OPEN(t0) == ['The day'] and t0['tabs'][-1][0] == 'Whole week', t0)
     js("V.showWeek('2027-05-03')"); wait(500)
     t1 = js(COUNT + " return { title: txt('tkDate'), rows: rows(), want: [span(week, 1), span('2027-05-10', 1)], tabs: " + TABS + ", words: ((document.getElementById('swWrap').textContent + ' ' + [...document.querySelectorAll('.view-sow .tk-list [title], .view-sow .tk-list [aria-label]')].map(x => (x.title || '') + ' ' + (x.getAttribute('aria-label') || '')).join(' ')).match(/undefined|NaN|null/g) || []).length };")
-    check('a week lists the week’s sowings and other work', t1['rows'] == t1['want'][0] and t1['want'][0] > 0 and t1['want'][1] > 0 and t1['title'].startswith('May 3 to 9') and OPEN(t1) == ['Whole week'] and t1['words'] == 0, t1)
+    check('a week lists the week’s sowings and other work', t1['rows'] == t1['want'][0] and t1['want'][0] > 0 and t1['want'][1] > 0 and t1['title'] == 'May 3 to 9, 2027' and OPEN(t1) == ['Whole week'] and t1['words'] == 0, t1)
     click('[data-hook="tasks-step"][data-by="1"]')
     t2 = js(COUNT + " return { title: txt('tkDate'), rows: rows(), where: V.where() };")
-    check('the next week is one press away, whole: it lists that week’s work and says the days it covers', t2['rows'] == t1['want'][1] and t2['title'].startswith('May 10 to 16') and t2['where']['week'] == '2027-05-10' and t2['where']['day'] is None, t2)
+    check('the next week is one press away, whole: it lists that week’s work and says the days it covers', t2['rows'] == t1['want'][1] and t2['title'] == 'May 10 to 16, 2027' and t2['where']['week'] == '2027-05-10' and t2['where']['day'] is None, t2)
     click('#wkPrint'); wait(300)
     pr = js("return { h1: txt('printCard').includes('May 10 to 16'), days: [...document.querySelectorAll('#printCard [data-hook=week-row]')].map(r => r.dataset.day) };")
     page.keyboard.press('Escape'); wait(200)
     check('the print key opens on what is listed: that week, a row a day', pr['h1'] and pr['days'] == [f'2027-05-{n}' for n in range(10, 17)] and js("return !document.getElementById('printCard')"), pr)
     click('[data-hook="tasks-step"][data-by="-1"]')
-    check('back a week it is that week again, whole', js(COUNT + " return rows();") == t1['want'][0] and js("return txt('tkDate');").startswith('May 3 to 9') and js("return V.where().day") is None)
+    check('back a week it is that week again, whole', js(COUNT + " return rows();") == t1['want'][0] and js("return txt('tkDate');") == 'May 3 to 9, 2027' and js("return V.where().day") is None)
 
     # ── how a crop is picked, and where its days are counted from ──
     cid = js("const m = LRFCropView.crops().list.find(m => m.worth > 0 && !m.hc.micro && m.hc.pattern.value === 'spread' && !eng.startFixed(m.c)); if (m) LRFCropView.open(m.id); return m && m.id;"); wait(700)
