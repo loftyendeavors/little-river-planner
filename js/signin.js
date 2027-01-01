@@ -11,6 +11,7 @@
  *   LRFSignIn.wayName()     what this device calls knowing its owner: Face ID, Touch ID, Windows Hello
  *   LRFSignIn.makeWay()     this device is to know its owner from here on (a passkey)
  *   LRFSignIn.forgetWay()   and it no longer is
+ *   LRFSignIn.signOut()     this device closes the farm, once that is said yes to. Whatever carries data-signout shows while it can
  *   LRFSignIn.link(at, invite), .growerLink(grower), .device()
  *
  * Four things arrive in the page's address, and leave it at once: #in=<ticket>.<code>, the key in a mailed code; #join=<farm or ->.<id>.<key>,
@@ -585,6 +586,28 @@
     shut(fly === true);
     done(from);
   }
+  // ── signing out ──
+  const inside = () => !!at && !App.crew && !root.LRFPutAway.on && !App.windowState() && App.syncInfo().configured && App.syncInfo().status !== 'signin';
+  const drawOut = () => {
+    for (const el of document.querySelectorAll('[data-signout]')) el.hidden = !inside();
+  };
+  async function signOut() {
+    if (!await UI.confirm({ title: 'Sign Out?', body: `${(App.state.plan.settings || {}).farm || 'The farm'} closes on this ${device()}. Everything stays saved, and opens again when you sign in.`, confirmLabel: 'Sign Out' })) return;
+    try {
+      // a farm that knows no address opens by nobody's Google or email: whoever signed out of it would stand outside
+      const safe = await named().catch(error => {
+        if (error.kind === 'paused' || error.kind === 'signin') return true;
+        throw error;
+      });
+      if (safe) await sync().signOut();
+      else {
+        UI.toast('Add your email first, or you could not sign in again.');
+        root.LRFPeoplePage.open();
+      }
+    } catch (error) {
+      UI.toast(why(error));
+    }
+  }
   /** Nobody is in here, or somebody was signed out from elsewhere. */
   const out = () => !!at && App.syncInfo().out;
   /** The sign-in this page once made has run out. The farm is still here and can be worked on, so it is asked once and a key goes back. */
@@ -679,6 +702,7 @@
       } catch (_) { /* no note that can be read says nothing */ }
       if (told && told.out) root.location.reload();
     });
+    for (const what of ['sync', 'plan', 'window', 'phone']) App.on(what, drawOut);
     App.on('sync', () => {
       if (page || !App.state.ready) return;
       if (out()) open({ closed: true });
@@ -701,5 +725,5 @@
     });
   }
 
-  root.LRFSignIn = { begin, offered, stage, svg, face, google, wayName, knows, makeWay, forgetWay, link, growerLink, device };
+  root.LRFSignIn = { begin, offered, stage, svg, face, google, wayName, knows, makeWay, forgetWay, signOut, link, growerLink, device };
 })(window);

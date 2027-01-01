@@ -1098,6 +1098,25 @@
       out: id => call('POST', '/devices', { body: JSON.stringify({ out: id }), headers: { 'content-type': 'application/json' } }),
       rename: name => call('POST', '/devices', { body: JSON.stringify({ name }), headers: { 'content-type': 'application/json' } })
     };
+    /**
+     * This very device is signed out, by the grower who holds it: the last change is sent first, and what could not be sent waits here, as on a
+     * device signed out from elsewhere. Without a connection nothing happens: the service would go on taking this device's sign-in.
+     */
+    async function signOut() {
+      const unsent = () => host.mode() === 'plan' && host.key() !== cfg.key;
+      for (let turn = 0; turn < 2 && (running || unsent()); turn++) await run('change');
+      try {
+        const here = (await devices.look()).devices.find(d => d.here);   // a sign-in from before devices had records has none
+        if (here) await devices.out(here.id);
+      } catch (error) {
+        if (error.kind !== 'signin' && error.kind !== 'paused') throw error;   // closed from elsewhere meanwhile, or paused: this device closes all the same
+      }
+      while (running) await running;
+      cancel(timer);
+      timer = null;
+      keep({ token: null, out: true });
+      set('signin', 'This device was signed out. Sign in again to go on.');
+    }
     function disconnect() { st.chefOrigin = ''; st.paused = null; cancel(timer); timer = null; cfg = {}; if (!quiet()) store.set(null); behind = false; noted = false; forget(); Object.assign(st, { status: 'off', cloud: null, files: null, first: false, error: '', snoozed: null, tries: 0, day: null, dayNote: '' }); emit(); }
     const rename = label => { keep({ label: String(label || '').trim().slice(0, 40) }); emit(); };
     /** The user's answer to "which plan": the cloud's. */
@@ -1200,7 +1219,7 @@
       if (!configured()) { emit(); return Promise.resolve(info()); }
       return run('start');
     }
-    return { info, inStep, historyEnded: () => historyOut.ended(), linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, byCode, byGoogle, byPasskey, passkeys, people, me, joining, startFarm, growers, guest, devices, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew, farmday };
+    return { info, inStep, historyEnded: () => historyOut.ended(), linkService, riverEnabled: () => configured() && !!st.river && st.river === cfg.url, chefOrigin, ordersEnabled, chefBase, keptPlan, on: fn => listeners.push(fn), start, run, touch, saved, connect, byCode, byGoogle, byPasskey, passkeys, people, me, joining, startFarm, growers, guest, devices, signOut, disconnect, rename, openCloud, keepMine, snooze, setJoin, snaps, putSnap, getSnap, dropSnap, configured, when, describe: what, crew, farmday };
   }
 
   const api = { create, decide, address, pack, unpack, supported, timing, KEY, KNOWS };

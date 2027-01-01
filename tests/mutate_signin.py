@@ -36,6 +36,9 @@ FAULTS = [
  ("the square does not say which pattern was laid over it", Q, "      say(mask);\n    };\n    let best", "      say(0);\n    };\n    let best", "read as the link"),
  ("a helper's jobs wait for the owner's next look", S, "          keep({ crewSent: null });\n          await lookNow();\n", "", "the jobs are up"),
  ("the planner under the page can be reached", P, "    el.showModal();\n    /** No graphics", "    el.show();\n    /** No graphics", END),
+ ("signing out leaves the farm open to this device's sign-in", S, "        if (here) await devices.out(here.id);\n", "", "signs itself out"),
+ ("signing out does not wait for the last change", S, "await run('change');\n      try {", "await 0;\n      try {", "a moment before"),
+ ("signing out shuts the only door", P, "      if (safe) await sync().signOut();", "      if (true) await sync().signOut();", END),
  ("a farm that opened is not told whose it is", P, "    remember().then(offer);\n", "", END),
 ]
 if mode == "list": print(json.dumps({"page": len(FAULTS)})); sys.exit(0)

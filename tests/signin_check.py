@@ -165,6 +165,12 @@ with sync_playwright() as pw:
         mine.page.wait_for_function("LRFApp.syncInfo().status === 'in-step'")
         check('the farm is in the cloud', mine.page.evaluate('LRFApp.syncInfo().status') == 'in-step', mine.page.evaluate('LRFApp.syncInfo()'))
         many = mine.page.evaluate('LRFApp.state.plan.plantings.length')
+        mine.hook('sign-out').click()
+        mine.page.locator('dialog[open]').get_by_role('button', name='Sign Out').click()
+        mine.hook('people-email').wait_for()
+        check('nobody signs out of a farm that knows no address to let them in again', mine.page.evaluate('LRFApp.syncInfo().status') == 'in-step')
+        mine.hook('people-back').click()
+        mine.page.locator('.np-si').wait_for(state='detached')
 
         # ── its owner names an address ──
         mine.page.evaluate("LRFSowView.openPage('farm')")
@@ -293,9 +299,9 @@ with sync_playwright() as pw:
         second.goto(HOME + '/')
         second.wait_for_function(STARTED)
         waits = [bool(p.evaluate('LRFApp.windowState()')) for p in (phone.page, second)]
-        while mine.page.locator('.np-pp-devices .np-pp-key').count():
+        while mine.page.locator('.np-pp-devices .np-pp-key:not([data-hook=people-out-here])').count():
             left = mine.page.locator('.np-pp-devices .np-pp-row').count()
-            mine.page.locator('.np-pp-devices .np-pp-key').first.click()
+            mine.page.locator('.np-pp-devices .np-pp-key:not([data-hook=people-out-here])').first.click()
             if left == 3:
                 mine.shot('signout-laptop')
             mine.hook('people-yes').click()
@@ -465,6 +471,33 @@ with sync_playwright() as pw:
         phone.title('Signed Out')
         phone.by_code('owner@example.com')
         check('its own owner opens it again', phone.inside(), phone.say())
+        # ── signing out the device in one's hand ──
+        def signed_in():
+            return len(mine.page.evaluate('LRFApp.sync().devices.look()')['devices'])
+        before = signed_in()
+        phone.hook('signin').wait_for(state='detached')
+        phone.hook('way-offer').get_by_role('button', name='No').click()   # it stands over the bar at the foot
+        phone.page.locator('.np-foot [data-place=more]').click()
+        phone.shot('more-phone')
+        phone.hook('more-sign-out').click()
+        phone.page.locator('dialog[open]').get_by_role('button', name='Cancel').click()
+        check('signing out asks first', phone.page.evaluate('LRFApp.syncInfo().configured') and signed_in() == before)
+        offline['on'] = True
+        phone.hook('more-sign-out').click()
+        phone.page.locator('dialog[open]').get_by_role('button', name='Sign Out').click()
+        phone.page.wait_for_function("document.getElementById('toast').textContent.includes('no connection')")
+        offline['on'] = False
+        check('and needs a connection', phone.page.locator('.np-si').count() == 0 and not phone.page.evaluate('LRFApp.syncInfo().out'))
+        phone.page.evaluate("LRFApp.sync().run('look')")
+        phone.page.evaluate("LRFApp.setPhone('508 555 0144')")
+        phone.hook('more-sign-out').click()
+        phone.page.locator('dialog[open]').get_by_role('button', name='Sign Out').click()
+        check('a phone signs itself out from More', phone.title('Signed Out') and signed_in() == before - 1, [phone.say(), before, signed_in()])
+        check('what was changed a moment before is in the cloud', mine.page.evaluate("LRFApp.sync().openCloud().then(() => LRFApp.state.plan.settings.phone)") == '5085550144', mine.page.evaluate('LRFApp.syncInfo()'))
+        phone.open()
+        check('and it stays signed out', phone.title('Signed Out'), phone.say())
+        phone.by_code('owner@example.com')
+        check('until its owner signs in', phone.inside(), phone.say())
         both = Device(PHONE).open()
         both.by_code('both@example.com')
         check('an address on two farms asks which', both.title('Which Farm?') and both.hook('signin-farm').count() == 2, both.say())

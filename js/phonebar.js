@@ -78,7 +78,10 @@
     doors.sowings.note.textContent = 'Which crops run out, and what to sow';
     doors.year.note.textContent = 'Walk through the year on your plan';
     doors.full.note.textContent = 'Every page, for a computer screen';
-    $('morePage').append(Parts.phoneHead('More'),
+    const out = Parts.key('Sign Out', () => root.LRFSignIn.signOut(), { look: 'white', hook: 'more-sign-out' });
+    out.dataset.signout = '';
+    out.hidden = true;   // js/signin.js shows it while somebody is signed in
+    $('morePage').append(Parts.phoneHead('More', { keys: out }),
       h('button.np-door.np-look', { type: 'button', dataset: { hook: 'more-find' }, onclick: () => root.LRFFind.open() }, Parts.icon('find'), h('span', 'Find a crop, bed or page')),
       ...Object.values(doors).map(d => d.el));
   }
