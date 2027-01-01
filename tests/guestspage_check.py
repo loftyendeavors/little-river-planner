@@ -180,6 +180,7 @@ with sync_playwright() as pw:
         owner.wait_for_function("/Add a last name/.test(document.body.textContent)")
         check('a name that is there already is refused in words, with what was typed kept', hook(owner, 'guests-name').input_value() == 'maya')
         owner.keyboard.press('Escape')
+        check('and gives the keyboard back to Invite', owner.evaluate('document.activeElement.dataset.hook') == 'guests-invite')
         check('Escape leaves the invitation, not the page', hook(owner, 'guests-row').count() == 1)
         owner.locator('.np-gs-who').click()
         hook(owner, 'guests-ask').click()

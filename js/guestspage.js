@@ -80,7 +80,7 @@
   }
 
   // ── its rows ──
-  const key = (label, press, { go = false, hook, named } = {}) => h('button.np-pp-key', { type: 'button', dataset: { look: go ? 'go' : null, hook }, 'aria-label': named, onclick: press }, label);
+  const key = (label, press, { go = false, hook, named, mark } = {}) => h('button.np-pp-key', { type: 'button', 'data-mark': mark, dataset: { look: go ? 'go' : null, hook }, 'aria-label': named, onclick: press }, label);
   async function waits(e, act) {
     const pressed = e.currentTarget;
     pressed.disabled = true;
@@ -118,9 +118,9 @@
       sure = opened = '';
       draw();
       UI.toast(over);
-    }), { go: true, hook: 'guests-off' }) : key(word, () => {
+    }), { go: true, hook: 'guests-off', mark: 'off' }) : key(word, () => {
       sure = row.id;
-      draw('[data-hook="guests-off"]');
+      draw('[data-mark="off"]');
     }, { hook: 'guests-ask' });
     return h('div.np-gs-more', row.key ? card(row) : row.email ? null : key('Make a New Link', e => waits(e, async () => {
       opened = newest(await list().invite(row.name)).id;
@@ -166,7 +166,7 @@
 
   // ── an invitation ──
   function invite() {
-    const top = (title, word) => h('div.np-pp-top', h('h2', title), key(word, endInvite, { hook: 'guests-shut' }));
+    const top = (title, word) => h('div.np-pp-top', h('h2', title), key(word, endInvite, { hook: 'guests-shut', mark: 'shut' }));
     if (making.row) return [top('The Invitation', 'Done'), h('div.np-pp-new', card(making.row), h('p', `Works once, until ${UI.day(new Date(making.row.until))}. Whoever signs in with it first takes the place.`))];
     const box = h('input.np-pp-name', { 'aria-label': 'Their name', autocomplete: 'off', placeholder: 'Their Name', maxLength: 40, value: making.name, dataset: { hook: 'guests-name' }, oninput: () => (making.name = box.value) });
     const go = h('button.np-pp-key', { type: 'submit', dataset: { look: 'go', hook: 'guests-make' } }, 'Make the Link');
@@ -181,7 +181,7 @@
         const row = newest(await list().invite(name));
         if (!making) return;
         making = { name, row };
-        draw('[data-hook="guests-shut"]');
+        draw('[data-mark="shut"]');
       });
     } }, box, h('p', 'They get a farm of their own, never yours.'), go)];
   }
@@ -191,7 +191,7 @@
   }
   function endInvite() {
     making = null;
-    draw('[data-hook="guests-invite"]');
+    draw('[data-mark="invite"]');
   }
   const first = () => [h('div.np-pp-top', h('h2', 'How It Goes')), h('ol.np-gs-how', [['Write their name', 'Then text or email the link.'], ['They sign in with Google or email', 'No password to make up or remember.'],
     ['You see who needs you', 'The step they stopped at, any error and what they ask.']].map(([b, small]) => h('li', b, h('small', small))))];
@@ -224,7 +224,7 @@
   async function open() {
     if (page) return;
     const { el, shut } = In.stage('Guests');
-    const body = h('div.np-pp-tell.np-gs', h('p', { role: 'status' }, 'One moment.')), title = h('h1', 'Guests'), under = h('p'), go = h('button.np-pp-key', { type: 'button', hidden: true, dataset: { look: 'go', hook: 'guests-invite' }, onclick: startInvite }, 'Invite a Guest');
+    const body = h('div.np-pp-tell.np-gs', h('p', { role: 'status' }, 'One moment.')), title = h('h1', 'Guests'), under = h('p'), go = h('button.np-pp-key', { type: 'button', 'data-mark': 'invite', hidden: true, dataset: { look: 'go', hook: 'guests-invite' }, onclick: startInvite }, 'Invite a Guest');
     el.dataset.people = el.dataset.guests = '';
     el.dataset.hook = 'guests-page';
     el.addEventListener('cancel', e => {

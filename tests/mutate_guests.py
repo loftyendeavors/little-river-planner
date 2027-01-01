@@ -41,7 +41,7 @@ PAGE = [
  ("a paused farm counts as stuck", P, "    if (row.paused) return", "    if (row.paused && !log) return", "is named and comes first"),
  ("every line is orange", P, "'data-stuck': x.stuck ? '' : null", "'data-stuck': ''", "only the stuck ones are in orange"),
  ("a question goes in as markup", P, "q ? h('q', q.text) : null", "q ? Object.assign(h('q'), { innerHTML: q.text }) : null", "shown as it was written"),
- ("a link is shut off with no question", P, "      sure = row.id;\n      draw('[data-hook=\"guests-off\"]');\n", "      list().cancel(row.id).then(answer => {\n        take(answer);\n        draw();\n      });\n", "the check came to its end"),
+ ("a link is shut off with no question", P, "      sure = row.id;\n      draw('[data-mark=\"off\"]');\n", "      list().cancel(row.id).then(answer => {\n        take(answer);\n        draw();\n      });\n", "the check came to its end"),
  ("days long ago count as this week", P, " < 6.5).length", " < 65).length", "each line says where they stand"),
  ("every farm has the page", P, "|| /\\/f\\//.test(url)) return false;", ") return false;\n    if (/\\/f\\//.test(url)) return true;", "a guest is not offered"),
 ]
