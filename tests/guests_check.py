@@ -74,6 +74,9 @@ def pass_on(route):
     if sick['on'] and r.url.endswith('/guest'):
         route.fulfill(status=503, body='{"error":"Try again."}', content_type='application/json')
         return
+    if r.url.endswith('/place'):   # the service would ask the Census Bureau itself, and what it finds there is not this check's to say
+        route.fulfill(status=502, body='{"error":"The address service could not be reached."}', content_type='application/json')
+        return
     if r.method == 'POST' and r.url.endswith('/guest'):
         sent.append((r.url, json.dumps(json.loads(r.post_data)['events'], ensure_ascii=False)))
     status, headers, body = ask(SYNC + r.url[len(AT):], r.method, r.post_data_buffer, {k: v for k, v in r.headers.items() if k not in ('host', 'content-length')} | {'origin': HOME})
