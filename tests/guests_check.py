@@ -168,6 +168,8 @@ with sync_playwright() as pw:
         idle = log()['secs']['farm']
         check('a page left open with nobody at it is not time spent', idle <= 150, idle)
 
+        check('the owner reads what it was opened on, and the day by the guest’s own clock', got['opens'] == {'computer': 1} and got['days'] == [ruth.evaluate('LRFEngine.d2s(new Date())')], [got['opens'], got['days']])
+
         # ── what they write ──
         strip.click()
         sheet = ruth.locator('[data-hook="guest-sheet"]')

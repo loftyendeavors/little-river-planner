@@ -3959,15 +3959,20 @@ async function growers(request, env, scope, bucket, origin, now, device) {
 // them. Their own planner sends that here, and it is kept beside the list of growers, apart from their farm. Nothing of their plan is taken: a page
 // and a step are words of this list's own kind, and only an error and a question hold free text, both cut short. Nobody else's farm is recorded,
 // nor anyone a guest lets in on theirs, since only the guest was told.
-const GUEST = { dir: 'signin/guest/', steps: ['farm', 'garden', 'crops', 'plan', 'job', 'done'], most: 60, bytes: 30000, pages: 40, keep: 20, error: 160, ask: 2000, batches: 20, slow: 1800, late: 7 * 86400 };
-const guestNew = now => ({ first: now, last: now, step: '', stepAt: now, secs: {}, pages: {}, errors: [], wrong: 0, stopped: false, asks: [], got: [] });
+const GUEST = { dir: 'signin/guest/', steps: ['farm', 'garden', 'crops', 'plan', 'job', 'done'], most: 60, bytes: 30000, pages: 40, keep: 20, error: 160, ask: 2000, batches: 20, slow: 1800, late: 7 * 86400, days: 14 };
+const guestNew = now => ({ first: now, last: now, step: '', stepAt: now, secs: {}, pages: {}, errors: [], wrong: 0, stopped: false, asks: [], opens: {}, days: [], got: [] });
 /** What was sent, put into the record: each thing is { k, v, p, ago }: its kind, what it says, the page it was on, and how many seconds ago. */
 function guestTake(was, sent, now) {
   const log = JSON.parse(JSON.stringify(was)), word = v => (typeof v === 'string' && /^[a-z]{2,20}$/.test(v) ? v : ''), text = (v, n) => [...(typeof v === 'string' ? v : '').replace(/[^\P{C}\n]/gu, '').trim()].slice(0, n).join('');
   for (const one of sent) {
     if (!isPlain(one)) continue;
     const ago = Number.isFinite(one.ago) ? Math.min(GUEST.late, Math.max(0, Math.round(one.ago))) : 0, at = now - ago, page = word(one.p), v = word(one.v);
-    if (one.k === 'step' && GUEST.steps.includes(v)) {
+    if (one.k === 'open' && ['phone', 'tablet', 'computer'].includes(v)) {
+      log.opens = { ...log.opens, [v]: Math.min(99999, ((log.opens || {})[v] || 0) + 1) };
+    } else if (one.k === 'day' && /^\d{4}-\d\d-\d\d$/.test(one.v) && Math.abs(Date.parse(one.v) / 1000 - at) < 2 * 86400) {
+      log.days = [...new Set([...(log.days || []), one.v])].sort().slice(-GUEST.days);   // the guest's own day, which the service can't tell from the hour
+      continue;
+    } else if (one.k === 'step' && GUEST.steps.includes(v)) {
       if (v !== log.step) { log.step = v; log.stepAt = at; }
     } else if (one.k === 'time' && GUEST.steps.includes(page) && one.v > 0) {
       log.secs[page] = Math.min(864000, (log.secs[page] || 0) + Math.min(GUEST.slow, Math.round(one.v)));

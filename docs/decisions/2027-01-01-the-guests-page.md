@@ -4,7 +4,7 @@
 
 **It adds to** the sign-in's list of growers, which held addresses typed by hand and had no screen. Growers named by the owner come first, 40 at most, before any public sign-up.
 
-**What is read of a guest:** the setup step they are on and the minutes on each, the pages they open and when, errors, and what they write under "Something's Confusing". Never their plan. They are told this before they start, and the test terms say it.
+**What is read of a guest:** the setup step they are on and the minutes on each, the pages they open and when, the days they came and on a phone, a tablet or a computer, errors, and what they write under "Something's Confusing". Never their plan. They are told this before they start, and the test terms say it.
 
 **Claude's choices, not answered one by one:**
 

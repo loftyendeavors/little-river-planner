@@ -15,3 +15,44 @@ body.np-guested.phone .toast { margin-bottom: var(--np-guest); }   /* it stands 
 .np-guest-ask > .np-key { min-height: 56px; justify-content: center; }
 .phone .np-guest-sheet { width: 100%; max-width: none; margin: auto 0 0; padding-bottom: calc(var(--np-space-16) + env(safe-area-inset-bottom, 0px)); border-radius: var(--np-corner-18) var(--np-corner-18) 0 0; }
 @media print { .np-guest-strip { display: none; } body.np-guested { height: auto; transform: none; } }
+
+/* ── Guests (js/guestspage.js): the ground and the words of People and Devices, with each guest's name opening in place ── */
+.np-gs { gap: 0; }
+.np-pp > header > .np-gs-say { align-self: end; display: grid; gap: var(--np-space-12); justify-items: start; }
+.np-gs-say > h1 { margin: 0; font: 600 var(--si-big)/0.96 var(--np-face); letter-spacing: -0.05em; text-wrap: balance; text-shadow: 0 1px 40px #04141a66; overflow-wrap: anywhere; }
+.np-gs-say > p { margin: 0; max-width: 30em; font: 400 var(--np-type-16)/24px var(--np-face); text-shadow: 0 1px 12px #04140fb0; }
+.np-gs-say > p:empty { display: none; }
+.np-gs-say > .np-pp-key { height: 56px; padding: 0 var(--np-space-24); }
+.np-gs-count { color: var(--si-soft); }
+.np-gs-row { border-top: 1px solid var(--si-pane); }
+.np-gs-top { display: flex; align-items: center; gap: var(--np-space-16); min-height: 88px; padding: var(--np-space-12) 0; box-sizing: border-box; }
+.np-gs-who { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--np-space-12); min-height: 60px; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.np-gs-who > span { flex: 1; min-width: 0; }
+.np-gs-who b { display: block; font: 600 var(--np-type-30)/34px var(--np-face); letter-spacing: -0.035em; overflow-wrap: anywhere; }
+.np-gs-who small { display: block; margin-top: 3px; color: var(--si-soft); font: 400 var(--np-type-16)/22px var(--np-face); overflow-wrap: anywhere; }
+.np-gs-who small[data-stuck] { color: #ffb38a; }
+.np-gs-who > .np-icon { flex: none; transition: transform var(--speed-press) var(--ease); }
+.np-gs-who[aria-expanded="true"] > .np-icon { transform: rotate(180deg); }
+.np-gs-row > q { display: block; padding-bottom: var(--np-space-16); font: 400 var(--np-type-20)/28px var(--np-face); overflow-wrap: anywhere; white-space: pre-line; }
+.np-gs-more { display: grid; gap: var(--np-space-16); padding-bottom: var(--np-space-24); }
+.np-gs-more > .np-pp-key { width: 100%; }
+.np-gs-way { display: grid; grid-template-columns: repeat(5, 1fr); gap: var(--np-space-4); margin: 0; padding: 0; list-style: none; }
+.np-gs-way > li { min-width: 0; color: var(--si-soft); font: 400 var(--np-type-13)/18px var(--np-face); }
+.np-gs-way > li::before { content: ""; display: block; height: 8px; margin-bottom: var(--np-space-8); border-radius: var(--np-corner-round); background: #ffffff24; }
+.np-gs-way > li[data-at="did"]::before { background: #6fb58c; }
+.np-gs-way > li[data-at="now"]::before { background: linear-gradient(90deg, #6fb58c 50%, #ffffff24 50%); }
+.np-gs-way > li[data-at="stuck"]::before { background: #ffb38a; }
+.np-gs-way b { display: block; color: #fff; font-weight: 600; }
+.np-gs-last { display: block; width: 100%; aspect-ratio: 644 / 316; object-fit: cover; object-position: top; border-radius: var(--np-corner-12); }
+.np-gs-facts { display: grid; gap: var(--np-space-8); margin: 0; padding: 0; list-style: none; }
+.np-gs-facts > li { display: flex; justify-content: space-between; gap: var(--np-space-16); color: var(--si-soft); font: 400 var(--np-type-16)/24px var(--np-face); }
+.np-gs-facts b { flex: none; color: #fff; font-weight: 600; }
+.np-gs-facts span { min-width: 0; text-align: right; overflow-wrap: anywhere; }
+/* a long name has no room beside the code, and stands over it */
+.np-gs .np-pp-card[data-long] { grid-template: auto auto 1fr / 1fr auto; }
+.np-gs .np-pp-card[data-long] > strong { grid-column: 1 / -1; align-self: start; font-size: var(--np-type-30); line-height: 34px; letter-spacing: -0.035em; }
+.np-gs .np-pp-card[data-long] > .np-pp-code { grid-column: 2; }
+.np-gs-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--np-space-8); }
+.np-gs-how { margin: 0; padding: 0; list-style: none; }
+.np-gs-how > li { padding: var(--np-space-16) 0; border-top: 1px solid var(--si-pane); font: 400 var(--np-type-20)/28px var(--np-face); }
+.np-gs-how small { display: block; margin-top: 2px; color: var(--si-soft); font: 400 var(--np-type-16)/22px var(--np-face); }
