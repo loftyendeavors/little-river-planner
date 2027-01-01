@@ -1,6 +1,6 @@
 # Guests, round 2 (January 1, 2027)
 
-The form picked in `../round-1/`, a list of names, drawn in full. Waiting for the owner's word. Nothing is built.
+The form picked in `../round-1/`, a list of names, drawn in full. **Kept** January 1, 2027, 11:40 am ("Keep it and build"); `docs/decisions/2027-01-01-the-guests-page.md`.
 
 **What changed since round 1**
 - A name opens in place: how far through the setup, the minutes on each step, and a sample of the page they were last on. That brings in the best of the two forms not picked.
