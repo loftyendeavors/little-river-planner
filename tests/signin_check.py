@@ -312,7 +312,14 @@ with sync_playwright() as pw:
         phone.shot('closed-phone')
         phone.page.keyboard.press('Escape')
         phone.page.keyboard.press('Escape')
-        check('no key opens it', phone.page.locator('.np-si').is_visible())
+        # a browser shuts the dialog at a second Escape whatever the page says, and the page opens it again once it has heard: look after that
+        phone.page.evaluate("new Promise(done => requestAnimationFrame(() => setTimeout(done)))")
+        try:
+            phone.page.wait_for_function("document.querySelector('.np-si:not([data-leaving])')?.open", timeout=5000)
+            stays = True
+        except Exception:
+            stays = False
+        check('no key opens it', stays)
         phone.open()
         check('nor does opening it again', phone.title('Signed Out') and phone.page.evaluate('LRFApp.state.plan.plantings.length') == many, phone.say())
         phone.open('/?practice')
