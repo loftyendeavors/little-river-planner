@@ -356,6 +356,8 @@
     if (pass && TERMS.version) rows.push(key('Start My Own', () => where(pass), { hook: 'signin-own' }));
     show('Which Farm?', rows.length > farms.length ? 'Open one you are on, or start your own.' : 'Your address opens more than one.', [h('div.np-si-farms', rows)]);
   }
+  /** What a grower agrees to by going on, said wherever a farm can be started: one who was asked by address meets no link's page. */
+  const seen = by => h('span', `${by} will see the pages you open, when and on what kind of device, where you stop, any errors and what you write to them. Your plan isn’t shown. Going on agrees to the `, h('a', { href: TERMS.page, target: '_blank', rel: 'noopener' }, 'test terms'), '.');
   /** Where it is, and the setup goes on from there. The farm is made with the yes to this page, once. */
   function where(pass) {
     let made = null;
@@ -366,7 +368,7 @@
       await into(made[0]);
     });
     show('Where Is Your Farm?', 'Scout finds your frosts, then draws your first beds with you.',
-      [line(box, 'Find it', () => (box.value.trim() ? go({ look: box.value.trim() }) : box.focus())), key('Use Where I Am', () => go({ here: true }))]);
+      [line(box, 'Find it', () => (box.value.trim() ? go({ look: box.value.trim() }) : box.focus())), key('Use Where I Am', () => go({ here: true }))], seen('Whoever asked you to try the planner'));
   }
   /** This device was signed out of one farm and somebody signs in to another: the first is never mixed into the second. */
   function another() {
@@ -506,7 +508,7 @@
       hold(null);   // or somebody else's ordinary sign-in on this browser would take the place
       start();
     }, { hook: 'signin-not' })],
-      h('span', `${by} will see the pages you open, where you stop, any errors and what you write to them. Your plan isn’t shown. Going on agrees to the `, h('a', { href: TERMS.page, target: '_blank', rel: 'noopener' }, 'test terms'), '.'));
+      seen(by));
   }
   const notYet = () => show('Not Open Yet', 'The planner doesn’t take new farms yet. Whoever asked you to try it will say when.', [key('Back', start)]);
   /** The mail's own key. It waits for a press here, because a mail scanner opens every link it finds. */
