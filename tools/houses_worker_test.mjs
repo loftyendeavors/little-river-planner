@@ -192,7 +192,7 @@ const set = JSON.parse(file.replace(/^\s*\/\/.*$/gm, ''));
 check('the deploy file keeps the plan\'s bucket, the greenhouse link that only reads and the one that takes a change, and the minute\'s read',
   set.name === 'lrf-plan-sync' && set.main === 'lrf-plan-sync.js' && JSON.stringify(set.r2_buckets) === '[{"binding":"PLAN","bucket_name":"lrf-plan"}]'
   && JSON.stringify(set.services) === '[{"binding":"ORDERS","service":"lrf-orders"},{"binding":"MESSAGES","service":"lrf-messages"},{"binding":"HOUSES","service":"houses-headgrower","entrypoint":"PlannerReads"},{"binding":"HOUSES_SEND","service":"houses-headgrower","entrypoint":"PlannerChanges"}]' && JSON.stringify(set.triggers) === '{"crons":["* * * * *"]}', set);
-check('and declares only the variables that are not set in the dashboard, so a deploy changes none that is: the farm at the root asks before anything is joined, and nobody signs in by mail or Google',
-  set.keep_vars === true && set.vars.OWN_FARM_SAVES_ITSELF === '0' && set.vars.SIGNIN_OPEN === '0' && set.vars.SIGNIN_FROM === 'code@planner.farmerjosh.com' && /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(set.vars.GOOGLE_CLIENT) && Object.keys(set.vars).length === 4, set);
+check('and declares only the variables that are not set in the dashboard, so a deploy changes none that is: the farm at the root asks before anything is joined, and signing in by mail and Google is open',
+  set.keep_vars === true && set.vars.OWN_FARM_SAVES_ITSELF === '0' && set.vars.SIGNIN_OPEN === '1' && set.vars.SIGNIN_FROM === 'code@planner.farmerjosh.com' && /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/.test(set.vars.GOOGLE_CLIENT) && Object.keys(set.vars).length === 4, set);
 check('and keeps traces off: a trace would record the Hydrawise key, which goes in an address', set.observability.traces.enabled === false, set.observability);
 finished = true;
