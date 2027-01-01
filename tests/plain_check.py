@@ -31,6 +31,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     def open_page(width, height=900):
         ctx = browser.new_context(viewport={"width": width, "height": height}, color_scheme="light")
+        ctx.clock.install(time="2026-12-30T12:00:00")   # the year before the plan's, so no week of it is past and a week's heading has its year
         page = ctx.new_page()
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" and "fonts.g" not in m.text and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)

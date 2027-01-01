@@ -1092,18 +1092,24 @@ def run_touch_actions(context):
     page.close()
 
 
+def on_a_day(context):
+    """The same day on every run, in the year before the farm's plan: the planner then opens on the plan's first day of sowing, so the Nursery's sheet has trays."""
+    context.clock.install(time="2026-12-30T12:00:00")
+    return context
+
+
 def run():
     chrome = os.environ.get("CHROME", "/usr/bin/google-chrome")
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=chrome, args=["--no-sandbox"])
         with browser.new_context(viewport={"width": int(os.environ.get("WIDTH", "1707")), "height": 960}) as context:
-            run_page(context.new_page())
+            run_page(on_a_day(context).new_page())
         with browser.new_context(viewport={"width": int(os.environ.get("WIDTH", "1707")), "height": 960}) as context:
-            run_actions(context.new_page())
+            run_actions(on_a_day(context).new_page())
         with browser.new_context(viewport={"width": 1024, "height": 768}, has_touch=True) as context:
-            run_touch_actions(context)
+            run_touch_actions(on_a_day(context))
         with browser.new_context(viewport={"width": 1281, "height": 840}) as context:
-            run_header(context)
+            run_header(on_a_day(context))
         browser.close()
 
 
