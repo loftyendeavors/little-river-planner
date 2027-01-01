@@ -1795,6 +1795,19 @@ for (const joins of [false, true]) {
   }
   phone.held = false;
   check('another farm is not opened over the one it still holds, in a second window either', second.join() === 'other,other' && phone.sync.info().url === URL_, second);
+  const leaver = browser(wm, 'leaver');
+  await leaver.sync.connect(URL_, KEY, 'Leaver');
+  const { out } = leaver.sync.devices;
+  let pressed = null;
+  leaver.sync.devices.out = async id => {   // a look is under way as the sign-out ends, and "Open the cloud's plan" is pressed behind it
+    const said = await out(id);
+    leaver.sync.run('look');
+    pressed = new Promise(done => setTimeout(done)).then(() => leaver.sync.openCloud());
+    return said;
+  };
+  await leaver.sync.signOut();
+  await pressed;
+  check('a device that signed itself out is closed, whatever was pressed meanwhile', leaver.sync.info().out === true && leaver.sync.info().status === 'signin' && !leaver.sync.configured(), leaver.sync.info());
   const spent = await by.check(URL_, ticket, code).catch(error => error);
   check('a code used once says to send a new one', spent.kind === 'old' && /Send a new one/.test(spent.message), spent.message);
   const ways = await by.ways(URL_), refused = await phone.sync.byPasskey.check(URL_, { id: 'x', client: 'x', auth: 'x', signature: 'x' }, 'Phone').catch(error => error), noGoogle = await phone.sync.byGoogle.ask(URL_).catch(error => error);

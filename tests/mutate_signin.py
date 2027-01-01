@@ -38,6 +38,7 @@ FAULTS = [
  ("the planner under the page can be reached", P, "    el.showModal();\n    /** No graphics", "    el.show();\n    /** No graphics", END),
  ("signing out leaves the farm open to this device's sign-in", S, "        if (here) await devices.out(here.id);\n", "", "signs itself out"),
  ("signing out does not wait for the last change", S, "await run('change');\n      try {", "await 0;\n      try {", "a moment before"),
+ ("a paused farm can be signed out of", P, " && App.syncInfo().paused === null;", ";", "would not open"),
  ("signing out shuts the only door", P, "      if (safe) await sync().signOut();", "      if (true) await sync().signOut();", END),
  ("a farm that opened is not told whose it is", P, "    remember().then(offer);\n", "", END),
 ]

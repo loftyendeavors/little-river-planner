@@ -587,7 +587,7 @@
     done(from);
   }
   // ── signing out ──
-  const inside = () => !!at && !App.crew && !root.LRFPutAway.on && !App.windowState() && App.syncInfo().configured && App.syncInfo().status !== 'signin';
+  const inside = () => !!at && !App.crew && !root.LRFPutAway.on && !App.windowState() && App.syncInfo().configured && App.syncInfo().status !== 'signin' && App.syncInfo().paused === null;   // a paused farm opens for nobody who signs in, so nobody is let out of it
   const drawOut = () => {
     for (const el of document.querySelectorAll('[data-signout]')) el.hidden = !inside();
   };
@@ -596,7 +596,7 @@
     try {
       // a farm that knows no address opens by nobody's Google or email: whoever signed out of it would stand outside
       const safe = await named().catch(error => {
-        if (error.kind === 'paused' || error.kind === 'signin') return true;
+        if (error.kind === 'signin' && error.detail?.out) return true;
         throw error;
       });
       if (safe) await sync().signOut();

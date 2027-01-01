@@ -931,7 +931,7 @@
       const kind = error && error.kind;
       st.paused = kind === 'paused' ? String(error.detail.paused || '') : null;
       if (kind === 'offline') { st.tries += 1; set('waiting', error.message); schedule('retry', Math.min(timing.retry * 2 ** (st.tries - 1), timing.retryMost)); return; }
-      if (kind === 'signin') { keep({ token: null, out: (error.detail && error.detail.out) || null }); set('signin', error.message); return; }   // out: somebody signed this device out, and it stays closed until it is let in again
+      if (kind === 'signin') { keep({ token: null, out: (error.detail && error.detail.out) || cfg.out || null }); set('signin', error.message); return; }   // out: somebody signed this device out, and it stays closed until it is let in again
       if (kind === 'changed') {
         // the cloud moved between this browser's last look and its write: nothing was stored. Look again and say what is there.
         st.cloud = (error.detail && error.detail.plan) || null;
@@ -1109,7 +1109,7 @@
         const here = (await devices.look()).devices.find(d => d.here);   // a sign-in from before devices had records has none
         if (here) await devices.out(here.id);
       } catch (error) {
-        if (error.kind !== 'signin' && error.kind !== 'paused') throw error;   // closed from elsewhere meanwhile, or paused: this device closes all the same
+        if (error.kind !== 'signin' || !error.detail?.out) throw error;   // closed from elsewhere meanwhile: this device closes all the same
       }
       while (running) await running;
       cancel(timer);
